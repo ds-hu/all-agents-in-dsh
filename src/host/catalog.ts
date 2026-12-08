@@ -74,36 +74,16 @@ export class AgentCatalog {
     const entry = this.live?.entries.find(candidate => candidate.provider === kind)
     const cached = this.state.catalog[kind]
     if (entry === undefined && cached === undefined) return undefined
+    const liveModels = entry?.models ?? []
+    const liveModes = entry?.modes ?? []
     return {
       kind,
       provider: providerRouteFor(kind),
       label: entry?.label ?? cached?.label ?? kind,
       status: entry?.status ?? 'unavailable',
       ...(entry?.error === undefined ? {} : { error: entry.error }),
-      models: entry?.models !== undefined && entry.models.length > 0
-        ? entry.models
-        : (cached?.models ?? []).map(model => ({
-            id: model.id,
-            label: model.name,
-            ...(model.description === undefined ? {} : { description: model.description }),
-            ...(model.legacy === true ? { legacy: true } : {}),
-            ...(model.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: model.contextWindowMaxTokens }),
-            ...(model.thinkingOptions === undefined
-              ? {}
-              : {
-                  thinkingOptions: model.thinkingOptions.map(option => ({
-                    id: option.id,
-                    label: option.name,
-                    ...(option.description === undefined ? {} : { description: option.description }),
-                  })),
-                }),
-            ...(model.defaultThinkingOptionId === undefined ? {} : { defaultThinkingOptionId: model.defaultThinkingOptionId }),
-          })),
-      modes: entry?.modes !== undefined && entry.modes.length > 0 ? entry.modes : (cached?.modes ?? []).map(mode => ({
-        id: mode.id,
-        label: mode.label,
-        ...(mode.description === undefined ? {} : { description: mode.description }),
-      })),
+      models: liveModels.length > 0 ? liveModels : cachedModelsOf(kind, cached?.models ?? []),
+      modes: liveModes.length > 0 ? liveModes : cachedModesOf(cached?.modes ?? []),
       ...(entry?.defaultModeId === undefined && cached?.defaultModeId === undefined
         ? {}
         : { defaultModeId: entry?.defaultModeId ?? cached?.defaultModeId }),
@@ -156,7 +136,38 @@ export class AgentCatalog {
     }
   }
 
-  /** Render one agent view from a live entry and/or the cache. */
+  /** Rehydrate cached model views as the provider's own model shape. */
+function cachedModelsOf(kind: string, models: readonly AaidModelView[]): PaseoModelDefinition[] {
+  return models.map(model => ({
+    provider: kind,
+    id: model.id,
+    label: model.name,
+    ...(model.description === undefined ? {} : { description: model.description }),
+    ...(model.legacy === true ? { legacy: true } : {}),
+    ...(model.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: model.contextWindowMaxTokens }),
+    ...(model.thinkingOptions === undefined || model.thinkingOptions.length === 0
+      ? {}
+      : {
+          thinkingOptions: model.thinkingOptions.map(option => ({
+            id: option.id,
+            label: option.name,
+            ...(option.description === undefined ? {} : { description: option.description }),
+          })),
+        }),
+    ...(model.defaultThinkingOptionId === undefined ? {} : { defaultThinkingOptionId: model.defaultThinkingOptionId }),
+  }))
+}
+
+/** Rehydrate cached mode views as the provider's own mode shape. */
+function cachedModesOf(modes: readonly AaidModeView[]): PaseoMode[] {
+  return modes.map(mode => ({
+    id: mode.id,
+    label: mode.label,
+    ...(mode.description === undefined ? {} : { description: mode.description }),
+  }))
+}
+
+/** Render one agent view from a live entry and/or the cache. */
   private viewOf(kind: string, entry: PaseoProviderEntry | undefined): AaidAgentView {
     const resolved = this.agent(kind)
     const cached = this.state.catalog[kind]

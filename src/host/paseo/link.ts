@@ -323,15 +323,26 @@ export class PaseoLink {
     onEvent: (event: AgentStreamEvent) => void,
     onControl: (frame: PaseoTimelineControl) => void,
   ): PaseoSubscription {
+    // The SDK hands us two shapes on one callback: wire `agent_stream` frames
+    // (`{type:'agent_stream', payload:{event}}`) and local control frames
+    // (`{agentId, event:{type:'replacement'|'rewind'|'subscription_restored'|'error'}}`).
+    // Both are read structurally so an SDK alias change cannot silently drop events.
     const subscription = handle.timeline.subscribe((frame) => {
-      if (frame.type === 'agent_stream') {
-        onEvent(frame.payload.event)
+      const record = frame as unknown as {
+        type?: string
+        payload?: { event?: AgentStreamEvent }
+        event?: { type: string; error?: string }
+      }
+      if (record.type === 'agent_stream') {
+        const event = record.payload?.event
+        if (event !== undefined) onEvent(event)
         return
       }
-      const wrapper = frame as { agentId: string; event: { type: string; error?: string } }
+      const control = record.event
+      if (control === undefined) return
       onControl({
-        type: wrapper.event.type,
-        ...(wrapper.event.error === undefined ? {} : { error: wrapper.event.error }),
+        type: control.type,
+        ...(control.error === undefined ? {} : { error: control.error }),
       })
     })
     return {

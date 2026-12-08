@@ -15,7 +15,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { Config as configSchema, type Config } from './host/config.js'
+import { Config as configSchema, type Config as ConfigOptions } from './host/config.js'
 import AaidHost from './host/service.js'
 
 /** Cordis plugin name of the Host row. */
@@ -38,8 +38,8 @@ export const Config = configSchema
  * @param ctx - Host plugin context.
  * @param config - validated deployment configuration.
  */
-export async function apply(ctx: Context, config: Config): Promise<void> {
+export async function apply(ctx: Context, config: ConfigOptions): Promise<void> {
   await ctx.plugin(AaidHost, config)
 }
 
-export type { Config }
+export type { ConfigOptions as Config }

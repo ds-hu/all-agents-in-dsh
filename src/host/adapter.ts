@@ -20,6 +20,7 @@
  */
 
 import { LlmAdapter } from '@deepseek-ai/dsh-llm'
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm/brand'
 import type {
   GenerateOptions,
   LlmModelInfo,
@@ -101,13 +102,13 @@ export class AaidLlmAdapter extends LlmAdapter {
         : {
             reasoning: {
               efforts: model.thinkingOptions.map(option => ({
-                id: option.id,
+                id: ReasoningEffortId(option.id),
                 name: option.label,
                 ...(option.description === undefined ? {} : { description: option.description }),
               })),
               ...(model.defaultThinkingOptionId === undefined
                 ? {}
-                : { defaultEffort: model.defaultThinkingOptionId }),
+                : { defaultEffort: ReasoningEffortId(model.defaultThinkingOptionId) }),
             },
           }),
     }))
@@ -140,13 +141,13 @@ export class AaidLlmAdapter extends LlmAdapter {
         : {
             reasoning: {
               efforts: known.thinkingOptions.map(option => ({
-                id: option.id,
+                id: ReasoningEffortId(option.id),
                 name: option.label,
                 ...(option.description === undefined ? {} : { description: option.description }),
               })),
               ...(known.defaultThinkingOptionId === undefined
                 ? {}
-                : { defaultEffort: known.defaultThinkingOptionId }),
+                : { defaultEffort: ReasoningEffortId(known.defaultThinkingOptionId) }),
             },
           }),
     }

@@ -43,6 +43,11 @@ const TOOL_GROUP_GRACE_MS = 60
 /** How long the queue waits for the next displayed item before considering the turn stalled. */
 const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1_000
 
+/** Whether one optional abort signal has fired (kept out of narrowable expressions). */
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
+}
+
 /** A completed external tool call, ready to be handed to DSH. */
 export interface ToolOutcome {
   readonly content: ContentBlock[]
@@ -199,7 +204,7 @@ class EventQueue {
 
 /** One tool call the external agent made, as the executor sees it. */
 interface PendingTool {
-  readonly call: TranslatedToolCall
+  call: TranslatedToolCall
   outcome?: ToolOutcome
   readonly waiters: Array<(outcome: ToolOutcome) => void>
 }
@@ -341,7 +346,7 @@ export class ExternalSession {
     let sawContent = false
     try {
       while (true) {
-        if (signal?.aborted === true) {
+        if (isAborted(signal)) {
           yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
           await this.cancelExternal('canceled by the user')
           return
@@ -350,7 +355,7 @@ export class ExternalSession {
         switch (item.kind) {
           case 'closed': {
             if (openBlock !== undefined) yield* closeBlock(openBlock)
-            yield finishWith(signal?.aborted === true
+            yield finishWith(isAborted(signal)
               ? { kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } }
               : { kind: 'stop' })
             return

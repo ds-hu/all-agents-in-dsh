@@ -26,7 +26,7 @@ import type {
   PasetoToolCallDetail,
   PaseoTaskItem,
   PaseoTimelineItem,
-  PasetoToolCallItem,
+  PaseoToolCallItem,
 } from './paseo/model.js'
 
 /** Largest text field retained from one tool result (characters). */
@@ -80,7 +80,7 @@ export function firstLine(text: string): string {
 }
 
 /** Build the display payload and row summary for one detail variant. */
-function metaOf(item: PasetoToolCallItem): { meta: AaidToolMeta; summary: string } {
+function metaOf(item: PaseoToolCallItem): { meta: AaidToolMeta; summary: string } {
   const detail = item.detail
   switch (detail.type) {
     case 'shell': {
@@ -212,7 +212,7 @@ function metaOf(item: PasetoToolCallItem): { meta: AaidToolMeta; summary: string
 }
 
 /** The agent's own arguments, JSON-encoded for the inspect view. */
-function argumentsOf(item: PasetoToolCallItem): string {
+function argumentsOf(item: PaseoToolCallItem): string {
   const detail = item.detail
   const bag: Record<string, unknown> = {}
   switch (detail.type) {
@@ -238,7 +238,7 @@ function argumentsOf(item: PasetoToolCallItem): string {
  * @param item - timeline entry whose `type` is `tool_call`.
  * @returns the normalized call.
  */
-export function translateToolCall(item: PasetoToolCallItem): TranslatedToolCall {
+export function translateToolCall(item: PaseoToolCallItem): TranslatedToolCall {
   const { meta, summary } = metaOf(item)
   return {
     callId: item.callId,
