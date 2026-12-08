@@ -304,20 +304,6 @@ jobs:
           }
           NODE
 
-          # The Paseo home, the workspace and the provider wiring have exactly one owner:
-          # scripts/ci/prepare-home.mjs, which a developer runs locally for the same
-          # effect. Embedding a second writer here is how CI and "works on my machine"
-          # drift apart.
-          node "$GITHUB_WORKSPACE/scripts/ci/prepare-home.mjs" \
-            --paseo-home "$PASEO_HOME" \
-            --dsh-home "$DSH_HOME" \
-            --workspace "$AAID_WORKSPACE" \
-            --agents "${AAID_VENDOR_AGENTS},echo" \
-            --fixture "$AAID_FIXTURE" \
-            --gateway "$AAID_GATEWAY_BASE" \
-            --model "$AAID_GATEWAY_MODEL" > "$AAID_REPORT/prepared.json"
-          node -e "const p = require('$AAID_REPORT/prepared.json'); console.log('prepared:', p.listen, '| providers:', p.providers.join(', '), '| key present:', p.keyPresent)"
-
           # --- sanitised evidence copy of the Paseo config (names only, no values) ---
           cat > "$AAID_BIN/dump-paseo-config.mjs" <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs'
@@ -443,7 +429,19 @@ jobs:
           AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
         run: |
           set -euo pipefail
-          node "$AAID_BIN/write-paseo-config.mjs"
+          # The Paseo home, the workspace and the provider wiring have exactly one
+          # owner: scripts/ci/prepare-home.mjs, which a developer runs locally for the
+          # same effect. A second embedded writer is how CI and "works on my machine"
+          # drift apart.
+          node "$GITHUB_WORKSPACE/scripts/ci/prepare-home.mjs" \
+            --paseo-home "$PASEO_HOME" \
+            --dsh-home "$DSH_HOME" \
+            --workspace "$AAID_WORKSPACE" \
+            --agents "${AAID_VENDOR_AGENTS},echo" \
+            --fixture "$AAID_FIXTURE" \
+            --gateway "$AAID_GATEWAY_BASE" \
+            --model "$AAID_GATEWAY_MODEL" > "$AAID_REPORT/prepared.json"
+          node -e "const p = require('$AAID_REPORT/prepared.json'); console.log('prepared:', p.listen, '| providers:', p.providers.join(', '), '| key present:', p.keyPresent)"
           paseo daemon config set daemon.listen "$AAID_PASEO_LISTEN" --home "$PASEO_HOME"
           paseo daemon config get daemon.listen --home "$PASEO_HOME"
           node "$AAID_BIN/dump-paseo-config.mjs" "$AAID_REPORT/paseo-config.json"
