@@ -328,7 +328,16 @@ export default class AaidHost extends Service {
       kind: 'prefix',
       path: CLIENT_ROUTE_PREFIX,
       handler: (request, response) => {
-        void this.handleRoute(request, response)
+        // Every failure has to end as a response: an unhandled rejection inside a
+        // web-server handler would take down the whole Host process.
+        this.handleRoute(request, response).catch((error: unknown) => {
+          this.log.add('warn', `aaid: route failed: ${errorMessage(error)}`)
+          try {
+            sendJson(response, 500, { ok: false, code: 'ROUTE_FAILED', error: errorMessage(error) })
+          } catch {
+            // The peer is gone; nothing left to answer.
+          }
+        })
       },
     }))
   }

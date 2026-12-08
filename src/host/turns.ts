@@ -349,7 +349,6 @@ export class ExternalSession {
     this.activeStep = true
     let blockIndex = 0
     let openBlock: { index: number; type: 'text' | 'reasoning'; parts: string[] } | undefined
-    let sawContent = false
     try {
       while (true) {
         if (isAborted(signal)) {
@@ -357,7 +356,7 @@ export class ExternalSession {
           await this.cancelExternal('canceled by the user')
           return
         }
-        const item = await this.queue.next(signal, idleTimeoutMs, sawContent ? 0 : 0)
+        const item = await this.queue.next(signal, idleTimeoutMs)
         switch (item.kind) {
           case 'closed': {
             if (openBlock !== undefined) yield* closeBlock(openBlock)
@@ -379,7 +378,6 @@ export class ExternalSession {
               yield { type: 'block-start', index: blockIndex, blockType: type }
             }
             openBlock.parts.push(item.text)
-            sawContent = true
             yield type === 'text'
               ? { type: 'text-delta', index: openBlock.index, text: item.text }
               : { type: 'reasoning-delta', index: openBlock.index, text: item.text }
