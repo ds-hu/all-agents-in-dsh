@@ -109,6 +109,9 @@ jobs:
       CLAUDE_CONFIG_DIR: ${{ runner.temp }}/aaid/agents/claude
       XDG_CONFIG_HOME: ${{ runner.temp }}/aaid/agents/xdg
       AAID_SHOTS: ${{ github.workspace }}/docs/acceptance/images
+      # The directory the external agents actually run in. It holds one README so a
+      # model has something to look at that is not this repository's source.
+      AAID_WORKSPACE: ${{ runner.temp }}/aaid/workspace
       # The echo fixture is a matrix agent like the others; this input only decides
       # which vendor CLIs are installed and which providers get credentials.
       AAID_VENDOR_AGENTS: ${{ inputs.agents || 'codex,claude' }}
@@ -296,78 +299,19 @@ jobs:
           }
           NODE
 
-          # --- Paseo config: providers point at the gateway, never printed ---
-          cat > "$AAID_BIN/write-paseo-config.mjs" <<'NODE'
-          import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-          import { join } from 'node:path'
-
-          const home = process.env.PASEO_HOME
-          const listen = process.env.AAID_PASEO_LISTEN
-          const fixture = process.env.AAID_FIXTURE
-          if (!home || !listen || !fixture) {
-            console.error('write-paseo-config: missing PASEO_HOME / AAID_PASEO_LISTEN / AAID_FIXTURE')
-            process.exit(2)
-          }
-
-          mkdirSync(home, { recursive: true })
-          const configPath = join(home, 'config.json')
-          let config = { version: 1 }
-          if (existsSync(configPath)) {
-            try { config = JSON.parse(readFileSync(configPath, 'utf8')) } catch { config = { version: 1 } }
-          }
-          config.version = 1
-          config.daemon = { ...(config.daemon ?? {}), listen }
-          config.agents = { ...(config.agents ?? {}), catalogRefreshTimeoutMs: 180000 }
-          const providers = { ...(config.agents.providers ?? {}) }
-          const key = process.env.AAID_LLM_API_KEY
-          const base = process.env.AAID_GATEWAY_BASE
-          const model = process.env.AAID_GATEWAY_MODEL
-          if (!key || !base || !model) {
-            console.error('write-paseo-config: missing AAID_LLM_API_KEY / AAID_GATEWAY_BASE / AAID_GATEWAY_MODEL')
-            process.exit(2)
-          }
-
-          // Provider ids are UNPREFIXED (`codex`, `claude`, `echo`): the plugin derives
-          // the DSH model route `aaid-<kind>` itself, so a prefixed id such as
-          // `aaid-codex` would produce `aaid-aaid-codex` and break agent selection
-          // (src/shared/ids.ts:30-33). The builtin entry is overridden in place: an entry
-          // without `extends` replaces the builtin of the same id.
-          const wanted = (process.env.AAID_VENDOR_AGENTS ?? 'codex,claude')
-            .split(',').map((entry) => entry.trim()).filter(Boolean)
-          if (wanted.includes('codex')) {
-            providers.codex = {
-              env: { OPENAI_BASE_URL: base, OPENAI_API_KEY: key },
-              // A custom endpoint never has its model list discovered; list it explicitly.
-              models: [{ id: model, label: model, isDefault: true }],
-            }
-          }
-          if (wanted.includes('claude')) {
-            providers.claude = {
-              env: {
-                ANTHROPIC_BASE_URL: base,
-                ANTHROPIC_AUTH_TOKEN: key,
-                ANTHROPIC_MODEL: model,
-              },
-              disallowedTools: ['WebSearch'],
-              models: [{ id: model, label: model, isDefault: true }],
-            }
-          }
-          // Deterministic baseline: an ACP agent that runs a script, not a model.
-          // `command` is an array of strings (protocol/src/provider-config.ts:54:
-          // `z.array(z.string().min(1)).min(1)`), so a single string is rejected at
-          // daemon start. The delay opens a window in which the interrupt shot can
-          // click Stop: the fixture emits its whole reply as one chunk.
-          providers.echo = {
-            extends: 'acp',
-            label: 'Echo (AAID)',
-            command: [process.execPath, fixture],
-            env: { AAID_ECHO_DELAY_MS: '1200' },
-            models: [{ id: 'echo-1', label: 'Echo 1', isDefault: true }],
-          }
-          config.agents.providers = providers
-          writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 })
-          console.log(`wrote ${configPath}: providers ${Object.keys(providers).join(', ')}`)
-          NODE
+          # The Paseo home, the workspace and the provider wiring have exactly one owner:
+          # scripts/ci/prepare-home.mjs, which a developer runs locally for the same
+          # effect. Embedding a second writer here is how CI and "works on my machine"
+          # drift apart.
+          node "$GITHUB_WORKSPACE/scripts/ci/prepare-home.mjs" \
+            --paseo-home "$PASEO_HOME" \
+            --dsh-home "$DSH_HOME" \
+            --workspace "$AAID_WORKSPACE" \
+            --agents "${AAID_VENDOR_AGENTS},echo" \
+            --fixture "$AAID_FIXTURE" \
+            --gateway "$AAID_GATEWAY_BASE" \
+            --model "$AAID_GATEWAY_MODEL" > "$AAID_REPORT/prepared.json"
+          node -e "const p = require('$AAID_REPORT/prepared.json'); console.log('prepared:', p.listen, '| providers:', p.providers.join(', '), '| key present:', p.keyPresent)"
 
           # --- sanitised evidence copy of the Paseo config (names only, no values) ---
           cat > "$AAID_BIN/dump-paseo-config.mjs" <<'NODE'
@@ -677,8 +621,11 @@ jobs:
               noResult.push(`${phase.name}: unparsable result line (${cause.message})`)
               continue
             }
-            required += Number(result.required ?? 0)
-            captured += Number(result.captured ?? 0)
+            // The driver reports the pair names as arrays and the counts as numeric
+            // companions; prefer the numbers so a future phase that filters by
+            // `--only` still totals correctly.
+            required += Number.isFinite(result.requiredCount) ? result.requiredCount : asList(result.required).length
+            captured += Number.isFinite(result.capturedCount) ? result.capturedCount : asList(result.captured).length
             missing.push(...asList(result.missing).map((entry) => `${phase.name}: ${entry}`))
             errors.push(...asList(result.errors).map((entry) => `${phase.name}: ${entry}`))
             if (result.safeUrl) safeUrl = String(result.safeUrl)
