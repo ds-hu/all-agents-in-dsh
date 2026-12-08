@@ -27,6 +27,7 @@ import {
   SearchBlock,
   TerminalBlock,
   WebBlock,
+  type CodeToolbarLabels,
   type DiffBlockLabels,
   type DiffHunk,
   type ReadBlockLabels,
@@ -229,43 +230,17 @@ function firstLine(value: string | undefined): string | undefined {
 }
 
 /**
- * Labels of a newer terminal surface than the build types describe.
+ * Compose the code-toolbar labels the read and diff blocks require.
  *
- * Newer DSH adds a status pill for a missing exit code and names each prompt
- * word for assistive technology. The newest primitive CALLS the second one, so a
- * build-time-only label set would throw at render time on such a Host; the extra
- * keys are therefore always supplied, and older primitives ignore them.
- */
-type TerminalLabelsRuntime = TerminalBlockLabels & {
-  /** Status pill text when the call settled without an exit code. */
-  readonly noExitCode?: string
-  /** Accessible name of one prompt word, given its 1-based position. */
-  readonly commandLine?: (index: number) => string
-}
-
-/**
- * Toolbar labels a newer code surface reads.
- *
- * The shared banner of the newer read/diff blocks prefers a language id, then
- * this `Code` label, and names its wrap toggle through the other two. Older
- * primitives never read them, so they are additive only.
- */
-interface ToolbarLabelExtras {
-  /** Fallback banner heading when the content has no language. */
-  readonly codeLabel?: string
-  /** Wrap-toggle label while lines wrap. */
-  readonly wrapLabel?: string
-  /** Wrap-toggle label while lines do not wrap. */
-  readonly unwrapLabel?: string
-}
-
-/**
- * Compose the toolbar extras for one translator.
+ * `ReadBlockLabels` and `DiffBlockLabels` extend the shared code-toolbar contract
+ * in the DSH release this bundles against, so the three labels are required, not
+ * additive: a build that omitted them would compile and then render an empty
+ * toolbar heading.
  *
  * @param t - namespace translator.
- * @returns the additive toolbar labels.
+ * @returns the code-toolbar labels.
  */
-function toolbarExtras(t: ToolViewProps['t']): ToolbarLabelExtras {
+function toolbarExtras(t: ToolViewProps['t']): CodeToolbarLabels {
   return {
     codeLabel: t('tool.code'),
     wrapLabel: t('tool.wrap'),
@@ -274,7 +249,7 @@ function toolbarExtras(t: ToolViewProps['t']): ToolbarLabelExtras {
 }
 
 /** Localized chrome for {@link TerminalBlock}. */
-function terminalLabels(t: ToolViewProps['t']): TerminalLabelsRuntime {
+function terminalLabels(t: ToolViewProps['t']): TerminalBlockLabels {
   return {
     signal: signal => t('tool.signal', { signal }),
     exitCode: code => t('tool.exit', { code }),
@@ -294,7 +269,7 @@ function terminalLabels(t: ToolViewProps['t']): TerminalLabelsRuntime {
 }
 
 /** Localized chrome for {@link ReadBlock}. */
-function readLabels(t: ToolViewProps['t']): ReadBlockLabels & ToolbarLabelExtras {
+function readLabels(t: ToolViewProps['t']): ReadBlockLabels {
   return {
     ...toolbarExtras(t),
     window: (shown, total) => t('tool.window', { shown, total }),
@@ -308,7 +283,7 @@ function readLabels(t: ToolViewProps['t']): ReadBlockLabels & ToolbarLabelExtras
 }
 
 /** Localized chrome for {@link DiffBlock}. */
-function diffLabels(t: ToolViewProps['t']): DiffBlockLabels & ToolbarLabelExtras {
+function diffLabels(t: ToolViewProps['t']): DiffBlockLabels {
   return {
     ...toolbarExtras(t),
     copy: t('tool.copy'),
@@ -317,7 +292,6 @@ function diffLabels(t: ToolViewProps['t']): DiffBlockLabels & ToolbarLabelExtras
     expandAria: hidden => t('tool.expandAria', { count: hidden }),
     collapse: t('tool.collapse'),
     expand: hidden => t('tool.expand', { count: hidden }),
-    files: count => t('tool.files', { count }),
   }
 }
 

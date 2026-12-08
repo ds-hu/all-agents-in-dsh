@@ -17,7 +17,7 @@
  * @module all-agents-in-dsh/client/settings
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Button, Input, StateDot, Switch, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AaidAgentView } from '../shared/api.js'
