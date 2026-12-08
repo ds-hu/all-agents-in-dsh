@@ -20,7 +20,7 @@ import {
   readRemembered,
   watchInheritance,
   writeRemembered,
-} from '../lib/client/inherit-selection.js'
+} from '../lib/shared/inherit-selection.js'
 
 /** A row that is a blank AAID conversation. */
 const blankAaid = { id: 's1', blank: true, projectionValues: { agentPreset: 'aaid' } }
