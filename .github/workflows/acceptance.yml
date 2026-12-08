@@ -463,6 +463,10 @@ jobs:
             '    connectOnStart: true',
             '    showNotices: true',
             '    showPlan: true',
+            // A vendor CLI that hangs without emitting anything would otherwise
+            // hold the DSH turn open for the 15-minute product default; the lane
+            // wants that failure named and bounded.
+            '    turnIdleTimeoutMs: 120000',
             '',
           ].join('\n')
           writeFileSync(join(profileDir, 'cordis.patch.yml'), patch)
@@ -543,6 +547,41 @@ jobs:
           paseo daemon config set daemon.listen "$AAID_PASEO_LISTEN" --home "$PASEO_HOME"
           paseo daemon config get daemon.listen --home "$PASEO_HOME"
           node "$AAID_BIN/dump-paseo-config.mjs" "$AAID_REPORT/paseo-config.json"
+
+      # The vendor CLIs are the one thing the plugin cannot fix, and a hung turn in
+      # the browser only says "no activity". Running each CLI once here, outside
+      # Paseo, is what turns a hang into a readable error before the 20-minute
+      # browser phase starts. Failures are warnings: the run still produces the
+      # screenshots that prove the rest.
+      - name: Smoke-test the vendor CLIs
+        env:
+          AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
+          # The same wiring the daemon will give these CLIs, so the smoke test
+          # exercises the gateway and the generated Codex config, not a different
+          # environment that happens to work.
+          OPENAI_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.AAID_GATEWAY_BASE || 'https://ai.cgxyserver.xyz' }}
+          ANTHROPIC_BASE_URL: ${{ vars.AAID_GATEWAY_BASE || 'https://ai.cgxyserver.xyz' }}
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.AAID_LLM_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.AAID_GATEWAY_MODEL || 'DeepSeek-V4.1-Flash' }}
+        run: |
+          set -uo pipefail
+          smoke() {
+            local name="$1"; shift
+            echo "--- $name ---"
+            if timeout 240 "$@" > "$AAID_REPORT/$name-smoke.out" 2> "$AAID_REPORT/$name-smoke.err"; then
+              echo "$name: ok"
+            else
+              code=$?
+              echo "::warning title=${name}-smoke-failed::codex/claude exited $code when run directly"
+            fi
+            echo "--- $name stdout (head) ---"
+            head -20 "$AAID_REPORT/$name-smoke.out" || true
+            echo "--- $name stderr (head) ---"
+            head -30 "$AAID_REPORT/$name-smoke.err" || true
+          }
+          smoke codex codex exec --skip-git-repo-check --color never "Reply with exactly AAID_SMOKE_OK and nothing else."
+          smoke claude claude -p "Reply with exactly AAID_SMOKE_OK and nothing else."
 
       - name: Start the Paseo daemon
         env:
