@@ -20,6 +20,8 @@
 
 import { randomUUID } from 'node:crypto'
 import { appendPluginRecord } from '@deepseek-ai/dsh-session'
+// Side-effect import: the PluginRecordMap merge that types `appendPluginRecord`.
+import './records.js'
 import type { Session } from '@deepseek-ai/dsh-session'
 import {
   BINDING_RECORD,

@@ -41,17 +41,6 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Diagnose the DSH declaration graph
-        if: always()
-        run: |
-          set -uo pipefail
-          echo "tsc: $(npx tsc --version)"
-          echo "--- host project ---"
-          npx tsc -p tsconfig.json --noEmit; echo "HOST_EXIT=$?"
-          echo "--- client project ---"
-          npx tsc -p tsconfig.client.json --noEmit; echo "CLIENT_EXIT=$?"
-          echo "--- client resolution trace ---"
-          npx tsc -p tsconfig.client.json --noEmit --traceResolution 2>&1 | grep -E "dsh-session" | head -20
       - name: Typecheck (host + client)
         run: npm run typecheck
 

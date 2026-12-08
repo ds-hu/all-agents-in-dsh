@@ -7,11 +7,11 @@
  * structural face plus a module augmentation lets the preset say `ctx.aaid`
  * while keeping the real class private to the Host half.
  *
- * @module all-agents-in-dsh/shared/context
+ * @module all-agents-in-dsh/host/context
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { AaidSessionView, AaidStatusView } from './api.js'
+import type { AaidSessionView, AaidStatusView } from '../shared/api.js'
 
 /** What the preset half is allowed to call. */
 export interface AaidHostFace {

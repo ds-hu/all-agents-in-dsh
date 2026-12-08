@@ -108,16 +108,3 @@ export interface AaidTurnRecord {
   /** Stop reason as Paseo named it (`completed`, `canceled`, `failed`). */
   readonly outcome: 'completed' | 'canceled' | 'failed'
 }
-
-declare module '@deepseek-ai/dsh-session/types' {
-  interface PluginRecordMap {
-    /** Session ↔ external-agent binding, whole-value replace. */
-    'plugin:all-agents-in-dsh/binding': AaidBindingRecord
-    /** External agent's plan snapshot, whole-value replace. */
-    'plugin:all-agents-in-dsh/plan': AaidPlanRecord
-    /** One notice about the external agent or its connection, append-only. */
-    'plugin:all-agents-in-dsh/notice': AaidNoticeRecord
-    /** One completed external turn's usage and outcome. */
-    'plugin:all-agents-in-dsh/turn': AaidTurnRecord
-  }
-}
