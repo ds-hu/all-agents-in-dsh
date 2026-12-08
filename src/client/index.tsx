@@ -26,6 +26,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { AAID_TOOL_NAMES } from '../shared/tools.js'
 import { CONFIG_ENTRY_ID, configFormOf } from './config.js'
+import { mountInheritance } from './inherit-selection.js'
 import { NOTICE_KIND, PLAN_KIND, noticeDefinition, planDefinition } from './kinds.js'
 import { NS, en, zh, type AaidKey } from './locales.js'
 import { NoticeRow } from './notice-row.js'
@@ -61,6 +62,17 @@ export function apply(ctx: Context): void {
 
   const store = new AaidClientStore()
   ctx.effect(() => store.open(), 'all-agents-in-dsh: event stream')
+
+  // A blank AAID conversation inherits the agent and model the person used last
+  // (Paseo parity). Optional: a build without the model-selection plugin keeps the
+  // previous behaviour instead of losing the whole browser half.
+  ctx.effect(
+    () => mountInheritance(ctx, (level, message) => {
+      if (level === 'warn') ctx.logger?.warn?.(`all-agents-in-dsh: ${message}`)
+      else ctx.logger?.info?.(`all-agents-in-dsh: ${message}`)
+    }),
+    'all-agents-in-dsh: inherited model selection',
+  )
 
   // Chat rows exist even without a slot registry, so they register first.
   ctx.effect(() => ctx.uiConversation.events.register(planDefinition), 'all-agents-in-dsh: plan row definition')
