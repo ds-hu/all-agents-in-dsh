@@ -293,29 +293,56 @@ jobs:
             // them here decides the provider wiring instead of guessing, and a
             // missing endpoint becomes evidence rather than a mystery turn failure.
             const capabilities = {}
-            const probe = async (label, path, body, headers) => {
+            // The CLIs stream, so a non-streaming 200 proves nothing: an endpoint
+            // that buffers the whole answer never emits the first event and the turn
+            // hangs until the driver gives up. Probe with `stream: true` and require
+            // one event.
+            const probeStream = async (label, path, body, headers) => {
+              const controller = new AbortController()
+              const timer = setTimeout(() => controller.abort(), 45000)
               try {
-                await request(label, path, { method: 'POST', body: JSON.stringify(body), headers })
-                capabilities[label] = { ok: true }
-                console.log(`${label}: ok`)
+                const response = await fetch(base + path, {
+                  method: 'POST',
+                  body: JSON.stringify({ ...body, stream: true }),
+                  signal: controller.signal,
+                  headers: {
+                    authorization: `Bearer ${key}`,
+                    'content-type': 'application/json',
+                    ...(headers ?? {}),
+                  },
+                })
+                if (!response.ok) {
+                  const text = await response.text()
+                  throw Object.assign(new Error(`${label}: HTTP ${response.status} ${text.slice(0, 200)}`), { status: response.status })
+                }
+                const reader = response.body?.getReader()
+                if (reader === undefined) throw new Error(`${label}: no response body`)
+                const { value } = await reader.read()
+                await reader.cancel().catch(() => undefined)
+                if (value === undefined || value.length === 0) throw new Error(`${label}: stream produced no bytes`)
+                capabilities[label] = { ok: true, streaming: true, firstChunkBytes: value.length }
+                console.log(`${label}: streaming ok (first chunk ${value.length} bytes)`)
               } catch (cause) {
-                capabilities[label] = { ok: false, status: cause.status ?? null, error: String(cause.message).slice(0, 200) }
-                console.log(`${label}: unavailable (${String(cause.message).slice(0, 120)})`)
+                capabilities[label] = { ok: false, streaming: false, status: cause.status ?? null, error: String(cause.message).slice(0, 200) }
+                console.log(`${label}: unavailable (${String(cause.message).slice(0, 140)})`)
+              } finally {
+                clearTimeout(timer)
+                controller.abort()
               }
             }
-            await probe('responses', '/v1/responses', {
+            await probeStream('responses', '/v1/responses', {
               model,
               input: [{ role: 'user', content: [{ type: 'input_text', text: 'ping' }] }],
               max_output_tokens: 16,
-              stream: false,
             })
-            await probe('anthropic', '/v1/messages', {
+            await probeStream('anthropic', '/v1/messages', {
               model,
               max_tokens: 16,
               messages: [{ role: 'user', content: 'ping' }],
             }, { 'x-api-key': key, 'anthropic-version': '2023-06-01' })
 
-            const codexWireApi = capabilities.responses?.ok === true ? 'responses' : 'chat'
+            // Codex speaks either protocol; the gateway's streaming support decides.
+            const codexWireApi = capabilities.responses?.streaming === true ? 'responses' : 'chat'
             appendFileSync(process.env.GITHUB_ENV, `AAID_CODEX_WIRE_API=${codexWireApi}\n`)
             console.log(`codex wire api: ${codexWireApi}`)
             if (capabilities.anthropic?.ok !== true) {

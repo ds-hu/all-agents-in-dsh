@@ -192,6 +192,7 @@ Environment read by the driver (all optional):
 | --- | --- |
 | `AAID_WORKSPACE` | workspace the agents write in (default `dist-acceptance-workspace`) |
 | `AAID_GATEWAY_MODEL` | preferred model row in the picker |
+| `AAID_TURN_SETTLE_MS` | hard bound on one turn's settle wait (default `90000`); a turn that misses it is stopped and fails that capability only |
 | `GITHUB_RUN_ID` / `GITHUB_RUN_ATTEMPT` / `GITHUB_SHA` / `GITHUB_WORKFLOW` | meta provenance |
 | `AAID_DSH_VERSION` / `AAID_PASEO_VERSION` / `AAID_PLUGIN_VERSION` / `AAID_CODEX_VERSION` / `AAID_CLAUDE_CODE_VERSION` | meta `versions` |
 | `AAID_GATEWAY_BASE` / `AAID_GATEWAY_MODEL` | meta `gateway` |
@@ -206,7 +207,8 @@ Environment read by the driver (all optional):
   file, runId/attempt/sha/workflow, `capturedAt`, `durationMs`, `versions`,
   `gateway`, `viewport`, `safeUrl` (token masked), `selectors {root, assert}`,
   `assertions[] {kind, target, value, ok, required}`, `dismissed[]` (overlay
-  titles closed for this shot), `ok`, `skipped`, `error`.
+  titles closed for this shot), `turn {status, settled, runningSeen, notice}`
+  (the turn behind this shot, when there was one), `ok`, `skipped`, `error`.
 * `<out>/index.json` — merged manifest. **It is merged, not overwritten**: phase B
   runs in a second process and the index keeps phase A's entries (`entries` keyed
   by shot id, this run wins), a `runs[]` history, a cumulative `summary`, and a
@@ -252,15 +254,18 @@ timeout. `overlays.mjs` exists so that no capability can be blamed for it:
   container's top-left corner (the centre is the card), then a close/× control
   inside the card, re-probing after each attempt. It never clicks a primary
   button, so it cannot sign in, submit, or delete anything.
-* The driver calls it via `ensureNoBlockingOverlay(page, run, where)` **only at
-  entry points**: app load, first-run dismissal, app-ready, new session, workspace
-  chooser, preset menu, model menu, prompt send, Plugins panel, bundle detail,
-  plugin-list back-navigation, sidebar row visits, and sidebar-row waiting. When
-  the page is clear this costs one `evaluate`.
+* The driver calls it via `quiescePage(page, run, where)` **only at entry
+  points** (app load uses `ensureNoBlockingOverlay` directly): first-run
+  dismissal, app-ready, new session, workspace chooser, preset menu, model menu,
+  prompt send, Plugins panel, bundle detail, plugin-list back-navigation, sidebar
+  row visits, and sidebar-row waiting — and after **every** capability. When the
+  page is clean this costs one badge read, one menu check and one `evaluate`.
 * Each new title is logged once as `[aaid-acceptance] dismissed overlay: <title>`
   and lands in `.meta/<shot>.json` `dismissed[]` and in `index.json`
-  (`entries[].dismissed`, top-level `dismissed[]`, `latestRun.dismissed`). A run
-  that needed dismissals is valid evidence, but the evidence says so.
+  (`entries[].dismissed`, top-level `dismissed[]`, `latestRun.dismissed`). The
+  same applies to `turn` (see §4c): `entries[].turn` carries the badge status and
+  failure notice of the turn behind that shot. A run that needed dismissals is
+  valid evidence, but the evidence says so.
 * If an overlay survives all attempts the driver throws
   `overlay-blocked: <title>; intercepted: <text> (at <where>)` — immediately, not
   twenty seconds later on an unrelated click.
@@ -274,11 +279,46 @@ first-run dialog is never opened; the helper is the safety net for every other
 modal.
 
 The Plugins panel is entered the way a user does it (sidebar 插件 button), then the
-driver waits for `[data-slot="plugins.tab"]` and the manager page root, naming the
-step that timed out (`plugins panel: <step> did not appear within Ns`). The
-dashboard shot waits for `[data-row-key^="session:"]` to become non-empty
-(creating a session if the sidebar really has none) instead of asserting on an
-empty sidebar.
+driver waits for the manager page surface (`section[data-plugin-panel]`) and our
+bundle's installed card (`[data-plugin-package="all-agents-in-dsh"]`), naming the
+step that timed out (`plugins panel: <step> did not appear within Ns`).
+`[data-slot="plugins.tab"]` is **not** an anchor: it is a list slot for tabs other
+plugins contribute, rendered only when the manager is off its installed tab and a
+contributed tab exists (`PluginManagerPage.tsx:1757`), so it is legitimately
+absent on a stock profile. The driver records whether the strip happened to mount
+as a non-fatal assertion and never waits on it. The dashboard shot waits for
+`[data-row-key^="session:"]` to become non-empty (creating a session if the
+sidebar really has none) instead of asserting on an empty sidebar.
+
+---
+
+## 4c. Turn hygiene and failure attribution
+
+One hung vendor turn used to poison the next four capabilities: the composer never
+re-enabled, the next prompt timed out, and a menu left open made the following
+session setup fail. The driver now treats turn state as part of each capability's
+preconditions and epilogue:
+
+* `quiescePage(page, run, where)` runs before every interaction that starts a
+  capability (new session, workspace chooser, preset menu, model menu, prompt
+  send, Plugins panel, bundle detail, plugin-list back, sidebar rows) and after
+  **every** capability, success or failure. It stops a live turn with the
+  composer's stop control and waits ≤20 s for `idle`, closes an open
+  menu/listbox with Escape, then clears blocking overlays. On a clean page it is
+  one badge read, one menu visibility check and the overlay probe.
+* `settleTurn` is hard-bounded at 90 s (`TURN_SETTLE_MS`) regardless of the
+  per-capability timeout. A turn that does not settle is stopped, menus are
+  closed, and the capability fails on `turn settled` instead of leaving the page
+  busy — the failure stays in that capability.
+* The turn's own reason is recorded: `settleTurn` reads the last
+  `[data-aad-notice][data-aad-notice-level="error"]` row after settling and only
+  reports it when it differs from the notice present when the prompt was sent
+  (so an older failure in the same session is not blamed on the new turn). The
+  result is `turn: {status, settled, runningSeen, notice, at}` in
+  `.meta/<shot>.json` and in `index.json` entries, and a failing capability's
+  `error`/`errors[]` string becomes `… ; turn failed: <notice>` (for
+  `agent.error`, the outage notice is the expected evidence, so it is recorded in
+  `turn.notice` without an error-map entry).
 
 ---
 
@@ -350,5 +390,6 @@ packages ship only as build-time bundles):
 | `agent.error` missing | daemon was still reachable during phase B | stop it with `paseo daemon stop --force` and re-run phase B |
 | marker missing but text exists | the agent answered something else | the prompt and marker live in the matrix; adjust there, never in the driver |
 | codex permission card never appears | the codex provider ran without the read-only/`on-request` options (the workflow's own config writer does not set them) | call `scripts/ci/prepare-home.mjs` for provider config instead of duplicating it in the workflow |
+| `… ; turn failed: <notice>` | the turn behind this shot failed on the page; the notice is the vendor/Host reason (e.g. a 401), the badge status is in `meta.turn` | read `turn.notice` in the meta; the capability failed on its own turn, and the driver stopped/cleared the page so the next capability still starts from idle |
 | `overlay-blocked: <title>; intercepted: <text>` | a modal survived Escape + mask click + close, and the driver aborted the capability instead of letting a click time out | the failure PNG shows the modal; fix the profile/config that opens it, or extend `overlays.mjs` for its close path |
 | `no AAID_ACCEPTANCE_RESULT line` | the driver crashed before the summary | the tail of the log has the redacted stack; the index may still hold earlier entries |

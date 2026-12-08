@@ -127,7 +127,13 @@ export const P1 = {
   questionCard: '[data-question-key]',
   /** Plugins panel page root (`dsh-client-ui-plugin-manager`). */
   pluginPanel: '[data-plugin-panel]',
-  /** `plugins.tab` list declared by the manager page. */
+  /**
+   * `plugins.tab` list declared by the manager page. This is a LIST slot other
+   * plugins contribute tabs to (`PluginManagerPage.tsx:1757` renders it only off
+   * the installed tab and only when a contributed tab exists), so it is absent on
+   * a stock profile: the driver records it as optional evidence and anchors the
+   * plugin-settings capability on `pluginPanel` + the bundle card instead.
+   */
   pluginsTab: '[data-slot="plugins.tab"]',
   /** Keyed bundle config page inside a bundle's detail view. */
   pluginsBundleConfig: '[data-slot="plugins.bundle.config"]',

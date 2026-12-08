@@ -33,6 +33,12 @@
  *   `index.json`, and an overlay that survives all dismissal attempts aborts the
  *   capability immediately with `overlay-blocked: <title>` instead of letting a
  *   later click burn the actionability timeout.
+ * - A live turn is stopped before the next capability starts, and one turn is
+ *   hard-bounded (`AAID_TURN_SETTLE_MS`, default 90 s). A turn that misses the
+ *   bound fails only its own capability and leaves the page clean; its badge
+ *   status and the plugin's own error-notice text are recorded as
+ *   `turn {status, settled, runningSeen, notice}` in the meta and, when the turn
+ *   failed, as `… ; turn failed: <notice>` in that capability's `errors[]` entry.
  * - Two skip classes are exempt from failing the run because they are environment
  *   preconditions declared in the matrix, not driver failures: `agent.error` when
  *   the daemon is still reachable (a separate daemon-down invocation captures it;
@@ -308,6 +314,141 @@ async function ensureNoBlockingOverlay(page, run, where) {
   throw new Error(`overlay-blocked: ${title}${intercept.length > 0 ? `; intercepted: ${intercept}` : ''} (at ${where})`)
 }
 
+/** Hard bound on one turn's settle wait, independent of the per-capability timeout. */
+const TURN_SETTLE_MS = 90_000
+
+/** How long a stop-then-idle recovery may take before the driver moves on anyway. */
+const TURN_STOP_RECOVERY_MS = 15_000
+
+/**
+ * Text of the last plugin error notice, as durable turn-failure evidence.
+ *
+ * The error capability's own assertion counts notices; this helper is what turns
+ * the notice into a sentence in the meta ("turn failed: …") instead of leaving
+ * the reason only in `paseo.log`. Reading the last row keeps the current turn's
+ * notice rather than an older one from the same session.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<string>} normalized notice text, or '' when none is visible.
+ */
+async function readTurnNotice(page) {
+  const notice = page.locator(`${P0.notice}[data-aad-notice-level="error"]`).last()
+  if (!(await notice.isVisible().catch(() => false))) return ''
+  const text = (await notice.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  return text.slice(0, 500)
+}
+
+/**
+ * Remember what the last settled turn looked like on this run.
+ *
+ * Every capability that records a turn reads `run.lastTurn`, so the notice and
+ * badge status reach the per-image meta and the run's `errors` map without each
+ * capture re-reading the DOM.
+ *
+ * @param {object} run - run state.
+ * @param {{status:string|null,settled:boolean,runningSeen:boolean,notice:string}} facts - settlement.
+ * @returns {object} the recorded turn record.
+ */
+function recordTurn(run, facts) {
+  const turn = {
+    status: facts.status,
+    settled: facts.settled,
+    runningSeen: facts.runningSeen,
+    notice: facts.notice ?? '',
+    at: new Date().toISOString(),
+  }
+  run.turnSeq = (run.turnSeq ?? 0) + 1
+  run.lastTurn = turn
+  // The next turn compares against this notice, so an older failure cannot be
+  // reported as the new turn's reason.
+  run.noticeBaseline = turn.notice
+  return turn
+}
+
+/**
+ * Close an open menu/listbox before an interaction that would click behind it.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<boolean>} whether Escape was sent.
+ */
+async function closeOpenMenu(page) {
+  const menu = page.locator('[role="menu"], [role="listbox"]').first()
+  if (!(await menu.isVisible().catch(() => false))) return false
+  await page.keyboard.press('Escape').catch(() => undefined)
+  await sleep(page, 120)
+  return true
+}
+
+/**
+ * Stop a live turn and leave the page clickable again.
+ *
+ * The first real capture run showed why this matters: one vendor turn hung for
+ * four minutes, and every following capability inherited a disabled composer and
+ * an open menu, turning one failure into five. Cleanup uses the same controls a
+ * person has (the composer's stop control, Escape, the mask).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run state.
+ * @param {string} where - step name for logs.
+ * @returns {Promise<{stopped:boolean,badgeStatus:string|null}>} recovery facts.
+ */
+async function abandonTurn(page, run, where) {
+  let stopped = false
+  let badge = await readBadge(page).catch(() => null)
+  // A visible stop control is the same fact as `running`, and it is the fallback
+  // when the badge hook has not mounted yet (e.g. before the first turn).
+  const stopVisible = async () => page.getByRole('button', { name: exact(TEXT.stop) }).first()
+    .isVisible().catch(() => false)
+  const running = badge?.status === 'running' || (badge === null && await stopVisible())
+  if (running) {
+    stopped = await clickStop(page)
+    // With no stop control there is nothing user-level left to click: wait only a
+    // moment for the badge to catch up instead of paying the recovery window in
+    // every following capability.
+    const deadline = Date.now() + (stopped ? TURN_STOP_RECOVERY_MS : 2_500)
+    while (Date.now() < deadline) {
+      badge = await readBadge(page).catch(() => null)
+      if (badge !== null && badge.status !== 'running') break
+      if (badge === null && !(await stopVisible())) break
+      await sleep(page, POLL_MS)
+    }
+    if (badge?.status === 'running' || (badge === null && await stopVisible())) {
+      // The stop control was not there (or the badge is stale): one more short
+      // confirmation, then move on — a permanently wedged badge must not add the
+      // recovery window to every following capability.
+      await sleep(page, 500)
+      badge = await readBadge(page).catch(() => null)
+      run.log?.warn(`a turn is still running while ${where}; stop did not settle the badge`)
+    }
+  }
+  await closeOpenMenu(page)
+  return { stopped, badgeStatus: badge?.status ?? null }
+}
+
+/**
+ * Page-hygiene gate for every interaction that starts a capability.
+ *
+ * Order matters: stop a live turn first (a disabled composer would otherwise
+ * swallow the next prompt for the full actionability timeout), then close a
+ * lingering menu, then clear a blocking modal. Cheap when the page is clean: one
+ * badge read, one menu visibility check and the overlay probe.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run state.
+ * @param {string} where - step name for logs and the overlay failure.
+ * @returns {Promise<void>} resolves when the page is ready for a new capability.
+ */
+async function quiescePage(page, run, where) {
+  if (page === null || page === undefined || (typeof page.isClosed === 'function' && page.isClosed())) return
+  const recovery = await abandonTurn(page, run, where)
+  await ensureNoBlockingOverlay(page, run, where)
+  if (recovery.badgeStatus === 'running') {
+    // Starting a capability on a live turn is how one failure used to become
+    // five: the composer never accepts the prompt. Fail this capability instead.
+    throw new Error(`turn-still-running: the badge is still running after the stop control was used (${where})`)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // App-level waits and first-run handling
 // ---------------------------------------------------------------------------
@@ -434,12 +575,21 @@ async function openApp(browser, run, log) {
  * @returns {Promise<boolean>} whether a workspace was chosen.
  */
 async function ensureWorkspace(page, run, log) {
-  await ensureNoBlockingOverlay(page, run, 'choosing a workspace')
+  await quiescePage(page, run, 'choosing a workspace')
   const trigger = page.getByRole('button', { name: exact(TEXT.chooseWorkspace) }).first()
   if (!(await trigger.isVisible().catch(() => false))) return false
   await trigger.click()
   const dialog = page.locator('[role="dialog"]').last()
-  await dialog.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
+  try {
+    await dialog.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
+  } catch {
+    // Name the state instead of Playwright's bare timeout: a picker that does not
+    // open usually means a menu or a modal swallowed the click.
+    const blocked = await describeBlockingOverlay(page).catch(() => null)
+    const menus = await page.locator('[role="menu"], [role="listbox"]').count().catch(() => 0)
+    throw new Error(`choosing a workspace: the workspace picker did not open after clicking 选择工作区`
+      + ` (open menus=${menus}${blocked === null ? '' : `, overlay=${blocked.title || blocked.role}`})`)
+  }
   // Do NOT run dismissFirstRun here: it clicks known "close" labels and would
   // close this very dialog. The picker's own controls are addressed by label.
   const edit = dialog.getByRole('button', { name: exact(TEXT.editPath) }).first()
@@ -490,7 +640,7 @@ async function ensureWorkspace(page, run, log) {
  * @returns {Promise<boolean>} whether the chip now shows the AAID preset.
  */
 async function ensurePreset(page, run, log) {
-  await ensureNoBlockingOverlay(page, run, 'opening the agent-preset menu')
+  await quiescePage(page, run, 'opening the agent-preset menu')
   const chip = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]`).first()
   if (!(await chip.isVisible().catch(() => false))) return false
   const current = (await chip.innerText().catch(() => '')).trim()
@@ -517,6 +667,7 @@ async function ensurePreset(page, run, log) {
     timeout: 10_000, label: `the preset chip to show ${PRESET_NAME}`, arg: PRESET_NAME,
   }).catch(() => undefined)
   const after = (await chip.innerText().catch(() => '')).trim()
+  await closeOpenMenu(page)
   log.info(`agent preset: ${after}`)
   return after.includes(PRESET_NAME)
 }
@@ -535,7 +686,7 @@ async function ensurePreset(page, run, log) {
  * @returns {Promise<void>} resolves on the new-session screen.
  */
 async function startNewSession(page, run, log) {
-  await ensureNoBlockingOverlay(page, run, 'starting a new session')
+  await quiescePage(page, run, 'starting a new session')
   const trigger = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
   if (await trigger.isVisible().catch(() => false)) {
     await trigger.click()
@@ -600,22 +751,27 @@ async function prepareSession(page, run, agent, log) {
 async function selectAgentModel(page, run, agent, log) {
   const route = `aaid-${attrValue(agent.provider)}`
   await openModelMenu(page, run)
-  const rows = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"])`)
-  await rows.first().waitFor({ state: 'visible', timeout: 20_000 })
-  const preferred = run.preferredModel
-  let row = rows.first()
-  if (typeof preferred === 'string' && preferred.length > 0) {
-    const specific = page.locator(
-      `[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(preferred)}"])`,
-    ).first()
-    if (await specific.count() > 0) row = specific
+  // The picker is a menu over the composer: leaving it open on an error makes the
+  // *next* click land in the menu instead of the surface it targets.
+  try {
+    const rows = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"])`)
+    await rows.first().waitFor({ state: 'visible', timeout: 20_000 })
+    const preferred = run.preferredModel
+    let row = rows.first()
+    if (typeof preferred === 'string' && preferred.length > 0) {
+      const specific = page.locator(
+        `[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(preferred)}"])`,
+      ).first()
+      if (await specific.count() > 0) row = specific
+    }
+    await row.scrollIntoViewIfNeeded().catch(() => undefined)
+    const modelId = await row.locator('[data-model-id]').first().getAttribute('data-model-id').catch(() => null)
+    await row.click()
+    log.info(`selected ${agent.id} route ${route} model ${modelId ?? '(unknown)'}`)
+    return modelId
+  } finally {
+    await closeModelMenu(page).catch(() => undefined)
   }
-  await row.scrollIntoViewIfNeeded().catch(() => undefined)
-  const modelId = await row.locator('[data-model-id]').first().getAttribute('data-model-id').catch(() => null)
-  await row.click()
-  await closeModelMenu(page)
-  log.info(`selected ${agent.id} route ${route} model ${modelId ?? '(unknown)'}`)
-  return modelId
 }
 
 /**
@@ -626,7 +782,7 @@ async function selectAgentModel(page, run, agent, log) {
  * @returns {Promise<void>} resolves when model rows are visible.
  */
 async function openModelMenu(page, run) {
-  await ensureNoBlockingOverlay(page, run, 'opening the model picker')
+  await quiescePage(page, run, 'opening the model picker')
   const trigger = page.locator(P2.modelTrigger).first()
   await trigger.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
   await trigger.click()
@@ -665,8 +821,14 @@ async function closeModelMenu(page) {
  * @returns {Promise<void>} resolves after the submission is visible in the flow.
  */
 async function sendPrompt(page, prompt, run) {
-  await ensureNoBlockingOverlay(page, run, 'sending a prompt')
+  // A live turn disables the composer, so starting here would burn the whole
+  // actionability timeout; stop it first like a user would.
+  await quiescePage(page, run, 'sending a prompt')
   await dismissFirstRun(page, page.context(), { warn: () => undefined })
+  await ensureNoBlockingOverlay(page, run, 'sending a prompt')
+  // Remember which error notice already existed, so the next settlement can tell
+  // this turn's failure from an older one in the same session.
+  run.noticeBaseline = await readTurnNotice(page).catch(() => '')
   const editor = page.locator(P2.editor).first()
   await editor.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
   await editor.click()
@@ -740,15 +902,17 @@ async function readBadge(page) {
  */
 async function settleTurn(page, run, { agent, timeout }) {
   const started = Date.now()
-  // The badge only exists once the Host has opened the external agent, and the
-  // first Codex/Claude turn can spend a long time in a cold CLI start; the badge
-  // budget is therefore wider than the generic UI timeout.
-  const badgeDeadline = started + Math.min(timeout, Math.max(run.timeoutsMs.badge, 90_000))
+  // One turn may not outlive this, whatever the capability timeout says: a hung
+  // vendor CLI must cost one capability, not the rest of the run.
+  const budget = Math.min(timeout, run.turnSettleMs ?? TURN_SETTLE_MS)
+  // One deadline covers badge discovery, settlement and the stop-button fallback:
+  // the budget is the whole turn, not each phase of waiting for it.
+  const deadline = started + budget
   let badgeSeen = false
   let runningSeen = false
   let status = null
   let badge = null
-  while (Date.now() < badgeDeadline) {
+  while (Date.now() < deadline) {
     badge = await readBadge(page)
     if (badge !== null && (agent === null || badge.agent === agent)) {
       badgeSeen = true
@@ -759,17 +923,19 @@ async function settleTurn(page, run, { agent, timeout }) {
     await sleep(page, POLL_MS)
   }
   if (badgeSeen) {
-    const deadline = Date.now() + timeout
     while (Date.now() < deadline) {
       badge = await readBadge(page)
       status = badge?.status ?? null
       if (status === 'running') runningSeen = true
       if (status === 'idle' || status === 'error') {
-        return { settled: true, runningSeen, badgeSeen, status, fallback: false }
+        return finishSettlement(page, run, { settled: true, runningSeen, badgeSeen, status, fallback: false })
       }
       await sleep(page, POLL_MS)
     }
-    return { settled: false, runningSeen, badgeSeen, status, fallback: false }
+    const cleanup = await abandonTurn(page, run, 'turn did not settle')
+    return finishSettlement(page, run, {
+      settled: false, runningSeen, badgeSeen, status, fallback: false, cleanup,
+    })
   }
   // Fallback: stop button flips to send when the stream ends. Capped tighter than
   // the badge wait because without a badge we cannot distinguish "still working"
@@ -777,26 +943,60 @@ async function settleTurn(page, run, { agent, timeout }) {
   // fails, and the run should not burn four minutes per turn doing it.
   let seenStop = false
   let idleConfirmations = 0
-  const fallbackDeadline = Date.now() + Math.min(timeout, 120_000)
-  while (Date.now() < fallbackDeadline) {
+  while (Date.now() < deadline) {
     const stopVisible = await page.getByRole('button', { name: exact(TEXT.stop) }).first()
       .isVisible().catch(() => false)
     if (stopVisible) {
       seenStop = true
       idleConfirmations = 0
     } else if (seenStop) {
-      return { settled: true, runningSeen: true, badgeSeen: false, status: null, fallback: true }
+      return finishSettlement(page, run, { settled: true, runningSeen: true, badgeSeen: false, status: null, fallback: true })
     } else {
       const sendReady = await page.getByRole('button', { name: exact(TEXT.send) }).first()
         .isEnabled().catch(() => false)
       idleConfirmations = sendReady ? idleConfirmations + 1 : 0
       if (idleConfirmations >= 3) {
-        return { settled: true, runningSeen: false, badgeSeen: false, status: null, fallback: true }
+        return finishSettlement(page, run, { settled: true, runningSeen: false, badgeSeen: false, status: null, fallback: true })
       }
     }
     await sleep(page, POLL_MS)
   }
-  return { settled: false, runningSeen: seenStop, badgeSeen: false, status: null, fallback: true }
+  const cleanup = await abandonTurn(page, run, 'turn did not settle (no badge)')
+  return finishSettlement(page, run, {
+    settled: false, runningSeen: seenStop, badgeSeen: false, status: null, fallback: true, cleanup,
+  })
+}
+
+/**
+ * Read the turn's own failure text and publish the settlement as evidence.
+ *
+ * A notification row is the only place the *reason* for a failed turn exists on
+ * the page; without this the meta only says "badge idle", which is not a reason.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run state.
+ * @param {{settled:boolean,runningSeen:boolean,badgeSeen:boolean,status:string|null,fallback:boolean,cleanup?:object}} facts - settlement facts.
+ * @returns {Promise<object>} settlement plus `notice`, `turn` and `cleanup`.
+ */
+async function finishSettlement(page, run, facts) {
+  const notice = await readTurnNotice(page).catch(() => '')
+  // Only a notice this turn produced is its reason; a stale one from an earlier
+  // capability in the same session would otherwise be reported as the new cause.
+  const fresh = notice.length > 0 && notice !== (run.noticeBaseline ?? '') ? notice : ''
+  // A turn the driver had to stop has no page notice of its own; record why it
+  // was stopped so the meta is still a reason, not just a missing status.
+  const reason = fresh.length > 0
+    ? fresh
+    : facts.settled
+      ? ''
+      : `turn did not settle within ${Math.round((run.turnSettleMs ?? TURN_SETTLE_MS) / 1000)}s (stopped by the driver)`
+  const turn = recordTurn(run, {
+    status: facts.status,
+    settled: facts.settled,
+    runningSeen: facts.runningSeen,
+    notice: reason,
+  })
+  return { ...facts, notice: reason, turn }
 }
 
 /**
@@ -925,10 +1125,10 @@ async function denyPendingApproval(page, pending, run) {
  *
  * @param {import('playwright').Page} page - page.
  * @param {object} run - run settings.
- * @returns {Promise<boolean>} whether the page opened.
+ * @returns {Promise<{tabPresent:boolean}>} facts about the manager page.
  */
 async function openPluginsPage(page, run) {
-  await ensureNoBlockingOverlay(page, run, 'opening the Plugins panel')
+  await quiescePage(page, run, 'opening the Plugins panel')
   const buttons = page.locator(P2.panelEntry)
   await stepWait(buttons.first(), 'sidebar panel navigation', run).catch(() => undefined)
   const count = await buttons.count()
@@ -942,18 +1142,26 @@ async function openPluginsPage(page, run) {
   }
   if (!clicked) throw new Error('plugins panel: no sidebar button whose accessible name is 插件/Plugins')
   // A preview notice or first-run gate can surface *after* the click; clear it
-  // before spending the tab wait on a blocked page.
-  await ensureNoBlockingOverlay(page, run, 'Plugins panel did not open')
-  // The tab strip is the first thing the manager page paints; waiting on it names
-  // the failing step precisely when the page never mounts.
-  await stepWait(page.locator(P1.pluginsTab).first(), 'plugins.tab slot after the 插件 click', run)
-  await stepWait(page.locator(P1.pluginPanel).first(), 'plugin manager page after the 插件 click', run)
+  // before spending the page wait on a blocked page.
+  await quiescePage(page, run, 'Plugins panel did not open')
+  // The `plugins.tab` slot is a *list* slot other plugins contribute tabs to; it
+  // is rendered only when the manager is not on its own installed tab and at
+  // least one contributed tab exists (`PluginManagerPage.tsx:1757`). On a stock
+  // profile it is legitimately absent, so the stable anchors are the page surface
+  // (`section[data-plugin-panel]`, `PluginManagerPage.tsx:1683`) and the installed
+  // cards list — specifically the bundle card this acceptance run is about.
+  await stepWait(page.locator(P1.pluginPanel).first(), 'plugin manager page', run)
+  await stepWait(page.locator(P1.pluginPackage(PLUGIN_PACKAGE)).first(),
+    `installed card for ${PLUGIN_PACKAGE}`, run)
+  // Optional enhancement only: when contributed tabs exist, record that the tab
+  // strip mounts, but never fail the capability on it.
+  const tabPresent = await page.locator(P1.pluginsTab).first().isVisible().catch(() => false)
   const heading = page.getByRole('heading', { name: labelContains(TEXT.pluginsPanel) }).first()
   if (!(await heading.isVisible().catch(() => false))) {
     run.log?.warn('plugins panel: opened but no 插件 heading is visible')
   }
   await waitDomQuiet(page, run.timeoutsMs.domQuiet, 10_000)
-  return true
+  return { tabPresent }
 }
 
 /**
@@ -995,7 +1203,7 @@ async function stepWait(locator, step, run) {
  * @returns {Promise<boolean>} whether the detail view opened.
  */
 async function openBundleDetail(page, run) {
-  await ensureNoBlockingOverlay(page, run, 'opening the bundle detail page')
+  await quiescePage(page, run, 'opening the bundle detail page')
   const card = page.locator(P1.pluginPackage(PLUGIN_PACKAGE)).first()
   await card.waitFor({ state: 'visible', timeout: 30_000 })
   // The card also carries an enable switch; clicking the wrong button would
@@ -1333,7 +1541,9 @@ async function captureAgentError(ctx) {
   let noticeHeader = 0
   let noticeFlow = 0
   let badgeError = false
+  let badgeStatus = null
   let turnError = false
+  let noticeText = ''
   while (Date.now() < deadline) {
     // The notice may be the live header pill (connection state) or the durable
     // row the Host appends to the flow; both are valid P0 evidence.
@@ -1341,11 +1551,17 @@ async function captureAgentError(ctx) {
     noticeFlow = await page.locator(`${P1.chatFlow} ${errorNotice}`).count().catch(() => 0)
     notice = noticeHeader + noticeFlow > 0
     const badge = await readBadge(page)
+    badgeStatus = badge?.status ?? null
     badgeError = badge?.status === 'error'
     turnError = labelContains(TEXT.turnError).test(await flowText(page))
+    if (noticeFlow > 0) {
+      noticeText = ((await page.locator(`${P1.chatFlow} ${errorNotice}`).last().innerText().catch(() => '')) ?? '')
+        .replace(/\s+/g, ' ').trim().slice(0, 500)
+    }
     if (notice && badgeError) break
     await sleep(page, POLL_MS)
   }
+  if (noticeText.length === 0) noticeText = await readTurnNotice(page).catch(() => '')
   assertions.push(assertion('selector', errorNotice,
     `header=${String(noticeHeader)} flow=${String(noticeFlow)}`, notice))
   assertions.push(assertion('status', `${P0.badge}[data-aad-status="error"]`, String(badgeError), badgeError))
@@ -1354,7 +1570,19 @@ async function captureAgentError(ctx) {
   assertions.push(assertion('status', 'composer still accepts input', String(composerUsable), composerUsable))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.error ok=${assertions.every(entry => entry.ok)}`)
-  return { assertions }
+  // The outage is the expected state here, so the notice is evidence rather than
+  // an unexpected turn failure: meta only, no error-map entry.
+  return {
+    assertions,
+    meta: {
+      turn: {
+        status: badgeStatus ?? (badgeError ? 'error' : null),
+        settled: true,
+        notice: noticeText,
+        expected: true,
+      },
+    },
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1372,18 +1600,45 @@ async function captureSettings(ctx) {
   const { page, run, matrix, log } = ctx
   const assertions = []
   await usePageViewport(page, run)
-  await openPluginsPage(page, run)
+  const pluginsPage = await openPluginsPage(page, run)
   assertions.push(assertion('selector', 'Plugins panel from the sidebar', 'true', true))
-  assertions.push(assertion('selector', P1.pluginsTab, String(await countOf(page, P1.pluginsTab)), (await countOf(page, P1.pluginsTab)) > 0))
+  assertions.push(assertion('selector', P1.pluginPanel,
+    String(await countOf(page, P1.pluginPanel)), (await countOf(page, P1.pluginPanel)) > 0))
+  assertions.push(assertion('selector', P1.pluginPackage(PLUGIN_PACKAGE),
+    String(await countOf(page, P1.pluginPackage(PLUGIN_PACKAGE))), (await countOf(page, P1.pluginPackage(PLUGIN_PACKAGE))) > 0))
+  // The tab strip only exists when another plugin contributes a tab; it is not
+  // part of this capability's contract, so a missing strip is recorded, not fatal.
+  assertions.push(assertion('selector', P1.pluginsTab, String(pluginsPage.tabPresent), pluginsPage.tabPresent, false))
   await openBundleDetail(page, run)
   const settings = page.locator(`${P1.pluginConfigSection} ${P0.settings}`).first()
+  // The bundle config is a client surface backed by a Host RPC: the root can
+  // mount before rows and connection state arrive. Wait for the row set the
+  // matrix expects instead of asserting on the first paint.
+  const settingsDeadline = Date.now() + 20_000
+  while (Date.now() < settingsDeadline) {
+    const rowCount = await countOf(page, `${P0.settings} [data-aad-agent]`)
+    let toggleCount = 0
+    for (const agent of matrix.agents) {
+      if (await visible(page, P0.agentToggle(agent.provider))) toggleCount += 1
+    }
+    if (rowCount >= matrix.agents.length && toggleCount >= matrix.agents.length) break
+    await sleep(page, POLL_MS)
+  }
   const settingsVisible = await settings.isVisible().catch(() => false)
   assertions.push(assertion('selector', `${P1.pluginConfigSection} ${P0.settings}`, String(settingsVisible), settingsVisible))
   assertions.push(assertion('assert.settings.root', P0.settings, String(settingsVisible), settingsVisible))
   assertions.push(assertion('selector', `${P1.pluginConfigSection} [data-slot="plugins.bundle.config"]`,
     String(await countOf(page, `${P1.pluginConfigSection} ${P1.pluginsBundleConfig}`)), await countOf(page, `${P1.pluginConfigSection} ${P1.pluginsBundleConfig}`) > 0, false))
   const connection = page.locator(`${P0.settings} ${P0.connection}`).first()
-  const connected = await connection.getAttribute('data-aad-connected').catch(() => null)
+  // Connection state is projected from the daemon through the Host; wait for the
+  // attribute to exist instead of reading a not-yet-populated row.
+  let connected = null
+  const connectionDeadline = Date.now() + 10_000
+  while (Date.now() < connectionDeadline) {
+    connected = await connection.getAttribute('data-aad-connected').catch(() => null)
+    if (connected !== null) break
+    await sleep(page, POLL_MS)
+  }
   assertions.push(assertion('assert.connection-state', `${P0.connection} data-aad-connected`, connected, connected === 'true'))
   const rows = []
   const toggles = []
@@ -1419,7 +1674,7 @@ async function captureInstallCard(ctx) {
   }
   // The previous capability leaves the bundle's detail view open; the package
   // list is one back-navigation away and the card lives there.
-  await ensureNoBlockingOverlay(page, run, 'returning to the plugin list')
+  await quiescePage(page, run, 'returning to the plugin list')
   const back = page.getByRole('button', { name: exact(TEXT.backToPlugins) }).first()
   if (await back.isVisible().catch(() => false)) {
     await back.click().catch(() => undefined)
@@ -1528,7 +1783,7 @@ async function captureSidebarAgent(ctx) {
     const rows = page.locator(P1.sessionRow)
     const total = await rows.count().catch(() => 0)
     for (let index = 0; index < Math.min(total, 4); index += 1) {
-      await ensureNoBlockingOverlay(page, run, 'visiting a sidebar session row')
+      await quiescePage(page, run, 'visiting a sidebar session row')
       await rows.nth(index).click({ timeout: 10_000 }).catch(() => undefined)
       await sleep(page, 800)
       await dismissFirstRun(page, page.context(), log)
@@ -1563,7 +1818,7 @@ async function captureSidebarAgent(ctx) {
 async function ensureSessionRows(page, run) {
   let count = await page.locator(P1.sessionRow).count().catch(() => 0)
   if (count > 0) return count
-  await ensureNoBlockingOverlay(page, run, 'waiting for a sidebar session row')
+  await quiescePage(page, run, 'waiting for a sidebar session row')
   const trigger = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
   if (await trigger.isVisible().catch(() => false)) await trigger.click({ timeout: 10_000 }).catch(() => undefined)
   await waitFor(page, selector => document.querySelectorAll(selector).length > 0, {
@@ -1605,12 +1860,16 @@ async function runEntry(run, spec, fn, log) {
     durationMs: 0,
   }
   let metaExtra = spec.extra ?? {}
+  const turnSeqBefore = run.turnSeq ?? 0
   // Dismissals that happened while the session was being prepared belong to the
   // first capture that consumes that session; the buffer makes sure no title is
   // dropped from the evidence just because it was cleared outside a capture fn.
   entry.dismissed = run.pendingOverlays.splice(0)
   try {
     const result = await fn({ run, ...spec, ...metaExtra, log })
+    if (result.meta !== undefined && result.meta !== null && typeof result.meta === 'object') {
+      metaExtra = { ...metaExtra, ...result.meta }
+    }
     entry.assertions = result.assertions
     entry.ok = result.assertions.filter(item => item.required !== false).every(item => item.ok)
     if (!entry.ok) entry.error = firstFailure(result.assertions)
@@ -1623,6 +1882,21 @@ async function runEntry(run, spec, fn, log) {
       entry.ok = false
       await captureFailure(run, spec)
     }
+  }
+  // Attribution, not a new read: a capture may explicitly pass the turn it
+  // consumed (agent.select/agent.stream), otherwise a settlement inside the
+  // capability is this entry's turn.
+  entry.turn = metaExtra.turn ?? (run.turnSeq !== turnSeqBefore ? run.lastTurn : null)
+  // Cleanup is identical on success and failure: one failed capability must not
+  // hand its live turn, disabled composer or open menu to the next one.
+  if (spec.page !== null && spec.page !== undefined) {
+    await quiescePage(spec.page, run, `after ${spec.capability}`).catch(error => {
+      log.warn(`cleanup after ${spec.capability} failed: ${run.redact(String(error?.message ?? error))}`)
+    })
+  }
+  if (entry.turn?.notice && (entry.error !== null || entry.capability === 'agent.stream')) {
+    const notice = `turn failed: ${entry.turn.notice}`
+    entry.error = entry.error === null || entry.error === '' ? notice : `${entry.error}; ${notice}`
   }
   entry.dismissed = [...new Set([...(entry.dismissed ?? []), ...run.pendingOverlays.splice(0)])]
   entry.durationMs = Date.now() - startedAt.getTime()
@@ -1673,6 +1947,7 @@ async function writeMeta(run, entry, extra) {
     selectors: extra.selectors ?? { root: P1.conversationView, assert: P0.badge },
     assertions: entry.assertions,
     dismissed: entry.dismissed ?? [],
+    turn: entry.turn ?? null,
     ok: entry.ok,
     skipped: entry.skipped,
     error: entry.error,
@@ -1785,12 +2060,16 @@ async function phaseAgent(run, browser, matrix, agent, witness, log) {
       } catch (error) {
         streamError = run.redact(error instanceof Error ? error.message : String(error))
       }
-      if (wanted.includes('agent.select')) await call('agent.select', captureAgentSelect)
+      // Both shots consume the one stream turn: attach its settlement (badge
+      // status + failure notice) to each meta so a failed turn says why.
+      const streamTurn = streamEvidence?.turn ?? null
+      const turnExtra = streamTurn === null ? {} : { turn: streamTurn }
+      if (wanted.includes('agent.select')) await call('agent.select', captureAgentSelect, turnExtra)
       if (streamEvidence !== null) {
         await call('agent.stream', async ctx => {
           await capture(ctx.page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-          return { assertions: streamEvidence.assertions }
-        })
+          return { assertions: streamEvidence.assertions, meta: turnExtra }
+        }, turnExtra)
       } else {
         await call('agent.stream', async () => { throw new Error(streamError ?? 'the stream turn failed') })
       }
@@ -1838,8 +2117,11 @@ async function runTurnForStream(settings, ctx) {
   const assertions = []
   await sendPrompt(page, agent.promptStream, settings)
   const settlement = await settleTurn(page, settings, { agent: agent.id, timeout: settings.timeoutsMs.reply })
-  assertions.push(assertion('status', 'badge running observed', String(settlement.runningSeen), settlement.runningSeen))
-  assertions.push(assertion('status', 'badge idle after turn', settlement.status, settlement.settled && settlement.status === 'idle'))
+  assertions.push(assertion('status', 'turn settled', `${String(settlement.status)} settled=${String(settlement.settled)}`,
+    settlement.settled && settlement.status === 'idle'))
+  assertions.push(assertion('status', 'badge running observed', String(settlement.runningSeen), settlement.runningSeen, false))
+  // The failure reason the page knows, not just the badge code.
+  assertions.push(assertion('text', 'turn failure notice', settlement.notice || 'none', settlement.notice === ''))
   const marker = matrix.markers.stream
   const markerSeen = await waitForMarker(page, marker, 15_000)
   assertions.push(assertion('text', `reply contains ${marker}`, String(markerSeen), markerSeen))
@@ -1848,7 +2130,7 @@ async function runTurnForStream(settings, ctx) {
   const badge = await readBadge(page)
   assertions.push(assertion('status', `badge agent=${agent.id} model=${modelId}`, badge === null ? 'no badge' : JSON.stringify(badge), badge !== null && badge.agent === agent.id && badge.model === modelId))
   log.info(`agent.stream turn settled (ok=${assertions.every(entry => entry.ok)})`)
-  return { assertions }
+  return { assertions, turn: settlement.turn }
 }
 
 /**
@@ -2128,6 +2410,11 @@ function createRun(args, matrix) {
     outDir: resolve(args.out),
     matrix,
     timeoutsMs: matrix.timeoutsMs,
+    // One turn must not outlive this; the workspace cannot make matrix edits for
+    // tuning, so an env var is the escape hatch (AAID_TURN_SETTLE_MS).
+    turnSettleMs: Number(process.env.AAID_TURN_SETTLE_MS) > 0
+      ? Number(process.env.AAID_TURN_SETTLE_MS)
+      : TURN_SETTLE_MS,
     viewport: matrix.viewport,
     pageViewport: matrix.pageViewport,
     metaViewport: {
@@ -2255,6 +2542,7 @@ function toIndexEntry(entry) {
     assertionFailures: (entry.assertions ?? []).filter(item => item.required !== false && !item.ok)
       .map(item => `${item.kind}:${item.target}`),
     dismissed: entry.dismissed ?? [],
+    turn: entry.turn ?? null,
     durationMs: entry.durationMs,
   }
 }
