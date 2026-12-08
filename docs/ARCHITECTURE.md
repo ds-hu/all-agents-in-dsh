@@ -147,8 +147,72 @@ DSH 原生聊天面因此直接可用：composer、流式 markdown、思考折�
 
 **决策**：
 
-- 插件 `Config`（cordis schema）只放非敏感、可出现在 `cordis.patch.yml` 的字段：daemon URL、启用 agent 列表、每个 agent 的默认模式等；
-- daemon 密码（如有）走 `ctx.credentials`；
-- 插件的"启用/禁用 agent"等用户设置以插件自管状态文件 + `Config` 双写策略实现（`Config` 保证可声明/可诊断，状态文件保证运行时修改不需重载 profile），具体实现见 `docs/ARCHITECTURE-CONFIG.md`。
+- 插件 `Config`（cordis schema）只放非敏感、可出现在 `cordis.patch.yml` 的字段：daemon URL、启用 agent 列表、每个 agent 的默认模式、并行工具数等；
+- **daemon 密码从不进配置文件**：`daemonPasswordEnv`（默认 `PASEO_PASSWORD`）只声明"去哪个环境变量取"，值在拨号那一刻读，日志与状态文件里只出现变量名；
+- 两个部署事实（`daemonUrl`、`enabledAgents`）额外接受环境变量覆盖（`AAID_PASEO_URL`、`AAID_ENABLED_AGENTS`）。理由是它们不是用户状态，而是容器/CI 在 profile 存在之前就知道的事实；自动化跑测试时不该去猜 profile 把设置存在哪；
+- 会话与外部 agent 的绑定**不写会话日志之外的开关**，而是写插件自管状态文件 `$DSH_HOME/all-agents-in-dsh/state.json`。原因见 ADR-005：适配器在任何日志读取合法之前就必须知道这个会话绑定的是谁；
+- `enabledAgents` 与 `daemonUrl` 是 `.volatile()` 字段：设置页改完即时生效，不需要重载 profile。
 
-**证据**：`docs/subsystems/credentials.md`；plugin-development 参考中"profile patch 会被改写"的注意事项。
+**证据**：`src/host/config.ts`（schema 与 env 覆盖）、`src/host/state.ts`（原子写、`MAX_BINDINGS` 上限）、`src/host/service.ts`（`syncRoutes` 按目录增删路由）。
+
+---
+
+## 系统地图（实现导航）
+
+### 数据流
+
+```
+浏览器（DSH 原生聊天 + 本插件三个小面）
+   │  POST /aaid/action        GET /aaid/status · /aaid/session
+   │  GET  /aaid/events (SSE)
+   ▼
+Host 插件 ctx.aaid  ─────────────────────────────────────────────┐
+   │  llm.registerAdapter(['aaid-codex', …])                     │
+   │  tools.setExecutor（只在 AAID preset 作用域内）              │
+   ▼                                                             │
+DSH agent loop ──stream()──► AaidLlmAdapter ──► TurnRegistry ─────┘
+                                   │                  │
+                                   │                  ▼
+                                   │            PaseoLink ──► Paseo daemon ──► codex / claude / … CLI
+                                   ▼
+                        StreamChunk（文本 / 思考 / 工具调用 / 用量 / finish）
+```
+
+工具调用那条边是回流的：外部 agent 的工具调用先到 `TurnRegistry`，再由适配器作为 `tool-call` 块交给 DSH；DSH 用 synthetic 工具名（`aaid_shell` 等）调度，preset 作用域的 `AaidToolExecutor` 把外部已经发生的结果结算成 `tool/result` 事件——卡片因此是原生的，且**不可能重放副作用**。
+
+### 模块职责
+
+| 模块 | 只负责这件事 | 不允许知道 |
+| --- | --- | --- |
+| `src/index.ts` | 行级 Config 与注入声明 | 任何协议细节 |
+| `src/host/service.ts` | `ctx.aaid`：生命周期、路由、SSE、目录→路由同步 | 时间线如何翻译 |
+| `src/host/paseo/link.ts` | 一条 daemon 连接（拨号、重连、请求、订阅帧） | 谁在用它 |
+| `src/host/paseo/model.ts` | Paseo 协议类型的唯一入口与守卫 | 业务逻辑 |
+| `src/host/catalog.ts` | daemon 目录 → agent/provider 视图，含磁盘缓存回退 | 回合状态 |
+| `src/host/turns.ts` | 一次外部回合的状态机：转发、排队、边界、取消、等待工具结算 | 渲染 |
+| `src/host/adapter.ts` | DSH `LlmAdapter`：路由、模型、辅助调用短路 | 外部协议 |
+| `src/host/translate.ts` | Paseo 时间线/工具细节 → DSH 事件与卡片 meta | 连接与生命周期 |
+| `src/host/sink.ts` | 会话级 `plugin:*` 记录的写入与投影 | 时间线解析 |
+| `src/host/executor.ts` | synthetic 工具的结算（只在 preset 作用域） | 外部进程 |
+| `src/host/permissions.ts` | 权限请求 → 原生审批卡 | 其它 UI |
+| `src/preset/index.ts` | 选择 preset 作用域的 executor | 具体工具 |
+| `src/client/*` | 原生 slot 内的显示、设置页、SSE 消费 | daemon 与凭据 |
+| `src/shared/*` | 两半共用的常量、路由名、事件名、工具名 | 任何一侧的实现 |
+
+### 生命周期
+
+1. 行 apply → `ctx.plugin(AaidHost)`；`start()` 读状态文件（失败即空状态）、挂路由、订阅 link/catalog 变化，`connectOnStart` 为真时异步拨号（失败只记 warn，不阻断 DSH 启动）。
+2. 目录变化 → `syncRoutes()` 增删 provider 路由：daemon 掉了，选择器里就没有这些 agent；daemon 回来，路由自动回来。
+3. 一次 `stream()` = 一个 DSH step：转发未发送的用户消息 → 消费队列到下一个工具调用边界或回合结束。队列由 Paseo 的 timeline 订阅驱动。
+4. 空闲看门狗（默认 15 分钟）只对"这一步之后还没有任何事件"生效，且定时器 `unref()`，不会拖住进程退出。
+5. 行 dispose → `stop()`：关订阅、关 SSE、清路由、等状态文件落盘、断开 daemon。
+
+### 验证分层
+
+| 层 | 跑在哪 | 覆盖 |
+| --- | --- | --- |
+| 单元测试（`test/*.test.mjs`） | 主 CI，每次 push | 纯函数、状态文件、YAML 打包契约、client bundle 外壳、ACP fixture 自身协议 |
+| 类型检查与构建 | 主 CI | 两个 TS 工程（host / client）、tsdown 产物 |
+| 验收 e2e（`.github/workflows/acceptance.yml`） | **独立工作流**，`workflow_dispatch` / 定时，绝不进入主 CI 线 | 真实 daemon + 真实 CLI + 网关 + 真实 DSH 页面截图 |
+
+验收工作流的存在理由是"证明能力"，不是"防止回归"；主 CI 必须保持廉价与确定，所以它不碰浏览器、不碰 daemon、不碰密钥。
