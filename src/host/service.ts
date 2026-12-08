@@ -114,8 +114,15 @@ export default class AaidHost extends Service {
     })
   }
 
-  /** Wire subscriptions once the service is live. */
-  async start(): Promise<void> {
+  /**
+   * Wire subscriptions once the service is live.
+   *
+   * `Service.start` is not a Cordis hook: a service that never overrides
+   * `[Service.init]` is constructed, registered and then simply sits there, so
+   * routes are never mounted and the plugin looks loaded while answering 404.
+   * Everything that must happen before the service is usable lives here.
+   */
+  protected async [Service.init](): Promise<void> {
     if (this.started) return
     this.started = true
     const state = await readState(this.log)
@@ -327,6 +334,7 @@ export default class AaidHost extends Service {
     const webServer = this.ctx.get('webServer')
     if (webServer === undefined) {
       this.log.add('warn', 'aaid: no web server in this profile; the browser half will not receive events')
+      this.ctx.logger?.warn?.('all-agents-in-dsh: no webServer service in this profile; /aaid routes are not mounted')
       return
     }
     this.routes.push(webServer.register({
