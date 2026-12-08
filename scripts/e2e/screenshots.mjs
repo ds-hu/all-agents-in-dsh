@@ -27,7 +27,14 @@
  *   in the reply, and a click is never accepted as proof by itself.
  * - A required capability is satisfied only when its PNG exists *and* its meta
  *   records `ok: true` (all fatal assertions passed). Failed attempts still write
- *   a picture and meta with `error`, so the failure is inspectable.
+ *   a picture and meta with `error`, so the failure is inspectable. That error
+ *   keeps the first required failure first and appends every other required
+ *   failure (`; also failed: …`), so one broken assertion cannot hide the state.
+ * - The plan row is required only when the matrix gives the agent a `planTool`;
+ *   `agent.permission` additionally proves the denial reached the daemon
+ *   (card gone and badge out of `running`, `meta.denial`), and `agent.interrupt`
+ *   only sends into an idle session, then waits for its prompt row and one
+ *   visible streamed delta before stopping.
  * - Blocking modals are cleared at every capability entry point (see
  *   `overlays.mjs`); the titles closed are evidence in every meta and in
  *   `index.json`, and an overlay that survives all dismissal attempts aborts the
@@ -340,12 +347,25 @@ const TURN_STOP_RECOVERY_MS = 20_000
 const CARD_DISMISS_MS = 15_000
 
 /**
+ * How long `agent.permission` watches the deny decision reach the daemon.
+ *
+ * The click alone proves nothing: the card must leave the DOM *and* the badge must
+ * leave `running`. When the card is gone but the turn still runs the poll keeps
+ * waiting (a slow finish is not a failed decision), and only the later settlement
+ * decides the capability.
+ */
+const DENIAL_SETTLE_MS = 20_000
+
+/**
  * Bound on waiting for the first visible streamed delta before an interrupt.
  *
  * Stopping before any text is on screen cannot prove "the interrupted turn kept
  * its partial answer"; it only proves the stop control worked.
  */
 const INTERRUPT_STREAM_WAIT_MS = 45_000
+
+/** Bound on waiting for the interrupt prompt's own row to appear in the flow. */
+const PROMPT_ROW_WAIT_MS = 20_000
 
 /**
  * Text of the last plugin error notice, as durable turn-failure evidence.
@@ -1388,6 +1408,45 @@ async function readStreamedAssistantText(page, timeout) {
 }
 
 /**
+ * Wait until the prompt just sent is visible in the conversation flow.
+ *
+ * `sendPrompt` already waits for the echo, but the interrupt capability must be
+ * able to tell "the send never landed" from "the agent never streamed": the two
+ * need different fixes, so the prompt row is checked on its own before the stream
+ * window starts.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} prompt - prompt text that was sent.
+ * @param {number} timeout - cap in milliseconds.
+ * @returns {Promise<boolean>} whether the prompt row is visible.
+ */
+async function waitForPromptRow(page, prompt, timeout) {
+  const head = prompt.replace(/\s+/g, ' ').trim().slice(0, 40)
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    const text = (await flowText(page)).replace(/\s+/g, ' ')
+    if (text.includes(head)) return true
+    await sleep(page, POLL_MS)
+  }
+  return false
+}
+
+/**
+ * Read the session's busy state the way the composer sees it.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{badge:string|null,stop:boolean,card:boolean,busy:boolean}>} turn state.
+ */
+async function readBusyState(page) {
+  const badge = await readBadge(page).catch(() => null)
+  const stop = await page.getByRole('button', { name: exact(TEXT.stop) }).first()
+    .isVisible().catch(() => false)
+  const card = await visible(page, P1.questionCard)
+  const status = badge?.status ?? null
+  return { badge: status, stop, card, busy: status === 'running' || stop || card }
+}
+
+/**
  * Click the composer's stop control (interrupt capability).
  *
  * @param {import('playwright').Page} page - page.
@@ -1442,12 +1501,15 @@ async function findPendingApproval(page) {
  * Question flow: pick the option whose label reads like a refusal (the Host sends
  * the provider's own action labels), then click the localized Submit button;
  * when no label matches, the last option is used (Paseo's synthesized deny action
- * is appended last by the Host). Approval chain: click the reject button.
+ * is appended last by the Host). Approval chain: click the reject button. A
+ * question card that cannot be answered is skipped/dismissed as a last resort,
+ * and the reason is returned instead of thrown so the caller can record what
+ * happened and what the card was showing.
  *
  * @param {import('playwright').Page} page - page.
  * @param {{surface:string,selector:string}} pending - surface from findPendingApproval.
  * @param {object} run - run settings.
- * @returns {Promise<boolean>} whether a deny action was submitted.
+ * @returns {Promise<{clicked:boolean,action:'reject'|'option'|'skip'|'none',option:string|null,error:string|null}>} deny facts.
  */
 async function denyPendingApproval(page, pending, run) {
   if (pending.surface === 'approval') {
@@ -1455,21 +1517,82 @@ async function denyPendingApproval(page, pending, run) {
     // 始终允许); there is no separate submit step.
     const card = page.locator(pending.selector).first()
     const reject = card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
-    if (!(await reject.isVisible().catch(() => false))) return false
+    if (!(await reject.isVisible().catch(() => false))) {
+      return { clicked: false, action: 'none', option: null, error: 'the approval card had no reject button' }
+    }
     await reject.click()
-    await page.locator(P1.approvalCardBody).first().waitFor({ state: 'detached', timeout: run.timeoutsMs.badge }).catch(() => undefined)
-    return true
+    return { clicked: true, action: 'reject', option: null, error: null }
   }
-  let submitted = false
   try {
-    submitted = (await answerQuestionCard(page, run, { allow: false })).answered
+    const result = await answerQuestionCard(page, run, { allow: false })
+    if (result.answered) return { clicked: true, action: 'option', option: result.option, error: null }
+    return { clicked: false, action: 'none', option: null, error: 'the question card offered no deny option' }
   } catch (error) {
-    run.log?.warn(`agent.permission: denying the question card failed: ${run.redact(String(error?.message ?? error))}`)
+    const message = run.redact(String(error?.message ?? error))
+    run.log?.warn(`agent.permission: denying the question card failed: ${message}`)
+    // A card with no usable option still has to leave the page: skip/dismiss is the
+    // shipped "no decision" answer. It is recorded as `skip`, never as a real option.
+    const skipped = await dismissQuestionCard(page)
+    return { clicked: skipped, action: skipped ? 'skip' : 'none', option: null, error: message }
   }
-  // A card with no usable option still has to leave the page: skip/dismiss is the
-  // shipped "no decision" answer, which the Host turns into a deny.
-  if (!submitted) submitted = await dismissQuestionCard(page)
-  return waitForDetached(page, P1.questionCard, CARD_DISMISS_MS)
+}
+
+/**
+ * Read the open question card's option labels, for a failure message.
+ *
+ * The labels are what a person sees in the card: the option button's `aria-label`
+ * (`QuestionComposer.tsx:578`, the parsed display label), falling back to its
+ * text. When the card renders no option rows the card's own text is returned so
+ * the failure still says what was on screen.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<string[]>} visible option labels (or one card-text entry).
+ */
+async function questionOptionLabels(page) {
+  const choices = page.locator(
+    `${P1.questionCard} [data-option-row] button[role="radio"], ${P1.questionCard} [data-option-row] button[role="checkbox"]`,
+  )
+  const count = await choices.count().catch(() => 0)
+  const labels = []
+  for (let index = 0; index < count; index += 1) {
+    const button = choices.nth(index)
+    const label = (await button.getAttribute('aria-label').catch(() => null))
+      ?? (await button.innerText().catch(() => ''))
+    const clean = label.replace(/\s+/g, ' ').trim()
+    if (clean.length > 0 && !labels.includes(clean)) labels.push(clean)
+  }
+  if (labels.length > 0) return labels
+  const text = (await page.locator(P1.questionCard).first().innerText().catch(() => ''))
+    .replace(/\s+/g, ' ').trim().slice(0, 160)
+  return text.length === 0 ? ['none'] : [`no option rows; card text: ${text}`]
+}
+
+/**
+ * Watch the denied card disappear and the turn leave `running`.
+ *
+ * A click that never reaches the daemon leaves the request open: the card stays
+ * put and the vendor turn stays `running`, which later surfaces as a failed
+ * settlement. Polling both facts here (instead of a detached-only wait plus a
+ * blind settle) makes that failure attributable and lets a merely slow finish
+ * pass. The loop keeps waiting when the card is gone but the turn still runs.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{surface:string,selector:string}} pending - surface from findPendingApproval.
+ * @param {number} timeoutMs - cap.
+ * @returns {Promise<{cardGone:boolean,status:string|null,settleMs:number|null}>} denial facts.
+ */
+async function waitForDenialSettled(page, pending, timeoutMs) {
+  const selector = pending.surface === 'approval' ? P1.approvalCardBody : P1.questionCard
+  const started = Date.now()
+  let cardGone = false
+  let status = null
+  while (Date.now() - started < timeoutMs) {
+    cardGone = !(await visible(page, selector))
+    status = (await readBadge(page).catch(() => null))?.status ?? null
+    if (cardGone && status !== 'running') return { cardGone, status, settleMs: Date.now() - started }
+    await sleep(page, POLL_MS)
+  }
+  return { cardGone, status, settleMs: null }
 }
 
 /**
@@ -1821,14 +1944,26 @@ function assertion(kind, target, value, ok, required = true) {
 }
 
 /**
- * Human-readable one-line reason from an assertion list (for meta/index).
+ * Human-readable reason from an assertion list (for meta/index).
+ *
+ * The first required failure stays first (the summary line reads it), and every
+ * other required failure is appended after it: one broken assertion must not hide
+ * the rest of the capability's state. The result is capped so an error entry stays
+ * usable in `index.json` and the workflow summary.
  *
  * @param {readonly Assertion[]} assertions - assertions.
- * @returns {string|null} first failure description, or null.
+ * @param {number} [maxChars] - cap for the whole message.
+ * @returns {string|null} failure description, or null.
  */
-function firstFailure(assertions) {
-  const failed = assertions.find(entry => entry.required !== false && !entry.ok)
-  return failed === undefined ? null : `${failed.kind} ${failed.target} (expected ${failed.value ?? 'n/a'})`
+function failureSummary(assertions, maxChars = 800) {
+  const failed = assertions.filter(entry => entry.required !== false && !entry.ok)
+  if (failed.length === 0) return null
+  const line = entry => `${entry.kind} ${entry.target} (expected ${entry.value ?? 'n/a'})`
+  const first = line(failed[0])
+  const rest = failed.slice(1).map(line)
+  let summary = rest.length === 0 ? first : `${first}; also failed: ${rest.join('; ')}`
+  if (summary.length > maxChars) summary = `${summary.slice(0, maxChars - 1)}…`
+  return summary
 }
 
 // ---------------------------------------------------------------------------
@@ -1873,16 +2008,17 @@ async function captureAgentSelect(ctx) {
  * `agent.tools`: the external agent's plan row and at least one completed tool card.
  *
  * @param {object} ctx - capture context.
- * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ * @returns {Promise<{assertions:Assertion[],meta:{approvals:number,plan:string}}>} capture result.
  */
 async function captureAgentTools(ctx) {
   const { page, run, agent, matrix, log } = ctx
   const assertions = []
   await sendPrompt(page, agent.promptTools, run)
-  // Codex under the CI sandbox first tries its own sandbox, fails with the
-  // loopback permission error, and asks to run the command outside it; the plugin
-  // turns that into a DSH question card. That card is the bridge working, not a
-  // failure: answer it the way a person would, then settle the turn.
+  // Some agent/sandbox combinations ask to escalate a tool command (earlier
+  // codex runs did under a read-only sandbox); the plugin turns that into a DSH
+  // question card. A card is the bridge working, not a failure: answer it the way
+  // a person would, then settle the turn. With codex on `workspace-write` the
+  // expected shot has no card, so the answer is a safety net with meta evidence.
   const approvals = await answerToolApprovals(page, run, log)
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.tools })
   assertions.push(assertion('status', 'badge idle after tools turn', settlement.status, settlement.settled && settlement.status === 'idle'))
@@ -1893,8 +2029,13 @@ async function captureAgentTools(ctx) {
   // same prompt and wait for the turn to settle first, then for the text.
   const markerSeen = await waitForMarker(page, marker, 20_000)
   assertions.push(assertion('text', `reply contains ${marker}`, String(markerSeen), markerSeen))
+  // Not every vendor exposes a plan tool (codex 0.174 has no update_plan), and the
+  // matrix says per agent whether the shot can require the row. When it is not
+  // offered the assertion is recorded as evidence but cannot fail the capability.
+  const planOffered = agent.planTool !== null && agent.planTool !== undefined
   const planVisible = await visible(page, P0.plan)
-  assertions.push(assertion('selector', P0.plan, String(planVisible), planVisible))
+  assertions.push(assertion('selector', P0.plan, String(planVisible), planVisible, planOffered))
+  if (!planOffered) log.info(`agent.tools: ${agent.id} carries no planTool in the matrix; the plan row is not required`)
   const toolKinds = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'task', 'generic']
   let completed = 0
   const seen = []
@@ -1905,8 +2046,14 @@ async function captureAgentTools(ctx) {
   }
   assertions.push(assertion('selector', 'completed tool cards', seen.join(',') || 'none', completed > 0))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-  log.info(`agent.tools ok=${assertions.every(entry => entry.ok)}`)
-  return { assertions, meta: { approvals: approvals.answered } }
+  log.info(`agent.tools ok=${assertions.filter(entry => entry.required !== false).every(entry => entry.ok)}`)
+  return {
+    assertions,
+    meta: {
+      approvals: approvals.answered,
+      plan: planOffered ? 'asserted' : `not offered by ${agent.id}`,
+    },
+  }
 }
 
 /**
@@ -1967,7 +2114,7 @@ async function answerToolApprovals(page, run, log) {
  * the external agent's write would then run for real inside CI.
  *
  * @param {object} ctx - capture context.
- * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ * @returns {Promise<{assertions:Assertion[],meta:{denial:object}}>} capture result.
  */
 async function captureAgentPermission(ctx) {
   const { page, run, agent, matrix, log } = ctx
@@ -1998,17 +2145,25 @@ async function captureAgentPermission(ctx) {
   assertions.push(assertion('assert.question-card', P1.questionCard, String(await visible(page, P1.questionCard)),
     pending?.surface === 'question', false))
   assertions.push(assertion('assert.pending-decision-surface',
-    pending === null ? 'none' : `${pending.surface} (${pending.selector})`, pending !== null))
+    pending === null ? 'none' : `${pending.surface} (${pending.selector})`, pending !== null, pending !== null))
   if (pending === null) {
     await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
     throw new Error(`no pending approval card appeared within ${Math.round(run.timeoutsMs.permission / 1000)}s`)
   }
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   const denied = await denyPendingApproval(page, pending, run)
-  assertions.push(assertion('action.deny', 'deny the pending card', String(denied), denied))
-  // `assert.approval-resolved`: the card disappears once the decision is sent.
-  const resolved = await waitForDetached(page, pending.surface === 'approval' ? P1.approvalCardBody : P1.questionCard, 30_000)
-  assertions.push(assertion('assert.approval-resolved', 'pending card gone after denial', String(resolved), resolved))
+  const deniedOk = denied.clicked && denied.action !== 'skip'
+  const deniedValue = denied.clicked
+    ? `${denied.action}${denied.option === null ? '' : ` "${denied.option}"`}${denied.error === null ? '' : ` (${denied.error})`}`
+    : (denied.error ?? 'no deny action')
+  assertions.push(assertion('action.deny', 'deny the pending card', deniedValue, deniedOk))
+  // The decision must reach the daemon: the card leaves AND the turn stops running.
+  const denial = await waitForDenialSettled(page, pending, DENIAL_SETTLE_MS)
+  const stillOpen = denial.cardGone ? [] : await questionOptionLabels(page)
+  assertions.push(assertion('assert.approval-resolved', 'pending card gone after denial',
+    denial.cardGone ? 'gone' : `still open (options: ${stillOpen.join(', ')})`, denial.cardGone))
+  assertions.push(assertion('status', 'badge left running after denial', denial.status ?? 'none',
+    denial.status !== 'running', false))
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.permission })
   assertions.push(assertion('status', 'badge idle after denial', settlement.status, settlement.settled && settlement.status === 'idle'))
   if (!settlement.settled) await clickStop(page)
@@ -2023,7 +2178,12 @@ async function captureAgentPermission(ctx) {
   assertions.push(assertion('assert.approval-resolved.tool', '[data-aad-tool-status="failed"]',
     String(failedTool), failedTool, strict))
   log.info(`agent.permission ok=${assertions.filter(item => item.required !== false).every(item => item.ok)}`)
-  return { assertions }
+  return {
+    assertions,
+    meta: {
+      denial: { clicked: denied.clicked, cardGone: denial.cardGone, settleMs: denial.settleMs },
+    },
+  }
 }
 
 /**
@@ -2035,18 +2195,39 @@ async function captureAgentPermission(ctx) {
 async function captureAgentInterrupt(ctx) {
   const { page, run, agent, log } = ctx
   const assertions = []
+  // A queued prompt behind an unfinished turn never streams, so the interrupt
+  // would prove nothing. Assert the composer is idle first; if it is not, clean the
+  // turn the same way every capability boundary does and only then send.
+  const before = await readBusyState(page)
+  const beforeLabel = `badge=${before.badge ?? 'none'}, stop=${String(before.stop)}, card=${String(before.card)}`
+  if (before.busy) {
+    log.warn(`agent.interrupt: the session was still busy before the prompt (${beforeLabel}); cleaning up first`)
+    await abandonTurn(page, run, 'before the interrupt prompt')
+    const cleaned = await readBusyState(page)
+    if (cleaned.busy) {
+      throw new Error('agent.interrupt: the session is still busy after cleanup'
+        + ` (badge=${cleaned.badge ?? 'none'}, stop=${String(cleaned.stop)}, card=${String(cleaned.card)})`)
+    }
+  }
+  assertions.push(assertion('status', 'turn idle before interrupt',
+    before.busy ? `${beforeLabel} (cleaned before send)` : beforeLabel, true, false))
   await sendPrompt(page, agent.interruptPrompt, run)
+  const promptSeen = await waitForPromptRow(page, agent.interruptPrompt, PROMPT_ROW_WAIT_MS)
+  if (!promptSeen) {
+    const state = await readBusyState(page)
+    throw new Error(`the interrupt prompt row did not appear within ${String(Math.round(PROMPT_ROW_WAIT_MS / 1000))}s`
+      + ` (the send did not land; badge=${state.badge ?? 'none'}, stop=${String(state.stop)}, card=${String(state.card)})`)
+  }
   // Do not stop on "the flow grew": the prompt echo and a 20-character threshold
   // both let the driver click stop before the first delta lands. Wait for the
   // assistant row's own streamed text (`[data-streaming]`, non-empty), bounded.
   const streamWait = Math.min(run.timeoutsMs.interruptStart, INTERRUPT_STREAM_WAIT_MS)
   const partial = await readStreamedAssistantText(page, streamWait)
   if (partial === null) {
-    const badge = await readBadge(page).catch(() => null)
-    const stopVisible = await page.getByRole('button', { name: exact(TEXT.stop) }).first()
-      .isVisible().catch(() => false)
+    const state = await readBusyState(page)
     throw new Error(`no streamed assistant text appeared within ${String(Math.round(streamWait / 1000))}s`
-      + ` (badge=${badge?.status ?? 'none'}, stop=${String(stopVisible)})`)
+      + ` after the prompt row appeared (promptRow=visible, badge=${state.badge ?? 'none'},`
+      + ` stop=${String(state.stop)}, card=${String(state.card)})`)
   }
   assertions.push(assertion('text', 'streamed text before stop', `${String(partial.length)} chars`, true))
   const stopped = await clickStop(page)
@@ -2062,7 +2243,7 @@ async function captureAgentInterrupt(ctx) {
   const stoppedMarker = labelContains(TEXT.stopped).test(after)
   assertions.push(assertion('text', 'stopped marker rendered', String(stoppedMarker), stoppedMarker, false))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-  log.info(`agent.interrupt ok=${assertions.every(entry => entry.ok)}`)
+  log.info(`agent.interrupt ok=${assertions.filter(entry => entry.required !== false).every(entry => entry.ok)}`)
   return { assertions }
 }
 
@@ -2544,7 +2725,7 @@ async function runEntry(run, spec, fn, log) {
     }
     entry.assertions = result.assertions
     entry.ok = result.assertions.filter(item => item.required !== false).every(item => item.ok)
-    if (!entry.ok) entry.error = firstFailure(result.assertions)
+    if (!entry.ok) entry.error = failureSummary(result.assertions)
   } catch (error) {
     if (error instanceof SkippedCapability) {
       entry.skipped = { reason: error.reason, detail: error.message }
@@ -2623,6 +2804,12 @@ async function writeMeta(run, entry, extra) {
     // How many question cards the capability answered itself (`agent.tools`): 1
     // explains why its turn needed a decision, 0 means the agent ran unattended.
     ...(typeof extra.approvals === 'number' ? { approvals: extra.approvals } : {}),
+    // Whether the plan row was required for this agent (`agent.tools`), and the
+    // denial facts that prove the decision reached the daemon (`agent.permission`).
+    ...(typeof extra.plan === 'string' ? { plan: extra.plan } : {}),
+    ...(extra.denial !== null && extra.denial !== undefined && typeof extra.denial === 'object'
+      ? { denial: extra.denial }
+      : {}),
     ok: entry.ok,
     skipped: entry.skipped,
     error: entry.error,

@@ -32,9 +32,9 @@ that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`)
 | --- | --- | --- | --- |
 | `agent.select` | `agent.select--<agent>.png` | yes (×3) | the native composer picker offers this agent's route (`aaid-<provider>`) and the chosen model row is `aria-checked`; the header badge names the same agent+model |
 | `agent.stream` | `agent.stream--<agent>.png` | yes (×3) | one external turn: user row → streamed assistant text containing the matrix marker → badge `running` → `idle` |
-| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: a plan row (`data-aad-plan`) and at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`). Codex runs `workspace-write`, so `uname` needs no escalation and this shot should not contain a card; if an agent still raises one, the driver answers it with Allow (preferring a one-shot grant) and records `meta.approvals: 1` — the answer is a safety net, not the expected path |
-| `agent.permission` | `agent.permission--<agent>.png` | yes (×3) | a **pending** decision card is captured, then denied: the card resolves, the badge returns to `idle`; for echo also `permission: denied` and a `failed` tool card. Codex runs `workspace-write` + `on-request` (a read-only sandbox cannot even run `uname` in this runner, and a plain in-workspace write is refused without asking) and its prompt asks for a write *outside* the workspace, which is what codex escalates; Claude Code's default permission mode already asks |
-| `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: the driver first waits (≤45 s) for the assistant row to show one non-empty streamed delta, then clicks stop; partial text is retained, badge returns to `idle`, stop marker is supplementary |
+| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`), plus the plan row (`data-aad-plan`) only when the matrix gives the agent a `planTool` — codex 0.174 has none, so its row is recorded as `meta.plan: "not offered by codex"` instead of required (claude's `TodoWrite` and echo's `plan` stay required). Codex runs `workspace-write`, so `uname` needs no escalation and this shot should not contain a card; if an agent still raises one, the driver answers it with Allow (preferring a one-shot grant) and records `meta.approvals: 1` — the answer is a safety net, not the expected path |
+| `agent.permission` | `agent.permission--<agent>.png` | yes (×3) | a **pending** decision card is captured, then denied: the driver clicks a real refusal option (never only Skip), then polls ≤20 s for the card to leave the DOM **and** the badge to leave `running`, recording `meta.denial: {clicked, cardGone, settleMs}`; a card still open after the click fails with its option labels. For echo also `permission: denied` and a `failed` tool card. Codex runs `workspace-write` + `on-request` (a read-only sandbox cannot even run `uname` in this runner, and a plain in-workspace write is refused without asking) and its prompt asks for a write *outside* the workspace, which is what codex escalates; Claude Code's default permission mode already asks |
+| `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: the driver first asserts the composer is idle (badge not `running`, no stop control, no question card; otherwise `abandonTurn` runs first), waits for the prompt's own user row, waits (≤45 s) for the assistant row to show one non-empty streamed delta, then clicks stop; partial text is retained, badge returns to `idle`, stop marker is supplementary. A failure names whether the prompt row appeared, so "send did not land" and "agent never streamed" are distinguishable |
 | `agent.error` | `agent.error--<agent>.png` | yes (×3) | daemon unreachable → plugin notice `[data-aad-notice][data-aad-notice-level="error"]` + badge `error`; native turn-error row supplementary; composer still usable |
 | `settings.enable-agent` | `settings.enable-agent--all.png` | yes | the bundle's own `plugins.bundle.config` page inside DSH's Plugins panel: `[data-aad-settings]`, `[data-aad-connection]`, per-agent rows/toggles |
 | `session.header-agent` | `session.header-agent--codex.png` | yes | the header badge (inside `conversation.session.header`) names the driving agent and model |
@@ -213,7 +213,10 @@ Environment read by the driver (all optional):
   `gateway`, `viewport`, `safeUrl` (token masked), `selectors {root, assert}`,
   `assertions[] {kind, target, value, ok, required}`, `dismissed[]` (overlay
   titles closed for this shot), `turn {status, settled, runningSeen, notice}`
-  (the turn behind this shot, when there was one), `ok`, `skipped`, `error`.
+  (the turn behind this shot, when there was one), capability extras
+  (`agent.tools`: `approvals` and `plan`; `agent.permission`: `denial
+  {clicked, cardGone, settleMs}`), `ok`, `skipped`, `error` (first required
+  failure, then `; also failed: …` for the rest).
 * `<out>/index.json` — merged manifest. **It is merged, not overwritten**: phase B
   runs in a second process and the index keeps phase A's entries (`entries` keyed
   by shot id, this run wins), a `runs[]` history, a cumulative `summary`, and a
@@ -335,6 +338,10 @@ preconditions and epilogue:
   `error`/`errors[]` string becomes `… ; turn failed: <notice>` (for
   `agent.error`, the outage notice is the expected evidence, so it is recorded in
   `turn.notice` without an error-map entry).
+* A failing capability lists **every** required failure, not just the first:
+  `failureSummary` keeps the first reason for the summary line and appends the rest
+  as `; also failed: …` (capped), so one broken assertion cannot hide the rest of
+  the capability's state.
 * Setup no longer fails on a menu left behind by the previous attempt:
   `ensurePreset` and `ensureWorkspace` count visible `role="menu"`/`role="listbox"`
   surfaces, close them with Escape and **assert the count is 0** before clicking
@@ -438,6 +445,11 @@ packages ship only as build-time bundles):
   Codex genuinely requests, so `agent.permission` should now capture a real pending
   card. Paseo exposes both provider options
   (`ref/paseo/packages/server/src/server/agent/providers/codex/options.ts:43-44`).
+  The denial itself must be proven: `meta.denial` records whether an option was
+  clicked, whether the card left the DOM, and how long the badge took to leave
+  `running`; a request that stays open is a Host/bridge finding, not a screenshot
+  failure. Codex's own plan tool is absent in this environment, which is why the
+  plan row is matrix-conditional (`planTool: null`).
 * The sidebar mark is mounted **only while the row's primary state is idle**
   (running/unread rows show the native state dot instead), so the driver visits
   each row to clear the unread reminder before asserting ≥2 distinct agents. A row
@@ -457,8 +469,11 @@ packages ship only as build-time bundles):
 | `… ; turn failed: <notice>` | the turn behind this shot failed on the page; the notice is the vendor/Host reason (e.g. a 401), the badge status is in `meta.turn` | read `turn.notice` in the meta; the capability failed on its own turn, and the driver stopped/cleared the page so the next capability still starts from idle |
 | `question card: no allow option to choose (options: …)` | the decision card offered no label the driver reads as Allow | compare the listed labels with `TEXT.allow` in `selectors.mjs`; the Host synthesizes `Allow`/`Deny` for Paseo providers without actions |
 | `turn-still-running: …` | the badge stayed `running` even after the pending card was cleared and stop was clicked | the failure PNG shows what the page still shows; check `paseo.log` for an agent that never honours interrupts, and `meta.turn.notice` for its reason |
+| `… still open (options: …)` on `assert.approval-resolved` | the deny click did not settle the pending request: the card was still on screen after 20 s, and the listed options show what the driver could choose | compare the labels with what the card shows; a card that answers only through Skip is a Host/bridge defect, while a missing real option means the vendor chose a different decision shape |
+| `action.deny deny the pending card (expected skip …)` | the driver could not answer a real option (the error in the value says why) and fell back to Skip, which is not a denial of the request | read the option labels and the `question card: …` reason in the value; a disabled Submit or an unreadable option row is a DOM/source change to reconcile, not a retry |
+| `the interrupt prompt row did not appear …` / `the session is still busy after cleanup …` | the interrupt prompt never entered the flow (send did not land), or the session could not be made idle before the prompt | check `meta.turn` for the previous capability's leftover turn; the failure message carries badge/stop/card state for both cases |
+| `no streamed assistant text appeared within 45s after the prompt row appeared` | the prompt was delivered but the agent/gateway never streamed a visible delta | read the badge/stop/card state in the message; a slow gateway or a vendor that answers only at the end is a matrix/timeout decision, an idle badge with a visible prompt row is a Host/streaming defect |
 | `agent preset: … after two attempts` / `neither the workspace popover nor the directory dialog opened … twice` | a menu or modal survived the setup cleanup, or the trigger never matched | the error carries `open menus=N`; the failure PNG shows the surviving surface, and an open menu there is a selector/overlay bug to fix rather than retry |
-| `nothing appeared within 45s …` for `agent.interrupt` | the assistant never streamed a visible delta, so stopping would not prove the interrupted state | read the badge/stop state in the error; a slow gateway or an agent that answers only after the prompt is normal — raise `AAID_TURN_SETTLE_MS`/`interruptStart` in the matrix, never shorten the wait below the first delta |
 | `the workspace menu listed no row for <path> (items: …)` / `the workspace menu opened but listed nothing` | the picker's rows did not name the run workspace (title/suffix mismatch), or the list was still loading/empty | compare the listed labels with the run path's basename; a one-item menu without `添加工作区…` falls back to that single row, and a menu with `添加工作区…` adopts the path through the directory dialog |
 | `overlay-blocked: <title>; intercepted: <text>` | a modal survived Escape + mask click + close, and the driver aborted the capability instead of letting a click time out | the failure PNG shows the modal; fix the profile/config that opens it, or extend `overlays.mjs` for its close path |
 | `no AAID_ACCEPTANCE_RESULT line` | the driver crashed before the summary | the tail of the log has the redacted stack; the index may still hold earlier entries |
