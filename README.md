@@ -6,13 +6,13 @@
 
 ![All Agents in DSH](docs/preview.svg)
 
-Pick an external agent and a model right in the composer. Its turn streams into DSH's native conversation: markdown, collapsed reasoning, tool cards, plan row, notices, and DSH's own approval card when the agent asks for permission. Every one of those rows is a DSH component; the plugin supplies the content, never the chrome.
+Pick an external agent and a model right in the composer. Its turn streams into DSH's native conversation: markdown, collapsed reasoning, tool cards, plan row, notices, and DSH's native decision card when the agent asks for permission. Every one of those rows is a DSH component; the plugin supplies the content, never the chrome.
 
 ## What you get
 
 - **Agent and model picker in the native composer.** One entry per agent your Paseo daemon reports, grouped in DSH's usual provider list, with the last choice remembered for the next session.
 - **Native tool cards.** Shell, read, edit, write, search and fetch calls render as DSH tool cards with live status (`running` → `completed` / `failed` / `canceled`).
-- **Approvals on DSH's own card.** Allow and Deny come from DSH's approval slot; no plugin dialog, no second design language.
+- **Approvals on DSH's native decision card.** Approve and Deny are the options of DSH's own question card (approval intent); no plugin dialog, no second design language.
 - **Plans and notices you can scroll back to.** The agent's todo list and its connection/mode/model notices are durable session records, so they survive a reload like any other message.
 - **A settings page that tells the truth.** Daemon connection state, a toggle and drivable state per agent, and the newest diagnostics — enough to tell "the agent is broken" from "the daemon is down".
 - **Any agent Paseo can drive.** The plugin is provider-agnostic: add a provider to the daemon and it shows up in DSH, with no plugin change.

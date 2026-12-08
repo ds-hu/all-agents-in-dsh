@@ -18,8 +18,8 @@
  * metadata lands in `<out>/.meta/<shot>.json`, and `<out>/index.json` is the
  * machine-readable manifest. The one line the workflow step summary consumes is
  * printed to stdout as `AAID_ACCEPTANCE_RESULT {json}`; it carries `verdict`,
- * `required`, `captured`, `missing`, `errors` and `safeUrl` (the URL with its
- * token masked). The DSH URL token and the gateway key are never printed.
+ * `required`, `captured`, `missing`, `errors`, `dismissed` and `safeUrl` (the URL
+ * with its token masked). The DSH URL token and the gateway key are never printed.
  *
  * Evidence rules the driver follows:
  * - A turn is settled by the plugin's own badge (`data-aad-status` running→idle),
@@ -28,6 +28,11 @@
  * - A required capability is satisfied only when its PNG exists *and* its meta
  *   records `ok: true` (all fatal assertions passed). Failed attempts still write
  *   a picture and meta with `error`, so the failure is inspectable.
+ * - Blocking modals are cleared at every capability entry point (see
+ *   `overlays.mjs`); the titles closed are evidence in every meta and in
+ *   `index.json`, and an overlay that survives all dismissal attempts aborts the
+ *   capability immediately with `overlay-blocked: <title>` instead of letting a
+ *   later click burn the actionability timeout.
  * - Two skip classes are exempt from failing the run because they are environment
  *   preconditions declared in the matrix, not driver failures: `agent.error` when
  *   the daemon is still reachable (a separate daemon-down invocation captures it;
@@ -48,6 +53,7 @@ import {
   API, P0, P1, P2, PLUGIN_PACKAGE, PRESET_NAME, TEXT,
   attrValue, labelContains, labelRegExp,
 } from './selectors.mjs'
+import { describeBlockingOverlay, dismissBlockingOverlays } from './overlays.mjs'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -270,6 +276,38 @@ async function visible(page, selector) {
   return page.locator(selector).first().isVisible().catch(() => false)
 }
 
+/**
+ * Clear a blocking modal before an interaction that starts a capability.
+ *
+ * A modal over the app turns every later click into a 20 s actionability failure
+ * that blames the wrong selector; this runs the overlay helper instead, records
+ * what was closed, and fails fast with the dialog's title when it survives.
+ *
+ * MUST be called only at entry points. It is deliberately not wired into the
+ * permission capability: while a decision card is pending, that card is the
+ * expected state, and it is not an overlay to dismiss.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run state (`dismissedOverlays`/`pendingOverlays`/`log`).
+ * @param {string} where - short step name used in the failure message.
+ * @returns {Promise<void>} resolves when the page is clear.
+ * @throws {Error} `overlay-blocked: <title>; intercepted: <text> (at <where>)`.
+ */
+async function ensureNoBlockingOverlay(page, run, where) {
+  const result = await dismissBlockingOverlays(page)
+  for (const title of result.titles) {
+    if (run.dismissedOverlays.includes(title)) continue
+    run.dismissedOverlays.push(title)
+    run.pendingOverlays.push(title)
+    run.log?.info(`dismissed overlay: ${title}`)
+  }
+  if (result.dismissed) return
+  const blocked = await describeBlockingOverlay(page)
+  const title = (blocked?.title ?? '').trim() || '(untitled overlay)'
+  const intercept = (blocked?.intercept ?? '').trim()
+  throw new Error(`overlay-blocked: ${title}${intercept.length > 0 ? `; intercepted: ${intercept}` : ''} (at ${where})`)
+}
+
 // ---------------------------------------------------------------------------
 // App-level waits and first-run handling
 // ---------------------------------------------------------------------------
@@ -363,9 +401,15 @@ async function openApp(browser, run, log) {
     if (message.type() === 'error' && problems.length < MAX_CONSOLE_PROBLEMS) problems.push(`console: ${message.text()}`)
   })
   await page.goto(run.url, { waitUntil: 'load', timeout: run.timeoutsMs.appReady })
+  // A first-run gate can be a headless modal (no role=dialog, #root not inert), so
+  // the pointer-probe helper runs before the label-based pass and again after the
+  // app has mounted behind whatever is on top.
+  await ensureNoBlockingOverlay(page, run, 'app load')
   await dismissFirstRun(page, context, log)
+  await ensureNoBlockingOverlay(page, run, 'first-run dismissal')
   await waitAppReady(page, run.timeoutsMs.appReady)
   await dismissFirstRun(page, context, log)
+  await ensureNoBlockingOverlay(page, run, 'app ready')
   return { context, page, problems }
 }
 
@@ -390,6 +434,7 @@ async function openApp(browser, run, log) {
  * @returns {Promise<boolean>} whether a workspace was chosen.
  */
 async function ensureWorkspace(page, run, log) {
+  await ensureNoBlockingOverlay(page, run, 'choosing a workspace')
   const trigger = page.getByRole('button', { name: exact(TEXT.chooseWorkspace) }).first()
   if (!(await trigger.isVisible().catch(() => false))) return false
   await trigger.click()
@@ -445,6 +490,7 @@ async function ensureWorkspace(page, run, log) {
  * @returns {Promise<boolean>} whether the chip now shows the AAID preset.
  */
 async function ensurePreset(page, run, log) {
+  await ensureNoBlockingOverlay(page, run, 'opening the agent-preset menu')
   const chip = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]`).first()
   if (!(await chip.isVisible().catch(() => false))) return false
   const current = (await chip.innerText().catch(() => '')).trim()
@@ -489,6 +535,7 @@ async function ensurePreset(page, run, log) {
  * @returns {Promise<void>} resolves on the new-session screen.
  */
 async function startNewSession(page, run, log) {
+  await ensureNoBlockingOverlay(page, run, 'starting a new session')
   const trigger = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
   if (await trigger.isVisible().catch(() => false)) {
     await trigger.click()
@@ -579,6 +626,7 @@ async function selectAgentModel(page, run, agent, log) {
  * @returns {Promise<void>} resolves when model rows are visible.
  */
 async function openModelMenu(page, run) {
+  await ensureNoBlockingOverlay(page, run, 'opening the model picker')
   const trigger = page.locator(P2.modelTrigger).first()
   await trigger.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
   await trigger.click()
@@ -617,6 +665,7 @@ async function closeModelMenu(page) {
  * @returns {Promise<void>} resolves after the submission is visible in the flow.
  */
 async function sendPrompt(page, prompt, run) {
+  await ensureNoBlockingOverlay(page, run, 'sending a prompt')
   await dismissFirstRun(page, page.context(), { warn: () => undefined })
   const editor = page.locator(P2.editor).first()
   await editor.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
@@ -879,18 +928,54 @@ async function denyPendingApproval(page, pending, run) {
  * @returns {Promise<boolean>} whether the page opened.
  */
 async function openPluginsPage(page, run) {
+  await ensureNoBlockingOverlay(page, run, 'opening the Plugins panel')
   const buttons = page.locator(P2.panelEntry)
-  await buttons.first().waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
+  await stepWait(buttons.first(), 'sidebar panel navigation', run).catch(() => undefined)
   const count = await buttons.count()
+  let clicked = false
   for (let index = 0; index < count; index += 1) {
     const label = (await buttons.nth(index).getAttribute('aria-label')) ?? ''
     if (!labelContains(TEXT.pluginsPanel).test(label)) continue
-    await buttons.nth(index).click()
-    await page.locator(P1.pluginPanel).first().waitFor({ state: 'visible', timeout: 30_000 })
-    await waitDomQuiet(page, run.timeoutsMs.domQuiet, 10_000)
-    return true
+    await buttons.nth(index).click({ timeout: 10_000 })
+    clicked = true
+    break
   }
-  return false
+  if (!clicked) throw new Error('plugins panel: no sidebar button whose accessible name is 插件/Plugins')
+  // A preview notice or first-run gate can surface *after* the click; clear it
+  // before spending the tab wait on a blocked page.
+  await ensureNoBlockingOverlay(page, run, 'Plugins panel did not open')
+  // The tab strip is the first thing the manager page paints; waiting on it names
+  // the failing step precisely when the page never mounts.
+  await stepWait(page.locator(P1.pluginsTab).first(), 'plugins.tab slot after the 插件 click', run)
+  await stepWait(page.locator(P1.pluginPanel).first(), 'plugin manager page after the 插件 click', run)
+  const heading = page.getByRole('heading', { name: labelContains(TEXT.pluginsPanel) }).first()
+  if (!(await heading.isVisible().catch(() => false))) {
+    run.log?.warn('plugins panel: opened but no 插件 heading is visible')
+  }
+  await waitDomQuiet(page, run.timeoutsMs.domQuiet, 10_000)
+  return true
+}
+
+/**
+ * Wait for a locator to be visible, naming the step in the timeout message.
+ *
+ * A generic `waitFor` failure reads "Timeout 30000ms exceeded", which is exactly
+ * the ambiguity the first real run suffered from; the step label is what makes a
+ * future failure actionable.
+ *
+ * @param {import('playwright').Locator} locator - element that must appear.
+ * @param {string} step - human-readable step name.
+ * @param {object} run - run settings (timeouts).
+ * @returns {Promise<void>} resolves when visible.
+ * @throws {Error} `plugins panel: <step> did not appear within Ns`.
+ */
+async function stepWait(locator, step, run) {
+  const timeout = Math.min(run.timeoutsMs.badge, 30_000)
+  try {
+    await locator.waitFor({ state: 'visible', timeout })
+  } catch {
+    throw new Error(`plugins panel: ${step} did not appear within ${Math.round(timeout / 1000)}s`)
+  }
 }
 
 /**
@@ -910,6 +995,7 @@ async function openPluginsPage(page, run) {
  * @returns {Promise<boolean>} whether the detail view opened.
  */
 async function openBundleDetail(page, run) {
+  await ensureNoBlockingOverlay(page, run, 'opening the bundle detail page')
   const card = page.locator(P1.pluginPackage(PLUGIN_PACKAGE)).first()
   await card.waitFor({ state: 'visible', timeout: 30_000 })
   // The card also carries an enable switch; clicking the wrong button would
@@ -1286,12 +1372,8 @@ async function captureSettings(ctx) {
   const { page, run, matrix, log } = ctx
   const assertions = []
   await usePageViewport(page, run)
-  const opened = await openPluginsPage(page, run)
-  assertions.push(assertion('selector', 'Plugins panel from the sidebar', String(opened), opened))
-  if (!opened) {
-    await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-    throw new Error('the sidebar exposes no Plugins panel entry (aria-label localized "Plugins"/"插件")')
-  }
+  await openPluginsPage(page, run)
+  assertions.push(assertion('selector', 'Plugins panel from the sidebar', 'true', true))
   assertions.push(assertion('selector', P1.pluginsTab, String(await countOf(page, P1.pluginsTab)), (await countOf(page, P1.pluginsTab)) > 0))
   await openBundleDetail(page, run)
   const settings = page.locator(`${P1.pluginConfigSection} ${P0.settings}`).first()
@@ -1332,12 +1414,12 @@ async function captureInstallCard(ctx) {
   const assertions = []
   await usePageViewport(page, run)
   if (!(await visible(page, P1.pluginPanel))) {
-    const opened = await openPluginsPage(page, run)
-    assertions.push(assertion('selector', 'Plugins panel from the sidebar', String(opened), opened))
-    if (!opened) throw new Error('the sidebar exposes no Plugins panel entry')
+    await openPluginsPage(page, run)
+    assertions.push(assertion('selector', 'Plugins panel from the sidebar', 'true', true))
   }
   // The previous capability leaves the bundle's detail view open; the package
   // list is one back-navigation away and the card lives there.
+  await ensureNoBlockingOverlay(page, run, 'returning to the plugin list')
   const back = page.getByRole('button', { name: exact(TEXT.backToPlugins) }).first()
   if (await back.isVisible().catch(() => false)) {
     await back.click().catch(() => undefined)
@@ -1424,13 +1506,15 @@ async function captureSidebarAgent(ctx) {
   const { page, run, log } = ctx
   const assertions = []
   await usePageViewport(page, run)
-  const rows = page.locator(P1.sessionRow)
-  const rowCount = await rows.count()
+  // Do not assert immediately: the sidebar only paints rows once the app has a
+  // session, and a fresh context can land on the hero with zero rows.
+  const rowCount = await ensureSessionRows(page, run)
   assertions.push(assertion('selector', `${P1.sessionRow} rows`, String(rowCount), rowCount >= 2))
   const agents = new Set()
   const collect = async () => {
-    for (let index = 0; index < rowCount; index += 1) {
-      const badge = rows.nth(index).locator(P0.badge).first()
+    const total = await page.locator(P1.sessionRow).count().catch(() => 0)
+    for (let index = 0; index < total; index += 1) {
+      const badge = page.locator(P1.sessionRow).nth(index).locator(P0.badge).first()
       const agent = await badge.getAttribute('data-aad-agent', { timeout: 1_000 }).catch(() => null)
       if (agent !== null) agents.add(agent)
     }
@@ -1441,10 +1525,14 @@ async function captureSidebarAgent(ctx) {
   // interaction replaces it). Visiting each row clears the unread reminder, so
   // the marks mount; sessions are idle between phases anyway.
   if (agents.size < 2) {
-    for (let index = 0; index < Math.min(rowCount, 4); index += 1) {
-      await rows.nth(index).click({ timeout: 5_000 }).catch(() => undefined)
+    const rows = page.locator(P1.sessionRow)
+    const total = await rows.count().catch(() => 0)
+    for (let index = 0; index < Math.min(total, 4); index += 1) {
+      await ensureNoBlockingOverlay(page, run, 'visiting a sidebar session row')
+      await rows.nth(index).click({ timeout: 10_000 }).catch(() => undefined)
       await sleep(page, 800)
       await dismissFirstRun(page, page.context(), log)
+      await ensureNoBlockingOverlay(page, run, 'after visiting a sidebar session row')
       await collect()
     }
   }
@@ -1458,6 +1546,33 @@ async function captureSidebarAgent(ctx) {
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`dashboard.sidebar-agent ok=${assertions.every(entry => entry.ok)}`)
   return { assertions }
+}
+
+/**
+ * Wait for at least one sidebar session row, creating a session if the sidebar
+ * really has none.
+ *
+ * The dashboard shot is about session rows: asserting on an empty sidebar would
+ * report a missing badge for a state where no row exists at all. Creating a
+ * session is a user-level action and a no-op when rows are already present.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @returns {Promise<number>} row count after waiting (may still be 0 on failure).
+ */
+async function ensureSessionRows(page, run) {
+  let count = await page.locator(P1.sessionRow).count().catch(() => 0)
+  if (count > 0) return count
+  await ensureNoBlockingOverlay(page, run, 'waiting for a sidebar session row')
+  const trigger = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
+  if (await trigger.isVisible().catch(() => false)) await trigger.click({ timeout: 10_000 }).catch(() => undefined)
+  await waitFor(page, selector => document.querySelectorAll(selector).length > 0, {
+    timeout: run.timeoutsMs.badge,
+    label: 'a sidebar session row after creating a session',
+    arg: P1.sessionRow,
+  }).catch(() => undefined)
+  count = await page.locator(P1.sessionRow).count().catch(() => 0)
+  return count
 }
 
 // ---------------------------------------------------------------------------
@@ -1490,6 +1605,10 @@ async function runEntry(run, spec, fn, log) {
     durationMs: 0,
   }
   let metaExtra = spec.extra ?? {}
+  // Dismissals that happened while the session was being prepared belong to the
+  // first capture that consumes that session; the buffer makes sure no title is
+  // dropped from the evidence just because it was cleared outside a capture fn.
+  entry.dismissed = run.pendingOverlays.splice(0)
   try {
     const result = await fn({ run, ...spec, ...metaExtra, log })
     entry.assertions = result.assertions
@@ -1505,6 +1624,7 @@ async function runEntry(run, spec, fn, log) {
       await captureFailure(run, spec)
     }
   }
+  entry.dismissed = [...new Set([...(entry.dismissed ?? []), ...run.pendingOverlays.splice(0)])]
   entry.durationMs = Date.now() - startedAt.getTime()
   await writeMeta(run, entry, metaExtra)
   run.entries.push(entry)
@@ -1552,6 +1672,7 @@ async function writeMeta(run, entry, extra) {
     url: run.safeUrl,
     selectors: extra.selectors ?? { root: P1.conversationView, assert: P0.badge },
     assertions: entry.assertions,
+    dismissed: entry.dismissed ?? [],
     ok: entry.ok,
     skipped: entry.skipped,
     error: entry.error,
@@ -1770,7 +1891,7 @@ async function phaseErrors(run, browser, matrix, log) {
             id: 'agent.error', capability: 'agent.error', agent: agent.id, paseoProviderId: agent.provider,
             file: `agent.error--${agent.id}.png`, required: run.requiredSet.has('agent.error'),
             ok: false, skipped: { reason: 'daemon-up', detail: 'captured by the daemon-down invocation' },
-            error: null, assertions: [], startedAt: new Date().toISOString(), durationMs: 0,
+            error: null, assertions: [], dismissed: [], startedAt: new Date().toISOString(), durationMs: 0,
           }
           await writeMeta(run, entry, { selectors: { root: P1.chatFlow, assert: P0.notice } })
           run.entries.push(entry)
@@ -2040,6 +2161,11 @@ function createRun(args, matrix) {
     selectedAgent,
     entries: [],
     problems: [],
+    // Overlay evidence: every title closed by ensureNoBlockingOverlay, plus the
+    // buffer attributed to the capture that is currently running.
+    dismissedOverlays: [],
+    pendingOverlays: [],
+    log: null,
   }
   return run
 }
@@ -2128,6 +2254,7 @@ function toIndexEntry(entry) {
     error: entry.error ?? null,
     assertionFailures: (entry.assertions ?? []).filter(item => item.required !== false && !item.ok)
       .map(item => `${item.kind}:${item.target}`),
+    dismissed: entry.dismissed ?? [],
     durationMs: entry.durationMs,
   }
 }
@@ -2230,6 +2357,7 @@ async function writeIndex(run, verdict) {
     missing: verdict.missing,
     errors: verdict.errors,
     skipped: verdict.skipped,
+    dismissed: [...run.dismissedOverlays],
   }
   const existingRun = runs.findIndex(item => item.key === runKey)
   if (existingRun >= 0) runs[existingRun] = record
@@ -2257,6 +2385,13 @@ async function writeIndex(run, verdict) {
       failed: entries.filter(entry => entry.ok !== true && (entry.skipped === null || entry.skipped === undefined)).length,
       missingRequired: cumulativeMissing,
     },
+    // A run that had to dismiss a gate is still valid evidence, but the manifest
+    // must say so: these are the dialog titles that were closed.
+    dismissed: [...new Set([
+      ...(previous?.dismissed ?? []),
+      ...(previous?.entries ?? []).flatMap(entry => entry.dismissed ?? []),
+      ...run.dismissedOverlays,
+    ])],
     consoleProblems: [...new Set([...(previous?.consoleProblems ?? []), ...run.problems.map(run.redact)])].slice(-100),
     verdict: cumulativeMissing.length === 0 ? 'pass' : 'fail',
   }
@@ -2298,6 +2433,7 @@ async function main() {
     info: message => process.stdout.write(`[aaid-acceptance] ${run.redact(message)}\n`),
     warn: message => process.stderr.write(`[aaid-acceptance] warning: ${run.redact(message)}\n`),
   }
+  run.log = log
   let browser
   let verdict = { pass: false, captured: [], missing: [], errors: {}, skipped: [] }
   try {
@@ -2355,6 +2491,7 @@ async function main() {
     errors: verdict.errors,
     safeUrl: run.safeUrl,
     skipped: verdict.skipped,
+    dismissed: run.dismissedOverlays,
   }
   process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify(summary)}\n`)
   process.stdout.write(

@@ -11,6 +11,7 @@ scripts/
   ci/prepare-home.mjs      # idempotent CI homes + Paseo provider config
   e2e/
     selectors.mjs          # the one selector table (P0/P1/P2/P3)
+    overlays.mjs           # blocking-overlay probe + dismissal (headless modals included)
     screenshots.mjs        # the driver: drives the UI, captures PNG + meta + index
     README.md              # this file
 acceptance/
@@ -204,7 +205,8 @@ Environment read by the driver (all optional):
 * `<out>/.meta/<same-basename>.json` — the §7.4 metadata: capability, agent,
   file, runId/attempt/sha/workflow, `capturedAt`, `durationMs`, `versions`,
   `gateway`, `viewport`, `safeUrl` (token masked), `selectors {root, assert}`,
-  `assertions[] {kind, target, value, ok, required}`, `ok`, `skipped`, `error`.
+  `assertions[] {kind, target, value, ok, required}`, `dismissed[]` (overlay
+  titles closed for this shot), `ok`, `skipped`, `error`.
 * `<out>/index.json` — merged manifest. **It is merged, not overwritten**: phase B
   runs in a second process and the index keeps phase A's entries (`entries` keyed
   by shot id, this run wins), a `runs[]` history, a cumulative `summary`, and a
@@ -214,18 +216,69 @@ Environment read by the driver (all optional):
 * One stdout line per invocation:
 
 ```
-AAID_ACCEPTANCE_RESULT {"verdict":"pass","phase":"A","required":["…"],"requiredCount":19,"captured":["…"],"capturedCount":19,"missing":[],"errors":{},"safeUrl":"http://127.0.0.1:PORT/?token=***","skipped":[]}
+AAID_ACCEPTANCE_RESULT {"verdict":"pass","phase":"A","required":["…"],"requiredCount":19,"captured":["…"],"capturedCount":19,"missing":[],"errors":{},"safeUrl":"http://127.0.0.1:PORT/?token=***","skipped":[],"dismissed":[]}
 ```
 
   `required`/`captured` are arrays (docs contract); `requiredCount`/`capturedCount`
   are the numeric companions so a step summary can sum the phases. `missing` lists
-  shot ids (`capability--agent`), `errors` maps shot id → first fatal failure.
+  shot ids (`capability--agent`), `errors` maps shot id → first fatal failure,
+  `dismissed` lists the overlay titles this invocation had to close (empty on a
+  clean profile; non-empty is still a passing run, but it is recorded).
   Exit code: `0` only when every entry this invocation was asked to capture is
   verified; `1` otherwise.
 
 `--only` narrows **both** the work and the required set of that invocation. That is
 what makes the two-phase split sound: phase A is not failed by the error shots it
 never ran, and phase B is judged only on the three `agent.error` entries.
+
+---
+
+## 4b. Blocking overlays (headless modals)
+
+DSH's first-run "get started" step is a `primitives.Modal` with `headless: true`:
+the portaled tree is `div[role="presentation"]` (fixed, viewport-sized) containing
+a mask and the card, with **no `role="dialog"` anywhere** and `#root` not inert.
+A label-based dismissal cannot see it, and the mask makes every subsequent click
+fail with `subtree intercepts pointer events` after the full actionability
+timeout. `overlays.mjs` exists so that no capability can be blamed for it:
+
+* `probeBlockingOverlay(page)` / `describeBlockingOverlay(page)` — one `evaluate`:
+  samples `document.elementFromPoint` at the viewport centre and at 12%/12%,
+  walks up to a `dialog`/`alertdialog` or a **fixed, viewport-sized
+  `[role="presentation"]` with a heading or two buttons**, and returns
+  `{role, title, intercept}`.
+* `dismissBlockingOverlays(page, {attempts=3, intervalMs=250, onTitle?})` —
+  returns `{dismissed, titles}`; tries Escape, then a mask click 10 px inside the
+  container's top-left corner (the centre is the card), then a close/× control
+  inside the card, re-probing after each attempt. It never clicks a primary
+  button, so it cannot sign in, submit, or delete anything.
+* The driver calls it via `ensureNoBlockingOverlay(page, run, where)` **only at
+  entry points**: app load, first-run dismissal, app-ready, new session, workspace
+  chooser, preset menu, model menu, prompt send, Plugins panel, bundle detail,
+  plugin-list back-navigation, sidebar row visits, and sidebar-row waiting. When
+  the page is clear this costs one `evaluate`.
+* Each new title is logged once as `[aaid-acceptance] dismissed overlay: <title>`
+  and lands in `.meta/<shot>.json` `dismissed[]` and in `index.json`
+  (`entries[].dismissed`, top-level `dismissed[]`, `latestRun.dismissed`). A run
+  that needed dismissals is valid evidence, but the evidence says so.
+* If an overlay survives all attempts the driver throws
+  `overlay-blocked: <title>; intercepted: <text> (at <where>)` — immediately, not
+  twenty seconds later on an unrelated click.
+
+Deliberately **not** handled: the permission capability's pending decision card
+(that card is the expected state, not an overlay), overlays that appear *during* a
+capability after its entry point, and primary-action buttons inside a gate (the
+driver will not click 登录/添加 API Key/继续 to get past one). The real fix for a
+gate is configuration — the acceptance workflow seeds a shell model row so the
+first-run dialog is never opened; the helper is the safety net for every other
+modal.
+
+The Plugins panel is entered the way a user does it (sidebar 插件 button), then the
+driver waits for `[data-slot="plugins.tab"]` and the manager page root, naming the
+step that timed out (`plugins panel: <step> did not appear within Ns`). The
+dashboard shot waits for `[data-row-key^="session:"]` to become non-empty
+(creating a session if the sidebar really has none) instead of asserting on an
+empty sidebar.
 
 ---
 
@@ -297,4 +350,5 @@ packages ship only as build-time bundles):
 | `agent.error` missing | daemon was still reachable during phase B | stop it with `paseo daemon stop --force` and re-run phase B |
 | marker missing but text exists | the agent answered something else | the prompt and marker live in the matrix; adjust there, never in the driver |
 | codex permission card never appears | the codex provider ran without the read-only/`on-request` options (the workflow's own config writer does not set them) | call `scripts/ci/prepare-home.mjs` for provider config instead of duplicating it in the workflow |
+| `overlay-blocked: <title>; intercepted: <text>` | a modal survived Escape + mask click + close, and the driver aborted the capability instead of letting a click time out | the failure PNG shows the modal; fix the profile/config that opens it, or extend `overlays.mjs` for its close path |
 | `no AAID_ACCEPTANCE_RESULT line` | the driver crashed before the summary | the tail of the log has the redacted stack; the index may still hold earlier entries |

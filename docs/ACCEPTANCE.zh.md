@@ -127,14 +127,14 @@
 
 | 能力 ID | Paseo 行为（证据 file:line） | DSH 原生承载（slot/组件/事件 + 依据） | 验收方式（截图 id / 断言 id） | 状态 |
 | --- | --- | --- | --- | --- |
-| C.4.1 工具权限卡 | 时间线顶部的独立卡片（`protocol/agent-types.ts:552-566`，`protocol/messages.ts:667`，`app/agent-stream/view.tsx:1556`） | `ctx.userQuestions.ask({ intent:'approval' })`（`D:src/host/permissions.ts:71-81`，ADR-006）→ DSH 原生审批卡接管 composer（`DSH:dsh-client-ui-approval/src/client/index.ts:97-110`，slot `conversation.approval.card`，内容区 `conversation.approval.detail`） | `agent.permission--*` + `assert.approval-card` | `必测(v0.1.0)` |
-| C.4.2 通用两按钮（Deny/Accept） | 两按钮，Accept 主色 / Deny danger（`protocol/agent-types.ts:544-550`，`app/agent-stream/view.tsx:1586-1605`） | 原生审批卡 approve/reject；`normaliseActions` 保证至少一 allow 一 deny（`D:src/host/permissions.ts:95-114`） | `agent.permission--*` + `assert.approval-card` | `必测(v0.1.0)` |
-| C.4.3 provider 选项按钮（含 Always allow） | 每个 provider 选项一个按钮（`protocol/agent-types.ts:544-550`，`server/agent/providers/acp-agent.ts:4938-4942`） | provider actions 映射为原生卡选项与 `always` 标签（`D:src/host/permissions.ts:104-127`）；按钮形态是 DSH 原生审批卡，不逐像素复刻 | — | `延后(v0.2+)` |
+| C.4.1 工具权限卡 | 时间线顶部的独立卡片（`protocol/agent-types.ts:552-566`，`protocol/messages.ts:667`，`app/agent-stream/view.tsx:1556`） | `ctx.userQuestions.ask({ intent:{kind:'approval',approve,reject[,always]} })`（`D:src/host/permissions.ts:71-75`、`:112-137`，ADR-006）→ DSH 原生**提问卡**（`dsh-client-ui-user-questions` 注入 `conversation.composer`，根节点 `[data-question-key]`；标题来自问题文本，按钮标签来自 `intent.approve`/`intent.reject`）。审批 slot `conversation.approval.card` 属于 DSH 自己的工具审批链（`dsh-client-ui-approval`），本插件不产生那些事件，按 ADR-006 刻意不用 | `agent.permission--*` + `assert.approval-card` | `必测(v0.1.0)` |
+| C.4.2 通用两按钮（Deny/Accept） | 两按钮，Accept 主色 / Deny danger（`protocol/agent-types.ts:544-550`，`app/agent-stream/view.tsx:1586-1605`） | 原生提问卡的两个选项按钮（标签即 `intent.approve` / `intent.reject`）；`normaliseActions` 保证至少一 allow 一 deny（`D:src/host/permissions.ts:91-107`） | `agent.permission--*` + `assert.approval-card` | `必测(v0.1.0)` |
+| C.4.3 provider 选项按钮（含 Always allow） | 每个 provider 选项一个按钮（`protocol/agent-types.ts:544-550`，`server/agent/providers/acp-agent.ts:4938-4942`） | provider actions 映射为原生提问卡的选项与 `intent.always`（`D:src/host/permissions.ts:112-137`）；按钮形态是 DSH 原生提问卡选项，不逐像素复刻 | — | `延后(v0.2+)` |
 | C.4.4 计划审批 | Plan 卡 + Reject/Implement（`protocol/agent-types.ts:540`、`:544-550`，`app/components/plan-card.tsx:26`） | AAID preset 不挂 plan-mode，无计划审批入口 | — | `延后(v0.2+)` |
 | C.4.5 提问表单（Agent 反问） | 单选/多选 + Other 表单（`protocol/agent-types.ts:557`，`app/components/question-form-card.tsx:334`） | 只桥接 approval 类提问（ADR-006）；question 类未桥接 | — | `延后(v0.2+)` |
 | C.4.6 模式切换请求 | 同卡片位，按钮为模式选项（`protocol/agent-types.ts:540`，`server/agent/providers/acp-agent.ts:4919`） | 未桥接 `kind:"mode"` | — | `延后(v0.2+)` |
-| C.4.7 一次性 vs 始终 | provider 给三个按钮 + 持久化语义（`protocol/agent-types.ts:544-550`） | `always` 标签映射进 approval intent（`D:src/host/permissions.ts:118-127`） | `assert.approval-card`（P2 文案核对 always 选项） | `断言验证` |
-| C.4.8 权限 responder API | 提交后 spinner→卡片消失（`protocol/messages.ts:646-666`，`server/agent/permission-response.ts:31-38`） | `respondToPermission`（`D:src/host/permissions.ts:62-93`）→ 轮次继续 | `assert.approval-resolved` | `断言验证` |
+| C.4.7 一次性 vs 始终 | provider 给三个按钮 + 持久化语义（`protocol/agent-types.ts:544-550`） | `always` 标签映射进 approval intent（`D:src/host/permissions.ts:118-121`、`:128-136`），作为提问卡的第三个选项呈现 | `assert.approval-card`（P2 文案核对 always 选项） | `断言验证` |
+| C.4.8 权限 responder API | 提交后 spinner→卡片消失（`protocol/messages.ts:646-666`，`server/agent/permission-response.ts:31-38`） | `decisionFrom`（`D:src/host/permissions.ts:246-262`）把选中标签映射回 action id，再 `link.respondToPermission`（`D:src/host/turns.ts:741`）→ 卡消失、轮次继续 | `assert.approval-resolved` | `断言验证` |
 | C.4.9 无人值守自动拒绝 | Hub/子代理场景自动改写并拒绝（`server/agent/unattended-permission-policy.ts:19-51`） | DSH 没有无人值守 Hub；不复制该策略，且 ADR-006 不混用 DSH approval 语义 | — | `不做(设计决定)` |
 | C.4.10 「始终允许」协议位（UI 未接入） | `suggestions`/`updatedPermissions`，app 侧无消费（`protocol/agent-types.ts:563`、`:572-574`） | Paseo 自己的 UI 都不消费，无需复现 | — | `不做(设计决定)` |
 
@@ -241,7 +241,7 @@
 | `agent.select` | `docs/acceptance/images/agent.select--<agent>.png` | codex, claude, echo | 设置页启用该 agent → 新会话在 composer 里选中该 agent 与模型 | P0 `[data-aad-badge]` 带 `data-aad-agent="<kind>"` 与 `data-aad-model="<model id>"`；P1 `[data-slot="conversation.input.model"]`；P2 已选项文案含 agent label | C.1.2、C.1.3、C.1.4、C.1.13 | 全部必需 |
 | `agent.stream` | `docs/acceptance/images/agent.stream--<agent>.png` | codex, claude, echo | 新会话 → `Reply with exactly: AAID_STREAM_OK. Do not use tools.` → 等徽标回到 `idle` | P1 用户行 + 助手行在 `[data-slot="conversation.chat.flow"]` 内；P0 徽标 `data-aad-status` 曾为 `running`、截图时是 `idle`；P2 文本含 `AAID_STREAM_OK` 且 markdown 正常渲染 | C.2.1、C.2.2、C.2.3、C.2.4、C.2.5 | 全部必需 |
 | `agent.tools` | `docs/acceptance/images/agent.tools--<agent>.png` | codex, claude, echo | 发一条提示词让 agent 记录计划并跑命令/读写文件（真 agent 用 plan 工具 + 一条 shell；夹具固定为 2 步计划 + `git status --short`） | P0 至少两张 `[data-aad-tool="<kind>"][data-aad-tool-status="completed"]`（`kind` ∈ shell/read/edit/write/search/fetch）以及 `[data-aad-plan]`；P1 `[data-slot="conversation.chat.flow"]`；P2 计划条目文案与工具摘要 | C.3.1、C.3.3、C.3.4、C.3.5、C.3.6、C.3.7、C.3.8、C.3.12、C.3.15 | 全部必需 |
-| `agent.permission` | `docs/acceptance/images/agent.permission--<agent>.png` | codex, claude, echo | 在 `ask` 权限档下让 agent 写文件 → **停在待决定**（codex/claude 用工作区写文件提示词；echo 用 `write notes.txt please`），拍完照后由驱动器点 Deny | P0 页面出现 DSH 的审批卡 `[data-slot="conversation.approval.card"]`，其内容区 `[data-slot="conversation.approval.detail"]` 可见，且 `[data-slot="conversation.composer"]` 被审批面板接管；P2 `role=button` 可访问名含 Allow / Deny；**不出现** `data-aad-approval`（审批卡是 DSH 原生的，见 §3.3） | C.4.1、C.4.2、C.4.8 | 全部必需 |
+| `agent.permission` | `docs/acceptance/images/agent.permission--<agent>.png` | codex, claude, echo | 在 `ask` 权限档下让 agent 写文件 → **停在待决定**（codex/claude 用工作区写文件提示词；echo 用 `write notes.txt please`），拍完照后由驱动器点 Deny | P0 页面出现一张**原生待决定卡**：预期是 DSH 的提问卡 `[data-question-key]`（`dsh-client-ui-user-questions`，本插件走这条），也接受 `[data-slot="conversation.approval.card"]`（DSH 自己的工具审批链，若将来 DSH 改走那里）；approve/reject 按钮可点、标签来自本次请求的 actions；`[data-slot="conversation.composer"]` 被该卡接管；**不出现** `data-aad-approval`（插件不自绘，见 §3.3）；驱动器必须把本次实际拍到的面记进 meta 的 `surface` 字段，这也是证据的一部分 | C.4.1、C.4.2、C.4.8 | 全部必需 |
 | `agent.interrupt` | `docs/acceptance/images/agent.interrupt--<agent>.png` | codex, claude, echo | `Count from 1 to 500, one number per line, slowly.` → 输出仍在增长时点 Stop（夹具把回显作为一个 chunk 发出，靠 `AAID_ECHO_DELAY_MS` 留出的窗口捕捉运行态） | P0 点停后 `[data-aad-badge]` 的 `data-aad-status="idle"`；P2 已生成的部分文本保留 + 中断/stopped 标记；无 spinner | C.2.8、C.8.14、C.8.15 | 全部必需 |
 | `agent.error` | `docs/acceptance/images/agent.error--<agent>.png` | codex, claude, echo | `paseo daemon stop --force` 之后发一条消息（该镜头必须最后拍） | P0 `[data-aad-badge]` 的 `data-aad-status="error"` **且** `[data-aad-notice][data-aad-notice-level="error"]`（agent 打不开、发送失败、`turn_failed` 三类失败都会落这条 notice，见 §3.4 `assert.error-state`）；P1 `[data-slot="conversation.chat.flow"]` 内的原生 turn-error 行（补充证据）；P2 composer 仍可输入 | C.7.5、C.7.6、C.2.13 | 全部必需 |
 | `settings.enable-agent` | `docs/acceptance/images/settings.enable-agent--all.png` | 页面级 | 插件 → 本插件行 → 配置页（agent 列表展开） | P0 `[data-aad-settings]`、每个 agent 的 `[data-aad-agent-toggle="<kind>"]`、`[data-aad-connection][data-aad-connected="true"]`；P1 `[data-slot="plugins.tab"]`（插件页签，见 §3.3 注）；P2 每个 agent 行显示 label/状态/默认档位，插件版本 `0.1.0` | C.1.3、C.1.6、C.7.8、C.7.9、C.8.14 | 必需 |
@@ -292,7 +292,7 @@
 
 - **驱动器结果行**：驱动器在 stdout 末尾打印**一行** `AAID_ACCEPTANCE_RESULT {json}`，键为 `verdict`、`required`、`captured`、`missing`、`errors`、`safeUrl`。工作流只消费这一行来生成 Job Summary 与退出码，不解析 PNG、不自己数行——否则「谁判定通过」会有两个答案。
 
-- **落盘约定**：`images/index.json` 记录整次运行的 `runId`、`headSha`、`versions`、`gateway`、`viewport`，以及每张图的 `{capability, agent, file, ok, skipped, error}`；每张图旁的同名 `.meta/*.json` 记录同样的身份字段与本次实际评估过的 `assertions`。字段的最终形态由驱动器定义，本文件只要求这些**含义**可追溯：没有身份字段的图不算证据（§1 规则 5）。
+- **落盘约定**：`images/index.json` 记录整次运行的 `runId`、`headSha`、`versions`、`gateway`、`viewport`，以及每张图的 `{capability, agent, file, ok, skipped, error, surface}`（`surface` 只在待决定卡类镜头上出现：本次拍到的是 `[data-question-key]` 提问卡还是 `conversation.approval.card` 替代面）；每张图旁的同名 `.meta/*.json` 记录同样的身份字段与本次实际评估过的 `assertions`。字段的最终形态由驱动器定义，本文件只要求这些**含义**可追溯：没有身份字段的图不算证据（§1 规则 5）。
 - **两段式运行与合并判定**（这条是硬约束）：`agent.error` 必须在 daemon 停下之后最后拍，所以工作流调用驱动器**两次**——第一次 `--only <除 agent.error 外的全部能力>`（daemon 还活着），第二次 `--only agent.error`（`paseo daemon stop --force` 之后）。每次调用各在 stdout 打印**一行** `AAID_ACCEPTANCE_RESULT`；工作流把两行**合并成一次判定**：`missing` 与 `errors` 取并集，`required`/`captured` 相加，Job Summary 与退出码只看合并结果（任何一段缺必需图都算失败）。驱动器单次运行只对自己那次负责，不要试图在两段之间传递进程状态。
 - **`--only` 收窄 required**：传入 `--only` 时，本次的必需集合就是「矩阵必需集合 ∩ `--only`」，否则第一次调用会永远因为还没拍 `agent.error` 而失败。第二次调用必须把结果**合并**进已存在的 `images/index.json` 与 `.meta/`（同 key 覆盖、新 key 追加），不能清空上一段的条目——两次运行共享同一个输出目录。
 
@@ -312,11 +312,13 @@ P0 属性是本插件浏览器半**唯一**对外承诺的钩子；缺一个，�
 
 实现位置（已落地，本次核对）：徽标 `D:src/client/session-badge.tsx:82-85`；计划行 `D:src/client/plan-row.tsx:70`；通知行 `D:src/client/notice-row.tsx:69-70`；工具卡 `D:src/client/tool-views.tsx:648`（取值集合见 `:81-82`）；设置页 `D:src/client/settings.tsx:141`、`:158-159`、`:228`、`:239-240`。
 
-**没有** `data-aad-approval`、`data-aad-state`、`data-aad-error` 这类属性：审批卡是 DSH 原生组件，错误态由插件 error notice 行 + 徽标 `data-aad-status="error"` 表达，原生 turn-error 行只作补充证据。流式状态一律读徽标（`running` → `idle`）。
+**没有** `data-aad-approval`、`data-aad-state`、`data-aad-error` 这类属性：待决定面是 DSH 原生的提问卡，插件只提供 `intent` 与选项；错误态由插件 error notice 行 + 徽标 `data-aad-status="error"` 表达，原生 turn-error 行只作补充证据。流式状态一律读徽标（`running` → `idle`）。
 
-P1（DSH 自己的，本版本已核实存在的键名，只列这些）：`conversation.view`、`conversation.chat.flow`、`conversation.composer`、`conversation.input.model`、`conversation.session.header`、`conversation.approval.card`、`conversation.approval.detail`、`plugins.tab`。
+P1（DSH 自己的，本版本已核实存在的键名，只列这些）：`conversation.view`、`conversation.chat.flow`、`conversation.composer`、`conversation.input.model`、`conversation.session.header`、`conversation.approval.card`、`conversation.approval.detail`、`plugins.tab`；以及待决定面的预期钩子 `[data-question-key]`（DSH 提问卡的根节点，见下）。
 
-审批卡是**父子两层**：父 slot `conversation.approval.card` 是卡片容器（截图目标），子 slot `conversation.approval.detail` 是卡片内容区（`DSH:dsh-client-ui-approval/src/client/index.ts:94-95`）。断言与截图都先定位父、再读子。
+**待决定面到底是谁渲染的**（这条决定截图看什么）：`D:src/host/permissions.ts:71-75` 走的是 `ctx.userQuestions.ask`，不是 `ctx.approval`——ADR-006 说明过原因：DSH 的 approval 链回答的是沙箱策略问题，不是外部 agent 的提问。已安装的渲染器 `dsh-client-ui-user-questions` 只对 `intent.kind === 'plan-review'` 特判，其余 intent 一律渲染普通**原生提问卡**：挂进 `conversation.composer` 接管 composer，根节点 `[data-question-key]`，选项按钮的标签来自 `intent.approve` / `intent.reject`（没有 detail 文本时不带 intent，退化为普通多选项问题卡）。
+
+`conversation.approval.card` 与子 slot `conversation.approval.detail` 确实存在（`DSH:dsh-client-ui-approval/src/client/index.ts:94-95`），但它们属于 DSH 自己的工具审批链，本插件不产生那些事件。它们是**可接受的替代面**，不是本插件的渲染目标；驱动器两个面都接受，并在 meta 的 `surface` 里记录本次拍到的是哪一个。
 
 > 注（与给到的契约的一处实测差异）：`conversation.approval.detail` 确实存在，但它是 `conversation.approval.card` 的子 slot（`DSH:dsh-client-ui-approval/src/client/index.ts:94-95`）；`settings.plugins.tab` 在 DSH 0.2.2-rc.5 里不存在，实际的 slot key 是 `plugins.tab`（`scope: root`，`DSH:dsh-client-ui-plugin-manager/src/client/slot-contract.ts:141`）。本文件与工作流按 `plugins.tab` 写。
 
@@ -338,8 +340,8 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 | `assert.tool-cards` | 至少两张 `data-aad-tool-status="completed"` 的工具卡，种类与提示词一致 | `D:src/host/translate.ts:240-253`、ADR-004 |
 | `assert.tool-error` | 拒绝/失败后 `data-aad-tool-status="failed"` 与失败卡可见 | `D:src/host/translate.ts:249-253` |
 | `assert.plan-row` | `[data-aad-plan]` 出现且条目状态正确（echo 夹具固定两条：一条 completed、一条 pending） | `D:src/host/translate.ts:255-270`、`D:src/shared/events.ts:80-86` |
-| `assert.approval-card` | 父容器 `[data-slot="conversation.approval.card"]` 出现，其内容区 `[data-slot="conversation.approval.detail"]` 可见，Allow/Deny 可点，composer 被接管（echo 这条路径下，拍完照由驱动器 **点 Deny**） | `D:src/host/permissions.ts:71-114`、ADR-006 |
-| `assert.approval-resolved` | 点 Deny 后审批卡消失、轮次继续，无悬挂；echo 这条路径上悬起工具卡转 `failed` 且文本为 `permission: denied`（`test/fixtures/acp-echo/agent.mjs:240-250`） | `D:src/host/permissions.ts:62-93` |
+| `assert.approval-card` | 出现一张原生待决定卡且 **composer 被它接管**：预期 `[data-question-key]`（提问卡，`dsh-client-ui-user-questions`），接受 `[data-slot="conversation.approval.card"]`（DSH 工具审批链）；approve/reject 按钮可点且标签等于本次请求的 actions；**实际拍到的面名写进 meta 的 `surface`**（echo 这条路径上，拍完照由驱动器点 Deny） | `D:src/host/permissions.ts:71-75`、`:112-137`，ADR-006 |
+| `assert.approval-resolved` | 点 Deny（或卡片上的拒绝选项）后待决定卡消失、轮次继续，无悬挂；echo 这条路径上悬起工具卡转 `failed` 且文本为 `permission: denied`（`test/fixtures/acp-echo/agent.mjs:240-250`） | `D:src/host/permissions.ts:246-262`、`D:src/host/turns.ts:741` |
 | `assert.interrupt` | 点 Stop 后徽标 `idle`；部分文本保留；无后续流式 | `D:src/host/turns.ts:344-360`、`:432-437` |
 | `assert.error-state` | daemon 停掉后**同时**出现 `[data-aad-notice][data-aad-notice-level="error"]` 与徽标 `data-aad-status="error"`，composer 仍可输入；原生 turn-error 行为补充。**三类失败都会落这条 notice**：agent 打不开（`:314`）、发送失败（`:336`）、`turn_failed`（`:453`），重连失败走 `:864` | `D:src/host/turns.ts:349-355`（`failWith`）、`:314`、`:336`、`:453`、`:864`；`D:src/shared/api.ts:107-110` |
 | `assert.settings` | `[data-aad-settings]` 下每个 agent 都有 `[data-aad-agent-toggle]`，且 `data-aad-connected="true"` | `D:src/shared/api.ts:46-90` |
@@ -372,9 +374,9 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 ![codex 工具卡与计划行](acceptance/images/agent.tools--codex.png)
 ![claude 工具卡与计划行](acceptance/images/agent.tools--claude.png)
 ![echo 夹具工具卡与计划行](acceptance/images/agent.tools--echo.png)
-![codex 待决定的审批卡](acceptance/images/agent.permission--codex.png)
-![claude 待决定的审批卡](acceptance/images/agent.permission--claude.png)
-![echo 夹具待决定的审批卡](acceptance/images/agent.permission--echo.png)
+![codex 待决定的原生提问卡](acceptance/images/agent.permission--codex.png)
+![claude 待决定的原生提问卡](acceptance/images/agent.permission--claude.png)
+![echo 夹具待决定的原生提问卡](acceptance/images/agent.permission--echo.png)
 ![codex 中断](acceptance/images/agent.interrupt--codex.png)
 ![claude 中断](acceptance/images/agent.interrupt--claude.png)
 ![echo 夹具中断](acceptance/images/agent.interrupt--echo.png)

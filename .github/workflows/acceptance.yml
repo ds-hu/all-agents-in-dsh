@@ -574,6 +574,29 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "dsh is serving (URL and token are masked)"
 
+      # A Host half that never mounted looks exactly like a broken daemon from inside
+      # the browser: no model routes, no status, empty agent list. This probe answers
+      # "did the plugin's HTTP surface come up" before a single click, and its output
+      # is uploaded with the rest of the evidence.
+      - name: Probe the plugin's own Host surface
+        run: |
+          set -euo pipefail
+          origin="${DSH_URL%%/?token=*}"
+          report="$AAID_REPORT/host-probe.json"
+          for attempt in $(seq 1 20); do
+            code=$(curl -sS -o "$report" -w '%{http_code}' --max-time 10 "$origin/aaid/status" || echo 000)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "GET /aaid/status -> HTTP $code"
+          head -c 4000 "$report" || true
+          echo
+          if [ "$code" != "200" ]; then
+            echo "::error title=host-surface-missing::GET /aaid/status returned HTTP $code; the Host half is not serving its routes"
+            tail -200 "$AAID_LOGS/dsh.log" || true
+            exit 1
+          fi
+
       # --- capture phase A: everything except the daemon-down error state -----------
       - name: Capture screenshots against the live Paseo daemon
         run: |
@@ -745,6 +768,34 @@ jobs:
               node "$AAID_BIN/sanitize.mjs" "$AAID_LOGS/$name.log" "$AAID_REPORT/$name.log"
             fi
           done
+          # The Loader writes its own diagnostics (a patch that matched no row, a row
+          # that failed to import) under the DSH home, not onto our stdout. Without
+          # them a "the plugin never mounted" failure looks like a silent daemon.
+          find "$DSH_HOME" -maxdepth 3 -type f \( -name '*.log' -o -name '*.jsonl' \) 2>/dev/null \
+            | head -20 | while read -r file; do
+                name=$(printf '%s' "$file" | tr '/' '_')
+                tail -c 500000 "$file" > "$AAID_REPORT/dsh-home$name" || true
+              done
+          node -e '
+            const fs = require("node:fs");
+            const { join } = require("node:path");
+            const dir = process.env.DSH_HOME;
+            const walk = (path, depth) => {
+              if (depth > 3) return []
+              let entries = [];
+              try { entries = fs.readdirSync(path, { withFileTypes: true }) } catch { return [] }
+              return entries.flatMap((entry) => {
+                const next = join(path, entry.name);
+                if (entry.isDirectory()) return walk(next, depth + 1);
+                return [next];
+              });
+            };
+            const files = walk(dir, 0);
+            fs.writeFileSync(
+              `${process.env.AAID_REPORT}/dsh-home-inventory.json`,
+              JSON.stringify({ home: dir, count: files.length, sample: files.slice(0, 200) }, null, 2) + "\n",
+            );
+          '
           node -e '
             const fs = require("node:fs");
             const info = {

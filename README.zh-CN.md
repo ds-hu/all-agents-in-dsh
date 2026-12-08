@@ -6,13 +6,13 @@
 
 ![All Agents in DSH](docs/preview.svg)
 
-在 composer 里直接选一个外部 agent 和模型。它的这一轮回复就流进 DSH 的原生会话：markdown、可折叠思考、工具卡、计划行、通知行，agent 请求权限时弹出的是 DSH 自己的审批卡。这些行全部由 DSH 组件渲染，插件只提供内容。
+在 composer 里直接选一个外部 agent 和模型。它的这一轮回复就流进 DSH 的原生会话：markdown、可折叠思考、工具卡、计划行、通知行，agent 请求权限时弹出的是 DSH 原生的决策卡（带 approval intent 的提问卡）。这些行全部由 DSH 组件渲染，插件只提供内容。
 
 ## 你能得到什么
 
 - **原生 composer 里的 agent / 模型选择器。** 每个 Paseo daemon 汇报的 agent 各占一项，分组在 DSH 惯用的 provider 列表里，上一次的选择会被记住。
 - **原生工具卡。** shell、read、edit、write、search、fetch 调用渲染成 DSH 工具卡，状态实时更新（`running` → `completed` / `failed` / `canceled`）。
-- **DSH 自己的审批卡。** Allow / Deny 来自 DSH 的审批 slot，没有插件自绘对话框，也没有第二套设计语言。
+- **DSH 原生的决策卡。** Allow / Deny 是 DSH 提问卡的选项（approval intent），没有插件自绘对话框，也没有第二套设计语言。
 - **能翻回去的计划与通知。** agent 的 todo 列表、连接/档位/模型通知都是持久的会话记录，刷新页面照样在。
 - **一个说真话的设置页。** daemon 连接状态、每个 agent 的开关与可驱动状态、最新诊断——足够分清「agent 坏了」和「daemon 挂了」。
 - **Paseo 能驱动的 agent 都行。** 插件与 provider 无关：在 daemon 里加一条 provider，DSH 里就多一个可选项，不用改插件。
