@@ -55,7 +55,16 @@ test('the ring reports a monotone revision so a poller can skip unchanged state'
 
 test('a mirrored sink receives the level and message unchanged', () => {
   const seen = []
-  const log = new DiagnosticLog(10, (level, message) => seen.push([level, message]))
+  const log = new DiagnosticLog(10)
+  // The sink is attached rather than constructed: the plugin builds its log in a
+  // field initialiser, before a live context exists to send lines to.
+  log.attach((level, message) => seen.push([level, message]))
   log.add('debug', 'detail')
   assert.deepEqual(seen, [['debug', 'detail']])
+})
+
+test('an unattached ring records lines without a sink', () => {
+  const log = new DiagnosticLog(10)
+  log.add('info', 'nobody is listening')
+  assert.equal(log.list().length, 1)
 })
