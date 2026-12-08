@@ -190,3 +190,19 @@ test('Paseo is a runtime dependency, not a peer the user must add', () => {
   // DSH services are the host's, so they stay peer/optional.
   assert.equal(dependencies['@deepseek-ai/dsh-tools'], undefined)
 })
+
+test('the acceptance run stays out of the main CI line', async () => {
+  // The acceptance lane starts a real daemon, real vendor CLIs, a model gateway and a
+  // browser. That is the right cost for a deliberate "prove it works" run and the
+  // wrong cost for every push, so the two lanes must not become one.
+  const ci = await readRepoFile('.github/workflows/ci.yml')
+  for (const forbidden of ['acceptance', 'playwright', 'paseo', 'AAID_LLM_API_KEY', 'workflow_run']) {
+    assert.equal(ci.includes(forbidden), false, `ci.yml must not mention ${forbidden}`)
+  }
+  // …while the acceptance lane exists on its own triggers, including the manual one.
+  const acceptance = await readRepoFile('.github/workflows/acceptance.yml')
+  assert.match(acceptance, /^name: acceptance$/m)
+  assert.match(acceptance, /workflow_dispatch:/)
+  assert.match(acceptance, /scripts\/e2e\/screenshots\.mjs/)
+  assert.match(acceptance, /acceptance\/matrix\.json/)
+})
