@@ -1,0 +1,55 @@
+/**
+ * Browser half → `lib/client.js` (the `./client` export).
+ *
+ * DSH's client-modules runtime is a lazy CJS loader: the artifact registers
+ * itself through `window.__ModuleLoader__.load({ id, factory })` instead of
+ * shipping bare ESM. `require` answers the host's platform singletons
+ * (react, react/jsx-runtime, @deepseek-ai/cordis, @deepseek-ai/dsh-client-ui-
+ * primitives, @deepseek-ai/dsh-client-ui-slots, @deepseek-ai/dsh-client-store,
+ * zod, …), so those stay external — bundling a second copy would duplicate
+ * React or the design system and render two different-looking hosts.
+ *
+ * Everything else (our own modules, imported icon data, pure helpers) is
+ * bundled inline. The bundle id must equal this package's name: the client
+ * module registry keys manifests by package name.
+ */
+import { defineConfig } from 'tsdown'
+
+const BUNDLE_ID = 'all-agents-in-dsh'
+
+/** Host-provided platform singletons, resolved through the loader's `require`. */
+const EXTERNAL = [
+  'react',
+  'react/jsx-runtime',
+  'react-dom',
+  'react-dom/client',
+  '@deepseek-ai/cordis',
+  '@deepseek-ai/dsh-client-store',
+  '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-slots',
+  '@deepseek-ai/dsh-client-ui-dockkit',
+  'zod',
+]
+
+export default defineConfig({
+  name: `${BUNDLE_ID}/client`,
+  entry: { client: 'src/client/index.tsx' },
+  outDir: 'lib',
+  format: 'cjs',
+  platform: 'browser',
+  dts: false,
+  sourcemap: true,
+  clean: false,
+  deps: {
+    neverBundle: EXTERNAL,
+  },
+  define: {
+    'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
+  },
+  outputOptions: {
+    entryFileNames: 'client.js',
+    banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(BUNDLE_ID)}, factory: (require) => {`,
+    footer: 'return module.exports; } });',
+    intro: 'var module = { exports: {} }; var exports = module.exports;',
+  },
+})

@@ -1,0 +1,20 @@
+# Mount line for the all-agents-in-dsh bundle.
+#
+# ONE row carries both halves of this package: the named exports of
+# `lib/index.js` are the Host plugin, and the browser half is the separate
+# `lib/client.js` artifact listed under `dsh.client` in package.json. The row is
+# a pure package-name row because that is the only form the ClientModuleRegistry
+# matches a bundle's client artifact against — a relative path there would load
+# the Host half and silently drop the browser half.
+#
+# The AAID agent preset is NOT here: it is a separate declaration in
+# `presets/aaid.patch.yml`, listed in this package's own `dsh.bundle.patch` list,
+# so installing the bundle is enough for "AAID 模式" to appear in the mode
+# chooser with no extra install step.
+#
+# Config is deliberately small and profile-owned (see src/host/config.ts):
+# `enabledAgents` and `daemonUrl` are volatile so the settings page can change
+# them without bouncing every dependent row.
+- insert:
+    - id: all-agents-in-dsh
+      name: all-agents-in-dsh

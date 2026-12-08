@@ -1,0 +1,483 @@
+/**
+ * The Host half's single owner: one daemon connection, one catalog, one turn
+ * registry, one adapter registration, one browser-facing projection.
+ *
+ * It is a Cordis `Service` (`ctx.aaid`) for exactly one reason: the AAID agent
+ * preset is mounted in its own scope and needs to reach the turn registry to
+ * install its tool executor. A service name is the platform's way to cross a
+ * scope boundary without either side importing the other's implementation.
+ *
+ * Everything expensive is lazy. Applying the plugin opens no socket and reads
+ * no disk beyond the small state file; the daemon is dialled when a Session
+ * first steps or the settings page asks, and the provider routes are published
+ * as soon as the catalog is known.
+ *
+ * @module all-agents-in-dsh/host/service
+ */
+
+import { Context, Service } from '@deepseek-ai/cordis'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type {} from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-user-questions'
+import type {} from '@deepseek-ai/dsh-web-server'
+import type {} from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-agent'
+import type { AdapterRegistrationHandle } from '@deepseek-ai/dsh-llm'
+import type { AaidEvent, AaidSessionView, AaidStatusView } from '../shared/api.ts'
+import { providerRouteFor } from '../shared/ids.ts'
+import type { AaidSessionView as SessionView } from '../shared/api.ts'
+import type { Config } from './config.ts'
+import { AaidLlmAdapter } from './adapter.ts'
+import { AgentCatalog } from './catalog.ts'
+import { AaidToolExecutor, type AaidToolEnvironment } from './executor.ts'
+import { DiagnosticLog } from './log.ts'
+import { UserQuestionPermissionGate } from './permissions.ts'
+import { PaseoLink } from './paseo/link.ts'
+import { SessionSink } from './sink.ts'
+import { readState } from './state.ts'
+import { TurnRegistry, type TurnSettings } from './turns.ts'
+
+/** Route prefix this bundle owns on the DSH web server. */
+export const CLIENT_ROUTE_PREFIX = '/aaid'
+
+/** Server-Sent-Events endpoint the browser subscribes to. */
+export const EVENTS_ROUTE = `${CLIENT_ROUTE_PREFIX}/events`
+
+/** Read-only status endpoint (loopback only). */
+export const STATUS_ROUTE = `${CLIENT_ROUTE_PREFIX}/status`
+
+/** Session projection endpoint (loopback only). */
+export const SESSION_ROUTE = `${CLIENT_ROUTE_PREFIX}/session`
+
+/** Action endpoint used by the settings page (loopback only). */
+export const ACTION_ROUTE = `${CLIENT_ROUTE_PREFIX}/action`
+
+/** Upper bound on frames buffered for one slow SSE subscriber. */
+const MAX_QUEUED_FRAMES = 32
+
+/** One subscribed browser connection. */
+interface Subscriber {
+  readonly write: (frame: AaidEvent | { type: 'snapshot'; status: AaidStatusView }) => void
+  readonly close: () => void
+  readonly closed: boolean
+  pending: number
+}
+
+/**
+ * The `ctx.aaid` service: Paseo connection, catalog, turn registry and routes.
+ */
+export default class AaidHost extends Service {
+  static inject = ['llm', 'tools']
+
+  private readonly log = new DiagnosticLog()
+  private readonly link: PaseoLink
+  private readonly catalog: AgentCatalog
+  private readonly sink: SessionSink
+  private readonly turns: TurnRegistry
+  private readonly adapter: AaidLlmAdapter
+  private readonly subscribers = new Set<Subscriber>()
+  private registration: AdapterRegistrationHandle | undefined
+  private routes: Array<() => void> = []
+  private started = false
+
+  constructor(ctx: Context, private readonly config: Config) {
+    super(ctx, 'aaid')
+    this.link = new PaseoLink(() => ({
+      daemonUrl: this.config.daemonUrl,
+      paseoHome: this.config.paseoHome,
+      passwordEnv: this.config.daemonPasswordEnv,
+    }), this.log)
+    this.catalog = new AgentCatalog(this.link, this.log, () => this.config.enabledAgents)
+    this.sink = new SessionSink(
+      { version: 1, catalog: {}, bindings: {} },
+      this.log,
+      sessionId => this.agentOf(sessionId),
+      sessionId => this.publishSession(sessionId),
+    )
+    this.turns = new TurnRegistry({
+      link: this.link,
+      log: this.log,
+      sink: this.sink,
+      gate: new UserQuestionPermissionGate(ctx, this.log, sessionId => this.agentOf(sessionId)),
+      settings: () => this.turnSettings(),
+    }, sessionId => this.agentOf(sessionId))
+    this.adapter = new AaidLlmAdapter({
+      catalog: this.catalog,
+      turns: () => this.turns,
+      log: this.log,
+    })
+  }
+
+  /** Wire subscriptions once the service is live. */
+  async start(): Promise<void> {
+    if (this.started) return
+    this.started = true
+    const state = await readState(this.log)
+    this.sink.replaceState(state)
+    await this.catalog.load()
+    this.link.onChange(() => {
+      void this.publishStatus()
+      void this.syncRoutes()
+    })
+    this.catalog.onChange(() => {
+      void this.publishStatus()
+      void this.syncRoutes()
+    })
+    this.registerRoutes()
+    this.ctx.effect(() => () => {
+      void this.stop()
+    }, 'aaid: lifetime')
+    if (this.config.connectOnStart) {
+      void this.connect().catch((error: unknown) => {
+        this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`)
+      })
+    } else {
+      await this.syncRoutes()
+    }
+  }
+
+  /** Release the socket, routes and pending state writes. */
+  async stop(): Promise<void> {
+    this.turns.dispose()
+    this.registration?.()
+    this.registration = undefined
+    for (const dispose of this.routes.splice(0, this.routes.length)) {
+      try {
+        dispose()
+      } catch (error) {
+        this.log.add('debug', `aaid: route dispose failed: ${String(error)}`)
+      }
+    }
+    for (const subscriber of [...this.subscribers]) subscriber.close()
+    this.subscribers.clear()
+    await this.sink.dispose()
+    await this.link.dispose()
+  }
+
+  /** Tool environment handed to the preset-scoped executor. */
+  toolEnvironment(): AaidToolEnvironment {
+    return {
+      turns: () => this.turns,
+      log: this.log,
+      maxParallel: () => this.config.maxParallelToolCalls,
+    }
+  }
+
+  /** Mount the preset's tool executor in the calling (preset) scope. */
+  installToolExecutor(ctx: Context): () => void {
+    return ctx.tools.setExecutor(new AaidToolExecutor(ctx, this.toolEnvironment()))
+  }
+
+  /** Connect to the daemon and publish the provider routes. */
+  async connect(): Promise<void> {
+    await this.link.ensureConnected()
+    await this.catalog.refresh(true)
+    await this.syncRoutes()
+    await this.publishStatus()
+  }
+
+  /** Drop the socket; sessions keep their bindings but cannot send. */
+  async disconnect(): Promise<void> {
+    await this.link.disconnect()
+    this.registration?.replace([])
+    await this.publishStatus()
+  }
+
+  /** Current status projection. */
+  status(): AaidStatusView {
+    return this.catalog.status(this.log.list().map(entry => `${entry.level}: ${entry.message}`))
+  }
+
+  /** Projection of one Session, or `undefined` when it is not an AAID Session. */
+  sessionView(sessionId: string): AaidSessionView | undefined {
+    const external = this.turns.get(sessionId)
+    if (external === undefined) return undefined
+    const binding = external.binding
+    const state = external.state
+    return {
+      sessionId,
+      aaid: true,
+      binding: {
+        provider: binding.provider,
+        agentKind: binding.agentKind,
+        model: binding.model,
+        ...(binding.paseoAgentId === undefined ? {} : { paseoAgentId: binding.paseoAgentId }),
+        ...(binding.modeId === undefined ? {} : { modeId: binding.modeId }),
+        ...(binding.thinkingOptionId === undefined ? {} : { thinkingOptionId: binding.thinkingOptionId }),
+      },
+      status: state.status,
+      ...(state.error === undefined ? {} : { error: state.error }),
+      pendingToolCalls: state.pendingToolCalls,
+    }
+  }
+
+  /**
+   * Apply one settings-page action.
+   *
+   * @param action - action name from the browser.
+   * @param body - optional action payload.
+   * @returns a JSON-safe result; failures are reported as `{ ok: false }`.
+   */
+  async act(action: string, body: Record<string, unknown>): Promise<{ ok: boolean; code?: string; error?: string }> {
+    try {
+      switch (action) {
+        case 'refresh': {
+          await this.catalog.refresh(true)
+          await this.publishStatus()
+          return { ok: true }
+        }
+        case 'connect': {
+          await this.connect()
+          return { ok: true }
+        }
+        case 'disconnect': {
+          await this.disconnect()
+          return { ok: true }
+        }
+        case 'cancel': {
+          const sessionId = String(body['sessionId'] ?? '')
+          const binding = this.turns.get(sessionId)?.binding
+          if (binding?.paseoAgentId === undefined) return { ok: false, code: 'NO_AGENT', error: 'This Session has no external agent.' }
+          await this.link.cancel(binding.paseoAgentId)
+          return { ok: true }
+        }
+        case 'setMode': {
+          const sessionId = String(body['sessionId'] ?? '')
+          const modeId = String(body['modeId'] ?? '')
+          const binding = this.turns.get(sessionId)?.binding
+          if (binding?.paseoAgentId === undefined) return { ok: false, code: 'NO_AGENT', error: 'This Session has no external agent.' }
+          await this.link.setMode(binding.paseoAgentId, modeId)
+          return { ok: true }
+        }
+        default:
+          return { ok: false, code: 'UNKNOWN_ACTION', error: `Unknown action ${action}` }
+      }
+    } catch (error) {
+      this.log.add('warn', `aaid: action ${action} failed: ${errorMessage(error)}`)
+      return { ok: false, code: 'ACTION_FAILED', error: errorMessage(error) }
+    }
+  }
+
+  /** Push the status projection to every subscriber. */
+  async publishStatus(): Promise<void> {
+    const status = this.status()
+    this.broadcast({ type: 'status', payload: status })
+  }
+
+  /** Push one Session's projection to every subscriber. */
+  publishSession(sessionId: string): void {
+    const view = this.sessionView(sessionId)
+    if (view === undefined) return
+    this.broadcast({ type: 'session', payload: view })
+  }
+
+  /** Snapshot for a late subscriber's first frame. */
+  snapshot(): { type: 'snapshot'; status: AaidStatusView } {
+    return { type: 'snapshot', status: this.status() }
+  }
+
+  /** Settings a running turn reads, re-read per step. */
+  private turnSettings(): TurnSettings {
+    return {
+      defaultModes: this.config.defaultModes,
+      turnIdleTimeoutMs: this.config.turnIdleTimeoutMs,
+      showPlan: this.config.showPlan,
+      showNotices: this.config.showNotices,
+    }
+  }
+
+  /** Live Agent lookup used by the sink, the gate and the turn registry. */
+  private agentOf(sessionId: string): unknown {
+    return this.ctx.agents.get(sessionId as never)
+  }
+
+  /**
+   * Publish the adapter routes the current catalog justifies.
+   *
+   * A route must exist before the model picker can offer that agent, and a route
+   * for an agent the daemon no longer reports would offer models that cannot
+   * start. So the route set follows the catalog: enabled (or ready) agents only.
+   */
+  private async syncRoutes(): Promise<void> {
+    const kinds = this.catalog.offeredKinds()
+    const routes = kinds.map(kind => providerRouteFor(kind))
+    if (routes.length === 0) {
+      this.registration?.replace([])
+      return
+    }
+    if (this.registration === undefined) {
+      this.registration = this.ctx.llm.registerAdapter(routes, this.adapter)
+      return
+    }
+    try {
+      this.registration.replace(routes)
+    } catch (error) {
+      this.log.add('warn', `aaid: publishing provider routes failed: ${errorMessage(error)}`)
+    }
+  }
+
+  /** Register the browser-facing routes. */
+  private registerRoutes(): void {
+    const webServer = this.ctx.get('webServer')
+    if (webServer === undefined) {
+      this.log.add('warn', 'aaid: no web server in this profile; the browser half will not receive events')
+      return
+    }
+    this.routes.push(webServer.register({
+      kind: 'prefix',
+      path: CLIENT_ROUTE_PREFIX,
+      handler: (request, response) => {
+        void this.handleRoute(request, response)
+      },
+    }))
+  }
+
+  /** Dispatch one request under the route prefix. */
+  private async handleRoute(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    // The routes live outside the `/api` authentication fence, so they serve
+    // loopback callers only. DSH's own web server is loopback by default; this
+    // guard keeps the projection private when a deployment binds wider.
+    const remote = request.socket.remoteAddress ?? ''
+    if (!isLoopback(remote)) {
+      response.writeHead(403)
+      response.end('forbidden')
+      return
+    }
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    const path = url.pathname
+    if (path === EVENTS_ROUTE) {
+      this.serveEvents(request, response)
+      return
+    }
+    if (path === STATUS_ROUTE) {
+      sendJson(response, 200, this.status())
+      return
+    }
+    if (path === SESSION_ROUTE) {
+      const sessionId = url.searchParams.get('sessionId') ?? ''
+      const view = this.sessionView(sessionId)
+      if (view === undefined) {
+        sendJson(response, 404, { ok: false, code: 'NOT_AAID', error: 'Not an AAID Session.' })
+        return
+      }
+      sendJson(response, 200, view)
+      return
+    }
+    if (path === ACTION_ROUTE) {
+      if (request.method !== 'POST') {
+        sendJson(response, 405, { ok: false, code: 'METHOD', error: 'POST required.' })
+        return
+      }
+      const body = await readJson(request)
+      const action = String((body as { action?: unknown }).action ?? '')
+      const result = await this.act(action, body)
+      sendJson(response, result.ok ? 200 : 400, result)
+      return
+    }
+    sendJson(response, 404, { ok: false, code: 'NOT_FOUND', error: 'Unknown AAID route.' })
+  }
+
+  /** Serve one Server-Sent-Events stream. */
+  private serveEvents(request: IncomingMessage, response: ServerResponse): void {
+    response.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    })
+    response.write(': connected\n\n')
+    let closed = false
+    const subscriber: Subscriber = {
+      pending: 0,
+      get closed() {
+        return closed
+      },
+      write: (frame) => {
+        if (closed) return
+        subscriber.pending += 1
+        if (subscriber.pending > MAX_QUEUED_FRAMES) {
+          // A subscriber that cannot keep up loses frames, not memory.
+          subscriber.pending -= 1
+          return
+        }
+        try {
+          response.write(`data: ${JSON.stringify(frame)}\n\n`)
+        } finally {
+          subscriber.pending -= 1
+        }
+      },
+      close: () => {
+        if (closed) return
+        closed = true
+        this.subscribers.delete(subscriber)
+        try {
+          response.end()
+        } catch {
+          // The peer is already gone.
+        }
+      },
+    }
+    this.subscribers.add(subscriber)
+    subscriber.write(this.snapshot())
+    const keepAlive = setInterval(() => {
+      if (closed) return
+      try {
+        response.write(': ping\n\n')
+      } catch {
+        subscriber.close()
+      }
+    }, 25_000)
+    keepAlive.unref?.()
+    const done = (): void => {
+      clearInterval(keepAlive)
+      subscriber.close()
+    }
+    request.on('close', done)
+    request.on('error', done)
+  }
+
+  /** Send one frame to every live subscriber. */
+  private broadcast(frame: AaidEvent): void {
+    for (const subscriber of [...this.subscribers]) subscriber.write(frame)
+  }
+}
+
+/** Whether a socket address is this machine. */
+function isLoopback(address: string): boolean {
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1'
+}
+
+/** Write one JSON response. */
+function sendJson(response: ServerResponse, status: number, value: unknown): void {
+  const body = JSON.stringify(value)
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-length': Buffer.byteLength(body),
+  })
+  response.end(body)
+}
+
+/** Read and parse a bounded JSON request body. */
+async function readJson(request: IncomingMessage, limit = 256 * 1024): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string)
+    size += buffer.byteLength
+    if (size > limit) throw new Error('request body too large')
+    chunks.push(buffer)
+  }
+  if (size === 0) return {}
+  const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  return typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : {}
+}
+
+/** Read a human-facing message from an unknown failure. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** Re-export for the preset half's typing. */
+export type { SessionView }

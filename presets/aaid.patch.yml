@@ -1,0 +1,78 @@
+# The `aaid` agent preset — "AAID 模式": a session whose conversation is served
+# by an external coding agent (Codex, Claude Code, Antigravity, Cursor, …)
+# reached through a Paseo daemon, instead of a model DSH calls itself.
+#
+# WHY THIS FILE (and not a directory under `$DSH_HOME/.agent-presets/`): agent
+# presets are declarations carried by the patches of the profile's selected
+# bundles (`@deepseek-ai/dsh-agent-preset`'s `preset-<id>` row). The legacy
+# `.agent-presets/<id>/` directory is dead — nothing reads it — so a preset that
+# only exists there never reaches the roster. This package is itself a profile
+# bundle (`dsh.bundle.patch` in package.json), so declaring the preset here is
+# what makes "AAID 模式" appear with no copying step.
+#
+# WHY THE PRESET EXISTS: the harness normally contributes its own identity,
+# persona, tool schemas, AGENTS.md digest, skill catalog, runtime-context
+# snapshot, plan mode and compaction. None of it describes the external agent —
+# the agent brings its own system prompt and its own tools — and all of it would
+# perturb the conversation. This composition contributes none of it.
+#
+# WHAT IT *DOES* ADD, and why it is the one exception: `all-agents-in-dsh/preset`
+# selects this package's tool executor for this scope. The external agent's tool
+# calls are real calls that already ran out there; DSH renders them through
+# `tool/call` + `tool/result` events, and those events only exist if an executor
+# settles the batch. Without this row the chat shows the agent's words and no
+# tool cards, which is not "Paseo parity".
+#
+# Deliberately absent — do not add these back without a reason:
+#   - `tool-*` rows: the agent's tools live in its own process. Advertising DSH
+#     tools would be dead weight: the adapter never sends a tool schema to the
+#     external agent, and the agent's own calls are settled by the synthetic
+#     executor above, not by a first-party tool.
+#   - `agent-instructions`: AGENTS.md/CLAUDE.md digests are harness context, and
+#     the external agent reads its own.
+#   - `tool-skill` / `skill-filesystem`: same, plus the `<available_skills>` dump.
+#   - `plan-mode` / `tool-todo` / `tool-goal`: harness state machines this
+#     session never enters. The agent's own plan arrives as a durable AAID plan
+#     row (`plugin:all-agents-in-dsh/plan`), rendered by the browser half.
+#   - `compaction-basic` / `command-compact`: a compaction would dispatch an
+#     auxiliary harness call on this route; the agent owns its own context
+#     window. (The adapter answers auxiliary calls locally and never forwards
+#     them, so this row is belt and braces.)
+#   - the delegation/workflow rows: delegation is a harness capability.
+- insert:
+    - id: preset-aaid
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        # `id` is what a session stores and what the browser half matches
+        # (`PRESET_ID` in src/shared/ids.ts — keep the two in sync).
+        id: aaid
+        name: AAID 模式
+        description: 以 DSH 原生聊天为外壳，与 Paseo 驱动的外部编码 Agent（Codex / Claude Code / Antigravity / Cursor 等）对话：宿主不提供工具、提示词、项目指令与运行上下文，工具调用由该 Agent 自己的进程执行。
+        order: 7
+        plugins:
+          # `complete: true` makes this the whole system prompt — it suppresses
+          # the static harness identity and the deployment persona.
+          # `includeRuntimeContext: false` suppresses the dynamic runtime-context
+          # snapshot, which would otherwise be appended as a sourced user message
+          # right behind the person's own message.
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                This session's conversation is served by an external coding
+                agent reached through a Paseo daemon. The harness provides no
+                tools and no context of its own: the agent's own instructions,
+                tools and modes are authoritative.
+              complete: true
+              includeRuntimeContext: false
+
+          # The tool plane. This row does not register a tool; it selects the
+          # executor that settles the external agent's calls inside this preset
+          # scope only, so an ordinary DSH session keeps the native executor.
+          #
+          # The component name must be an EXPORTED subpath
+          # (`all-agents-in-dsh/preset`), never a relative path: a preset
+          # declaration's plugin names resolve against the declaring Loader's
+          # resolution base (the profile directory), not against this file.
+          - id: aaid-tool-plane
+            name: all-agents-in-dsh/preset

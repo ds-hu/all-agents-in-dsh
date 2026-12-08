@@ -1,0 +1,91 @@
+# Main CI line: one deterministic, hermetic job.
+#
+# Everything here runs without credentials, a Paseo daemon, a vendor CLI, or a
+# network model call, so it stays fast and never flakes on third-party outages.
+# Real-agent behaviour is verified by `acceptance.yml`, which is deliberately
+# NOT part of this workflow nor of the required checks.
+#
+# Steps mirror `npm run verify` exactly: typecheck both halves, compile the
+# Host half with tsc, bundle the browser half with tsdown, then run the
+# dependency-free `node:test` suite against the built output. A packaging step
+# fails the build when the tarball would miss a file the Loader needs at
+# runtime (the three classic packaging bugs: no client bundle, no preset patch,
+# no locale JSON).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.1'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck (host + client)
+        run: npm run typecheck
+
+      - name: Build (host tsc + client bundle)
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Verify the published tarball carries the runtime files
+        run: |
+          set -euo pipefail
+          npm pack --dry-run --json > /tmp/pack.json
+          node - <<'EOF'
+          const fs = require('node:fs')
+          const [pack] = JSON.parse(fs.readFileSync('/tmp/pack.json', 'utf8'))
+          const files = new Set(pack.files.map((entry) => entry.path))
+          const required = [
+            'package.json',
+            'lib/index.js',
+            'lib/client.js',
+            'lib/preset/index.js',
+            'cordis.patch.yml',
+            'presets/aaid.patch.yml',
+            'locale/en.json',
+            'locale/zh.json',
+            'docs/DETAIL.md',
+            'docs/DETAIL.zh.md',
+            'docs/preview.svg',
+            'icon.svg',
+            'LICENSE',
+            'NOTICE',
+          ]
+          const missing = required.filter((path) => !files.has(path))
+          if (missing.length > 0) {
+            console.error(`tarball is missing: ${missing.join(', ')}`)
+            process.exit(1)
+          }
+          console.log(`tarball ok: ${pack.files.length} files, ${pack.size} bytes`)
+          EOF
+
+      - name: Assert the client bundle registers through the module loader
+        run: |
+          set -euo pipefail
+          head -c 200 lib/client.js | grep -q '__ModuleLoader__.load' \
+            || { echo 'lib/client.js does not start with the module-loader banner'; exit 1; }
+          tail -c 120 lib/client.js | grep -q 'return module.exports' \
+            || { echo 'lib/client.js does not end with the factory return'; exit 1; }

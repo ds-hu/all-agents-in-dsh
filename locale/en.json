@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "All Agents in DSH",
+    "description": "Chat with Codex, Claude Code, Antigravity, Cursor and other coding agents inside DSH's own Web UI. A Host plugin reaches them through a Paseo daemon, turns each agent into a native model route, and renders the agent's own turns — text, reasoning, tool cards, plans and permission questions — with DSH's native components.",
+    "detail": "docs/DETAIL.md"
+  }
+}

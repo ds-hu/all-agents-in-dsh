@@ -1,0 +1,16 @@
+All Agents in DSH
+Copyright (c) 2026 DSHU
+
+This package is not affiliated with, endorsed by, or sponsored by any of the
+coding agents it can drive, nor by Paseo. Names such as Codex, Claude Code,
+Antigravity and Cursor are trademarks of their respective owners and are used
+only to describe interoperability.
+
+Runtime dependencies keep their own licenses:
+
+* @getpaseo/client, @getpaseo/protocol — Apache-2.0, (c) Paseo contributors.
+  The Host half is a client of the Paseo daemon; it links these packages
+  unmodified and ships no Paseo source.
+* @deepseek-ai/* packages are supplied by the DeepSeek Harness installation and
+  are declared as peer/dev dependencies only; nothing from them is bundled into
+  this package's published artifacts.

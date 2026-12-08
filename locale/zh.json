@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "All Agents in DSH",
+    "description": "在 DSH 原生 Web 界面中与 Codex、Claude Code、Antigravity、Cursor 等编码 Agent 对话。Host 端插件通过 Paseo daemon 驱动它们，把每个 Agent 变成原生的模型路由，并用 DSH 原生组件渲染该 Agent 自己的回合——正文、思考、工具卡、计划与权限提问。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

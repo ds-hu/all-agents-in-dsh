@@ -1,0 +1,45 @@
+/**
+ * All-Agents-in-DSH: talk to Codex, Claude Code, Antigravity, Cursor and friends
+ * from DSH's own chat.
+ *
+ * This file is the Host half's entry point: it validates the row's configuration
+ * and hands everything to `ctx.aaid`, the service that owns the Paseo
+ * connection, the agent catalog, the turn bridge and the browser projection.
+ *
+ * The other two halves are packaged separately on purpose —
+ * `all-agents-in-dsh/preset` (the AAID agent preset's tool executor) and
+ * `all-agents-in-dsh/client` (the browser bundle) — because each is loaded by a
+ * different mechanism with different rules.
+ *
+ * @module all-agents-in-dsh
+ */
+
+import type { Context } from '@deepseek-ai/cordis'
+import { Config as configSchema, type Config } from './host/config.ts'
+import AaidHost from './host/service.ts'
+
+/** Cordis plugin name of the Host row. */
+export const name = 'all-agents-in-dsh'
+
+/**
+ * Services the Host half needs before it may start.
+ *
+ * `webServer` is deliberately absent: a headless profile has no browser half and
+ * must still be able to drive external agents through the API.
+ */
+export const inject = ['llm', 'tools', 'agents', 'userQuestions']
+
+/** Deployment configuration schema, exposed to the settings page. */
+export const Config = configSchema
+
+/**
+ * Load the Host half.
+ *
+ * @param ctx - Host plugin context.
+ * @param config - validated deployment configuration.
+ */
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  await ctx.plugin(AaidHost, config)
+}
+
+export type { Config }

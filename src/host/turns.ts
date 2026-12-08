@@ -1,0 +1,985 @@
+/**
+ * The bridge's state machine: one DSH Session ↔ one external agent process.
+ *
+ * A DSH step and a Paseo turn are not the same unit. The external agent runs a
+ * whole turn in its own process and emits a timeline; DSH runs one model call
+ * per step and only continues a turn after a tool result. This module owns the
+ * translation in both directions:
+ *
+ * * `startTurn()` sends a newly written user message to the external agent;
+ * * `pump()` consumes the agent's live timeline and yields `StreamChunk`s until
+ *   the next **boundary**, which is either a complete tool call (DSH must
+ *   execute it before the turn continues) or the end of the external turn;
+ * * the synthetic tool executor resolves each call from the same queue, so a
+ *   tool call DSH executes here has already happened out there — it is never
+ *   re-run.
+ *
+ * Everything the browser needs beyond native chat rows (plan, notices, binding)
+ * is published as a durable plugin record on the DSH Session, so a reload
+ * replays the same history.
+ *
+ * @module all-agents-in-dsh/host/turns
+ */
+
+import type { ContentBlock, GenerateOptions, Message, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
+import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
+import type { PaseoAgentHandle } from '@getpaseo/client'
+import type { AaidAgentBinding, AaidNoticeKind, AaidNoticeLevel, AaidPlanItem } from '../shared/events.ts'
+import { AAID_TOOL_NAMES, type AaidToolMeta } from '../shared/tools.ts'
+import type { DiagnosticLog } from './log.ts'
+import {
+  isRecord,
+  permissionResponseFor,
+  stringField,
+  usageOf,
+  type PaseoAgentSnapshot,
+  type PaseoPermissionAction,
+  type PaseoPermissionRequest,
+  type PaseoPermissionResponse,
+  type PaseoStreamEvent,
+  type PaseoUsage,
+} from './paseo/model.ts'
+import type { PaseoLink, PaseoSubscription } from './paseo/link.ts'
+import { translateNotification, translatePlan, translateToolCall, type TranslatedToolCall } from './translate.ts'
+
+/** How long a step waits for a second parallel tool call before ending on the first. */
+const TOOL_GROUP_GRACE_MS = 60
+
+/** How long the queue waits for the next displayed item before considering the turn stalled. */
+const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1_000
+
+/** A completed external tool call, ready to be handed to DSH. */
+export interface ToolOutcome {
+  readonly content: ContentBlock[]
+  readonly isError: boolean
+  readonly meta: AaidToolMeta
+}
+
+/** One item the pump can consume. */
+type QueueItem =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'reasoning'; readonly text: string }
+  | { readonly kind: 'tool'; readonly call: TranslatedToolCall }
+  | { readonly kind: 'turn-end'; readonly usage?: PaseoUsage; readonly stop?: 'max-tokens' }
+  | { readonly kind: 'turn-failed'; readonly message: string }
+  | { readonly kind: 'turn-canceled'; readonly reason: string }
+  | { readonly kind: 'closed' }
+
+/** The services a turn needs from the Host, injected so turns stay testable. */
+export interface TurnEnvironment {
+  readonly link: PaseoLink
+  readonly log: DiagnosticLog
+  /** Durability sink: writes plugin records and answers "what did this Session bind to". */
+  readonly sink: TurnSink
+  /** Human-in-the-loop gate for external permission requests. */
+  readonly gate: PermissionGate
+  /** Live settings, re-read per step so a settings edit applies to the next turn. */
+  settings(): TurnSettings
+}
+
+/** Settings a running turn reads. */
+export interface TurnSettings {
+  readonly defaultModes: Readonly<Record<string, string>>
+  readonly turnIdleTimeoutMs: number
+  readonly showPlan: boolean
+  readonly showNotices: boolean
+}
+
+/** The part of the Host that owns Session durability. */
+export interface TurnSink {
+  /** Latest binding record this Session wrote, if any. */
+  lastBinding(sessionId: string): AaidAgentBinding | undefined
+  /** Append the binding record. */
+  publishBinding(sessionId: string, phase: 'opened' | 'changed' | 'closed', binding?: AaidAgentBinding): void
+  /** Append a plan snapshot. */
+  publishPlan(sessionId: string, items: readonly AaidPlanItem[], paseoAgentId?: string): void
+  /** Append one notice. */
+  publishNotice(sessionId: string, level: AaidNoticeLevel, kind: AaidNoticeKind, message: string): void
+  /** Append one turn summary. */
+  publishTurn(sessionId: string, record: {
+    turnId?: string
+    inputTokens?: number
+    cachedInputTokens?: number
+    outputTokens?: number
+    totalCostUsd?: number
+    outcome: 'completed' | 'canceled' | 'failed'
+  }): void
+  /** Tell the browser views this Session's projected state changed. */
+  sessionChanged(sessionId: string): void
+}
+
+/** One permission decision point. */
+export interface PermissionGate {
+  /**
+   * Ask the human to settle one external permission request.
+   *
+   * @param sessionId - DSH Session that owns the external agent.
+   * @param request - the external request.
+   * @param signal - turn cancellation.
+   * @returns the response to send back; never throws.
+   */
+  ask(sessionId: string, request: PaseoPermissionRequest, signal?: AbortSignal): Promise<PaseoPermissionResponse>
+}
+
+/** A queued event plus the waiters blocked on it. */
+class EventQueue {
+  private readonly items: QueueItem[] = []
+  private readonly waiters: Array<(item: QueueItem) => void> = []
+  private closed = false
+
+  push(item: QueueItem): void {
+    if (this.closed) return
+    const waiter = this.waiters.shift()
+    if (waiter !== undefined) {
+      waiter(item)
+      return
+    }
+    this.items.push(item)
+  }
+
+  /** Take one already-queued item without waiting. */
+  tryTake(): QueueItem | undefined {
+    return this.items.shift()
+  }
+
+  /** Put one item back at the head, preserving order after a speculative read. */
+  unshift(item: QueueItem): void {
+    if (this.closed) return
+    const waiter = this.waiters.shift()
+    if (waiter !== undefined) {
+      waiter(item)
+      return
+    }
+    this.items.unshift(item)
+  }
+
+  /**
+   * Wait for the next item.
+   *
+   * @param signal - turn cancellation.
+   * @param timeoutMs - stall guard.
+   * @param graceMs - extra time to wait when the queue is empty right after a tool call.
+   * @returns the next item; `closed` when the session released the queue.
+   */
+  next(signal: AbortSignal | undefined, timeoutMs: number, graceMs = 0): Promise<QueueItem> {
+    const immediate = this.items.shift()
+    if (immediate !== undefined) return Promise.resolve(immediate)
+    if (this.closed) return Promise.resolve({ kind: 'closed' })
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (item: QueueItem): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        clearTimeout(graceTimer)
+        signal?.removeEventListener('abort', onAbort)
+        const index = this.waiters.indexOf(finish)
+        if (index >= 0) this.waiters.splice(index, 1)
+        resolve(item)
+      }
+      const onAbort = (): void => finish({ kind: 'closed' })
+      const timer = setTimeout(() => finish({ kind: 'turn-failed', message: 'the external agent stopped responding' }), timeoutMs)
+      timer.unref?.()
+      const graceTimer = graceMs <= 0
+        ? undefined
+        : setTimeout(() => finish({ kind: 'closed' }), graceMs)
+      graceTimer?.unref?.()
+      signal?.addEventListener('abort', onAbort, { once: true })
+      this.waiters.push(finish)
+    })
+  }
+
+  /** Deliver a synthetic item to whoever is waiting (used to fail pending waits). */
+  failAll(message: string): void {
+    const waiters = this.waiters.splice(0, this.waiters.length)
+    for (const waiter of waiters) waiter({ kind: 'turn-failed', message })
+    this.items.push({ kind: 'turn-failed', message })
+  }
+
+  close(): void {
+    this.closed = true
+    for (const waiter of this.waiters.splice(0, this.waiters.length)) waiter({ kind: 'closed' })
+  }
+}
+
+/** One tool call the external agent made, as the executor sees it. */
+interface PendingTool {
+  readonly call: TranslatedToolCall
+  outcome?: ToolOutcome
+  readonly waiters: Array<(outcome: ToolOutcome) => void>
+}
+
+/** Book-keeping for one open permission request. */
+interface PendingPermission {
+  readonly request: PaseoPermissionRequest
+  asked: boolean
+}
+
+/**
+ * One DSH Session's external agent: binding, live subscription, and the queue
+ * of timeline events that have not reached DSH yet.
+ */
+export class ExternalSession {
+  readonly sessionId: string
+  binding: AaidAgentBinding
+  private handle: PaseoAgentHandle | undefined
+  private subscription: PaseoSubscription | undefined
+  private readonly queue = new EventQueue()
+  private readonly tools = new Map<string, PendingTool>()
+  private readonly permissions = new Map<string, PendingPermission>()
+  /** DSH user-message ids already sent to the external agent. */
+  private readonly forwarded = new Set<string>()
+  private activeStep = false
+  private disposed = false
+  private turnOpen = false
+  private status: 'idle' | 'running' | 'error' = 'idle'
+  private lastError: string | undefined
+  private lastUsage: PaseoUsage | undefined
+  private lastTurnId: string | undefined
+  private stopReason: 'max-tokens' | undefined
+  private readonly signal = new AbortController()
+
+  constructor(
+    sessionId: string,
+    binding: AaidAgentBinding,
+    private readonly env: TurnEnvironment,
+  ) {
+    this.sessionId = sessionId
+    this.binding = binding
+  }
+
+  /** Current external turn state, for the session header. */
+  get state(): { status: 'idle' | 'running' | 'error'; error?: string; pendingToolCalls: number } {
+    return {
+      status: this.status,
+      ...(this.lastError === undefined ? {} : { error: this.lastError }),
+      pendingToolCalls: [...this.tools.values()].filter(tool => tool.outcome === undefined).length,
+    }
+  }
+
+  /** Paseo agent id behind this Session, when one is open. */
+  get paseoAgentId(): string | undefined {
+    return this.binding.paseoAgentId
+  }
+
+  /** Attach a live agent handle and start the timeline subscription. */
+  attach(handle: PaseoAgentHandle): void {
+    this.handle = handle
+    this.binding = { ...this.binding, paseoAgentId: handle.id }
+    this.subscription?.release()
+    this.subscription = this.env.link.subscribe(
+      handle,
+      event => this.ingest(event),
+      (frame) => {
+        if (frame.type === 'agent.timeline.error') {
+          this.env.log.add('warn', `aaid: timeline error for ${handle.id}: ${String(frame.payload)}`)
+        }
+        if (frame.type === 'agent.timeline.replacement' || frame.type === 'agent.timeline.rewind') {
+          this.env.log.add('info', `aaid: timeline ${frame.type} for ${handle.id}`)
+        }
+      },
+    )
+    void this.subscription.ready.catch((error: unknown) => {
+      this.env.log.add('warn', `aaid: timeline subscription failed: ${String(error)}`)
+    })
+  }
+
+  /** The handle this Session drives, once opened. */
+  get agentHandle(): PaseoAgentHandle | undefined {
+    return this.handle
+  }
+
+  /**
+   * Send the user messages this Session has not forwarded yet.
+   *
+   * The mark is committed only after the daemon accepted the send, so a failed
+   * send leaves the text un-forwarded and the next step retries it.
+   *
+   * @param messages - this step's derived request messages.
+   * @returns whether anything was sent.
+   */
+  async forwardNewUserMessages(messages: readonly RequestMessageLike[]): Promise<boolean> {
+    const handle = this.handle
+    if (handle === undefined) {
+      this.lastError = 'the external agent is not open yet'
+      this.status = 'error'
+      this.env.sink.sessionChanged(this.sessionId)
+      throw new Error(this.lastError)
+    }
+    const fresh: Array<{ id: string; text: string }> = []
+    for (const message of messages) {
+      if (message.role !== 'user') continue
+      const id = message.id
+      if (typeof id !== 'string' || this.forwarded.has(id)) continue
+      const text = textOfContent(message.content)
+      if (text.length === 0) continue
+      fresh.push({ id, text })
+    }
+    if (fresh.length === 0) return false
+    this.status = 'running'
+    this.lastError = undefined
+    this.env.sink.sessionChanged(this.sessionId)
+    await this.env.link.send(handle, fresh.map(entry => entry.text).join('\n\n'))
+    for (const entry of fresh) this.forwarded.add(entry.id)
+    return true
+  }
+
+  /**
+   * Consume the queue until the next DSH step boundary.
+   *
+   * @param signal - DSH's cancellation for this step.
+   * @param idleTimeoutMs - stall guard for one silent gap.
+   * @returns the chunks of one assistant message and its terminal finish chunk.
+   */
+  async *pump(signal: AbortSignal | undefined, idleTimeoutMs: number): AsyncIterable<StreamChunk> {
+    if (this.disposed) {
+      yield finishWith({ kind: 'error', failure: { message: 'the external agent was released', code: 'AAID_SESSION_CLOSED' } })
+      return
+    }
+    this.activeStep = true
+    let blockIndex = 0
+    let openBlock: { index: number; type: 'text' | 'reasoning'; parts: string[] } | undefined
+    let sawContent = false
+    try {
+      while (true) {
+        if (signal?.aborted === true) {
+          yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
+          await this.cancelExternal('canceled by the user')
+          return
+        }
+        const item = await this.queue.next(signal, idleTimeoutMs, sawContent ? 0 : 0)
+        switch (item.kind) {
+          case 'closed': {
+            if (openBlock !== undefined) yield* closeBlock(openBlock)
+            yield finishWith(signal?.aborted === true
+              ? { kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } }
+              : { kind: 'stop' })
+            return
+          }
+          case 'text':
+          case 'reasoning': {
+            const type = item.kind
+            if (openBlock !== undefined && openBlock.type !== type) {
+              yield* closeBlock(openBlock)
+              blockIndex += 1
+              openBlock = undefined
+            }
+            if (openBlock === undefined) {
+              openBlock = { index: blockIndex, type, parts: [] }
+              yield { type: 'block-start', index: blockIndex, blockType: type }
+            }
+            openBlock.parts.push(item.text)
+            sawContent = true
+            yield type === 'text'
+              ? { type: 'text-delta', index: openBlock.index, text: item.text }
+              : { type: 'reasoning-delta', index: openBlock.index, text: item.text }
+            continue
+          }
+          case 'tool': {
+            if (openBlock !== undefined) {
+              yield* closeBlock(openBlock)
+              blockIndex += 1
+              openBlock = undefined
+            }
+            const group = [item.call]
+            // Parallel calls arrive back to back; a short grace collects the rest
+            // so DSH schedules them as one batch instead of one step each.
+            while (true) {
+              const next = await this.queue.next(signal, TOOL_GROUP_GRACE_MS, TOOL_GROUP_GRACE_MS)
+              if (next.kind === 'tool') {
+                group.push(next.call)
+                continue
+              }
+              // Not a tool call: put it back by re-dispatching after the step.
+              this.requeue(next)
+              break
+            }
+            for (const call of group) {
+              const index = blockIndex
+              blockIndex += 1
+              yield { type: 'block-start', index, blockType: 'tool-call' }
+              yield { type: 'tool-call-delta', index, id: ToolCallId(call.callId), name: call.name, argumentsDelta: call.argumentsJson }
+              yield { type: 'block-end', index, block: { type: 'tool-call', id: ToolCallId(call.callId), name: call.name, arguments: call.argumentsJson } }
+            }
+            yield finishWith({ kind: 'tool-calls' })
+            return
+          }
+          case 'turn-end': {
+            if (openBlock !== undefined) {
+              yield* closeBlock(openBlock)
+              openBlock = undefined
+            }
+            if (item.usage !== undefined) yield { type: 'usage', usage: tokenUsageOf(item.usage) }
+            yield finishWith(item.stop === 'max-tokens' ? { kind: 'max-tokens' } : { kind: 'stop' })
+            return
+          }
+          case 'turn-failed': {
+            if (openBlock !== undefined) {
+              yield* closeBlock(openBlock)
+              openBlock = undefined
+            }
+            this.status = 'error'
+            this.lastError = item.message
+            this.env.sink.sessionChanged(this.sessionId)
+            yield finishWith({ kind: 'error', failure: { message: item.message, code: 'AAID_AGENT_FAILED' } })
+            return
+          }
+          case 'turn-canceled': {
+            if (openBlock !== undefined) {
+              yield* closeBlock(openBlock)
+              openBlock = undefined
+            }
+            yield finishWith({ kind: 'aborted', failure: { message: item.reason, code: 'ABORTED' } })
+            return
+          }
+        }
+      }
+    } finally {
+      this.activeStep = false
+    }
+  }
+
+  /** Put one already-dequeued item back at the head of the queue. */
+  private requeue(item: QueueItem): void {
+    if (item.kind === 'closed') return
+    this.queue.unshift(item)
+  }
+
+  /**
+   * Wait for one external tool call to settle.
+   *
+   * @param callId - the DSH tool call id, identical to Paseo's.
+   * @param signal - executor cancellation.
+   * @returns the settled outcome; a failed or canceled external call resolves as
+   *   an error result rather than throwing, so DSH records a normal tool result.
+   */
+  async waitForTool(callId: string, signal: AbortSignal | undefined): Promise<ToolOutcome> {
+    const pending = this.tools.get(callId)
+    if (pending === undefined) {
+      return {
+        content: [{ type: 'text', text: `No pending external tool call ${callId}; the agent may have been restarted.` }],
+        isError: true,
+        meta: { kind: 'generic', toolName: 'aaid_tool', text: 'unknown external call' },
+      }
+    }
+    if (pending.outcome !== undefined) return pending.outcome
+    return new Promise<ToolOutcome>((resolve) => {
+      const onAbort = (): void => {
+        resolve({
+          content: [{ type: 'text', text: 'The tool call was canceled before the external agent reported its result.' }],
+          isError: true,
+          meta: { kind: 'generic', toolName: pending.call.name },
+        })
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      pending.waiters.push((outcome) => {
+        signal?.removeEventListener('abort', onAbort)
+        resolve(outcome)
+      })
+    })
+  }
+
+  /** Release the subscription and fail every waiter. */
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.signal.abort()
+    this.subscription?.release()
+    this.subscription = undefined
+    this.queue.close()
+    for (const [callId, pending] of this.tools) {
+      for (const waiter of pending.waiters.splice(0, pending.waiters.length)) {
+        waiter({
+          content: [{ type: 'text', text: 'The external agent was released before this call settled.' }],
+          isError: true,
+          meta: { kind: 'generic', toolName: pending.call.name, text: `unsettled ${callId}` },
+        })
+      }
+    }
+    this.tools.clear()
+    this.handle = undefined
+  }
+
+  /** Interrupt the external turn. */
+  private async cancelExternal(reason: string): Promise<void> {
+    const agentId = this.binding.paseoAgentId
+    if (agentId === undefined) return
+    try {
+      await this.env.link.cancel(agentId)
+      this.env.log.add('info', `aaid: canceled ${agentId}: ${reason}`)
+    } catch (error) {
+      this.env.log.add('warn', `aaid: cancel failed: ${String(error)}`)
+    }
+  }
+
+  /** Fold one live agent event into the queue. */
+  private ingest(event: PaseoStreamEvent): void {
+    switch (event.type) {
+      case 'turn_started': {
+        this.turnOpen = true
+        this.status = 'running'
+        this.lastTurnId = event.turnId
+        this.env.sink.sessionChanged(this.sessionId)
+        return
+      }
+      case 'turn_completed': {
+        this.turnOpen = false
+        this.lastUsage = event.usage ?? this.lastUsage
+        this.status = 'idle'
+        this.env.sink.publishTurn(this.sessionId, {
+          ...(this.lastTurnId === undefined ? {} : { turnId: this.lastTurnId }),
+          ...(this.lastUsage?.inputTokens === undefined ? {} : { inputTokens: this.lastUsage.inputTokens }),
+          ...(this.lastUsage?.cachedInputTokens === undefined ? {} : { cachedInputTokens: this.lastUsage.cachedInputTokens }),
+          ...(this.lastUsage?.outputTokens === undefined ? {} : { outputTokens: this.lastUsage.outputTokens }),
+          ...(this.lastUsage?.totalCostUsd === undefined ? {} : { totalCostUsd: this.lastUsage.totalCostUsd }),
+          outcome: 'completed',
+        })
+        this.queue.push({ kind: 'turn-end', usage: this.lastUsage })
+        this.env.sink.sessionChanged(this.sessionId)
+        return
+      }
+      case 'usage_updated': {
+        this.lastUsage = event.usage ?? this.lastUsage
+        return
+      }
+      case 'turn_failed': {
+        this.turnOpen = false
+        this.status = 'error'
+        this.lastError = event.error ?? 'the external agent failed'
+        this.env.sink.publishTurn(this.sessionId, { outcome: 'failed' })
+        this.failPending(this.lastError)
+        this.queue.push({ kind: 'turn-failed', message: this.lastError })
+        this.env.sink.sessionChanged(this.sessionId)
+        return
+      }
+      case 'turn_canceled': {
+        this.turnOpen = false
+        this.status = 'idle'
+        this.env.sink.publishTurn(this.sessionId, { outcome: 'canceled' })
+        this.queue.push({ kind: 'turn-canceled', reason: event.reason ?? 'the external turn was canceled' })
+        this.env.sink.sessionChanged(this.sessionId)
+        return
+      }
+      case 'mode_changed': {
+        this.binding = { ...this.binding, modeId: event.currentModeId ?? null }
+        this.env.sink.publishBinding(this.sessionId, 'changed', this.binding)
+        this.notice('info', 'mode', `Mode: ${modeLabel(event.currentModeId, event.availableModes)}`)
+        this.env.sink.sessionChanged(this.sessionId)
+        return
+      }
+      case 'model_changed': {
+        const model = event.runtimeInfo?.model
+        if (typeof model === 'string' && model.length > 0) {
+          this.binding = { ...this.binding, model }
+          this.env.sink.publishBinding(this.sessionId, 'changed', this.binding)
+          this.notice('info', 'model', `Model: ${model}`)
+          this.env.sink.sessionChanged(this.sessionId)
+        }
+        return
+      }
+      case 'thinking_option_changed': {
+        this.binding = { ...this.binding, thinkingOptionId: event.thinkingOptionId ?? null }
+        this.env.sink.publishBinding(this.sessionId, 'changed', this.binding)
+        if (event.thinkingOptionId !== null && event.thinkingOptionId !== undefined) {
+          this.notice('info', 'thinking', `Thinking: ${event.thinkingOptionId}`)
+        }
+        this.env.sink.sessionChanged(this.sessionId)
+        return
+      }
+      case 'permission_requested': {
+        const request = event.request
+        if (request === undefined) return
+        this.permissions.set(request.id, { request, asked: false })
+        this.env.sink.sessionChanged(this.sessionId)
+        void this.askPermission(request)
+        return
+      }
+      case 'permission_resolved': {
+        if (event.requestId !== undefined) this.permissions.delete(event.requestId)
+        this.env.sink.sessionChanged(this.sessionId)
+        return
+      }
+      case 'timeline': {
+        if (event.item !== undefined) this.ingestTimeline(event.item)
+        return
+      }
+      default:
+        return
+    }
+  }
+
+  /** Fold one timeline entry into the queue. */
+  private ingestTimeline(item: NonNullable<PaseoStreamEvent['item']>): void {
+    switch (item.type) {
+      case 'assistant_message': {
+        if (typeof item.text === 'string' && item.text.length > 0) {
+          this.queue.push({ kind: 'text', text: item.text })
+        }
+        return
+      }
+      case 'reasoning': {
+        if (typeof item.text === 'string' && item.text.length > 0) {
+          this.queue.push({ kind: 'reasoning', text: item.text })
+        }
+        return
+      }
+      case 'tool_call': {
+        const call = translateToolCall(item)
+        if (call === undefined) return
+        const pending = this.tools.get(call.callId)
+        if (pending === undefined) {
+          // A tool that settles before its "running" frame only ever arrives
+          // completed; queue its start first so DSH can execute it.
+          this.tools.set(call.callId, { call, ...(call.status === 'running' ? {} : { outcome: outcomeOf(call) }), waiters: [] })
+          if (call.status === 'running') {
+            this.queue.push({ kind: 'tool', call })
+          } else {
+            this.queue.push({ kind: 'tool', call })
+            this.settleTool(call.callId, outcomeOf(call))
+          }
+          this.env.sink.sessionChanged(this.sessionId)
+          return
+        }
+        pending.call = call
+        if (call.status !== 'running') {
+          this.settleTool(call.callId, outcomeOf(call))
+        }
+        return
+      }
+      case 'todo': {
+        const items = translatePlan(item.items)
+        this.publishPlan(items)
+        return
+      }
+      case 'notification': {
+        const notice = translateNotification(item)
+        if (notice !== undefined) this.notice(notice.level, notice.kind, notice.message)
+        return
+      }
+      case 'error': {
+        const message = typeof item.message === 'string' ? item.message : 'the external agent reported an error'
+        this.notice('error', 'generic', message)
+        return
+      }
+      case 'compaction': {
+        if (item.status === 'completed') {
+          this.notice('info', 'generic', 'The external agent compacted its own context.')
+        }
+        return
+      }
+      case 'provider_switch': {
+        const to = stringField(item, 'toProvider')
+        if (to !== undefined) {
+          this.notice('info', 'model', `The external agent switched provider to ${to}.`)
+        }
+        return
+      }
+      case 'user_message':
+      case 'plugin':
+        return
+      default:
+        return
+    }
+  }
+
+  /** Settle one tool call and wake the executor. */
+  private settleTool(callId: string, outcome: ToolOutcome): void {
+    const pending = this.tools.get(callId)
+    if (pending === undefined) return
+    pending.outcome = outcome
+    for (const waiter of pending.waiters.splice(0, pending.waiters.length)) waiter(outcome)
+    this.env.sink.sessionChanged(this.sessionId)
+  }
+
+  /** Fail every tool still waiting, because the turn cannot continue. */
+  private failPending(message: string): void {
+    for (const [callId, pending] of this.tools) {
+      if (pending.outcome !== undefined) continue
+      this.settleTool(callId, {
+        content: [{ type: 'text', text: `The external agent failed before this call settled: ${message}` }],
+        isError: true,
+        meta: { kind: 'generic', toolName: pending.call.name },
+      })
+    }
+  }
+
+  /** Ask the human about one permission request, if a live agent is reachable. */
+  private async askPermission(request: PaseoPermissionRequest): Promise<void> {
+    const entry = this.permissions.get(request.id)
+    if (entry === undefined || entry.asked) return
+    entry.asked = true
+    const agentId = this.binding.paseoAgentId
+    if (agentId === undefined) return
+    const response = await this.env.gate.ask(this.sessionId, request, this.signal.signal)
+    try {
+      await this.env.link.respondToPermission(agentId, request.id, response)
+      this.permissions.delete(request.id)
+    } catch (error) {
+      this.env.log.add('warn', `aaid: permission reply failed: ${String(error)}`)
+    }
+    this.env.sink.sessionChanged(this.sessionId)
+  }
+
+  /** Publish one plan snapshot when the deployment wants plan rows. */
+  private publishPlan(items: readonly AaidPlanItem[]): void {
+    if (!this.env.settings().showPlan) return
+    this.env.sink.publishPlan(this.sessionId, items, this.binding.paseoAgentId)
+  }
+
+  /** Publish one notice when the deployment wants notice rows. */
+  private notice(level: AaidNoticeLevel, kind: AaidNoticeKind, message: string): void {
+    if (!this.env.settings().showNotices) return
+    this.env.sink.publishNotice(this.sessionId, level, kind, message)
+  }
+}
+
+/** Build the DSH result payload for one settled call. */
+function outcomeOf(call: TranslatedToolCall): ToolOutcome {
+  const text = call.status === 'canceled'
+    ? `${call.summary} (canceled)`
+    : call.status === 'failed'
+      ? `${call.summary} (failed)`
+      : call.summary
+  return {
+    content: [{ type: 'text', text }],
+    isError: call.isError,
+    meta: call.meta,
+  }
+}
+
+/** Convert Paseo usage into DSH's disjoint token accounting. */
+export function tokenUsageOf(usage: PaseoUsage): TokenUsage {
+  const prompt = usage.inputTokens ?? 0
+  const cached = usage.cachedInputTokens ?? 0
+  const output = usage.outputTokens ?? 0
+  const uncached = Math.max(0, prompt - cached)
+  return {
+    inputTokens: uncached,
+    outputTokens: output,
+    ...(prompt + output > 0 ? { totalTokens: prompt + output } : {}),
+    ...(cached > 0 ? { cacheReadTokens: cached } : {}),
+  }
+}
+
+/** One terminal finish chunk. */
+function finishWith(reason: Parameters<typeof finishChunk>[0]): StreamChunk {
+  return finishChunk(reason)
+}
+
+/** Build a finish chunk without re-deriving the union. */
+function finishChunk(reason: Extract<StreamChunk, { type: 'finish' }>['reason']): Extract<StreamChunk, { type: 'finish' }> {
+  return { type: 'finish', reason }
+}
+
+/** Emit the pending content block's terminator. */
+function* closeBlock(block: { index: number; type: 'text' | 'reasoning'; parts: string[] }): Generator<StreamChunk> {
+  yield {
+    type: 'block-end',
+    index: block.index,
+    block: block.type === 'text'
+      ? { type: 'text', text: block.parts.join('') }
+      : { type: 'reasoning', text: block.parts.join('') },
+  }
+}
+
+/** Readable label for a mode id. */
+function modeLabel(modeId: string | null | undefined, modes: readonly { id: string; label: string }[] | undefined): string {
+  if (modeId === null || modeId === undefined) return 'default'
+  return modes?.find(mode => mode.id === modeId)?.label ?? modeId
+}
+
+/**
+ * Owns one {@link ExternalSession} per DSH Session and decides, per step,
+ * whether the step opens an external agent, continues one, or just pumps.
+ */
+export class TurnRegistry {
+  private readonly sessions = new Map<string, ExternalSession>()
+
+  constructor(
+    private readonly env: TurnEnvironment,
+    private readonly resolveAgent: (sessionId: string) => unknown,
+  ) {}
+
+  /** Look up one live external session. */
+  get(sessionId: string): ExternalSession | undefined {
+    return this.sessions.get(sessionId)
+  }
+
+  /** Every session this registry currently tracks. */
+  list(): ExternalSession[] {
+    return [...this.sessions.values()]
+  }
+
+  /**
+   * Prepare the next step's chunks.
+   *
+   * @param options - the DSH request for this step.
+   * @param agentKind - Paseo provider id behind `options.provider`.
+   * @returns an async iterable of chunks for exactly one assistant message.
+   * @throws {Error} when the same Session already has a step in flight.
+   */
+  async *step(options: GenerateOptions, agentKind: string): AsyncIterable<StreamChunk> {
+    const sessionId = options.sessionId === undefined ? undefined : String(options.sessionId)
+    if (sessionId === undefined) {
+      yield finishWith({ kind: 'error', failure: { message: 'AAID sessions must be driven by a Session', code: 'AAID_NO_SESSION' } })
+      return
+    }
+    const external = await this.prepare(sessionId, options, agentKind)
+    await external.forwardNewUserMessages(options.messages as readonly RequestMessageLike[])
+    yield* external.pump(options.signal, this.env.settings().turnIdleTimeoutMs)
+  }
+
+  /** Create or reuse the external session for one step. */
+  private async prepare(sessionId: string, options: GenerateOptions, agentKind: string): Promise<ExternalSession> {
+    const provider = options.provider
+    const model = options.model
+    const existing = this.sessions.get(sessionId)
+    if (existing !== undefined) {
+      await this.reconcile(existing, agentKind, model, options.reasoningEffort)
+      return existing
+    }
+    const previous = this.env.sink.lastBinding(sessionId)
+    const binding: AaidAgentBinding = previous ?? {
+      provider,
+      agentKind,
+      model,
+    }
+    const session = new ExternalSession(sessionId, { ...binding, provider, agentKind, model }, this.env)
+    this.sessions.set(sessionId, session)
+    const handle = await this.openAgent(session, { provider, agentKind, model, reasoningEffort: options.reasoningEffort })
+    session.attach(handle)
+    this.env.sink.publishBinding(sessionId, previous === undefined ? 'opened' : 'changed', session.binding)
+    return session
+  }
+
+  /** Apply a model/agent switch the human made in the composer. */
+  private async reconcile(session: ExternalSession, agentKind: string, model: string, reasoningEffort?: string): Promise<void> {
+    const binding = session.binding
+    if (binding.agentKind !== agentKind) {
+      // A different agent cannot inherit this process's context; open the new
+      // one and record the switch. Paseo's own provider-switch summarization is
+      // deliberately not used: the DSH log already holds the readable history.
+      this.env.log.add('info', `aaid: switching agent ${binding.agentKind} → ${agentKind} for session ${session.sessionId}`)
+      session.binding = { ...binding, agentKind, provider: `aaid-${agentKind}`, model }
+      const handle = await this.openAgent(session, { provider: `aaid-${agentKind}`, agentKind, model, reasoningEffort })
+      session.attach(handle)
+      this.env.sink.publishBinding(session.sessionId, 'changed', session.binding)
+      this.env.sink.publishNotice(session.sessionId, 'info', 'model', `Switched to ${agentKind}`)
+      return
+    }
+    if (binding.model !== model) {
+      const agentId = binding.paseoAgentId
+      if (agentId !== undefined) {
+        try {
+          await this.env.link.setModel(agentId, model)
+          session.binding = { ...binding, model }
+          this.env.sink.publishBinding(session.sessionId, 'changed', session.binding)
+        } catch (error) {
+          this.env.log.add('warn', `aaid: model switch failed: ${String(error)}`)
+        }
+      }
+    }
+    if (reasoningEffort !== undefined && reasoningEffort.length > 0 && binding.thinkingOptionId !== reasoningEffort) {
+      const agentId = session.binding.paseoAgentId
+      if (agentId !== undefined) {
+        try {
+          await this.env.link.setThinking(agentId, reasoningEffort)
+          session.binding = { ...session.binding, thinkingOptionId: reasoningEffort }
+        } catch (error) {
+          this.env.log.add('warn', `aaid: thinking switch failed: ${String(error)}`)
+        }
+      }
+    }
+  }
+
+  /** Attach the recorded agent or open a fresh one. */
+  private async openAgent(session: ExternalSession, input: {
+    provider: string
+    agentKind: string
+    model: string
+    reasoningEffort?: string
+  }): Promise<PaseoAgentHandle> {
+    const recorded = this.env.sink.lastBinding(session.sessionId)?.paseoAgentId
+    if (recorded !== undefined) {
+      const attached = await this.env.link.attachAgent(recorded).catch(() => undefined)
+      if (attached !== undefined) {
+        this.env.log.add('info', `aaid: resumed Paseo agent ${recorded} for session ${session.sessionId}`)
+        return attached
+      }
+    }
+    const cwd = this.sessionCwd(session.sessionId)
+    const defaultMode = this.env.settings().defaultModes[input.agentKind]
+    const created = await this.env.link.createAgent({
+      agentKind: input.agentKind,
+      cwd,
+      ...(input.model.length === 0 ? {} : { model: input.model }),
+      ...(defaultMode === undefined ? {} : { modeId: defaultMode }),
+      ...(input.reasoningEffort === undefined || input.reasoningEffort.length === 0
+        ? {}
+        : { thinkingOptionId: input.reasoningEffort }),
+    })
+    session.binding = { ...session.binding, paseoAgentId: created.id, provider: input.provider, agentKind: input.agentKind, model: input.model }
+    return created
+  }
+
+  /** The working directory the external agent runs in: the DSH Session's cwd. */
+  private sessionCwd(sessionId: string): string {
+    const agent = this.resolveAgent(sessionId) as { session?: { header?: { cwd?: string } } } | undefined
+    const cwd = agent?.session?.header?.cwd
+    return typeof cwd === 'string' && cwd.length > 0 ? cwd : process.cwd()
+  }
+
+  /** Release one session's external agent. */
+  close(sessionId: string): void {
+    const session = this.sessions.get(sessionId)
+    if (session === undefined) return
+    this.sessions.delete(sessionId)
+    session.dispose()
+    this.env.sink.publishBinding(sessionId, 'closed')
+  }
+
+  /** Release every session. */
+  dispose(): void {
+    for (const sessionId of [...this.sessions.keys()]) this.close(sessionId)
+  }
+}
+
+/**
+ * The slice of a derived request message this bridge reads.
+ *
+ * Declared structurally so the module stays independent of the exact
+ * `Message` union while still refusing anonymous one-shot inputs: a Session
+ * message always carries an id, and only an id can be forwarded exactly once.
+ */
+export interface RequestMessageLike {
+  readonly role: string
+  readonly id?: unknown
+  readonly content: readonly ContentBlock[]
+}
+
+/**
+ * Flatten the text blocks of one message.
+ *
+ * @param content - message content blocks.
+ * @returns joined text, trimmed; empty when the message carries no text.
+ */
+export function textOfContent(content: readonly ContentBlock[]): string {
+  return content
+    .filter((block): block is Extract<ContentBlock, { type: 'text' }> => block.type === 'text')
+    .map(block => block.text)
+    .join('\n')
+    .trim()
+}
+
+/**
+ * Tool definitions this module's executor answers by name.
+ *
+ * @param name - wire tool name.
+ * @returns whether the name belongs to the synthetic AAID vocabulary.
+ */
+export function isAaidTool(name: string): boolean {
+  return (AAID_TOOL_NAMES as readonly string[]).includes(name)
+}
+
+/** Re-export so the Host half has one place to name the default idle guard. */
+export const TURN_IDLE_TIMEOUT_MS = DEFAULT_IDLE_TIMEOUT_MS

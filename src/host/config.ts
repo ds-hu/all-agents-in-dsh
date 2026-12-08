@@ -1,0 +1,72 @@
+/**
+ * Deployment-owned configuration of the All-Agents-in-DSH bundle.
+ *
+ * Everything here is a **deployment** fact a profile patch may set: which
+ * Paseo daemon to talk to, which external agents this installation offers, and
+ * the bindings between a DSH Session and an external agent process. Runtime
+ * session state (which agent a Session is bound to, tool results in flight)
+ * lives in memory and in the Session log, never here.
+ *
+ * `enabledAgents` and `daemonUrl` are `.volatile()`: the settings page edits
+ * them through the standard configuration form and the Host reconciles the live
+ * connection and provider routes without restarting the Loader row.
+ *
+ * @module all-agents-in-dsh/host/config
+ */
+
+import z from '@deepseek-ai/schemastery'
+
+/** Deployment configuration of one AAID bundle installation. */
+export interface Config {
+  /**
+   * Paseo daemon address: `host:port`, a full `ws://` URL, or a Unix socket
+   * path. The default matches Paseo's own daemon.
+   */
+  daemonUrl: string
+  /**
+   * Environment variable holding the daemon password. Empty means "no
+   * password"; a local daemon authenticates with its own credential file
+   * instead, which the plugin reads from the Paseo home directory.
+   */
+  daemonPasswordEnv: string
+  /**
+   * Paseo home directory. Empty resolves `$PASEO_HOME`, then `<home>/.paseo` —
+   * the same order the `paseo` CLI uses.
+   */
+  paseoHome: string
+  /**
+   * External agent kinds this installation offers, by Paseo provider id
+   * (`codex`, `claude`, `opencode`, `pi`, `omp`, `copilot`, `muse`, …).
+   * Empty offers every provider the daemon reports as ready.
+   */
+  enabledAgents: string[]
+  /**
+   * Default Paseo mode per agent kind, used when a Session starts a new
+   * external agent. A Session's live mode wins after that.
+   */
+  defaultModes: Record<string, string>
+  /** Connect to the daemon at Host start instead of on the first Session. */
+  connectOnStart: boolean
+  /** How long a single external turn may stay silent before the Host reports it as stalled, in milliseconds. */
+  turnIdleTimeoutMs: number
+  /** Maximum parallel synthetic tool executions DSH may schedule for one batch. */
+  maxParallelToolCalls: number
+  /** Attach the external agent's plan (todo list) as a durable `aaid/plan` Session event. */
+  showPlan: boolean
+  /** Attach connection, mode and notice rows as durable `aaid/notice` Session events. */
+  showNotices: boolean
+}
+
+/** Runtime schema: every field has a default so an empty patch row is usable. */
+export const Config: z<Config> = z.object({
+  daemonUrl: z.string().default('127.0.0.1:6767').volatile(),
+  daemonPasswordEnv: z.string().default('PASEO_PASSWORD'),
+  paseoHome: z.string().default(''),
+  enabledAgents: z.array(z.string()).default([]).volatile(),
+  defaultModes: z.dict(z.string()).default({}),
+  connectOnStart: z.boolean().default(true),
+  turnIdleTimeoutMs: z.number().step(1).min(1_000).default(15 * 60 * 1_000),
+  maxParallelToolCalls: z.number().step(1).min(1).max(32).default(8),
+  showPlan: z.boolean().default(true),
+  showNotices: z.boolean().default(true),
+})

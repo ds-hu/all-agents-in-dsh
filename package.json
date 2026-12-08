@@ -1,0 +1,130 @@
+{
+  "name": "all-agents-in-dsh",
+  "version": "0.1.0",
+  "description": "All agents in DSH: chat with Codex, Claude Code, Antigravity, Cursor and other coding agents inside the DeepSeek Harness native Web UI. A host plugin connects to a Paseo daemon, an LLM adapter turns each external agent into a DSH model route, and the AAID agent preset mounts the matching tool plane so the native chat renders the agent's own turns.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./preset": {
+      "types": "./lib/types/preset/index.d.ts",
+      "default": "./lib/preset/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./presets/*.patch.yml": "./presets/*.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "presets",
+    "locale",
+    "docs/*.md",
+    "docs/acceptance",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22.16.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsdown",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "verify": "npm run build && npm test",
+    "prepack": "npm run build",
+    "clean": "rm -rf lib .tmp"
+  },
+  "dependencies": {
+    "@getpaseo/client": "0.20.2",
+    "@getpaseo/protocol": "0.20.2"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-loop": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-preset": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-locale": "0.1.5-rc.1",
+    "@deepseek-ai/dsh-client-ui-chat": "0.1.5-rc.1",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.1.5-rc.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.1.5-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.1.5-rc.1",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-user-questions": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-util-values": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-web-server": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "^4.0.0",
+    "@getpaseo/server": "0.20.2",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.2.0",
+    "tsdown": "^0.23.0",
+    "typescript": "^5.9.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml",
+        "./presets/aaid.patch.yml"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "cordis",
+    "coding-agent",
+    "codex",
+    "claude-code",
+    "antigravity",
+    "cursor",
+    "paseo",
+    "agent-client-protocol"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ds-hu/all-agents-in-dsh.git"
+  },
+  "homepage": "https://github.com/ds-hu/all-agents-in-dsh#readme",
+  "bugs": {
+    "url": "https://github.com/ds-hu/all-agents-in-dsh/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

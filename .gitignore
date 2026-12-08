@@ -1,0 +1,31 @@
+# third-party reference checkouts (never published)
+/ref/
+
+# internal research notes (kept locally, not part of the package)
+/research/
+
+# build output
+/lib/
+/dist/
+/.tmp/
+*.tsbuildinfo
+
+# dependencies
+node_modules/
+.pnpm-store/
+
+# test / acceptance artifacts produced locally
+/test-results/
+/playwright-report/
+/coverage/
+/docs/acceptance/images/local-*
+
+# editor & OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# logs
+*.log
+npm-debug.log*

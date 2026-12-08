@@ -1,0 +1,240 @@
+/**
+ * The agent catalog: which external agents this installation offers, what each
+ * one can do, and how a Paseo provider becomes a DSH provider route.
+ *
+ * The daemon is the only source of truth. This module caches what it last said
+ * (in memory, then on disk) so a Host start with the daemon down still renders
+ * the model list a Session was using, instead of emptying every picker.
+ *
+ * @module all-agents-in-dsh/host/catalog
+ */
+
+import type { AaidAgentView, AaidModelView, AaidModeView, AaidStatusView } from '../shared/api.ts'
+import { providerRouteFor } from '../shared/ids.ts'
+import type { DiagnosticLog } from './log.ts'
+import type { PaseoLink } from './paseo/link.ts'
+import type { PaseoModelDefinition, PaseoMode, PaseoProviderEntry } from './paseo/model.ts'
+import { readState, writeState, type CachedAgentCatalog, type AaidStateFile } from './state.ts'
+
+/** How long a live catalog is trusted before the settings page re-asks the daemon. */
+const LIVE_TTL_MS = 30_000
+
+/** Context window assumed when a provider reports none; DSH compaction needs a number. */
+export const FALLBACK_CONTEXT_WINDOW = 200_000
+
+/** One resolved agent: the browser view plus what the adapter needs. */
+export interface ResolvedAgent {
+  readonly kind: string
+  readonly provider: string
+  readonly label: string
+  readonly status: 'ready' | 'loading' | 'error' | 'unavailable'
+  readonly error?: string
+  readonly models: readonly PaseoModelDefinition[]
+  readonly modes: readonly PaseoMode[]
+  readonly defaultModeId?: string | null
+}
+
+/** The catalog's public surface. */
+export class AgentCatalog {
+  private state: AaidStateFile = { version: 1, catalog: {} }
+  private live: { at: number; entries: PaseoProviderEntry[] } | undefined
+  private loading: Promise<void> | undefined
+
+  constructor(
+    private readonly link: PaseoLink,
+    private readonly log: DiagnosticLog,
+    private readonly enabledKinds: () => readonly string[],
+  ) {}
+
+  /** Load the persisted cache once, at Host start. */
+  async load(): Promise<void> {
+    this.state = await readState(this.log)
+  }
+
+  /** Subscribe to link changes so the settings page can be refreshed. */
+  onChange(listener: () => void): () => void {
+    return this.link.onChange(listener)
+  }
+
+  /**
+   * Refresh the live catalog from the daemon.
+   *
+   * @param force - ignore the reuse window.
+   */
+  async refresh(force = false): Promise<void> {
+    if (!force && this.live !== undefined && Date.now() - this.live.at < LIVE_TTL_MS) return
+    this.loading ??= this.refreshOnce(force).finally(() => {
+      this.loading = undefined
+    })
+    await this.loading
+  }
+
+  /** Resolve one agent kind from the live catalog, then the cache. */
+  agent(kind: string): ResolvedAgent | undefined {
+    const entry = this.live?.entries.find(candidate => candidate.provider === kind)
+    const cached = this.state.catalog[kind]
+    if (entry === undefined && cached === undefined) return undefined
+    return {
+      kind,
+      provider: providerRouteFor(kind),
+      label: entry?.label ?? cached?.label ?? kind,
+      status: entry?.status ?? 'unavailable',
+      ...(entry?.error === undefined ? {} : { error: entry.error }),
+      models: entry?.models !== undefined && entry.models.length > 0
+        ? entry.models
+        : (cached?.models ?? []).map(model => ({
+            id: model.id,
+            label: model.name,
+            ...(model.description === undefined ? {} : { description: model.description }),
+            ...(model.legacy === true ? { legacy: true } : {}),
+            ...(model.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: model.contextWindowMaxTokens }),
+            ...(model.thinkingOptions === undefined
+              ? {}
+              : {
+                  thinkingOptions: model.thinkingOptions.map(option => ({
+                    id: option.id,
+                    label: option.name,
+                    ...(option.description === undefined ? {} : { description: option.description }),
+                  })),
+                }),
+            ...(model.defaultThinkingOptionId === undefined ? {} : { defaultThinkingOptionId: model.defaultThinkingOptionId }),
+          })),
+      modes: entry?.modes !== undefined && entry.modes.length > 0 ? entry.modes : (cached?.modes ?? []).map(mode => ({
+        id: mode.id,
+        label: mode.label,
+        ...(mode.description === undefined ? {} : { description: mode.description }),
+      })),
+      ...(entry?.defaultModeId === undefined && cached?.defaultModeId === undefined
+        ? {}
+        : { defaultModeId: entry?.defaultModeId ?? cached?.defaultModeId }),
+    }
+  }
+
+  /** Every agent kind the deployment offers: enabled list, else every ready one. */
+  offeredKinds(): string[] {
+    const enabled = this.enabledKinds()
+    if (enabled.length > 0) return [...enabled]
+    return (this.live?.entries ?? [])
+      .filter(entry => entry.status === 'ready' && entry.enabled)
+      .map(entry => entry.provider)
+  }
+
+  /** Every offered agent, resolved. */
+  offered(): ResolvedAgent[] {
+    return this.offeredKinds().flatMap((kind) => {
+      const resolved = this.agent(kind)
+      return resolved === undefined ? [] : [resolved]
+    })
+  }
+
+  /** Every agent the daemon knows, whether or not it is enabled, for the settings page. */
+  all(): AaidAgentView[] {
+    const seen = new Set<string>()
+    const views: AaidAgentView[] = []
+    for (const entry of this.live?.entries ?? []) {
+      seen.add(entry.provider)
+      views.push(this.viewOf(entry.provider, entry))
+    }
+    for (const kind of Object.keys(this.state.catalog)) {
+      if (seen.has(kind)) continue
+      views.push(this.viewOf(kind, undefined))
+    }
+    return views.sort((left, right) => left.label.localeCompare(right.label))
+  }
+
+  /** The status payload the settings page and SSE subscribers read. */
+  status(diagnostics: readonly string[]): AaidStatusView {
+    const connected = this.link.connectionState === 'connected'
+    return {
+      connected,
+      daemonUrl: this.link.address,
+      ...(this.link.version === undefined ? {} : { daemonVersion: this.link.version }),
+      ...(this.link.error === undefined ? {} : { error: this.link.error }),
+      agents: this.all(),
+      diagnostics,
+      ...(this.live === undefined ? {} : { refreshedAt: this.live.at }),
+    }
+  }
+
+  /** Render one agent view from a live entry and/or the cache. */
+  private viewOf(kind: string, entry: PaseoProviderEntry | undefined): AaidAgentView {
+    const resolved = this.agent(kind)
+    const cached = this.state.catalog[kind]
+    const enabled = this.enabledKinds()
+    return {
+      kind,
+      provider: providerRouteFor(kind),
+      label: entry?.label ?? cached?.label ?? kind,
+      ...(entry?.description === undefined ? {} : { description: entry.description }),
+      enabled: enabled.length === 0 ? entry?.status === 'ready' : enabled.includes(kind),
+      status: entry?.status ?? 'unavailable',
+      ...(entry?.error === undefined ? {} : { error: entry.error }),
+      ...(entry?.docsUrl === undefined ? {} : { docsUrl: entry.docsUrl }),
+      models: (resolved?.models ?? []).map(modelView),
+      modes: (resolved?.modes ?? []).map(modeView),
+      ...(resolved?.defaultModeId === undefined ? {} : { defaultModeId: resolved.defaultModeId }),
+      ...(entry?.iconSvg === undefined ? {} : { iconSvg: entry.iconSvg }),
+    }
+  }
+
+  /** Ask the daemon once and persist what it said. */
+  private async refreshOnce(force: boolean): Promise<void> {
+    try {
+      const entries = await this.link.providers(force)
+      this.live = { at: Date.now(), entries }
+      await this.persist(entries)
+    } catch (error) {
+      this.log.add('warn', `aaid: catalog refresh failed: ${String(error)}`)
+    }
+  }
+
+  /** Store the catalog slice this plugin needs, so a later start can fall back. */
+  private async persist(entries: readonly PaseoProviderEntry[]): Promise<void> {
+    const catalog: Record<string, CachedAgentCatalog> = { ...this.state.catalog }
+    for (const entry of entries) {
+      if (entry.status !== 'ready') continue
+      catalog[entry.provider] = {
+        ...(entry.label === undefined ? {} : { label: entry.label }),
+        ...(entry.description === undefined ? {} : { description: entry.description }),
+        ...(entry.docsUrl === undefined ? {} : { docsUrl: entry.docsUrl }),
+        models: (entry.models ?? []).map(modelView),
+        modes: (entry.modes ?? []).map(modeView),
+        ...(entry.defaultModeId === undefined ? {} : { defaultModeId: entry.defaultModeId }),
+        savedAt: Date.now(),
+      }
+    }
+    this.state = { version: 1, catalog }
+    await writeState(this.state, this.log)
+  }
+}
+
+/** Map a provider model definition to the browser view. */
+function modelView(model: PaseoModelDefinition): AaidModelView {
+  return {
+    id: model.id,
+    name: model.label,
+    ...(model.description === undefined ? {} : { description: model.description }),
+    ...(model.legacy === true ? { legacy: true } : {}),
+    ...(model.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: model.contextWindowMaxTokens }),
+    ...(model.thinkingOptions === undefined
+      ? {}
+      : {
+          thinkingOptions: model.thinkingOptions.map(option => ({
+            id: option.id,
+            name: option.label,
+            ...(option.description === undefined ? {} : { description: option.description }),
+          })),
+        }),
+    ...(model.defaultThinkingOptionId === undefined ? {} : { defaultThinkingOptionId: model.defaultThinkingOptionId }),
+  }
+}
+
+/** Map a provider mode to the browser view. */
+function modeView(mode: PaseoMode): AaidModeView {
+  return {
+    id: mode.id,
+    label: mode.label,
+    ...(mode.description === undefined ? {} : { description: mode.description }),
+    ...(mode.isUnattended === true ? { unattended: true } : {}),
+  }
+}
