@@ -28,6 +28,19 @@
  *   could stay queued and the external agent would receive a batch, making a later
  *   turn ask for an earlier capability's permission. `dashboard.sidebar-agent` is
  *   the single deliberate exception; it needs several sessions for the sidebar.
+ * - A prompt is submitted through the visible composer's own send control (the
+ *   round arrow works in the empty-state layout; Enter is the fallback for an
+ *   absent or still-disabled control), after checking the text actually reached
+ *   the editor. The send is proven by the prompt's own user row, and a send that
+ *   produced no row is retried once. Immediately before sending, the three chips
+ *   of the visible composer are asserted (workspace, preset, model), so a session
+ *   whose model was reset to the shell default fails with named chip values
+ *   instead of a prompt that silently never appears.
+ * - A preset pick and a model pick count only after the Host committed them: the
+ *   preset chip is disabled for the whole `agentPresets.select` recomposition, so
+ *   the driver waits for it to re-enable (and re-picks AAID on the blank session to
+ *   force that comparison), and the model picker closing plus the model chip
+ *   caption are the model commit proof.
  * - A turn is settled by the plugin's own badge (`data-aad-status` running→idle),
  *   not by "some text appeared"; a marker string from the matrix must be present
  *   in the reply, and a click is never accepted as proof by itself.
@@ -195,6 +208,88 @@ function parseArgs(argv) {
  */
 function redactUrl(url) {
   return String(url).replace(/([?&#]token=)[^&#\s]+/gi, '$1***')
+}
+
+/** Normalize text for comparing a prompt with its rendered user row. */
+function normalizeEcho(text) {
+  return String(text ?? '')
+    .replace(/[`*_~>#]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Normalize a chip caption for a containment comparison. */
+function normalizeChip(text) {
+  return String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+/**
+ * The visible composer capsule.
+ *
+ * A retained previous session can keep its composer card in the DOM, so every
+ * composer read/click is scoped to the capsule that is actually on screen.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {import('playwright').Locator} the visible composer card.
+ */
+function visibleComposer(page) {
+  return page.locator(`${P2.composerCard}:visible`).last()
+}
+
+/** The caption of a chip trigger, normalized to one line. */
+async function chipText(trigger) {
+  return (await trigger.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+}
+
+/** Quote a chip value for a failure message. */
+function quotedChip(value) {
+  return value === null || value === undefined || value === '' ? 'absent' : `"${value}"`
+}
+
+/**
+ * The three chips of the visible composer: workspace, agent preset and model.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{workspace:string|null,preset:string|null,model:string|null,modelTitle:string|null,modelAria:string|null}>} chip facts.
+ */
+async function readComposerChips(page) {
+  const workspaceTrigger = await findWorkspaceTrigger(page)
+  const workspace = workspaceTrigger === null ? null : await chipText(workspaceTrigger)
+  const presetTrigger = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]:visible`).first()
+  const preset = await presetTrigger.isVisible().catch(() => false) ? await chipText(presetTrigger) : null
+  const modelTrigger = page.locator(`${P2.modelTrigger}:visible`).first()
+  const modelVisible = await modelTrigger.isVisible().catch(() => false)
+  return {
+    workspace,
+    preset,
+    model: modelVisible ? await chipText(modelTrigger) : null,
+    modelTitle: modelVisible ? await modelTrigger.getAttribute('title').catch(() => null) : null,
+    modelAria: modelVisible ? await modelTrigger.getAttribute('aria-label').catch(() => null) : null,
+  }
+}
+
+/** Render the three chips as one traceable failure fragment. */
+function describeChips(chips) {
+  const model = chips.model !== null && chips.model !== '' ? chips.model : (chips.modelTitle ?? chips.modelAria)
+  return `workspace=${quotedChip(chips.workspace)}, preset=${quotedChip(chips.preset)}, model=${quotedChip(model)}`
+}
+
+/** Whether a workspace chip label names the run's configured workspace. */
+function workspaceMatches(label, workspace) {
+  if (label === null || label === '') return false
+  if (TEXT.chooseWorkspace.some(word => label === word)) return false
+  const expected = workspaceBasename(workspace)
+  const shown = label.toLowerCase()
+  return shown.includes(expected.toLowerCase()) || label.includes(workspace)
+}
+
+/** Whether the model chip names the model selected for this session. */
+function modelChipMatches(chips, expected) {
+  const wanted = normalizeChip(expected)
+  if (wanted === '') return false
+  return [chips.model, chips.modelTitle, chips.modelAria]
+    .map(value => normalizeChip(value))
+    .some(value => value !== '' && (value.includes(wanted) || wanted.includes(value)))
 }
 
 /**
@@ -377,6 +472,33 @@ const INTERRUPT_STREAM_WAIT_MS = 45_000
 
 /** Bound on waiting for the interrupt prompt's own row to appear in the flow. */
 const PROMPT_ROW_WAIT_MS = 20_000
+
+/**
+ * Bound on waiting for the submitted prompt's own user row.
+ *
+ * The echo check reads the human row that carries this prompt, not the whole flow:
+ * a row from another capability (or a stale retained session) must not prove that
+ * this send landed.
+ */
+const SEND_ECHO_MS = 20_000
+
+/** Bound on the one retry of a send that produced no user row. */
+const SEND_RETRY_MS = 20_000
+
+/**
+ * Bound on the agent-preset chip's busy window.
+ *
+ * `AgentPresetSeat` disables the chip for the whole `agentPresets.select` round
+ * trip, and that call recomposes the Agent. Selecting a model (or sending a
+ * prompt) while the recomposition is in flight races the Host: the model
+ * selection is lost with the replaced Agent and the prompt can be admitted
+ * against an Agent that is being disposed. Waiting for the chip to re-enable is
+ * the only client-visible proof that the recomposition finished.
+ */
+const PRESET_SETTLE_MS = 45_000
+
+/** Bound on the model chip settling after a pick; the seat closes only on a Host commit. */
+const MODEL_SETTLE_MS = 20_000
 
 /**
  * Text of the last plugin error notice, as durable turn-failure evidence.
@@ -985,7 +1107,66 @@ async function ensureWorkspace(page, run, log) {
 }
 
 /**
- * Make sure the staged agent preset for the next session is "AAID 模式".
+ * Wait until the agent-preset chip is no longer busy.
+ *
+ * `AgentPresetSeat` disables the chip while its `agentPresets.select` call is in
+ * flight; that call recomposes the Agent, so any model selection or prompt sent
+ * meanwhile races the Host. A chip that is already idle returns immediately.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {import('playwright').Locator} chip - the preset chip trigger.
+ * @param {{warn:(m:string)=>void}} log - logger.
+ * @returns {Promise<void>} resolves when the chip is enabled (or the bound passes).
+ */
+async function waitForPresetIdle(page, chip, log) {
+  const deadline = Date.now() + PRESET_SETTLE_MS
+  while (Date.now() < deadline) {
+    if (await chip.isEnabled().catch(() => false)) return
+    await sleep(page, POLL_MS)
+  }
+  log.warn(`the agent-preset chip stayed disabled for ${String(Math.round(PRESET_SETTLE_MS / 1000))}s; continuing with its current label`)
+}
+
+/**
+ * Wait for a preset pick to finish committing.
+ *
+ * `select()` stages first, so the chip label changes before the Host has accepted
+ * the recomposition. The only client-visible completion signal is the chip
+ * re-enabling after its busy window. An apply that resolves too quickly to observe
+ * `disabled` still has to show the AAID label for a quiet beat, so a label that
+ * comes only from the optimistic stage cannot be mistaken for a commit.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {import('playwright').Locator} chip - the preset chip trigger.
+ * @param {{warn:(m:string)=>void}} log - logger.
+ * @returns {Promise<boolean>} whether the chip ended on the AAID preset.
+ */
+async function waitForPresetSettled(page, chip, log) {
+  const deadline = Date.now() + PRESET_SETTLE_MS
+  let busySeen = false
+  let enabledAt = 0
+  while (Date.now() < deadline) {
+    const enabled = await chip.isEnabled().catch(() => true)
+    if (!enabled) {
+      busySeen = true
+      enabledAt = 0
+    } else if (busySeen) {
+      // The busy window is over: the Host answered, and the seat wrote the committed
+      // preset (or reverted the label on a refusal) before re-enabling the chip.
+      return (await chipText(chip)).includes(PRESET_NAME)
+    } else {
+      if (enabledAt === 0) enabledAt = Date.now()
+      if (Date.now() - enabledAt >= 800) return (await chipText(chip)).includes(PRESET_NAME)
+    }
+    await sleep(page, 100)
+  }
+  const settled = (await chipText(chip)).includes(PRESET_NAME)
+  if (!settled) log.warn(`the agent-preset chip did not settle on ${PRESET_NAME} within ${String(Math.round(PRESET_SETTLE_MS / 1000))}s`)
+  return settled
+}
+
+/**
+ * Make sure the current session's agent preset is "AAID 模式".
  *
  * Recipe verified against DSH 0.2.2-rc.5:
  * `dsh-client-ui-agent-preset/src/client/index.ts` registers the chip into
@@ -994,53 +1175,68 @@ async function ensureWorkspace(page, run, log) {
  * menu items are the roster (label = name + description). The preset id/name come
  * from `presets/aaid.patch.yml` (`id: aaid`, `name: AAID 模式`).
  *
+ * The pick is handed to the seat even when the chip already reads AAID: the label
+ * can come from the seat's optimistic stage while the Host recomposition is still
+ * pending, and only a completed `agentPresets.select` guarantees the Agent that
+ * the route selection and the prompt will meet. `seat-store.apply()` treats a
+ * re-pick of the session's own preset as a no-op, so this is idempotent.
+ *
  * @param {import('playwright').Page} page - page.
  * @param {{timeoutsMs:object}} run - run settings.
  * @param {{warn:(m:string)=>void, info:(m:string)=>void}} log - logger.
- * @returns {Promise<boolean>} whether the chip now shows the AAID preset.
+ * @returns {Promise<boolean>} whether the chip is on the committed AAID preset.
  */
 async function ensurePreset(page, run, log) {
   await quiescePage(page, run, 'opening the agent-preset menu')
   // As with the workspace trigger: a leftover menu swallows the chip click, and
   // the resulting timeout blames a selector that was never reachable.
   await requireNoOpenMenus(page, 'opening the agent-preset menu')
-  const chip = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]`).first()
+  const chip = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]:visible`).first()
   if (!(await chip.isVisible().catch(() => false))) return false
-  const current = (await chip.innerText().catch(() => '')).trim()
-  if (current.includes(PRESET_NAME)) return true
-  let item = null
-  for (let attempt = 0; attempt < 2 && item === null; attempt += 1) {
+  // A stage applied by the list-change observer disables the chip; clicking then
+  // cannot be queued behind it, so wait out the in-flight recomposition first.
+  await waitForPresetIdle(page, chip, log)
+  let applied = false
+  for (let attempt = 0; attempt < 2 && !applied; attempt += 1) {
     if (attempt > 0) {
-      log.warn(`the agent-preset menu did not offer "${PRESET_NAME}"; closing menus and reopening the trigger once`)
+      log.warn(`the agent-preset menu did not settle on "${PRESET_NAME}"; closing menus and reopening the trigger once`)
       await requireNoOpenMenus(page, 'reopening the agent-preset menu')
+      await waitForPresetIdle(page, chip, log)
     }
+    if (!(await chip.isEnabled().catch(() => false))) continue
+    let item = null
     await chip.click({ timeout: 10_000 }).catch(() => undefined)
     const deadline = Date.now() + 10_000
+    const menu = page.locator(`${P2.menuSurface}:visible`).first()
     while (Date.now() < deadline) {
-      const option = page.locator('[role="menuitem"], [role="menuitemradio"], [role="option"]')
+      // Scope the search to the open menu: the chip itself also renders the preset
+      // name, and clicking that would toggle the menu instead of picking.
+      const option = menu.locator('[role="menuitem"], [role="menuitemradio"], [role="option"]')
         .filter({ hasText: PRESET_NAME })
         .first()
       if (await option.isVisible().catch(() => false)) { item = option; break }
-      const fallback = page.getByText(PRESET_NAME, { exact: false }).last()
+      const fallback = menu.getByText(PRESET_NAME, { exact: false }).last()
       if (await fallback.isVisible().catch(() => false)) { item = fallback; break }
       await sleep(page, 150)
     }
-    if (item === null) await closeAllMenus(page)
+    if (item === null) {
+      await closeAllMenus(page)
+      continue
+    }
+    await item.click()
+    // The seat stages synchronously and closes the menu immediately; the Host
+    // commit is what the chip's busy window reports.
+    await page.locator(`${P2.menuSurface}:visible`).first()
+      .waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => undefined)
+    applied = await waitForPresetSettled(page, chip, log)
   }
-  if (item === null) {
-    const menus = await openMenuCount(page)
-    throw new Error(`agent preset: "${PRESET_NAME}" was not selectable after two attempts (open menus=${menus})`)
-  }
-  await item.click()
-  // Selecting restages; the chip label follows the staged preset.
-  await waitFor(page, name => (document.querySelector('[data-slot="conversation.hero.agentPreset"] button[aria-haspopup="menu"]')?.textContent ?? '').includes(name), {
-    timeout: 10_000, label: `the preset chip to show ${PRESET_NAME}`, arg: PRESET_NAME,
-  }).catch(() => undefined)
-  const after = (await chip.innerText().catch(() => '')).trim()
   await requireNoOpenMenus(page, `selecting ${PRESET_NAME}`)
+  const after = await chipText(chip)
   log.info(`agent preset: ${after}`)
-  if (!after.includes(PRESET_NAME)) {
-    throw new Error(`agent preset: the chip still reads "${after}" after selecting ${PRESET_NAME}`)
+  if (!applied) {
+    const menus = await openMenuCount(page)
+    throw new Error(`agent preset: the chip reads "${after}" after selecting ${PRESET_NAME}`
+      + ` (open menus=${String(menus)}; a capability cannot run without staging the AAID preset)`)
   }
   return true
 }
@@ -1104,12 +1300,9 @@ async function workspaceIsChosen(page, run) {
   const trigger = await findWorkspaceTrigger(page)
   if (trigger === null) return editorVisible
   const label = (await trigger.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
-  if (label === '' || TEXT.chooseWorkspace.some(word => label === word)) return false
   // The chip names the current workspace, so a restored session from another
   // directory cannot silently become the capability's session.
-  const expected = workspaceBasename(run.workspace)
-  const shown = label.toLowerCase()
-  return shown.includes(expected.toLowerCase()) || label.includes(run.workspace)
+  return workspaceMatches(label, run.workspace)
 }
 
 /**
@@ -1121,7 +1314,7 @@ async function workspaceIsChosen(page, run) {
  * @param {object} run - run settings (url, workspace, matrix, timeouts).
  * @param {{id:string,provider:string,label:string}} agent - matrix agent.
  * @param {{warn:Function,info:Function}} log - logger.
- * @returns {Promise<{modelId:string|null,presetOk:boolean,workspaceOk:boolean}>} selection facts.
+ * @returns {Promise<{modelId:string|null,modelLabel:string,chips:object,presetOk:boolean,workspaceOk:boolean}>} selection facts.
  */
 async function prepareSession(page, run, agent, log) {
   await dismissFirstRun(page, page.context(), log)
@@ -1148,8 +1341,62 @@ async function prepareSession(page, run, agent, log) {
         + ' (a capability cannot run without staging the AAID preset)')
     }
   }
-  const modelId = await selectAgentModel(page, run, agent, log)
-  return { modelId, presetOk, workspaceOk }
+  // Preflight the workspace before the model picker: on a session-less screen the
+  // model seat does not exist, and burning the whole route wait would only report
+  // "model trigger not visible" instead of the workspace that was never chosen.
+  const currentChips = await readComposerChips(page)
+  if (!workspaceMatches(currentChips.workspace, run.workspace)) {
+    throw new Error('session setup: no current session in the configured workspace'
+      + ` (${describeChips(currentChips)}); expected workspace "${workspaceBasename(run.workspace)}"`)
+  }
+  const selection = await selectAgentModel(page, run, agent, log)
+  // The chips are the only client-visible proof that this blank session carries
+  // this run's workspace, preset and route. The model chip in particular resets
+  // to the shell default on every new session, so a pick that was lost with a
+  // preset recomposition must fail here — before a prompt can be typed.
+  run.sessionFacts = {
+    agent: agent.id,
+    workspace: workspaceBasename(run.workspace),
+    preset: PRESET_NAME,
+    model: selection.modelLabel,
+  }
+  const chips = await assertComposerPrepared(page, run, selection.modelLabel)
+  run.sessionFacts.chips = chips
+  log.info(`session ready: ${describeChips(chips)}`)
+  return { modelId: selection.modelId, modelLabel: selection.modelLabel, chips, presetOk, workspaceOk }
+}
+
+/**
+ * Require the visible composer to be the session `prepareSession` prepared.
+ *
+ * A fresh blank session starts on the shell model; a model picked before the
+ * preset's Host recomposition finished is silently lost, which used to surface as
+ * a prompt that never appeared. Asserting the three chips immediately before
+ * sending turns that into a named setup failure, and its message carries every
+ * chip value so the next run says which one regressed.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{workspace:string}} run - run settings (`workspace` is the configured path).
+ * @param {string} expectedModel - model label selected for this session.
+ * @returns {Promise<object>} the chips that satisfied the check.
+ */
+async function assertComposerPrepared(page, run, expectedModel) {
+  const chips = await readComposerChips(page)
+  const problems = []
+  if (!workspaceMatches(chips.workspace, run.workspace)) {
+    problems.push(`the workspace chip does not name "${workspaceBasename(run.workspace)}"`)
+  }
+  if (chips.preset === null || !chips.preset.includes(PRESET_NAME)) {
+    problems.push(`the preset chip is not "${PRESET_NAME}"`)
+  }
+  if (!modelChipMatches(chips, expectedModel)) {
+    problems.push(`the model chip is not "${expectedModel}"`)
+  }
+  if (problems.length > 0) {
+    throw new Error(`session setup: the visible composer is not the prepared session (${describeChips(chips)})`
+      + `; ${problems.join('; ')}; expected model "${expectedModel}"`)
+  }
+  return chips
 }
 
 /**
@@ -1166,7 +1413,7 @@ async function prepareSession(page, run, agent, log) {
  * @param {object} run - run settings.
  * @param {{id:string,provider:string,label:string,planTool?:string|null}} agent - matrix agent.
  * @param {{warn:Function,info:Function}} log - logger.
- * @returns {Promise<{modelId:string|null,presetOk:boolean,workspaceOk:boolean}>} selection facts.
+ * @returns {Promise<{modelId:string|null,modelLabel:string,chips:object,presetOk:boolean,workspaceOk:boolean}>} selection facts.
  */
 async function beginCapabilitySession(page, run, agent, log) {
   await startNewSession(page, run, log)
@@ -1197,11 +1444,16 @@ async function beginCapabilitySession(page, run, agent, log) {
  *   `button[role="menuitemradio"]` and its label span carries
  *   `data-provider-id` / `data-model-id`.
  *
+ * The pick is committed only when the picker closes (the seat closes on a
+ * successful Host result) *and* the composer chip names the model; a fresh blank
+ * session resets the model to the shell default, so this has to run per session
+ * and its result has to be re-asserted before the prompt.
+ *
  * @param {import('playwright').Page} page - page.
  * @param {object} run - run settings.
  * @param {{id:string,provider:string}} agent - matrix agent.
  * @param {{warn:Function,info:Function}} log - logger.
- * @returns {Promise<string|null>} the model id that was clicked.
+ * @returns {Promise<{modelId:string|null,modelLabel:string}>} the committed model.
  */
 async function selectAgentModel(page, run, agent, log) {
   const route = `aaid-${attrValue(agent.provider)}`
@@ -1209,28 +1461,69 @@ async function selectAgentModel(page, run, agent, log) {
   // offer a route that does not exist yet. Fail here, naming the catalog status,
   // with the composer still on screen for the failure shot.
   await waitForAgentRoutes(page, agent.provider, { timeoutMs: run.routeWaitMs })
-  await openModelMenu(page, run)
-  // The picker is a menu over the composer: leaving it open on an error makes the
-  // *next* click land in the menu instead of the surface it targets.
-  try {
-    const rows = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"])`)
-    await rows.first().waitFor({ state: 'visible', timeout: 20_000 })
-    const preferred = run.preferredModel
-    let row = rows.first()
-    if (typeof preferred === 'string' && preferred.length > 0) {
-      const specific = page.locator(
-        `[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(preferred)}"])`,
-      ).first()
-      if (await specific.count() > 0) row = specific
+  let picked = null
+  let failure = null
+  for (let attempt = 1; attempt <= 2 && picked === null; attempt += 1) {
+    if (attempt > 1) log.warn(`model selection did not commit; opening the picker once more (${failure?.message ?? 'unknown'})`)
+    try {
+      picked = await pickAgentRouteRow(page, run, route)
+    } catch (error) {
+      failure = error
+      await closeModelMenu(page).catch(() => undefined)
     }
-    await row.scrollIntoViewIfNeeded().catch(() => undefined)
-    const modelId = await row.locator('[data-model-id]').first().getAttribute('data-model-id').catch(() => null)
-    await row.click()
-    log.info(`selected ${agent.id} route ${route} model ${modelId ?? '(unknown)'}`)
-    return modelId
-  } finally {
-    await closeModelMenu(page).catch(() => undefined)
   }
+  if (picked === null) {
+    throw new Error('model selection: the'
+      + ` ${route} row could not be committed after two attempts (${failure?.message ?? 'unknown'};`
+      + ` ${describeChips(await readComposerChips(page))})`)
+  }
+  // The seat's store updates after the Host commit, and only the chip caption
+  // proves that the next prompt will use this route.
+  const deadline = Date.now() + MODEL_SETTLE_MS
+  let chips = await readComposerChips(page)
+  while (Date.now() < deadline && !modelChipMatches(chips, picked.modelLabel)) {
+    await sleep(page, POLL_MS)
+    chips = await readComposerChips(page)
+  }
+  if (!modelChipMatches(chips, picked.modelLabel)) {
+    throw new Error(`model selection: the composer chip did not show "${picked.modelLabel}" after the pick`
+      + ` (${describeChips(chips)}; route=${route}, model=${picked.modelId ?? '(unknown)'})`)
+  }
+  log.info(`selected ${agent.id} route ${route} model ${picked.modelId ?? '(unknown)'} (${picked.modelLabel})`)
+  return picked
+}
+
+/**
+ * Pick one provider route's model row and wait for the Host to commit it.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {string} route - `aaid-<provider>`.
+ * @returns {Promise<{modelId:string|null,modelLabel:string}>} the picked model.
+ */
+async function pickAgentRouteRow(page, run, route) {
+  await openModelMenu(page, run)
+  const rows = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"])`)
+  await rows.first().waitFor({ state: 'visible', timeout: 20_000 })
+  const preferred = run.preferredModel
+  let row = rows.first()
+  if (typeof preferred === 'string' && preferred.length > 0) {
+    const specific = page.locator(
+      `[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(preferred)}"])`,
+    ).first()
+    if (await specific.count() > 0) row = specific
+  }
+  await row.scrollIntoViewIfNeeded().catch(() => undefined)
+  const target = row.locator('[data-model-id]').first()
+  const modelId = await target.getAttribute('data-model-id').catch(() => null)
+  const title = await row.getAttribute('title').catch(() => null)
+  const label = (title ?? await target.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  await row.click()
+  // A committed selection closes the picker; a refused one stays open with a
+  // toast, so the closed picker is the commit signal this wait relies on.
+  await page.locator(`${P2.modelOption}:visible`).first()
+    .waitFor({ state: 'hidden', timeout: 25_000 })
+  return { modelId, modelLabel: label.length > 0 ? label : (modelId ?? '') }
 }
 
 /**
@@ -1242,10 +1535,10 @@ async function selectAgentModel(page, run, agent, log) {
  */
 async function openModelMenu(page, run) {
   await quiescePage(page, run, 'opening the model picker')
-  const trigger = page.locator(P2.modelTrigger).first()
+  const trigger = page.locator(`${P2.modelTrigger}:visible`).first()
   await trigger.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
   await trigger.click()
-  await page.locator(P2.menuSurface).first().waitFor({ state: 'visible', timeout: 10_000 })
+  await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'visible', timeout: 10_000 })
   const rootCell = page.locator(P2.modelRootCell).filter({ hasText: labelContains(TEXT.modelRow) }).first()
   if (await rootCell.isVisible().catch(() => false)) await rootCell.click()
   await page.locator(P2.modelOption).first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined)
@@ -1259,7 +1552,8 @@ async function openModelMenu(page, run) {
  */
 async function closeModelMenu(page) {
   await page.keyboard.press('Escape').catch(() => undefined)
-  await page.locator(P2.menuSurface).first().waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined)
+  await page.locator(`${P2.menuSurface}:visible`).first()
+    .waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined)
 }
 
 // ---------------------------------------------------------------------------
@@ -1267,17 +1561,25 @@ async function closeModelMenu(page) {
 // ---------------------------------------------------------------------------
 
 /**
- * Send one prompt through the native composer.
+ * Send one prompt and prove it landed by finding its own user row.
  *
- * Recipe verified against DSH 0.2.2-rc.5:
- * `dsh-client-ui-conversation/src/client/skeleton/InputBar.tsx:462-497` owns the
- * `[data-composer-card]` and its `contenteditable`; the send control's accessible
- * name is `t('input.send')` (`InputBar.tsx:387-394`), zh "发送消息".
+ * Recipe verified against DSH 0.2.2-rc.5: `InputBar.tsx` owns the
+ * `[data-composer-card]` and its `contenteditable`; the primary control's
+ * accessible name is `t('input.send')` (zh "发送消息") and it is disabled for an
+ * empty draft. In the empty-state (hero) layout that round arrow is the working
+ * submit path, so the driver clicks it and only falls back to Enter when it is
+ * absent or still disabled. The echo is the human row carrying this prompt's own
+ * head, not "any new row": a queued or misdirected prompt must not pass.
+ *
+ * One silently lost send per capability turned an earlier run into 14 identical
+ * failures, so a send that produces no row is retried once (re-typing only when
+ * the composer no longer holds the prompt). A restored draft after a failed send
+ * is never cleared.
  *
  * @param {import('playwright').Page} page - page.
  * @param {string} prompt - text to send.
  * @param {object} run - run settings.
- * @returns {Promise<void>} resolves after the submission is visible in the flow.
+ * @returns {Promise<void>} resolves after this prompt's user row is visible.
  */
 async function sendPrompt(page, prompt, run) {
   // A live turn disables the composer, so starting here would burn the whole
@@ -1288,30 +1590,120 @@ async function sendPrompt(page, prompt, run) {
   // Remember which error notice already existed, so the next settlement can tell
   // this turn's failure from an older one in the same session.
   run.noticeBaseline = await readTurnNotice(page).catch(() => '')
-  const editor = page.locator(P2.editor).first()
-  await editor.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
-  await editor.click()
-  // A reused blank session can still hold a draft from a send that never landed;
-  // replace it so the echo check proves *this* prompt and no older text is sent.
-  await page.keyboard.press('ControlOrMeta+A')
-  await page.keyboard.press('Backspace')
-  await page.keyboard.insertText(prompt)
-  const send = page.getByRole('button', { name: exact(TEXT.send) }).first()
-  if (await send.isEnabled().catch(() => false)) {
-    await send.click()
-  } else {
-    await editor.press('Enter')
+  const expectedModel = run.sessionFacts?.model
+  const head = normalizeEcho(prompt).slice(0, 40)
+  let lastSubmit = 'none'
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    // Re-assert immediately before sending: this is where a session that was
+    // silently replaced (or a model lost to a preset recomposition) shows up.
+    if (expectedModel !== undefined) await assertComposerPrepared(page, run, expectedModel)
+    const composer = visibleComposer(page)
+    const editor = composer.locator(P2.editorChild).first()
+    const editableSeen = await editor.waitFor({ state: 'visible', timeout: 10_000 })
+      .then(() => true).catch(() => false)
+    if (!editableSeen || !(await editor.isVisible().catch(() => false))) {
+      // A machine stuck in `sending` (or a blocked composer) keeps `contenteditable`
+      // false; a retry then cannot type, and the phase is the real reason.
+      const input = composer.locator(P2.composerInput).first()
+      const phase = await input.getAttribute('data-phase').catch(() => null)
+      throw new Error(`the composer could not accept the prompt (attempt=${String(attempt)},`
+        + ` phase=${phase ?? 'unknown'}, ${describeChips(await readComposerChips(page))})`)
+    }
+    await editor.click()
+    const current = (await editor.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+    if (!normalizeEcho(current).includes(head)) {
+      // Replace a leftover draft only when it is not this prompt. A failed send's
+      // restored draft (the same prompt) is resubmitted, never cleared.
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.press('Backspace')
+      await page.keyboard.insertText(prompt)
+      const typed = (await editor.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+      if (!normalizeEcho(typed).includes(head)) {
+        throw new Error('the prompt text never reached the composer'
+          + ` (draft=${typed === '' ? 'empty' : `"${typed.slice(0, 120)}"`}`
+          + `; ${describeChips(await readComposerChips(page))})`)
+      }
+    }
+    if (expectedModel !== undefined) await assertComposerPrepared(page, run, expectedModel)
+    lastSubmit = await submitComposer(page, composer, editor)
+    if (await waitForUserRow(page, prompt, attempt === 1 ? SEND_ECHO_MS : SEND_RETRY_MS)) return
   }
-  // The submission echo proves the composer accepted the text; without it a
-  // timeout later would be blamed on the agent.
-  const head = prompt.slice(0, 40)
-  const deadline = Date.now() + 30_000
+  const state = await readBusyState(page)
+  const composer = visibleComposer(page)
+  const draftNow = (await composer.locator(P2.editorChild).first().innerText().catch(() => ''))
+    .replace(/\s+/g, ' ').trim()
+  const phase = await composer.locator(P2.composerInput).first().getAttribute('data-phase').catch(() => null)
+  const chips = await readComposerChips(page)
+  throw new Error('the prompt never appeared in the conversation after sending it'
+    + ` (2 attempts, last submit=${lastSubmit};`
+    + ` draft=${draftNow === '' ? 'empty' : `"${draftNow.slice(0, 80)}"`};`
+    + ` ${describeChips(chips)}`
+    + `; expected model=${quotedChip(expectedModel ?? null)}`
+    + `; phase=${phase ?? 'unknown'}, badge=${state.badge ?? 'none'}, stop=${String(state.stop)}, card=${String(state.card)},`
+    + ` menus=${String(await openMenuCount(page))})`)
+}
+
+/**
+ * Submit the composer draft, preferring the visible primary button.
+ *
+ * The hero (empty-session) composer's send control is the round arrow at the
+ * composer's bottom right; clicking it is the submit path that works there, so
+ * Enter is only the fallback for an absent or still-disabled control.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {import('playwright').Locator} composer - the visible composer card.
+ * @param {import('playwright').Locator} editor - its contenteditable.
+ * @returns {Promise<'click'|'enter'>} which path submitted.
+ */
+async function submitComposer(page, composer, editor) {
+  const controls = composer.locator(P2.composerControl)
+  const count = await controls.count().catch(() => 0)
+  for (let index = 0; index < count; index += 1) {
+    const control = controls.nth(index)
+    const label = await control.getAttribute('aria-label').catch(() => null)
+    if (label === null || !TEXT.send.some(word => label.trim() === word)) continue
+    if (!(await control.isVisible().catch(() => false))) continue
+    // An empty draft leaves the control disabled; clicking then would burn the
+    // actionability timeout and prove nothing. The draft state reaches the bar a
+    // frame or two after the typed text lands, so give it a short window first.
+    if (!(await control.isEnabled().catch(() => false))) {
+      const ready = Date.now() + 5_000
+      while (Date.now() < ready && !(await control.isEnabled().catch(() => false))) {
+        await sleep(page, 100)
+      }
+    }
+    if (!(await control.isEnabled().catch(() => false))) continue
+    await control.click()
+    return 'click'
+  }
+  // Fallback only: some layouts mount the control while the machine is not yet
+  // sendable, and Enter goes through the same submit gesture.
+  await editor.press('Enter')
+  return 'enter'
+}
+
+/**
+ * Wait for the user row that carries this prompt's first characters.
+ *
+ * Whitespace and markdown punctuation are normalized on both sides because the
+ * row renders the prompt as markdown (backticks disappear); the head is long
+ * enough to distinguish this prompt from an earlier one in the same session.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} prompt - the prompt that was submitted.
+ * @param {number} timeout - bound.
+ * @returns {Promise<boolean>} whether its user row is visible.
+ */
+async function waitForUserRow(page, prompt, timeout) {
+  const head = normalizeEcho(prompt).slice(0, 40)
+  const deadline = Date.now() + timeout
   while (Date.now() < deadline) {
-    const text = await flowText(page)
-    if (text.includes(head)) return
+    const rows = page.locator(`${P1.chatFlow} ${P1.userNode}:visible`)
+    const texts = await rows.allInnerTexts().catch(() => [])
+    if (texts.some(text => normalizeEcho(text).includes(head))) return true
     await sleep(page, POLL_MS)
   }
-  throw new Error('the prompt never appeared in the conversation after sending it')
+  return false
 }
 
 /**
@@ -2631,7 +3023,7 @@ async function captureInstallCard(ctx) {
 async function captureSessionHeader(ctx) {
   const { page, run, agent, log } = ctx
   const assertions = []
-  const header = page.locator(P1.sessionHeader).first()
+  const header = page.locator(`${P1.sessionHeader}:visible`).first()
   const headerVisible = await header.isVisible().catch(() => false)
   assertions.push(assertion('selector', P1.sessionHeader, String(headerVisible), headerVisible))
   const badge = header.locator(P0.badge).first()

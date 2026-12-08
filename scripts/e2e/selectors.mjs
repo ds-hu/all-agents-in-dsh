@@ -127,6 +127,12 @@ export const P1 = {
   assistantNode: '[data-chat-flow-kind="assistant-step"]',
   /** Any rendered conversation node; used to prove a session is still blank. */
   chatFlowItem: '[data-chat-flow-kind]',
+  /**
+   * One human prompt row (`ChatNodeSeat.tsx:161` writes the node kind). The submit
+   * proof reads this row, not the whole flow: another row appearing does not say
+   * that *this* prompt landed.
+   */
+  userNode: '[data-chat-flow-kind="user"]',
   /** Native model picker seat (`ModelSelect` registers this slot). */
   inputModel: '[data-slot="conversation.input.model"]',
   /** Session header. */
@@ -165,8 +171,18 @@ export const P1 = {
 
 /** P2: stable DSH chrome that is not a documented extension point. */
 export const P2 = {
+  /** The composer capsule that owns the editor, controls and send button. */
+  composerCard: '[data-composer-card]',
   /** The composer's rich-text editor. */
   editor: '[data-composer-card] [contenteditable="true"]',
+  /** The editable surface inside one composer-card locator. */
+  editorChild: '[contenteditable="true"]',
+  /** The resident composer input element, editable or not (`data-phase` reports the
+   * input machine's phase, so a stuck `sending` is named instead of waiting). */
+  composerInput: '[data-composer-input]',
+  /** A labelled control inside the composer capsule; the send button is the one
+   * whose `aria-label` is `input.send`. */
+  composerControl: 'button[aria-label]',
   /** Model picker trigger (the button whose menu is the picker). */
   modelTrigger: `${P1.inputModel} button[aria-haspopup="menu"]`,
   /** Root-pane cells of the model menu ("Model" / "Effort"). */
