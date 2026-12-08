@@ -68,7 +68,12 @@ interface Subscriber {
  * The `ctx.aaid` service: Paseo connection, catalog, turn registry and routes.
  */
 export default class AaidHost extends Service {
-  static inject = ['llm', 'tools']
+  /**
+   * Declared, not assumed: the service reads agents and asks questions from
+   * inside turn and tool handling, so the platform must hold those services
+   * before this one starts rather than discovering them at the first turn.
+   */
+  static inject = ['llm', 'tools', 'agents', 'userQuestions']
 
   private readonly log = new DiagnosticLog()
   private readonly link: PaseoLink
