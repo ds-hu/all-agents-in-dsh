@@ -41,6 +41,15 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Diagnose the DSH declaration graph
+        if: always()
+        run: |
+          set -uo pipefail
+          node -e "try{console.log('resolve:', require.resolve('@deepseek-ai/dsh-session/types'))}catch(e){console.log('resolve failed:', e.message)}"
+          node -e "const p=require('@deepseek-ai/dsh-session/package.json'); console.log('version:', p.version); console.log('exports[./types]:', JSON.stringify(p.exports['./types'] ?? null))"
+          ls -1 node_modules/@deepseek-ai/dsh-session/lib/types | head -30
+          head -3 node_modules/@deepseek-ai/dsh-session/lib/types/types.d.ts
+          npx tsc -p tsconfig.json --noEmit --traceResolution 2>&1 | grep -E "dsh-session/types" | head -30
       - name: Typecheck (host + client)
         run: npm run typecheck
 
