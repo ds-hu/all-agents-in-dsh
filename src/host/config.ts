@@ -11,6 +11,12 @@
  * them through the standard configuration form and the Host reconciles the live
  * connection and provider routes without restarting the Loader row.
  *
+ * Two of them also accept an environment override (`AAID_PASEO_URL`,
+ * `AAID_ENABLED_AGENTS`). Both are deployment facts a container or a CI job knows
+ * before any profile exists, and neither is user state, so an environment
+ * default is the honest place for them: it keeps an automated run from having to
+ * guess where a profile stores its settings.
+ *
  * @module all-agents-in-dsh/host/config
  */
 
@@ -64,12 +70,29 @@ export interface Config {
   showNotices: boolean
 }
 
+/** Environment variable that overrides the daemon address. */
+const ENV_DAEMON_URL = 'AAID_PASEO_URL'
+
+/** Environment variable that overrides the offered agent list (`codex,claude`). */
+const ENV_ENABLED_AGENTS = 'AAID_ENABLED_AGENTS'
+
+/**
+ * Read a comma-separated agent list from the environment.
+ *
+ * @param value - raw variable value.
+ * @returns trimmed, non-empty entries; empty when unset.
+ */
+function parseAgentList(value: string | undefined): string[] {
+  if (value === undefined) return []
+  return value.split(',').map(entry => entry.trim()).filter(entry => entry.length > 0)
+}
+
 /** Runtime schema: every field has a default so an empty patch row is usable. */
 const schema = z.object({
-  daemonUrl: z.string().default('127.0.0.1:6767').volatile(),
+  daemonUrl: z.string().default(process.env[ENV_DAEMON_URL] ?? '127.0.0.1:6767').volatile(),
   daemonPasswordEnv: z.string().default('PASEO_PASSWORD'),
   paseoHome: z.string().default(''),
-  enabledAgents: z.array(z.string()).default([]).volatile(),
+  enabledAgents: z.array(z.string()).default(parseAgentList(process.env[ENV_ENABLED_AGENTS])).volatile(),
   defaultModes: z.dict(z.string()).default({}),
   connectOnStart: z.boolean().default(true),
   turnIdleTimeoutMs: z.number().step(1).min(1_000).default(15 * 60 * 1_000),

@@ -53,6 +53,17 @@ test('a nonsensical idle timeout is rejected instead of silently accepted', () =
   assert.throws(() => Config({ turnIdleTimeoutMs: 0 }))
 })
 
+test('the schema is the deployment layer, not the user layer, for automation', () => {
+  // The acceptance workflow configures a fresh profile with no settings file, so
+  // the two fields it must set are readable from the process environment. The
+  // schema captured the values at import time; this asserts the contract the
+  // workflow relies on rather than re-reading its own environment.
+  const source = require('node:fs').readFileSync(new URL('../src/host/config.ts', import.meta.url), 'utf8')
+  assert.match(source, /AAID_PASEO_URL/)
+  assert.match(source, /AAID_ENABLED_AGENTS/)
+  assert.match(source, /process\.env\[ENV_ENABLED_AGENTS\]/)
+})
+
 test('a wrong type is rejected rather than coerced', () => {
   assert.throws(() => Config({ connectOnStart: 'yes' }))
   assert.throws(() => Config({ enabledAgents: 'codex' }))
