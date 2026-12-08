@@ -346,7 +346,7 @@ export class ExternalSession {
    * @param message - human-facing reason.
    * @param kind - which part of the bridge failed.
    */
-  failWith(message: string, kind: 'connection' | 'agent' = 'agent'): void {
+  failWith(message: string, kind: Extract<AaidNoticeKind, 'connection' | 'generic'> = 'generic'): void {
     this.status = 'error'
     this.lastError = message
     this.env.log.add('warn', `aaid: ${message}`)
@@ -450,7 +450,7 @@ export class ExternalSession {
             // CLI, a permission it could not get). The row carries the agent's own
             // words, which is the only place they survive: the finish chunk's text
             // is shown once next to the native error row.
-            this.failWith(item.message, 'agent')
+            this.failWith(item.message, 'generic')
             yield finishWith({ kind: 'error', failure: { message: item.message, code: 'AAID_AGENT_FAILED' } })
             return
           }
