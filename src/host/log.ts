@@ -14,14 +14,24 @@ export class DiagnosticLog {
   private readonly entries: string[] = []
   private sequence = 0
 
+  private sink: ((level: 'debug' | 'info' | 'warn' | 'error', message: string) => void) | undefined
+
   /**
    * @param capacity - number of retained lines.
-   * @param sink - Host logger sink, when one is mounted.
    */
-  constructor(
-    private readonly capacity = 200,
-    private readonly sink?: (level: 'debug' | 'info' | 'warn' | 'error', message: string) => void,
-  ) {}
+  constructor(private readonly capacity = 200) {}
+
+  /**
+   * Mirror every later line to the Host logger.
+   *
+   * Attached after construction because the sink needs a live plugin context,
+   * while the log itself has to exist from the first field initialiser on.
+   *
+   * @param sink - receiver of the level and message.
+   */
+  attach(sink: (level: 'debug' | 'info' | 'warn' | 'error', message: string) => void): void {
+    this.sink = sink
+  }
 
   /** Append one line and mirror it to the Host logger. */
   add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void {

@@ -75,7 +75,14 @@ export default class AaidHost extends Service {
    */
   static inject = ['llm', 'tools', 'agents', 'userQuestions']
 
-  private readonly log = new DiagnosticLog()
+  /**
+   * Diagnostics shared by the settings page, `/aaid/status` and the Host log.
+   *
+   * The ring is larger than a settings panel needs because it is also the only
+   * evidence a CI run can collect after the fact: a turn that never settles has
+   * to leave a trail naming what the daemon said.
+   */
+  private readonly log = new DiagnosticLog(500)
   private readonly link: PaseoLink
   private readonly catalog: AgentCatalog
   private readonly sink: SessionSink
@@ -125,6 +132,22 @@ export default class AaidHost extends Service {
   protected async [Service.init](): Promise<void> {
     if (this.started) return
     this.started = true
+    this.log.attach((level, message) => {
+      const logger = this.ctx.logger?.('all-agents-in-dsh')
+      switch (level) {
+        case 'error':
+          logger?.error?.(message)
+          return
+        case 'warn':
+          logger?.warn?.(message)
+          return
+        case 'debug':
+          logger?.debug?.(message)
+          return
+        default:
+          logger?.info?.(message)
+      }
+    })
     const state = await readState(this.log)
     this.sink.replaceState(state)
     await this.catalog.load()

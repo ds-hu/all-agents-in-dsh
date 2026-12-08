@@ -16,11 +16,11 @@
  *     --paseo-home <dir> --dsh-home <dir> --workspace <dir> \
  *     --agents codex,claude,echo \
  *     [--fixture <abs path>] [--gateway <url>] [--model <id>] \
- *     [--codex-home <dir>] [--codex-wire-api responses|chat]
+ *     [--codex-home <dir>] [--codex-wire-api responses|chat] [--log-level debug]
  *
  * Env fallbacks: `AAID_FIXTURE`, `AAID_GATEWAY_BASE`, `AAID_GATEWAY_MODEL`,
- * `AAID_PASEO_LISTEN`, `AAID_LLM_API_KEY` (the gateway key), `CODEX_HOME`, and
- * `AAID_CODEX_WIRE_API` (`responses` or `chat`).
+ * `AAID_PASEO_LISTEN`, `AAID_LLM_API_KEY` (the gateway key), `CODEX_HOME`,
+ * `AAID_CODEX_WIRE_API` (`responses` or `chat`), and `AAID_PASEO_LOG_LEVEL`.
  *
  * The Codex CLI cannot be pointed at a gateway by environment alone when it is
  * the built-in provider: it keeps its own `config.toml` provider table, so this
@@ -73,6 +73,7 @@ function parseArgs(argv) {
     model: null,
     codexHome: null,
     codexWireApi: null,
+    logLevel: null,
   }
   const mapping = {
     '--paseo-home': 'paseoHome',
@@ -83,6 +84,7 @@ function parseArgs(argv) {
     '--model': 'model',
     '--codex-home': 'codexHome',
     '--codex-wire-api': 'codexWireApi',
+    '--log-level': 'logLevel',
   }
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index]
@@ -263,7 +265,7 @@ function providerConfig(agent, env) {
 /**
  * Build the config patch for the requested agents.
  *
- * @param {{agents:string[],gateway:string|null,model:string|null,key:string|null,fixture:string|null}} env - resolved values.
+ * @param {{agents:string[],gateway:string|null,model:string|null,key:string|null,fixture:string|null,logLevel?:string}} env - resolved values.
  * @param {string} listen - daemon listen address.
  * @returns {Record<string, unknown>} the patch merged into config.json.
  */
@@ -273,6 +275,9 @@ function configPatch(env, listen) {
   return {
     version: 1,
     daemon: { listen },
+    // Debug is what shows the vendor CLI's own stderr while it starts; the
+    // acceptance lane runs with it so a hung turn has a readable cause.
+    ...(env.logLevel === undefined ? {} : { log: { console: { level: env.logLevel } } }),
     agents: {
       // The catalog is fetched once per external CLI; the CI machines are slow
       // and `claude --version`-style probes can take tens of seconds.
@@ -409,7 +414,8 @@ async function main() {
   await prepareWorkspace(workspace)
 
   const existing = await readExistingConfig(configPath)
-  const patch = configPatch({ agents: options.agents, gateway, model, key, fixture }, listen)
+  const logLevel = options.logLevel ?? process.env.AAID_PASEO_LOG_LEVEL ?? undefined
+  const patch = configPatch({ agents: options.agents, gateway, model, key, fixture, logLevel }, listen)
   const config = deepMerge(existing, patch)
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 })
   // `writeFile`'s mode is ignored for an existing file, so chmod explicitly: a

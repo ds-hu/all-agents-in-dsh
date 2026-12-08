@@ -327,8 +327,10 @@ export class ExternalSession {
     this.status = 'running'
     this.lastError = undefined
     this.env.sink.sessionChanged(this.sessionId)
+    this.env.log.add('info', `aaid: sending ${fresh.length} message(s) to ${handle.id}`)
     try {
       await this.env.link.send(handle, fresh.map(entry => entry.text).join('\n\n'))
+      this.env.log.add('info', `aaid: send accepted by ${handle.id}`)
     } catch (error) {
       // The daemon is gone or refused the send. Record why as a notice row: the
       // person needs to know the message never left, and the text must stay
@@ -544,6 +546,9 @@ export class ExternalSession {
 
   /** Fold one live agent event into the queue. */
   private ingest(event: PaseoStreamEvent): void {
+    // One debug line per event: a turn that never settles has to leave a trail
+    // naming which events actually arrived, and the ring is what CI collects.
+    this.env.log.add('debug', `aaid: event ${event.type} for ${this.sessionId}`)
     switch (event.type) {
       case 'turn_started': {
         this.turnOpen = true

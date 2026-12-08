@@ -80,6 +80,9 @@ env:
   # Paseo listens on a fixed loopback port so the plugin config is reproducible; the
   # plugin default is 6767, hence the explicit daemonUrl override below.
   AAID_PASEO_LISTEN: '127.0.0.1:6867'
+  # The vendor CLIs log why they stall at debug level only; a hung turn without
+  # this is a blank four minutes in the log.
+  AAID_PASEO_LOG_LEVEL: debug
   # The driver's owner maintains this file; it is passed through verbatim.
   AAID_MATRIX: 'acceptance/matrix.json'
 
@@ -542,7 +545,8 @@ jobs:
             --gateway "$AAID_GATEWAY_BASE" \
             --model "$AAID_GATEWAY_MODEL" \
             --codex-home "$CODEX_HOME" \
-            --codex-wire-api "${AAID_CODEX_WIRE_API:-responses}" > "$AAID_REPORT/prepared.json"
+            --codex-wire-api "${AAID_CODEX_WIRE_API:-responses}" \
+            --log-level "${AAID_PASEO_LOG_LEVEL:-info}" > "$AAID_REPORT/prepared.json"
           node -e "const p = require('$AAID_REPORT/prepared.json'); console.log('prepared:', p.listen, '| providers:', p.providers.join(', '), '| key present:', p.keyPresent)"
           paseo daemon config set daemon.listen "$AAID_PASEO_LISTEN" --home "$PASEO_HOME"
           paseo daemon config get daemon.listen --home "$PASEO_HOME"
@@ -822,6 +826,22 @@ jobs:
             echo "::error title=missing-result-line::the driver printed no AAID_ACCEPTANCE_RESULT line in phase A"
             exit 1
           }
+
+      # The plugin's own diagnostics are the only place a stuck turn explains
+      # itself: they are read here, while the daemon is still up, and again at the
+      # end. Printing them keeps the cause in the job log, not just in an artifact.
+      - name: Collect the Host diagnostics after phase A
+        if: always()
+        run: |
+          set -uo pipefail
+          origin="${DSH_URL%%/?token=*}"
+          curl -sS --max-time 10 "$origin/aaid/status" > "$AAID_REPORT/host-status-after-a.json" || true
+          node -e '
+            const fs = require("node:fs")
+            let status
+            try { status = JSON.parse(fs.readFileSync(process.argv[1], "utf8")) } catch { process.exit(0) }
+            for (const line of status.diagnostics ?? []) console.log(line)
+          ' "$AAID_REPORT/host-status-after-a.json"
 
       # The daemon-down error state is captured last: once the daemon is stopped the
       # page cannot go back to a connected state without restarting it.
