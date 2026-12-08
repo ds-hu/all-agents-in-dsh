@@ -32,7 +32,7 @@ that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`)
 | --- | --- | --- | --- |
 | `agent.select` | `agent.select--<agent>.png` | yes (×3) | the native composer picker offers this agent's route (`aaid-<provider>`) and the chosen model row is `aria-checked`; the header badge names the same agent+model |
 | `agent.stream` | `agent.stream--<agent>.png` | yes (×3) | one external turn: user row → streamed assistant text containing the matrix marker → badge `running` → `idle` |
-| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: a plan row (`data-aad-plan`) and at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`) |
+| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: a plan row (`data-aad-plan`) and at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`). When the sandbox makes the agent ask to run its command outside the sandbox, the driver answers the resulting question card with Allow (preferring a one-shot grant) and records `meta.approvals: 1` |
 | `agent.permission` | `agent.permission--<agent>.png` | yes (×3) | a **pending** decision card is captured, then denied: the card resolves, the badge returns to `idle`; for echo also `permission: denied` and a `failed` tool card. Codex is configured read-only + `on-request` by `prepare-home.mjs` so its write really asks; Claude Code's default permission mode already asks |
 | `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: partial text is retained, badge returns to `idle`, stop marker is supplementary |
 | `agent.error` | `agent.error--<agent>.png` | yes (×3) | daemon unreachable → plugin notice `[data-aad-notice][data-aad-notice-level="error"]` + badge `error`; native turn-error row supplementary; composer still usable |
@@ -55,6 +55,10 @@ writes with granted permission.
 * Permission captures the card **before** answering; a screenshot alone is not
   proof that the card resolves, so `assert.approval-resolved` waits for the card
   to detach and the badge to return to `idle`.
+* The two decision cards have opposite policies on purpose: `agent.tools` answers
+  its card with the allow option (a sandboxed agent asking to run a command is the
+  bridge working, and the tool card is the proof), while `agent.permission` never
+  allows — it denies so CI never writes with a granted permission. See §4c.
 * `agent.error` runs only while the daemon is unreachable. Its primary evidence is
   the plugin notice; `[data-aad-badge][data-aad-status="error"]` must agree and the
   native turn-error row is recorded as `required:false` supplementary evidence.
@@ -303,10 +307,21 @@ preconditions and epilogue:
 * `quiescePage(page, run, where)` runs before every interaction that starts a
   capability (new session, workspace chooser, preset menu, model menu, prompt
   send, Plugins panel, bundle detail, plugin-list back, sidebar rows) and after
-  **every** capability, success or failure. It stops a live turn with the
-  composer's stop control and waits ≤20 s for `idle`, closes an open
-  menu/listbox with Escape, then clears blocking overlays. On a clean page it is
-  one badge read, one menu visibility check and the overlay probe.
+  **every** capability, success or failure. Its cleanup order is the order a
+  person uses, because clicking stop alone cannot finish a turn whose agent is
+  waiting for an answer:
+  1. **clear a pending decision card** — choose its deny option and submit (skip
+     or dismiss when no option is usable) and wait ≤15 s for it to leave the DOM;
+  2. click the composer's **stop** control if the turn still runs;
+  3. wait for the badge to leave `running`, bounded at **20 s**
+     (`TURN_STOP_RECOVERY_MS`; a repeat cleanup of the same wedged turn only gets
+     a short confirmation so it cannot cost 20 s per capability);
+  4. close open menus (Escape), then let the caller clear blocking overlays.
+  Only after that does the capability fail. The Host helps: cancelling the DSH
+  step makes the plugin deny the permission it was waiting on and cancel the
+  external turn — but the badge only leaves `running` once the card is actually
+  answered or dismissed, which is step 1. On a clean page cleanup is one badge
+  read, one menu check and the overlay probe.
 * `settleTurn` is hard-bounded at 90 s (`TURN_SETTLE_MS`) regardless of the
   per-capability timeout. A turn that does not settle is stopped, menus are
   closed, and the capability fails on `turn settled` instead of leaving the page
@@ -320,6 +335,12 @@ preconditions and epilogue:
   `error`/`errors[]` string becomes `… ; turn failed: <notice>` (for
   `agent.error`, the outage notice is the expected evidence, so it is recorded in
   `turn.notice` without an error-map entry).
+* Setup no longer fails on a menu left behind by the previous attempt:
+  `ensurePreset` and `ensureWorkspace` count visible `role="menu"`/`role="listbox"`
+  surfaces, close them with Escape and **assert the count is 0** before clicking
+  their trigger; if the menu/dialog does not open they close the menus and click
+  the trigger **once more** before failing with the state (`open menus=N`, overlay
+  title) instead of blaming an unreachable selector.
 
 ---
 
@@ -379,6 +400,7 @@ DSH `0.2.2-rc.5` (`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@de
 | plan/tool | `[data-aad-plan]`, `[data-aad-tool="…"][data-aad-tool-status="…"]` | `src/client/plan-row.tsx:70`, `src/client/tool-views.tsx:698` |
 | decision card | parent `[data-slot="conversation.approval.card"]`, body `[data-approval-key]`, **child** detail `[data-slot="conversation.approval.detail"]`; fallback `[data-question-key]` (user-question flow) | `dsh-client-ui-approval/src/client/contract/slots.ts:37-51`, `ApprovalCard.tsx:54`; `QuestionComposer.tsx:464` |
 | deny | approval: button `拒绝`/`Reject`; question flow: deny-labelled radio + `提交` | `dsh-client-ui-approval/src/client/locales.ts`; `dsh-client-ui-locale/src/locales/zh.ts:21` |
+| allow | question flow: allow-labelled radio (`Allow once` for the ACP fixture, synthesized `Allow` otherwise) + `提交`; `跳过`/`Skip` when no option is usable | `src/host/permissions.ts:66-70,190-195`; `dsh-client-ui-user-questions/src/client/QuestionComposer.tsx:554-609,693-702` |
 | turn error | `[role="status"]` row titled `本轮运行失败` / `This turn failed` | `dsh-client-ui-chat/src/client/chat/MessageItem.tsx:137-145`, `locale.ts:189` |
 | stopped | `已停止` / `Stopped` (process node) or `任务已停止` / `Task stopped` (interrupted turn) | `dsh-client-ui-chat/src/client/chat/TurnProcessNodeView.tsx:27`, `locale.ts:172,184,386,398` |
 | Plugins page | sidebar nav `button[aria-label="插件"]` → `[data-plugin-panel]` → card `[data-plugin-package=…]` → opener `查看 <name>` → `[data-plugin-detail]` → `section[data-plugin-config]` | `dsh-client-ui-plugin-manager/src/client/index.ts:167-172`, `PluginManagerPage.tsx:570-600,821-825` |
@@ -403,10 +425,15 @@ packages ship only as build-time bundles):
   question instead of the run hanging. A question card here is a Host/docs
   mismatch to reconcile, not a driver failure. No `data-aad-approval` hook exists
   by design.
-* Whether Codex turns a workspace write into an approval request under
-  `sandbox_mode: read-only` + `approval_policy: on-request`: Paseo exposes both
-  provider options (`ref/paseo/packages/server/src/server/agent/providers/codex/options.ts:43-44`),
-  but the exact Codex CLI behavior needs one recorded CI run to confirm.
+* Codex under the CI sandbox **does** ask for approval: its sandboxed `uname -s`
+  fails with the loopback permission error and it asks to run the command outside
+  the sandbox (observed in run 48145327363). The request reaches DSH as the generic
+  question card with the Host's synthesized `Allow`/`Deny`, which is why
+  `agent.tools` answers it and records `meta.approvals: 1`. Whether a workspace
+  *write* asks under `sandbox_mode: read-only` + `approval_policy: on-request`
+  still needs the `agent.permission` shot on a codex turn to confirm; Paseo exposes
+  both provider options
+  (`ref/paseo/packages/server/src/server/agent/providers/codex/options.ts:43-44`).
 * The sidebar mark is mounted **only while the row's primary state is idle**
   (running/unread rows show the native state dot instead), so the driver visits
   each row to clear the unread reminder before asserting ≥2 distinct agents. A row
@@ -424,5 +451,8 @@ packages ship only as build-time bundles):
 | marker missing but text exists | the agent answered something else | the prompt and marker live in the matrix; adjust there, never in the driver |
 | codex permission card never appears | the codex provider ran without the read-only/`on-request` options (the workflow's own config writer does not set them) | call `scripts/ci/prepare-home.mjs` for provider config instead of duplicating it in the workflow |
 | `… ; turn failed: <notice>` | the turn behind this shot failed on the page; the notice is the vendor/Host reason (e.g. a 401), the badge status is in `meta.turn` | read `turn.notice` in the meta; the capability failed on its own turn, and the driver stopped/cleared the page so the next capability still starts from idle |
+| `question card: no allow option to choose (options: …)` | the decision card offered no label the driver reads as Allow | compare the listed labels with `TEXT.allow` in `selectors.mjs`; the Host synthesizes `Allow`/`Deny` for Paseo providers without actions |
+| `turn-still-running: …` | the badge stayed `running` even after the pending card was cleared and stop was clicked | the failure PNG shows what the page still shows; check `paseo.log` for an agent that never honours interrupts, and `meta.turn.notice` for its reason |
+| `agent preset: … after two attempts` / `the workspace picker did not open … twice` | a menu or modal survived the setup cleanup, or the trigger never matched | the error carries `open menus=N`; the failure PNG shows the surviving surface, and an open menu there is a selector/overlay bug to fix rather than retry |
 | `overlay-blocked: <title>; intercepted: <text>` | a modal survived Escape + mask click + close, and the driver aborted the capability instead of letting a click time out | the failure PNG shows the modal; fix the profile/config that opens it, or extend `overlays.mjs` for its close path |
 | `no AAID_ACCEPTANCE_RESULT line` | the driver crashed before the summary | the tail of the log has the redacted stack; the index may still hold earlier entries |

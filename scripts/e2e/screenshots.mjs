@@ -39,6 +39,11 @@
  *   status and the plugin's own error-notice text are recorded as
  *   `turn {status, settled, runningSeen, notice}` in the meta and, when the turn
  *   failed, as `… ; turn failed: <notice>` in that capability's `errors[]` entry.
+ * - A turn blocked on a decision card is not stopped with the stop control: the
+ *   card is answered first (deny in cleanup; allow in `agent.tools`, which records
+ *   `meta.approvals`), then the turn is stopped and the badge bounded at 20 s.
+ *   A setup step that finds an open menu closes it, asserts `open menus=0`, and
+ *   re-opens its trigger once before failing.
  * - Two skip classes are exempt from failing the run because they are environment
  *   preconditions declared in the matrix, not driver failures: `agent.error` when
  *   the daemon is still reachable (a separate daemon-down invocation captures it;
@@ -317,8 +322,11 @@ async function ensureNoBlockingOverlay(page, run, where) {
 /** Hard bound on one turn's settle wait, independent of the per-capability timeout. */
 const TURN_SETTLE_MS = 90_000
 
-/** How long a stop-then-idle recovery may take before the driver moves on anyway. */
-const TURN_STOP_RECOVERY_MS = 15_000
+/** How long a stop-then-idle recovery may take after the driver cleared a card or clicked stop. */
+const TURN_STOP_RECOVERY_MS = 20_000
+
+/** How long a cleanup may wait for a denied question card to leave the DOM. */
+const CARD_DISMISS_MS = 15_000
 
 /**
  * Text of the last plugin error notice, as durable turn-failure evidence.
@@ -458,19 +466,79 @@ async function closeOpenMenu(page) {
 }
 
 /**
- * Stop a live turn and leave the page clickable again.
+ * Count the visible menu/listbox surfaces in the page.
+ *
+ * A leftover menu swallows the next trigger click (the workspace picker failure
+ * that cascaded after `agent.tools`), and Playwright's actionability timeout then
+ * blames the wrong selector, so cleanup and setup both check this number.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<number>} visible menu surfaces.
+ */
+async function openMenuCount(page) {
+  return page.evaluate(() => {
+    const nodes = Array.from(document.querySelectorAll('[role="menu"], [role="listbox"]'))
+    const visible = (node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden'
+    return nodes.filter(visible).length
+  }).catch(() => 0)
+}
+
+/**
+ * Close every visible menu with Escape, returning how many survived.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {number} [attempts] - Escape attempts.
+ * @returns {Promise<number>} menus still open.
+ */
+async function closeAllMenus(page, attempts = 3) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (await openMenuCount(page) === 0) return 0
+    await page.keyboard.press('Escape').catch(() => undefined)
+    await sleep(page, 150)
+  }
+  return openMenuCount(page)
+}
+
+/**
+ * Fail when a menu cannot be closed; a menu still open would swallow the next click.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} where - step name for the error.
+ * @returns {Promise<void>} resolves when no menu is visible.
+ * @throws {Error} `<where>: open menus=N after Escape did not close them`.
+ */
+async function requireNoOpenMenus(page, where) {
+  const remaining = await closeAllMenus(page)
+  if (remaining > 0) throw new Error(`${where}: open menus=${remaining} after Escape did not close them`)
+}
+
+/**
+ * Clean up a live or blocked turn, in the order a person would use.
+ *
+ * 1. A pending question/approval card is answered with its deny option (or
+ *    skipped/dismissed) and waited out — a turn blocked on a decision cannot be
+ *    stopped, so the card has to go first.
+ * 2. The composer's stop control is clicked if the turn still runs.
+ * 3. The badge must leave `running` within `TURN_STOP_RECOVERY_MS` (20 s); a
+ *    repeat cleanup of the same wedged turn only gets a short confirmation.
+ * 4. Open menus are closed (the caller then runs the overlay probe).
  *
  * The first real capture run showed why this matters: one vendor turn hung for
  * four minutes, and every following capability inherited a disabled composer and
- * an open menu, turning one failure into five. Cleanup uses the same controls a
- * person has (the composer's stop control, Escape, the mask).
+ * an open menu, turning one failure into five.
  *
  * @param {import('playwright').Page} page - page.
  * @param {object} run - run state.
  * @param {string} where - step name for logs.
- * @returns {Promise<{stopped:boolean,badgeStatus:string|null}>} recovery facts.
+ * @returns {Promise<{cleared:object,stopped:boolean,badgeStatus:string|null}>} recovery facts.
  */
 async function abandonTurn(page, run, where) {
+  // Order matters, and it is the order a person uses. A turn blocked on a
+  // pending decision cannot be stopped: the composer's stop control cancels the
+  // DSH step, but the question card stays and the external agent keeps waiting,
+  // so the badge never leaves `running` and every later capability inherits it
+  // (`turn-still-running` was exactly that cascade). Clear the decision first.
+  const cleared = await clearPendingCard(page, run, where)
   let stopped = false
   let badge = await readBadge(page).catch(() => null)
   // A visible stop control is the same fact as `running`, and it is the fallback
@@ -480,10 +548,13 @@ async function abandonTurn(page, run, where) {
   const running = badge?.status === 'running' || (badge === null && await stopVisible())
   if (running) {
     stopped = await clickStop(page)
-    // With no stop control there is nothing user-level left to click: wait only a
-    // moment for the badge to catch up instead of paying the recovery window in
-    // every following capability.
-    const deadline = Date.now() + (stopped ? TURN_STOP_RECOVERY_MS : 2_500)
+    // A wedged badge that already burned the recovery window in this same turn
+    // (settleTurn calls abandonTurn, then runEntry's cleanup calls it again) must
+    // not pay it a second time: only a fresh attempt waits the full bound.
+    const fresh = run.lastAbandonAt === undefined || Date.now() - run.lastAbandonAt > 60_000
+    const recoverable = stopped || cleared.cleared
+    const window = recoverable && fresh ? TURN_STOP_RECOVERY_MS : 2_500
+    const deadline = Date.now() + window
     while (Date.now() < deadline) {
       badge = await readBadge(page).catch(() => null)
       if (badge !== null && badge.status !== 'running') break
@@ -491,16 +562,15 @@ async function abandonTurn(page, run, where) {
       await sleep(page, POLL_MS)
     }
     if (badge?.status === 'running' || (badge === null && await stopVisible())) {
-      // The stop control was not there (or the badge is stale): one more short
-      // confirmation, then move on — a permanently wedged badge must not add the
-      // recovery window to every following capability.
+      run.lastAbandonAt = Date.now()
       await sleep(page, 500)
       badge = await readBadge(page).catch(() => null)
       run.log?.warn(`a turn is still running while ${where}; stop did not settle the badge`)
     }
   }
+  // Menus last: after the card and the turn, before the caller's overlay probe.
   await closeOpenMenu(page)
-  return { stopped, badgeStatus: badge?.status ?? null }
+  return { cleared, stopped, badgeStatus: badge?.status ?? null }
 }
 
 /**
@@ -656,16 +726,25 @@ async function ensureWorkspace(page, run, log) {
   await quiescePage(page, run, 'choosing a workspace')
   const trigger = page.getByRole('button', { name: exact(TEXT.chooseWorkspace) }).first()
   if (!(await trigger.isVisible().catch(() => false))) return false
-  await trigger.click()
+  // A menu left open by the previous attempt swallows this click; clear it and
+  // prove it is gone before spending the picker timeout on a click that cannot land.
+  await requireNoOpenMenus(page, 'choosing a workspace')
   const dialog = page.locator('[role="dialog"]').last()
-  try {
-    await dialog.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
-  } catch {
+  let opened = false
+  for (let attempt = 0; attempt < 2 && !opened; attempt += 1) {
+    if (attempt > 0) {
+      log.warn('the workspace picker did not open; closing menus and clicking 选择工作区 once more')
+      await closeAllMenus(page)
+    }
+    await trigger.click({ timeout: 10_000 }).catch(() => undefined)
+    opened = await dialog.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false)
+  }
+  if (!opened) {
     // Name the state instead of Playwright's bare timeout: a picker that does not
     // open usually means a menu or a modal swallowed the click.
+    const menus = await openMenuCount(page)
     const blocked = await describeBlockingOverlay(page).catch(() => null)
-    const menus = await page.locator('[role="menu"], [role="listbox"]').count().catch(() => 0)
-    throw new Error(`choosing a workspace: the workspace picker did not open after clicking 选择工作区`
+    throw new Error(`choosing a workspace: the workspace picker did not open after clicking 选择工作区 twice`
       + ` (open menus=${menus}${blocked === null ? '' : `, overlay=${blocked.title || blocked.role}`})`)
   }
   // Do NOT run dismissFirstRun here: it clicks known "close" labels and would
@@ -698,6 +777,7 @@ async function ensureWorkspace(page, run, log) {
   await waitFor(page, () => Boolean(document.querySelector('[data-composer-card] [contenteditable="true"]')), {
     timeout: 30_000, label: 'the composer to accept input after choosing a workspace',
   })
+  await requireNoOpenMenus(page, 'after choosing a workspace')
   log.info(`workspace chosen: ${run.workspace}`)
   return true
 }
@@ -719,35 +799,48 @@ async function ensureWorkspace(page, run, log) {
  */
 async function ensurePreset(page, run, log) {
   await quiescePage(page, run, 'opening the agent-preset menu')
+  // As with the workspace trigger: a leftover menu swallows the chip click, and
+  // the resulting timeout blames a selector that was never reachable.
+  await requireNoOpenMenus(page, 'opening the agent-preset menu')
   const chip = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]`).first()
   if (!(await chip.isVisible().catch(() => false))) return false
   const current = (await chip.innerText().catch(() => '')).trim()
   if (current.includes(PRESET_NAME)) return true
-  await chip.click()
-  const item = page.locator('[role="menuitem"], [role="menuitemradio"], [role="option"]')
-    .filter({ hasText: PRESET_NAME })
-    .first()
-  const fallback = page.getByText(PRESET_NAME, { exact: false }).last()
-  const deadline = Date.now() + 15_000
-  let clicked = false
-  while (Date.now() < deadline) {
-    if (await item.isVisible().catch(() => false)) { await item.click(); clicked = true; break }
-    if (await fallback.isVisible().catch(() => false)) { await fallback.click(); clicked = true; break }
-    await sleep(page, 150)
+  let item = null
+  for (let attempt = 0; attempt < 2 && item === null; attempt += 1) {
+    if (attempt > 0) {
+      log.warn(`the agent-preset menu did not offer "${PRESET_NAME}"; closing menus and reopening the trigger once`)
+      await requireNoOpenMenus(page, 'reopening the agent-preset menu')
+    }
+    await chip.click({ timeout: 10_000 }).catch(() => undefined)
+    const deadline = Date.now() + 10_000
+    while (Date.now() < deadline) {
+      const option = page.locator('[role="menuitem"], [role="menuitemradio"], [role="option"]')
+        .filter({ hasText: PRESET_NAME })
+        .first()
+      if (await option.isVisible().catch(() => false)) { item = option; break }
+      const fallback = page.getByText(PRESET_NAME, { exact: false }).last()
+      if (await fallback.isVisible().catch(() => false)) { item = fallback; break }
+      await sleep(page, 150)
+    }
+    if (item === null) await closeAllMenus(page)
   }
-  if (!clicked) {
-    await page.keyboard.press('Escape').catch(() => undefined)
-    log.warn('AAID preset chip did not offer a selectable "AAID 模式" item')
-    return false
+  if (item === null) {
+    const menus = await openMenuCount(page)
+    throw new Error(`agent preset: "${PRESET_NAME}" was not selectable after two attempts (open menus=${menus})`)
   }
+  await item.click()
   // Selecting restages; the chip label follows the staged preset.
   await waitFor(page, name => (document.querySelector('[data-slot="conversation.hero.agentPreset"] button[aria-haspopup="menu"]')?.textContent ?? '').includes(name), {
     timeout: 10_000, label: `the preset chip to show ${PRESET_NAME}`, arg: PRESET_NAME,
   }).catch(() => undefined)
   const after = (await chip.innerText().catch(() => '')).trim()
-  await closeOpenMenu(page)
+  await requireNoOpenMenus(page, `selecting ${PRESET_NAME}`)
   log.info(`agent preset: ${after}`)
-  return after.includes(PRESET_NAME)
+  if (!after.includes(PRESET_NAME)) {
+    throw new Error(`agent preset: the chip still reads "${after}" after selecting ${PRESET_NAME}`)
+  }
+  return true
 }
 
 /**
@@ -1161,35 +1254,152 @@ async function findPendingApproval(page) {
  * @returns {Promise<boolean>} whether a deny action was submitted.
  */
 async function denyPendingApproval(page, pending, run) {
-  const card = page.locator(pending.selector).first()
   if (pending.surface === 'approval') {
     // The approval card answers with one of its own buttons (拒绝 / 允许一次 /
     // 始终允许); there is no separate submit step.
+    const card = page.locator(pending.selector).first()
     const reject = card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
     if (!(await reject.isVisible().catch(() => false))) return false
     await reject.click()
     await page.locator(P1.approvalCardBody).first().waitFor({ state: 'detached', timeout: run.timeoutsMs.badge }).catch(() => undefined)
     return true
   }
-  const options = card.locator('button[role="radio"], button[role="checkbox"]')
-  const count = await options.count()
-  if (count === 0) {
-    // Fallback: close the panel, which makes the Host deny the request.
-    const close = card.locator('button[aria-label]').filter({ hasText: '' }).first()
-    await close.click({ timeout: 3_000 }).catch(() => undefined)
-    return true
+  let submitted = false
+  try {
+    submitted = (await answerQuestionCard(page, run, { allow: false })).answered
+  } catch (error) {
+    run.log?.warn(`agent.permission: denying the question card failed: ${run.redact(String(error?.message ?? error))}`)
   }
-  let target = options.nth(count - 1)
+  // A card with no usable option still has to leave the page: skip/dismiss is the
+  // shipped "no decision" answer, which the Host turns into a deny.
+  if (!submitted) submitted = await dismissQuestionCard(page)
+  return waitForDetached(page, P1.questionCard, CARD_DISMISS_MS)
+}
+
+/**
+ * Pick the option to click in the question card.
+ *
+ * Labels are the Host's own words: Paseo's provider actions when the agent sent
+ * some (`Allow once` / `Always allow` / `Deny` from the ACP fixture), otherwise
+ * the Host's synthesized `Allow` / `Deny` (`src/host/permissions.ts:66-70`). The
+ * allow choice prefers a one-shot grant over a persistent one; the deny choice
+ * prefers a refusal label and otherwise takes the last option (the Host appends
+ * its synthesized deny action last).
+ *
+ * @param {Array<{index:number,label:string}>} labels - option labels in DOM order.
+ * @param {'allow'|'deny'} decision - which side to choose.
+ * @returns {{index:number,label:string}|null} the option to click.
+ */
+function pickQuestionOption(labels, decision) {
+  const usable = labels.filter(entry => entry.label.length > 0)
+  if (decision === 'deny') {
+    const reject = usable.find(entry => labelContains(TEXT.reject).test(entry.label))
+    return reject ?? usable.at(-1) ?? null
+  }
+  const allowish = usable.filter(entry => labelContains(TEXT.allow).test(entry.label)
+    && !labelContains(TEXT.reject).test(entry.label))
+  if (allowish.length === 0) return null
+  return allowish.find(entry => /once|一次/i.test(entry.label)) ?? allowish[0]
+}
+
+/**
+ * Answer the open question card the way a person would: choose an option, submit.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{allow:boolean}} options - `allow: true` grants, `false` refuses.
+ * @returns {Promise<{answered:boolean,option:string|null}>} answer facts.
+ * @throws {Error} when the requested side has no option, or the card stays open.
+ */
+async function answerQuestionCard(page, run, { allow }) {
+  const card = page.locator(P1.questionCard).first()
+  if (!(await card.isVisible().catch(() => false))) return { answered: false, option: null }
+  const choices = card.locator('[data-option-row] button[role="radio"], [data-option-row] button[role="checkbox"]')
+  const count = await choices.count().catch(() => 0)
+  const labels = []
   for (let index = 0; index < count; index += 1) {
-    const label = (await options.nth(index).getAttribute('aria-label')) ?? ''
-    if (labelContains(TEXT.reject).test(label)) { target = options.nth(index); break }
+    const label = await choices.nth(index).getAttribute('aria-label').catch(() => null)
+    labels.push({ index, label: (label ?? '').trim() })
   }
-  await target.click()
+  const target = pickQuestionOption(labels, allow ? 'allow' : 'deny')
+  if (target === null) {
+    const shown = labels.map(entry => entry.label).filter(Boolean).join(', ') || 'none'
+    throw new Error(`question card: no ${allow ? 'allow' : 'deny'} option to choose (options: ${shown})`)
+  }
+  await choices.nth(target.index).click({ timeout: 10_000 })
   const submit = card.getByRole('button', { name: exact(TEXT.submit) }).first()
-  await submit.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined)
+  const deadline = Date.now() + 5_000
+  let enabled = await submit.isEnabled().catch(() => false)
+  while (!enabled && Date.now() < deadline) {
+    await sleep(page, POLL_MS)
+    enabled = await submit.isEnabled().catch(() => false)
+  }
+  if (!enabled) throw new Error(`question card: the submit button stayed disabled after choosing "${target.label}"`)
   await submit.click()
-  await card.waitFor({ state: 'detached', timeout: run.timeoutsMs.badge }).catch(() => undefined)
-  return true
+  const gone = await waitForDetached(page, P1.questionCard, CARD_DISMISS_MS)
+  if (!gone) throw new Error(`question card: it did not close after choosing "${target.label}" and submitting`)
+  return { answered: true, option: target.label }
+}
+
+/**
+ * Skip/dismiss the open question card when no option can be used.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<boolean>} whether the card left the DOM.
+ */
+async function dismissQuestionCard(page) {
+  const card = page.locator(P1.questionCard).first()
+  if (!(await card.isVisible().catch(() => false))) return true
+  const skip = card.getByRole('button', { name: exact(TEXT.skip) }).first()
+  if (await skip.isVisible().catch(() => false)) {
+    await skip.click({ timeout: 10_000 }).catch(() => undefined)
+    return waitForDetached(page, P1.questionCard, CARD_DISMISS_MS)
+  }
+  const dismiss = card.getByRole('button', { name: labelContains(TEXT.dismissQuestions) }).first()
+  if (await dismiss.isVisible().catch(() => false)) {
+    await dismiss.click({ timeout: 10_000 }).catch(() => undefined)
+    return waitForDetached(page, P1.questionCard, CARD_DISMISS_MS)
+  }
+  return waitForDetached(page, P1.questionCard, 2_000)
+}
+
+/**
+ * Clear a pending decision card during cleanup. Never throws: cleanup must reach
+ * the stop control and the overlay probe even when the card is unanswerable.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run state.
+ * @param {string} where - step name for logs.
+ * @returns {Promise<{cleared:boolean,surface:'question'|'approval'|null,action:string|null}>} cleanup facts.
+ */
+async function clearPendingCard(page, run, where) {
+  const pending = await findPendingApproval(page).catch(() => null)
+  if (pending === null) return { cleared: false, surface: null, action: null }
+  let action = null
+  try {
+    if (pending.surface === 'approval') {
+      const card = page.locator(pending.selector).first()
+      const reject = card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
+      if (await reject.isVisible().catch(() => false)) {
+        await reject.click({ timeout: 10_000 }).catch(() => undefined)
+        action = 'reject'
+      }
+    } else {
+      try {
+        const result = await answerQuestionCard(page, run, { allow: false })
+        if (result.answered) action = `deny: ${result.option ?? 'option'}`
+      } catch (error) {
+        run.log?.warn(`pending question card could not be denied while ${where}: ${run.redact(String(error?.message ?? error))}`)
+      }
+      if (action === null && await dismissQuestionCard(page)) action = 'skipped'
+    }
+  } catch (error) {
+    run.log?.warn(`clearing a pending ${pending.surface} card failed while ${where}: ${run.redact(String(error?.message ?? error))}`)
+  }
+  const cleared = await waitForDetached(page, pending.selector, CARD_DISMISS_MS)
+  if (cleared) run.log?.info(`cleared a pending ${pending.surface} card while ${where}${action === null ? '' : ` (${action})`}`)
+  else run.log?.warn(`a pending ${pending.surface} card is still open while ${where}`)
+  return { cleared, surface: pending.surface, action }
 }
 
 // ---------------------------------------------------------------------------
@@ -1473,8 +1683,15 @@ async function captureAgentTools(ctx) {
   const { page, run, agent, matrix, log } = ctx
   const assertions = []
   await sendPrompt(page, agent.promptTools, run)
+  // Codex under the CI sandbox first tries its own sandbox, fails with the
+  // loopback permission error, and asks to run the command outside it; the plugin
+  // turns that into a DSH question card. That card is the bridge working, not a
+  // failure: answer it the way a person would, then settle the turn.
+  const approvals = await answerToolApprovals(page, run, log)
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.tools })
   assertions.push(assertion('status', 'badge idle after tools turn', settlement.status, settlement.settled && settlement.status === 'idle'))
+  assertions.push(assertion('status', 'tool approval answered',
+    approvals.answered === 0 ? 'none needed' : approvals.options.join(', '), true, false))
   const marker = matrix.markers.tools
   // The marker may be the agent's last words *after* tool calls; ask for it in the
   // same prompt and wait for the turn to settle first, then for the text.
@@ -1493,7 +1710,58 @@ async function captureAgentTools(ctx) {
   assertions.push(assertion('selector', 'completed tool cards', seen.join(',') || 'none', completed > 0))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.tools ok=${assertions.every(entry => entry.ok)}`)
-  return { assertions }
+  return { assertions, meta: { approvals: approvals.answered } }
+}
+
+/**
+ * Answer tool approvals that the tools turn raises, while the turn runs.
+ *
+ * WHY the tools capability answers and `agent.permission` denies: a command under
+ * the CI sandbox needs one grant to demonstrate the tool card (the approval is
+ * incidental to the proof), while the permission capability exists precisely to
+ * prove the pending decision and its denial. No card means no extra step.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{info:Function}} log - logger.
+ * @returns {Promise<{answered:number,options:string[]}>} approval evidence.
+ */
+async function answerToolApprovals(page, run, log) {
+  const started = Date.now()
+  const deadline = started + Math.min(run.timeoutsMs.tools, 120_000)
+  const options = []
+  let quiet = 0
+  let sawTurn = false
+  while (Date.now() < deadline) {
+    if (await visible(page, P1.questionCard)) {
+      const result = await answerQuestionCard(page, run, { allow: true })
+      if (result.answered && result.option !== null) options.push(result.option)
+      quiet = 0
+      sawTurn = true
+      log.info(`agent.tools: answered a tool approval with "${result.option}"`)
+      continue
+    }
+    const badge = await readBadge(page).catch(() => null)
+    const stopVisible = await page.getByRole('button', { name: exact(TEXT.stop) }).first()
+      .isVisible().catch(() => false)
+    if (badge?.status === 'running' || stopVisible) {
+      sawTurn = true
+      quiet = 0
+    } else if (badge !== null) {
+      // A badge that is already idle/error means the turn ran and finished.
+      sawTurn = true
+      quiet += 1
+      if (quiet >= 4) break
+    } else if (sawTurn) {
+      quiet += 1
+      if (quiet >= 4) break
+    } else if (Date.now() - started > 30_000) {
+      // No badge, no stop control, no card for 30 s: there is no live turn to watch.
+      break
+    }
+    await sleep(page, POLL_MS)
+  }
+  return { answered: options.length, options }
 }
 
 /**
@@ -2123,6 +2391,9 @@ async function writeMeta(run, entry, extra) {
     assertions: entry.assertions,
     dismissed: entry.dismissed ?? [],
     turn: entry.turn ?? null,
+    // How many question cards the capability answered itself (`agent.tools`): 1
+    // explains why its turn needed a decision, 0 means the agent ran unattended.
+    ...(typeof extra.approvals === 'number' ? { approvals: extra.approvals } : {}),
     ok: entry.ok,
     skipped: entry.skipped,
     error: entry.error,

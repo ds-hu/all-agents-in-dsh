@@ -173,7 +173,10 @@ export const P2 = {
  * @property {readonly string[]} stop - composer stop button.
  * @property {readonly string[]} modelRow - root-pane "Model" cell.
  * @property {readonly string[]} submit - question card submit button.
- * @property {readonly string[]} reject - approval card reject button.
+ * @property {readonly string[]} allow - question card option that grants the request.
+ * @property {readonly string[]} reject - approval card / question option that refuses.
+ * @property {readonly string[]} skip - question card skip button (answers "no decision").
+ * @property {readonly string[]} dismissQuestions - question card close control.
  * @property {readonly string[]} settings - settings trigger label.
  * @property {readonly string[]} pluginsPanel - sidebar Plugins entry.
  * @property {readonly string[]} backToPlugins - detail-view back control.
@@ -194,7 +197,10 @@ export const LABELS = /** @type {const} */ ({
     stop: ['停止生成'],
     modelRow: ['模型'],
     submit: ['提交'],
+    allow: ['允许', '允许一次', '同意', '批准'],
     reject: ['拒绝', '不允许'],
+    skip: ['跳过'],
+    dismissQuestions: ['放弃整组问题', '收起问题面板', '取消'],
     settings: ['设置'],
     pluginsPanel: ['插件'],
     backToPlugins: ['返回插件'],
@@ -212,7 +218,10 @@ export const LABELS = /** @type {const} */ ({
     stop: ['Stop generating'],
     modelRow: ['Model'],
     submit: ['Submit'],
+    allow: ['Allow', 'Allow once', 'Approve', 'Yes', 'Accept'],
     reject: ['Reject', 'Deny'],
+    skip: ['Skip'],
+    dismissQuestions: ['Dismiss all questions', 'Close the panel', 'Cancel'],
     settings: ['Settings'],
     pluginsPanel: ['Plugins'],
     backToPlugins: ['Back to plugins'],
@@ -256,7 +265,10 @@ export const TEXT = /** @type {const} */ ({
   stop: [...LABELS.zh.stop, ...LABELS.en.stop],
   modelRow: [...LABELS.zh.modelRow, ...LABELS.en.modelRow],
   submit: [...LABELS.zh.submit, ...LABELS.en.submit],
+  allow: [...LABELS.zh.allow, ...LABELS.en.allow],
   reject: [...LABELS.zh.reject, ...LABELS.en.reject],
+  skip: [...LABELS.zh.skip, ...LABELS.en.skip],
+  dismissQuestions: [...LABELS.zh.dismissQuestions, ...LABELS.en.dismissQuestions],
   settings: [...LABELS.zh.settings, ...LABELS.en.settings],
   pluginsPanel: [...LABELS.zh.pluginsPanel, ...LABELS.en.pluginsPanel],
   backToPlugins: [...LABELS.zh.backToPlugins, ...LABELS.en.backToPlugins],
@@ -289,7 +301,9 @@ export const NOTES = {
     + 'ctx.userQuestions.ask (src/host/permissions.ts), whose generic surface is [data-question-key] with a '
     + 'localized Submit; the driver accepts either surface, records which one it photographed in '
     + 'assert.pending-decision-surface, and denies on both. A question card instead of the approval card is a '
-    + 'finding, not a selector bug.',
+    + 'finding, not a selector bug. Policy per capability: `agent.tools` answers this card with the allow '
+    + 'option (a sandboxed agent asking to run its command is the bridge working, and the completed tool card '
+    + 'is the proof); `agent.permission` denies it because CI must never write with a granted permission.',
   modelRows:
     'Model rows carry data-provider-id / data-model-id on the label span, and the selected row has '
     + 'aria-checked="true" — these are DSH-owned attributes, used only as P1 assertions, never as the P0 contract.',
