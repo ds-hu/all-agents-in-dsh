@@ -107,9 +107,24 @@ export async function readState(log: DiagnosticLog, path = stateFilePath()): Pro
  * @param log - diagnostics sink for a failed write.
  * @param path - explicit path, for tests.
  */
+/** Monotone counter that keeps concurrent temporary files apart. */
+let writeSequence = 0
+
+/**
+ * @returns the next temporary-file ordinal.
+ */
+function nextWriteSequence(): number {
+  writeSequence += 1
+  return writeSequence
+}
+
 export async function writeState(state: AaidStateFile, log: DiagnosticLog, path = stateFilePath()): Promise<void> {
   if (path === undefined) return
-  const temporary = `${path}.${process.pid}.tmp`
+  // Unique per call, not just per process: the catalog persists on every push
+  // while Session bindings persist on their own schedule, and two writers sharing
+  // `${pid}.tmp` made the loser's rename fail with ENOENT after the winner moved
+  // the file away.
+  const temporary = `${path}.${process.pid}.${nextWriteSequence()}.tmp`
   try {
     await mkdir(dirname(path), { recursive: true })
     await writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, 'utf8')

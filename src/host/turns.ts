@@ -230,6 +230,8 @@ export class ExternalSession {
   binding: AaidAgentBinding
   private handle: PaseoAgentHandle | undefined
   private subscription: PaseoSubscription | undefined
+  /** Settles when the daemon accepted the live subscription; awaited before the first send. */
+  private subscriptionReady: Promise<void> = Promise.resolve()
   private readonly queue = new EventQueue()
   private readonly tools = new Map<string, PendingTool>()
   private readonly permissions = new Map<string, PendingPermission>()
@@ -289,7 +291,10 @@ export class ExternalSession {
         }
       },
     )
-    void this.subscription.ready.catch((error: unknown) => {
+    // The SDK is explicit: await `ready` before starting work that must be
+    // observed. Sending first would race the subscription and lose the turn's
+    // opening events; the awaited copy is reused by {@link forwardNewUserMessages}.
+    this.subscriptionReady = this.subscription.ready.catch((error: unknown) => {
       this.env.log.add('warn', `aaid: timeline subscription failed: ${String(error)}`)
     })
   }
@@ -327,6 +332,7 @@ export class ExternalSession {
     this.status = 'running'
     this.lastError = undefined
     this.env.sink.sessionChanged(this.sessionId)
+    await this.subscriptionReady
     this.env.log.add('info', `aaid: sending ${fresh.length} message(s) to ${handle.id}`)
     try {
       await this.env.link.send(handle, fresh.map(entry => entry.text).join('\n\n'))
@@ -518,6 +524,7 @@ export class ExternalSession {
     this.signal.abort()
     this.subscription?.release()
     this.subscription = undefined
+    this.subscriptionReady = Promise.resolve()
     this.queue.close()
     for (const [callId, pending] of this.tools) {
       for (const waiter of pending.waiters.splice(0, pending.waiters.length)) {

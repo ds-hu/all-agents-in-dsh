@@ -363,27 +363,30 @@ export class PaseoLink {
     onEvent: (event: AgentStreamEvent) => void,
     onControl: (frame: PaseoTimelineControl) => void,
   ): PaseoSubscription {
-    // The SDK hands us two shapes on one callback: wire `agent_stream` frames
-    // (`{type:'agent_stream', payload:{event}}`) and local control frames
-    // (`{agentId, event:{type:'replacement'|'rewind'|'subscription_restored'|'error'}}`).
-    // Both are read structurally so an SDK alias change cannot silently drop events.
+    // The SDK has already unwrapped the wire `agent_stream` message: the callback
+    // receives `{agentId, event}` where `event` is the conversation event, and a
+    // control frame looks the same except for its type. Reading that shape as if it
+    // were still the raw frame silently dropped every event (`turn_started`,
+    // `timeline`, `turn_completed`), which is why a turn ran to completion in the
+    // daemon while the browser waited forever. Both shapes are accepted so a
+    // transport that does hand over raw frames keeps working.
     const subscription = handle.timeline.subscribe((frame) => {
       const record = frame as unknown as {
         type?: string
         payload?: { event?: AgentStreamEvent }
-        event?: { type: string; error?: string }
+        event?: AgentStreamEvent & { error?: string }
       }
-      if (record.type === 'agent_stream') {
-        const event = record.payload?.event
-        if (event !== undefined) onEvent(event)
+      const event = record.type === 'agent_stream' && record.payload?.event !== undefined
+        ? record.payload.event
+        : record.event
+      if (event === undefined) return
+      const type = (event as { type?: string }).type
+      if (type === 'replacement' || type === 'rewind' || type === 'subscription_restored' || type === 'error') {
+        const error = (event as { error?: string }).error
+        onControl({ type: type ?? 'unknown', ...(error === undefined ? {} : { error }) })
         return
       }
-      const control = record.event
-      if (control === undefined) return
-      onControl({
-        type: control.type,
-        ...(control.error === undefined ? {} : { error: control.error }),
-      })
+      onEvent(event)
     })
     return {
       ready: subscription.ready,
