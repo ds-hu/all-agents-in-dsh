@@ -726,6 +726,44 @@ jobs:
             exit 1
           fi
 
+          # A route only exists once its agent publishes models: the catalog spawns
+          # each CLI, which takes tens of seconds, and a model picker opened before
+          # that legitimately has no aaid-* entry. Warming here keeps every later
+          # capability independent of that race and turns "models never arrived"
+          # into one named failure instead of twenty confusing ones.
+          warm="$AAID_REPORT/host-warm.json"
+          deadline=$((SECONDS + 300))
+          while :; do
+            curl -sS --max-time 10 "$origin/aaid/status" > "$warm" || true
+            if state=$(node - "$warm" <<'NODE'
+          const { readFileSync } = require('node:fs')
+          let status
+          try { status = JSON.parse(readFileSync(process.argv[2], 'utf8')) } catch { console.log('unreadable'); process.exit(1) }
+          const agents = Array.isArray(status.agents) ? status.agents : []
+          const enabled = agents.filter((agent) => agent.enabled === true)
+          const pending = enabled.filter((agent) => (agent.models?.length ?? 0) === 0)
+          console.log(JSON.stringify({
+            connected: status.connected === true,
+            enabled: enabled.map((agent) => agent.kind),
+            ready: enabled.filter((agent) => (agent.models?.length ?? 0) > 0).map((agent) => agent.kind),
+            pending: pending.map((agent) => ({ kind: agent.kind, status: agent.status })),
+          }))
+          process.exit(enabled.length > 0 && pending.length === 0 ? 0 : 1)
+          NODE
+            )
+            then
+              echo "catalog ready: $state"
+              break
+            fi
+            echo "catalog: $state"
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error title=catalog-not-ready::the enabled agents never published models within 300s: $state"
+              tail -100 "$AAID_LOGS/paseo.log" || true
+              exit 1
+            fi
+            sleep 5
+          done
+
       # --- capture phase A: everything except the daemon-down error state -----------
       - name: Capture screenshots against the live Paseo daemon
         run: |
