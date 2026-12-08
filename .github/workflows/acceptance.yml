@@ -540,6 +540,32 @@ jobs:
           dsh plugin --profile web add "$AAID_TMP/$TARBALL"
           node "$AAID_BIN/write-profile.mjs"
 
+      # A bundle whose own layer cannot be read is skipped with a warning on stderr
+      # and no failure — the install still "succeeds", the row never mounts, and the
+      # browser half keeps working. The composed dump is where that difference is
+      # visible, so it is captured before the server starts.
+      - name: Dump the composed profile configuration
+        run: |
+          set -euo pipefail
+          set +e
+          dsh --profile web --dump-config > "$AAID_REPORT/profile-config.yml" 2> "$AAID_REPORT/profile-config.err"
+          code=$?
+          set -e
+          echo "dump-config exit: $code"
+          if [ -s "$AAID_REPORT/profile-config.err" ]; then
+            echo "--- stderr ---"
+            cat "$AAID_REPORT/profile-config.err"
+          fi
+          if grep -q "all-agents-in-dsh" "$AAID_REPORT/profile-config.yml"; then
+            echo "composed config carries the bundle row"
+            grep -n "all-agents-in-dsh" "$AAID_REPORT/profile-config.yml" | head -10
+          else
+            echo "::warning title=bundle-row-missing::the composed profile config has no all-agents-in-dsh row"
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "::warning title=profile-dump-failed::dsh --dump-config exited $code"
+          fi
+
       - name: Start the DSH web UI
         env:
           # The shell's model row names this variable (`apiKeyEnv`), so it must be in
