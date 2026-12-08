@@ -36,7 +36,9 @@ export default defineConfig({
   entry: { client: 'src/client/index.tsx' },
   outDir: 'lib',
   format: 'cjs',
-  platform: 'browser',
+  // `format: 'cjs'` implies a Node target, which would skip browser field
+  // resolution; the loader runs this file in a browser, so say so explicitly.
+  inputOptions: { platform: 'browser' },
   dts: false,
   sourcemap: true,
   clean: false,

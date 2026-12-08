@@ -53,7 +53,7 @@ jobs:
       - name: Verify the published tarball carries the runtime files
         run: |
           set -euo pipefail
-          npm pack --dry-run --json > /tmp/pack.json
+          npm pack --dry-run --json --ignore-scripts > /tmp/pack.json
           node - <<'EOF'
           const fs = require('node:fs')
           const [pack] = JSON.parse(fs.readFileSync('/tmp/pack.json', 'utf8'))
