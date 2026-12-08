@@ -28,6 +28,7 @@
     "presets",
     "locale",
     "docs/*.md",
+    "docs/*.svg",
     "docs/acceptance",
     "cordis.patch.yml",
     "icon.svg",
