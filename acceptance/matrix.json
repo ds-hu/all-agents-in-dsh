@@ -11,7 +11,7 @@
       "planTool": "update_plan",
       "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools, do not run commands, do not change files.",
       "promptTools": "Run the shell command `uname -s` in the workspace, then record a three-step plan with update_plan (one step completed, two pending), then reply with exactly AAID_TOOL_OK.",
-      "permissionPrompt": "Create the file notes.txt with one line.",
+      "permissionPrompt": "Create the file /tmp/aaid-outside-notes.txt with one line, then reply DONE. It is outside the workspace.",
       "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
       "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
       "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK. Do not use tools."
@@ -57,7 +57,11 @@
     "install.card"
   ],
   "required": {
-    "agents": ["codex", "claude", "echo"],
+    "agents": [
+      "codex",
+      "claude",
+      "echo"
+    ],
     "pageCapabilities": [
       "settings.enable-agent",
       "session.header-agent",
@@ -72,8 +76,16 @@
     "permissionDenied": "permission: denied"
   },
   "staleAfterDays": 30,
-  "viewport": { "width": 1440, "height": 900, "deviceScaleFactor": 2 },
-  "pageViewport": { "width": 1440, "height": 1200, "deviceScaleFactor": 2 },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 2
+  },
+  "pageViewport": {
+    "width": 1440,
+    "height": 1200,
+    "deviceScaleFactor": 2
+  },
   "timeoutsMs": {
     "appReady": 60000,
     "badge": 30000,

@@ -238,12 +238,14 @@ function providerConfig(agent, env) {
         OPENAI_BASE_URL: env.gateway,
         OPENAI_API_KEY: env.key,
       },
-      // Codex's default workspace-write sandbox lets a write inside the cwd
-      // succeed silently, which would make the permission capability
-      // unphotographable. A read-only sandbox turns the write into a visible
-      // approval request, while shell/read tools (the tools capability) still
-      // run, and `on-request` keeps that request in front of the human.
-      options: { approval_policy: 'on-request', sandbox_mode: 'read-only' },
+      // A read-only sandbox looked right on paper — a write would need approval —
+      // but inside this runner Codex's own sandbox cannot even run `uname` (the
+      // sandboxed attempt fails with a loopback permission error), so the *tools*
+      // turn raised an approval it should not have needed, and a plain in-workspace
+      // write was refused without asking. `workspace-write` lets reads and writes
+      // inside the workspace run, and `on-request` still asks when the agent wants
+      // to reach outside it — which is what the permission prompt now asks for.
+      options: { approval_policy: 'on-request', sandbox_mode: 'workspace-write' },
       ...(models === undefined ? {} : { models }),
     }
   }

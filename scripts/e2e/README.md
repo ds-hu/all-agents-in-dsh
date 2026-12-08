@@ -33,7 +33,7 @@ that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`)
 | `agent.select` | `agent.select--<agent>.png` | yes (×3) | the native composer picker offers this agent's route (`aaid-<provider>`) and the chosen model row is `aria-checked`; the header badge names the same agent+model |
 | `agent.stream` | `agent.stream--<agent>.png` | yes (×3) | one external turn: user row → streamed assistant text containing the matrix marker → badge `running` → `idle` |
 | `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: a plan row (`data-aad-plan`) and at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`). When the sandbox makes the agent ask to run its command outside the sandbox, the driver answers the resulting question card with Allow (preferring a one-shot grant) and records `meta.approvals: 1` |
-| `agent.permission` | `agent.permission--<agent>.png` | yes (×3) | a **pending** decision card is captured, then denied: the card resolves, the badge returns to `idle`; for echo also `permission: denied` and a `failed` tool card. Codex is configured read-only + `on-request` by `prepare-home.mjs` so its write really asks; Claude Code's default permission mode already asks |
+| `agent.permission` | `agent.permission--<agent>.png` | yes (×3) | a **pending** decision card is captured, then denied: the card resolves, the badge returns to `idle`; for echo also `permission: denied` and a `failed` tool card. Codex runs `workspace-write` + `on-request` (a read-only sandbox cannot even run `uname` in this runner, and a plain in-workspace write is refused without asking) and its prompt asks for a write *outside* the workspace, which is what codex escalates; Claude Code's default permission mode already asks |
 | `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: partial text is retained, badge returns to `idle`, stop marker is supplementary |
 | `agent.error` | `agent.error--<agent>.png` | yes (×3) | daemon unreachable → plugin notice `[data-aad-notice][data-aad-notice-level="error"]` + badge `error`; native turn-error row supplementary; composer still usable |
 | `settings.enable-agent` | `settings.enable-agent--all.png` | yes | the bundle's own `plugins.bundle.config` page inside DSH's Plugins panel: `[data-aad-settings]`, `[data-aad-connection]`, per-agent rows/toggles |
@@ -430,7 +430,7 @@ packages ship only as build-time bundles):
   the sandbox (observed in run 48145327363). The request reaches DSH as the generic
   question card with the Host's synthesized `Allow`/`Deny`, which is why
   `agent.tools` answers it and records `meta.approvals: 1`. Whether a workspace
-  *write* asks under `sandbox_mode: read-only` + `approval_policy: on-request`
+  *write outside the workspace* asks under `sandbox_mode: workspace-write` + `approval_policy: on-request`
   still needs the `agent.permission` shot on a codex turn to confirm; Paseo exposes
   both provider options
   (`ref/paseo/packages/server/src/server/agent/providers/codex/options.ts:43-44`).
