@@ -540,6 +540,34 @@ jobs:
           dsh plugin --profile web add "$AAID_TMP/$TARBALL"
           node "$AAID_BIN/write-profile.mjs"
 
+      # The loader imports the Host half from inside the profile; a module that cannot
+      # even be evaluated there produces no route and no visible error, so the import
+      # is exercised once, from the same directory and the same node, before boot.
+      - name: Probe the installed plugin entries
+        run: |
+          set -euo pipefail
+          node - "$DSH_HOME/profiles/web" <<'NODE'
+          const { join } = require('node:path')
+          const { pathToFileURL } = require('node:url')
+          const dir = process.argv[2]
+          const entries = ['all-agents-in-dsh', 'all-agents-in-dsh/preset', 'all-agents-in-dsh/client']
+          void (async () => {
+            for (const entry of entries) {
+              try {
+                const resolved = require.resolve(entry, { paths: [dir] })
+                // The Host half is ESM, the client half is a CJS loader bundle: import
+                // both through the same path the loader uses and report what loaded.
+                const loaded = entry.endsWith('/client') ? require(resolved) : await import(pathToFileURL(resolved).href)
+                const keys = Object.keys(loaded).slice(0, 12)
+                console.log(`ok   ${entry} -> ${resolved} (${keys.join(', ') || 'no named exports'})`)
+              } catch (error) {
+                console.error(`FAIL ${entry}: ${String(error?.stack ?? error)}`)
+                process.exitCode = 1
+              }
+            }
+          })()
+          NODE
+
       # A bundle whose own layer cannot be read is skipped with a warning on stderr
       # and no failure — the install still "succeeds", the row never mounts, and the
       # browser half keeps working. The composed dump is where that difference is
