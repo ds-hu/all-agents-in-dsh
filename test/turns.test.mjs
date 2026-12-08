@@ -47,7 +47,11 @@ test('unshift puts a speculatively read item back at the head', async () => {
 
 test('a silent agent times out as a failed turn instead of hanging the step', async () => {
   const queue = new EventQueue()
-  const item = await queue.next(undefined, TINY_MS)
+  // The stall guard deliberately does not keep the process alive, so the test
+  // holds the event loop itself while waiting for the guard to fire.
+  const keepAlive = new Promise(resolve => setTimeout(resolve, 1_000))
+  const item = await Promise.race([queue.next(undefined, TINY_MS), keepAlive.then(() => null)])
+  assert.notEqual(item, null, 'the stall guard never fired')
   assert.equal(item.kind, 'turn-failed')
   assert.match(item.message, /stopped responding/)
 })

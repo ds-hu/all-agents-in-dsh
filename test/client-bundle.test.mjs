@@ -37,10 +37,11 @@ test('the bundle registers itself with the loader under its package name', () =>
   assert.ok(bundle.includes('window.__ModuleLoader__.load('), 'no loader envelope')
   assert.ok(bundle.includes('"all-agents-in-dsh"'), 'the envelope must carry the package name')
   assert.ok(bundle.includes('factory: (require) =>'), 'the envelope must hand the factory a require')
-  assert.ok(bundle.trimEnd().endsWith('return module.exports; } });'))
+  // The footer closes the factory; a trailing sourcemap comment may follow it.
+  const tail = bundle.replace(/\/\/# sourceMappingURL=.*$/m, '').trimEnd()
+  assert.ok(tail.endsWith('return module.exports; } });'), JSON.stringify(tail.slice(-80)))
   const registeredAt = bundle.indexOf('__ModuleLoader__')
-  const firstStatement = bundle.search(/^\s*(\(function|var |"use strict")/m)
-  assert.ok(firstStatement === -1 || registeredAt < 4_000, 'the envelope must come first')
+  assert.ok(registeredAt >= 0 && registeredAt < 4_000, 'the envelope must come first')
 })
 
 test('the bundle is CommonJS throughout', () => {

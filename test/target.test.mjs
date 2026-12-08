@@ -49,7 +49,9 @@ test('a bare port means loopback', () => {
 test('socket targets keep their scheme', () => {
   assert.equal(normalizeDaemonTarget('/tmp/paseo.sock'), 'unix:///tmp/paseo.sock')
   assert.equal(normalizeDaemonTarget('unix:///tmp/paseo.sock'), 'unix:///tmp/paseo.sock')
-  assert.equal(normalizeDaemonTarget('unix://tmp/paseo.sock'), 'unix:///tmp/paseo.sock')
+  // An explicitly written target is handed to the client verbatim.
+  assert.equal(normalizeDaemonTarget('unix://tmp/paseo.sock'), 'unix://tmp/paseo.sock')
+  assert.equal(normalizeDaemonTarget('pipe://paseo'), 'pipe://paseo')
 })
 
 test('input the client cannot open fails loudly', () => {
