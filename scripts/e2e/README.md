@@ -28,17 +28,27 @@ gateway key and a GitHub Actions runner (`docs/ACCEPTANCE.md` §1).
 23 files, 22 required, 1 optional. Page-level shots use `--all` except the two
 that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`).
 
+Every agent capability runs in its **own fresh session** (blank session → preset →
+route/model → only that capability's prompt → abandon it). Sessions are never
+reused across capabilities: a prompt sent while the composer still pointed at
+another route could stay queued, and the external agent would later receive a
+batch, making a turn ask for an earlier capability's permission. One failure can
+therefore not poison the next capability, and each PNG documents one capability in
+a clean conversation. The two witness page shots also get their own session;
+`dashboard.sidebar-agent` is the deliberate exception (it needs several sessions),
+and `agent.error` already ran one session per agent.
+
 | Capability | File | Required | What it proves |
 | --- | --- | --- | --- |
-| `agent.select` | `agent.select--<agent>.png` | yes (×3) | the native composer picker offers this agent's route (`aaid-<provider>`) and the chosen model row is `aria-checked`; the header badge names the same agent+model |
-| `agent.stream` | `agent.stream--<agent>.png` | yes (×3) | one external turn: user row → streamed assistant text containing the matrix marker → badge `running` → `idle` |
-| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`), plus the plan row (`data-aad-plan`) only when the matrix gives the agent a `planTool` — codex 0.174 has none, so its row is recorded as `meta.plan: "not offered by codex"` instead of required (claude's `TodoWrite` and echo's `plan` stay required). Codex runs `workspace-write`, so `uname` needs no escalation and this shot should not contain a card; if an agent still raises one, the driver answers it with Allow (preferring a one-shot grant) and records `meta.approvals: 1` — the answer is a safety net, not the expected path |
+| `agent.select` | `agent.select--<agent>.png` | yes (×3) | in its own session: one short turn (the header badge only exists after a first step), then the native composer picker offers this agent's route (`aaid-<provider>`) and the chosen model row is `aria-checked`; the header badge names the same agent+model |
+| `agent.stream` | `agent.stream--<agent>.png` | yes (×3) | in its own session: one external turn: user row → streamed assistant text containing the matrix marker → badge `running` → `idle` |
+| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`), plus the plan row (`data-aad-plan`) only when the matrix gives the agent a `planTool` — codex 0.174 has none, so its row is recorded as `meta.plan: "not offered by codex"` instead of required (claude's `TodoWrite` and echo's `plan` stay required). Codex runs `workspace-write`, so `uname` needs no escalation and this shot should not contain a card; if an agent still raises one, the driver answers it with Allow (preferring a one-shot grant) and records `meta.approvals: 1` — the answer is a safety net, not the expected path. Every rendered tool row is recorded as `meta.tools` (`{tool, status, title}`) and dumped in the assertion value when the plan row or the completed cards are missing, so a missing `TodoWrite` plan row says which calls actually arrived and with what status |
 | `agent.permission` | `agent.permission--<agent>.png` | yes (×3) | a **pending** decision card is captured, then denied: the driver clicks a real refusal option (never only Skip), then polls ≤20 s for the card to leave the DOM **and** the badge to leave `running`, recording `meta.denial: {clicked, cardGone, settleMs}`; a card still open after the click fails with its option labels. For echo also `permission: denied` and a `failed` tool card. Codex runs `workspace-write` + `on-request` (a read-only sandbox cannot even run `uname` in this runner, and a plain in-workspace write is refused without asking) and its prompt asks for a write *outside* the workspace, which is what codex escalates; Claude Code's default permission mode already asks |
-| `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: the driver first asserts the composer is idle (badge not `running`, no stop control, no question card; otherwise `abandonTurn` runs first), waits for the prompt's own user row, waits (≤45 s) for the assistant row to show one non-empty streamed delta, then clicks stop; partial text is retained, badge returns to `idle`, stop marker is supplementary. A failure names whether the prompt row appeared, so "send did not land" and "agent never streamed" are distinguishable |
+| `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: the driver first asserts the composer is idle (badge not `running`, no stop control, no question card; otherwise `abandonTurn` runs first), waits for the prompt's own user row, waits (≤45 s) for the assistant row to show one non-empty streamed delta, then clicks stop; partial text is retained, badge returns to `idle`, stop marker is supplementary. A one-block fixture may settle `[data-streaming]` before the first poll: answer text plus a still-`running` badge is accepted as the stream, with `meta.interrupt.signal = "assistant-text+badge-running"` (the normal path records `data-streaming`). A failure names whether the prompt row appeared, so "send did not land" and "agent never streamed" are distinguishable |
 | `agent.error` | `agent.error--<agent>.png` | yes (×3) | daemon unreachable → plugin notice `[data-aad-notice][data-aad-notice-level="error"]` + badge `error`; native turn-error row supplementary; composer still usable |
 | `settings.enable-agent` | `settings.enable-agent--all.png` | yes | the bundle's own `plugins.bundle.config` page inside DSH's Plugins panel: `[data-aad-settings]`, `[data-aad-connection]`, per-agent rows/toggles |
-| `session.header-agent` | `session.header-agent--codex.png` | yes | the header badge (inside `conversation.session.header`) names the driving agent and model |
-| `composer.agent-model` | `composer.agent-model--codex.png` | yes | the expanded native model picker groups this agent's models under `aaid-<provider>` and marks the selected row |
+| `session.header-agent` | `session.header-agent--codex.png` | yes | in its own session: one short turn for the binding, then the header badge (inside `conversation.session.header`) names the driving agent and model |
+| `composer.agent-model` | `composer.agent-model--codex.png` | yes | in its own prepared blank session: the expanded native model picker groups this agent's models under `aaid-<provider>` and marks the selected row |
 | `dashboard.sidebar-agent` | `dashboard.sidebar-agent--all.png` | yes | session rows carry the agent mark (`sidebar.session.row.leading`) for ≥2 distinct agents; the capability creates those agent sessions itself (the mark only exists after a session actually opened an agent) |
 | `install.card` | `install.card--all.png` | no | the installed bundle card is present in the Plugins list |
 
@@ -214,9 +224,10 @@ Environment read by the driver (all optional):
   `assertions[] {kind, target, value, ok, required}`, `dismissed[]` (overlay
   titles closed for this shot), `turn {status, settled, runningSeen, notice}`
   (the turn behind this shot, when there was one), capability extras
-  (`agent.tools`: `approvals` and `plan`; `agent.permission`: `denial
-  {clicked, cardGone, settleMs}`), `ok`, `skipped`, `error` (first required
-  failure, then `; also failed: …` for the rest).
+  (`agent.tools`: `approvals`, `plan` and `tools[]`; `agent.permission`:
+  `denial {clicked, cardGone, settleMs}`; `agent.interrupt`: `interrupt
+  {signal}`), `ok`, `skipped`, `error` (first required failure, then
+  `; also failed: …` for the rest).
 * `<out>/index.json` — merged manifest. **It is merged, not overwritten**: phase B
   runs in a second process and the index keeps phase A's entries (`entries` keyed
   by shot id, this run wins), a `runs[]` history, a cumulative `summary`, and a
@@ -325,6 +336,19 @@ preconditions and epilogue:
   external turn — but the badge only leaves `running` once the card is actually
   answered or dismissed, which is step 1. On a clean page cleanup is one badge
   read, one menu check and the overlay probe.
+* **One capability, one session.** The agent phase (and each witness page shot)
+  starts a fresh blank session per capability — and again for any retry of the same
+  capability — stages the preset, selects the route/model in that session, sends
+  only its own prompt, then abandons it. The previous shared session let a prompt
+  sent while the composer still pointed at another route stay queued; the external
+  agent later received a batch (e.g. echo's stream turn asked for the tools prompt's
+  write permission). Fresh sessions also keep the evidence honest: one capability
+  per conversation, and a failure cannot leak into the next. `startNewSession`
+  waits for **zero conversation nodes** (not merely a composer card), and
+  `beginCapabilitySession` refuses to run when the prepared session already has
+  rows, so the "trigger not found, assuming blank" fallback cannot silently reuse a
+  used conversation. `dashboard.sidebar-agent` remains the one capability that
+  deliberately creates several sessions.
 * `settleTurn` is hard-bounded at 90 s (`TURN_SETTLE_MS`) regardless of the
   per-capability timeout. A turn that does not settle is stopped, menus are
   closed, and the capability fails on `turn settled` instead of leaving the page
@@ -375,8 +399,8 @@ phases, but those may all have failed before creating a Session, and the sidebar
 mark only exists for a Session whose Host turn registry has a live binding —
 projected after the first step. So the capability
 tries the fast ACP fixture, then the matrix witness, then any remaining agent:
-new session → preset → workspace → route/model → one short prompt → settle, then
-re-reads the rows (visiting them clears the unread reminder that replaces the
+new session → preset → workspace (only when none is selected) → route/model → one
+short prompt → settle, then re-reads the rows (visiting them clears the unread reminder that replaces the
 mark). With no rows at all, or rows but no agent mark, it fails with
 `dashboard.sidebar-agent: …` naming the per-agent preparation failures instead of
 asserting on an empty sidebar.
@@ -472,7 +496,12 @@ packages ship only as build-time bundles):
 | `… still open (options: …)` on `assert.approval-resolved` | the deny click did not settle the pending request: the card was still on screen after 20 s, and the listed options show what the driver could choose | compare the labels with what the card shows; a card that answers only through Skip is a Host/bridge defect, while a missing real option means the vendor chose a different decision shape |
 | `action.deny deny the pending card (expected skip …)` | the driver could not answer a real option (the error in the value says why) and fell back to Skip, which is not a denial of the request | read the option labels and the `question card: …` reason in the value; a disabled Submit or an unreadable option row is a DOM/source change to reconcile, not a retry |
 | `the interrupt prompt row did not appear …` / `the session is still busy after cleanup …` | the interrupt prompt never entered the flow (send did not land), or the session could not be made idle before the prompt | check `meta.turn` for the previous capability's leftover turn; the failure message carries badge/stop/card state for both cases |
-| `no streamed assistant text appeared within 45s after the prompt row appeared` | the prompt was delivered but the agent/gateway never streamed a visible delta | read the badge/stop/card state in the message; a slow gateway or a vendor that answers only at the end is a matrix/timeout decision, an idle badge with a visible prompt row is a Host/streaming defect |
+| `[data-aad-plan] (planTool=TodoWrite) (expected missing; rendered tool rows: …)` | the vendor's plan call did not produce a `[data-aad-plan]` row; the value lists every `data-aad-tool` row that did arrive | if the dump has `generic:completed (…TodoWrite…)`, the tool call arrived and the plugin's todo→plan mapping is the suspect; if the dump is empty, the call never reached the UI. `meta.tools` has the same rows |
+| `completed tool cards (expected none; rendered tool rows: …)` | no rendered call reached `data-aad-tool-status="completed"`; the dump shows whether the call is missing entirely or arrived with another status | a `failed` row means the command ran and failed (read its title); an empty dump means the adapter never forwarded the call — check `meta.approvals`, `meta.turn` and `paseo.log` |
+| `no interruptible stream appeared within 45s after the prompt row appeared` | the prompt was delivered but neither `[data-streaming]` text nor an answer-with-running-badge appeared | read the badge/stop/card state and the `answerHint` in the message; a slow gateway is a matrix/timeout decision, an idle badge with a visible answer means the turn finished before it could be interrupted, and `meta.interrupt.signal` records which signal (if any) proved the stream |
+| `not attempted: session preparation failed before <capability>` | an earlier capability's fresh-session setup failed (Workspace, preset, route publication or a menu), so the remaining capabilities were recorded as failed without sending a prompt | fix the named setup error; this keeps the run bounded instead of spending one route timeout per capability |
+| `timed out after Ns waiting for a blank session surface` / `the fresh session already contains N conversation row(s)` | `startNewSession` did not land on a blank conversation: the sidebar New Session trigger was not found, the flow reused a used session, or the navigation never cleared the flow | check the sidebar trigger/locale in `selectors.mjs`; the capability fails instead of documenting a carried-over conversation |
+| `agent preset: no preset chip on the new-session screen after two attempts` | the hero preset chip never mounted, so the AAID preset could not be staged before the prompt | confirm the Agent-preset seat is present and its roster loads (the chip is `conversation.hero.agentPreset`); a missing chip would make every capability fail at setup |
 | `agent preset: … after two attempts` / `neither the workspace popover nor the directory dialog opened … twice` | a menu or modal survived the setup cleanup, or the trigger never matched | the error carries `open menus=N`; the failure PNG shows the surviving surface, and an open menu there is a selector/overlay bug to fix rather than retry |
 | `the workspace menu listed no row for <path> (items: …)` / `the workspace menu opened but listed nothing` | the picker's rows did not name the run workspace (title/suffix mismatch), or the list was still loading/empty | compare the listed labels with the run path's basename; a one-item menu without `添加工作区…` falls back to that single row, and a menu with `添加工作区…` adopts the path through the directory dialog |
 | `overlay-blocked: <title>; intercepted: <text>` | a modal survived Escape + mask click + close, and the driver aborted the capability instead of letting a click time out | the failure PNG shows the modal; fix the profile/config that opens it, or extend `overlays.mjs` for its close path |

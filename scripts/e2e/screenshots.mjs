@@ -22,6 +22,12 @@
  * with its token masked). The DSH URL token and the gateway key are never printed.
  *
  * Evidence rules the driver follows:
+ * - Every capability owns a fresh session: blank session, preset + route + model,
+ *   only its own prompt, then the session is abandoned. A session must never be
+ *   carried over — a prompt sent while the composer still pointed at another route
+ *   could stay queued and the external agent would receive a batch, making a later
+ *   turn ask for an earlier capability's permission. `dashboard.sidebar-agent` is
+ *   the single deliberate exception; it needs several sessions for the sidebar.
  * - A turn is settled by the plugin's own badge (`data-aad-status` running→idle),
  *   not by "some text appeared"; a marker string from the matrix must be present
  *   in the reply, and a click is never accepted as proof by itself.
@@ -56,12 +62,17 @@
  *   run's directory (a missing row goes through `添加工作区…`), then waits for the
  *   composer to accept input. The directory dialog is only the no-workspace /
  *   add path.
- * - `agent.interrupt` stops only after the assistant row shows a non-empty
- *   streamed delta (bounded at 45 s); if nothing streams, that is the failure
- *   reason instead of an "expected false" assertion. `dashboard.sidebar-agent`
- *   dumps every session row's agent-mark attributes when fewer than two distinct
- *   marks exist, so the failure says whether the Host projected none or two rows
- *   collapsed onto one agent.
+ * - `agent.interrupt` stops only after a stream is proven (bounded at 45 s):
+ *   normally the assistant row's `[data-streaming]` text, and for a fixture that
+ *   answers in one block the answer text plus a still-`running` badge; the meta
+ *   records which signal was used (`meta.interrupt.signal`, `assistant-text+badge-
+ *   running` for the fallback). If nothing streams, that is the failure reason
+ *   instead of an "expected false" assertion. `agent.tools` records every rendered
+ *   tool row (`meta.tools`) and dumps them in the assertion value when the plan row
+ *   or the completed cards are missing. `dashboard.sidebar-agent` dumps every
+ *   session row's agent-mark attributes when fewer than two distinct marks exist,
+ *   so the failure says whether the Host projected none or two rows collapsed onto
+ *   one agent.
  * - Two skip classes are exempt from failing the run because they are environment
  *   preconditions declared in the matrix, not driver failures: `agent.error` when
  *   the daemon is still reachable (a separate daemon-down invocation captures it;
@@ -379,7 +390,7 @@ const PROMPT_ROW_WAIT_MS = 20_000
  * @returns {Promise<string>} normalized notice text, or '' when none is visible.
  */
 async function readTurnNotice(page) {
-  const notice = page.locator(`${P0.notice}[data-aad-notice-level="error"]`).last()
+  const notice = page.locator(`${P0.notice}[data-aad-notice-level="error"]:visible`).last()
   if (!(await notice.isVisible().catch(() => false))) return ''
   const text = (await notice.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
   return text.slice(0, 500)
@@ -1056,16 +1067,55 @@ async function startNewSession(page, run, log) {
     log.warn('new-session trigger not found; assuming the current screen is already a blank session')
   }
   await dismissFirstRun(page, page.context(), log)
-  await waitFor(page, () => Boolean(document.querySelector(
-    '[data-slot="conversation.hero.agentPreset"], [data-composer-card]',
-  )), { timeout: run.timeoutsMs.badge, label: 'a blank session surface' })
+  // A new session must be blank, not merely have a composer: the click's navigation
+  // is async and the previous session also has a composer card. Waiting for zero
+  // conversation nodes is what makes "fresh session" true instead of assumed.
+  await waitFor(page, ({ itemSel, surfaceSel }) => {
+    // Visible rows only: DSH can retain the previous session in the DOM, and its
+    // hidden flow would otherwise make every new session look used.
+    const carried = Array.from(document.querySelectorAll(itemSel))
+      .filter(node => node.getClientRects().length > 0).length
+    return carried === 0 && Boolean(document.querySelector(surfaceSel))
+  }, {
+    timeout: run.timeoutsMs.badge,
+    label: 'a blank session surface',
+    arg: {
+      itemSel: P1.chatFlowItem,
+      surfaceSel: '[data-slot="conversation.hero.agentPreset"], [data-composer-card]',
+    },
+  })
   await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
 }
 
 /**
- * The first wizard step of one agent turn: workspace, preset, blank session, then
- * the native model picker. Kept together because every capture needs all of it
- * and a half-prepared session produces misleading per-capability errors.
+ * Whether the blank session already belongs to a Workspace.
+ *
+ * A hero draft in a known Workspace shows the workspace title in its chip; only
+ * the no-workspace draft shows the `hero.chooseWorkspace` placeholder. Reading the
+ * label (not the aria-label, which is always the call to action) avoids clicking
+ * the picker on every fresh session, whose navigation would restage the preset.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{workspace:string}} run - run settings.
+ * @returns {Promise<boolean>} whether the run workspace is already selected.
+ */
+async function workspaceIsChosen(page, run) {
+  const editorVisible = await page.locator(P2.editor).first().isVisible().catch(() => false)
+  const trigger = await findWorkspaceTrigger(page)
+  if (trigger === null) return editorVisible
+  const label = (await trigger.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  if (label === '' || TEXT.chooseWorkspace.some(word => label === word)) return false
+  // The chip names the current workspace, so a restored session from another
+  // directory cannot silently become the capability's session.
+  const expected = workspaceBasename(run.workspace)
+  const shown = label.toLowerCase()
+  return shown.includes(expected.toLowerCase()) || label.includes(run.workspace)
+}
+
+/**
+ * Prepare one fresh capability session: workspace, preset, blank session, then the
+ * native model picker. Kept together because every capability needs all of it and
+ * a half-prepared session produces misleading per-capability errors.
  *
  * @param {import('playwright').Page} page - page.
  * @param {object} run - run settings (url, workspace, matrix, timeouts).
@@ -1075,19 +1125,62 @@ async function startNewSession(page, run, log) {
  */
 async function prepareSession(page, run, agent, log) {
   await dismissFirstRun(page, page.context(), log)
-  // Order matters: the preset is staged for the *next* session, so stage it
-  // before a workspace turns the hero into a real (blank) session.
-  const presetBefore = await ensurePreset(page, run, log)
-  const workspaceOk = await ensureWorkspace(page, run, log)
-  const presetOk = presetBefore || await ensurePreset(page, run, log)
+  // A preset pick is staged and applied to the current blank session; on the
+  // no-workspace cold start it must happen before the workspace step because that
+  // step creates the receiving session and applies the stage when it lands.
+  await ensurePreset(page, run, log)
+  // A session created from the sidebar already belongs to the current Workspace,
+  // and clicking the workspace chip would navigate to a *different* blank member
+  // (dropping the staged preset). Only pick a workspace when the composer is
+  // still inert; that is the cold-start / no-workspace case.
+  const workspaceChosen = await workspaceIsChosen(page, run)
+  const workspaceOk = workspaceChosen ? true : await ensureWorkspace(page, run, log)
+  // Re-check after the workspace step: a first-time selection navigates to another
+  // blank session, which can reset the preset to that member's default.
+  const presetOk = await ensurePreset(page, run, log)
   if (!presetOk) {
     // On a blank session the chip can sit behind the composer card; one more
     // attempt after the workspace is chosen covers that layout.
     await startNewSession(page, run, log)
-    await ensurePreset(page, run, log)
+    const retried = await ensurePreset(page, run, log)
+    if (!retried) {
+      throw new Error('agent preset: no preset chip on the new-session screen after two attempts'
+        + ' (a capability cannot run without staging the AAID preset)')
+    }
   }
   const modelId = await selectAgentModel(page, run, agent, log)
   return { modelId, presetOk, workspaceOk }
+}
+
+/**
+ * Create and prepare the one session a capability is allowed to use.
+ *
+ * Capabilities must not share a session: a prompt that landed while the composer
+ * still pointed at another route can stay queued and then be forwarded as one
+ * batch, which makes the next capability's turn ask for the *previous* prompt's
+ * permission. Every capability (and every retry of it) therefore starts from a
+ * blank session, selects the preset/route/model again, and sends only its own
+ * prompt.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{id:string,provider:string,label:string,planTool?:string|null}} agent - matrix agent.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<{modelId:string|null,presetOk:boolean,workspaceOk:boolean}>} selection facts.
+ */
+async function beginCapabilitySession(page, run, agent, log) {
+  await startNewSession(page, run, log)
+  const prepared = await prepareSession(page, run, agent, log)
+  // The point of this helper: fail rather than run the capability in a conversation
+  // that already has messages. This also catches the `startNewSession` fallback
+  // ("trigger not found, assuming blank") when the current screen was not blank.
+  const carriedRows = await visibleFlowRowCount(page)
+  if (carriedRows > 0) {
+    const preview = (await flowText(page)).replace(/\s+/g, ' ').trim().slice(0, 140)
+    throw new Error(`the fresh session already contains ${String(carriedRows)} conversation row(s);`
+      + ` refusing to run the capability in a carried-over conversation (${preview})`)
+  }
+  return prepared
 }
 
 /**
@@ -1198,6 +1291,10 @@ async function sendPrompt(page, prompt, run) {
   const editor = page.locator(P2.editor).first()
   await editor.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
   await editor.click()
+  // A reused blank session can still hold a draft from a send that never landed;
+  // replace it so the echo check proves *this* prompt and no older text is sent.
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.press('Backspace')
   await page.keyboard.insertText(prompt)
   const send = page.getByRole('button', { name: exact(TEXT.send) }).first()
   if (await send.isEnabled().catch(() => false)) {
@@ -1225,8 +1322,30 @@ async function sendPrompt(page, prompt, run) {
  * @returns {Promise<string>} trimmed inner text of the flow (empty when absent).
  */
 async function flowText(page) {
-  return page.evaluate(() => document.querySelector('[data-slot="conversation.chat.flow"]')?.innerText ?? '')
-    .catch(() => '')
+  return page.evaluate(flowSel => {
+    const flows = Array.from(document.querySelectorAll(flowSel))
+    // Prefer the visible flow: a retained previous session in the DOM must not
+    // contribute text to this capability's assertions.
+    const shown = flows.find(node => node.getClientRects().length > 0)
+    return (shown ?? flows[0])?.innerText ?? ''
+  }, P1.chatFlow).catch(() => '')
+}
+
+/**
+ * Count conversation rows currently visible on screen.
+ *
+ * `getClientRects()` excludes a retained but hidden previous session, so this can
+ * prove "this conversation is still empty" without depending on which flow element
+ * `querySelector` happens to return.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<number>} visible flow-item count.
+ */
+async function visibleFlowRowCount(page) {
+  return page.evaluate(
+    itemSel => Array.from(document.querySelectorAll(itemSel)).filter(node => node.getClientRects().length > 0).length,
+    P1.chatFlowItem,
+  ).catch(() => 0)
 }
 
 /**
@@ -1240,9 +1359,8 @@ async function readBadge(page) {
   // `sidebar.session.row.leading` for every other session, and the sidebar only
   // mounts it while that row is idle — a global `.first()` would read another
   // session's idle mark and never observe `running`.
-  const header = page.locator(P1.sessionHeader).first()
-  const scope = await header.count() > 0 && await header.isVisible().catch(() => false) ? header : page
-  const selector = scope === page ? P0.badge : `${P1.sessionHeader} ${P0.badge}`
+  const headerVisible = await page.locator(`${P1.sessionHeader}:visible`).count().catch(() => 0) > 0
+  const selector = headerVisible ? `${P1.sessionHeader}:visible ${P0.badge}` : P0.badge
   const badge = page.locator(selector).first()
   if (!(await badge.isVisible().catch(() => false))) return null
   return {
@@ -1347,7 +1465,8 @@ async function settleTurn(page, run, { agent, timeout }) {
 async function finishSettlement(page, run, facts) {
   const notice = await readTurnNotice(page).catch(() => '')
   // Only a notice this turn produced is its reason; a stale one from an earlier
-  // capability in the same session would otherwise be reported as the new cause.
+  // turn in the same session (a retried send) would otherwise be reported as the
+  // new cause.
   const fresh = notice.length > 0 && notice !== (run.noticeBaseline ?? '') ? notice : ''
   // A turn the driver had to stop has no page notice of its own; record why it
   // was stopped so the meta is still a reason, not just a missing status.
@@ -1383,28 +1502,91 @@ async function waitForMarker(page, marker, timeout) {
 }
 
 /**
- * Read the assistant row's streamed text, waiting until at least one non-empty
- * delta is visible.
+ * Wait for a stream the driver can actually interrupt.
  *
- * `[data-streaming]` is the assistant markdown root while its turn streams
- * (`AssistantMarkdown.tsx:149`); its text is what the reader sees arriving. An
- * empty row means the model has not emitted anything yet, and stopping there
- * would prove nothing about the interrupted state.
+ * Primary signal: non-empty text under `[data-streaming]`, the assistant markdown
+ * root while its turn streams (`AssistantMarkdown.tsx:149`); empty means the model
+ * has not emitted anything yet, and stopping there would prove nothing. Fallback
+ * for a fixture that answers in one block: the assistant answer row's text plus a
+ * `running` badge (the markdown root can already be settled when a poll runs).
+ * Which signal fired is returned so the meta can record it.
  *
  * @param {import('playwright').Page} page - page.
  * @param {number} timeout - cap in milliseconds.
- * @returns {Promise<string|null>} the visible streamed text, or null when none arrived.
+ * @returns {Promise<{text:string,signal:string}|null>} streamed text and its proof, or null.
  */
-async function readStreamedAssistantText(page, timeout) {
-  const rows = page.locator(`${P1.chatFlow} ${P1.assistantStream}`)
+async function waitForInterruptibleStream(page, timeout) {
+  const rows = page.locator(`${P1.chatFlow} ${P1.assistantStream}:visible`)
   const deadline = Date.now() + timeout
   while (Date.now() < deadline) {
-    const text = await rows.last().innerText().catch(() => '')
-    const normalized = text.replace(/\s+/g, ' ').trim()
-    if (normalized.length > 0) return normalized
+    const text = (await rows.last().innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+    if (text.length > 0) return { text, signal: 'data-streaming' }
+    const badge = await readBadge(page).catch(() => null)
+    if (badge?.status === 'running') {
+      const answer = await readAssistantText(page)
+      if (answer.length > 0) return { text: answer, signal: 'assistant-text+badge-running' }
+    }
     await sleep(page, POLL_MS)
   }
   return null
+}
+
+/**
+ * Read the last visible assistant answer row in the flow.
+ *
+ * This is the fallback proof for a fixture that emits a whole answer in one block:
+ * the markdown root can already be settled when the first poll runs, so the
+ * `[data-streaming]` marker is gone while the answer is on screen.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<string>} normalized assistant text, or ''.
+ */
+async function readAssistantText(page) {
+  const rows = page.locator(`${P1.chatFlow} ${P1.assistantNode}:visible`)
+  const count = await rows.count().catch(() => 0)
+  for (let index = count - 1; index >= 0 && index >= count - 8; index -= 1) {
+    const text = (await rows.nth(index).innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+    if (text.length > 0) return text
+  }
+  return ''
+}
+
+/**
+ * Dump rendered tool rows for a failure message.
+ *
+ * `data-aad-tool` names the call kind and `data-aad-tool-status` its state; an
+ * empty list means the call never reached the UI, while a list without a
+ * `completed` row means it arrived in a status we do not render as completed.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<Array<{tool:string|null,status:string|null,title:string}>>} tool rows.
+ */
+async function readToolRows(page) {
+  return page.evaluate(({ flowSel, toolSel }) => {
+    const flows = Array.from(document.querySelectorAll(flowSel))
+    const flow = flows.find(node => node.getClientRects().length > 0) ?? flows[0]
+    if (flow === undefined) return []
+    // Inside the visible flow, collapsed process groups still carry their cards
+    // (and statuses), which is exactly what the failure diagnosis needs.
+    return Array.from(flow.querySelectorAll(toolSel)).map(node => ({
+      tool: node.getAttribute('data-aad-tool'),
+      status: node.getAttribute('data-aad-tool-status'),
+      title: (node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120),
+    }))
+  }, { flowSel: P1.chatFlow, toolSel: P0.tool }).catch(() => [])
+}
+
+/**
+ * Human-readable one-line summary of `readToolRows` output.
+ *
+ * @param {Array<{tool:string|null,status:string|null,title:string}>} rows - tool rows.
+ * @returns {string} summary for an assertion value.
+ */
+function describeToolRows(rows) {
+  if (rows.length === 0) return 'no [data-aad-tool] rows'
+  const shown = rows.slice(0, 12)
+    .map(row => `${row.tool ?? 'no-kind'}:${row.status ?? 'no-status'}${row.title === '' ? '' : ` (${row.title})`}`)
+  return `${shown.join(', ')}${rows.length > shown.length ? `, … (${String(rows.length)} rows)` : ''}`
 }
 
 /**
@@ -2034,7 +2216,6 @@ async function captureAgentTools(ctx) {
   // offered the assertion is recorded as evidence but cannot fail the capability.
   const planOffered = agent.planTool !== null && agent.planTool !== undefined
   const planVisible = await visible(page, P0.plan)
-  assertions.push(assertion('selector', P0.plan, String(planVisible), planVisible, planOffered))
   if (!planOffered) log.info(`agent.tools: ${agent.id} carries no planTool in the matrix; the plan row is not required`)
   const toolKinds = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'task', 'generic']
   let completed = 0
@@ -2044,7 +2225,16 @@ async function captureAgentTools(ctx) {
     if (count > 0) seen.push(`${kind}:${count}`)
     completed += count
   }
-  assertions.push(assertion('selector', 'completed tool cards', seen.join(',') || 'none', completed > 0))
+  // Diagnosis for the two independent failures this capability can report: the
+  // plan row missing while calls happened (does this vendor map its plan tool to
+  // `todo`?), and no completed call at all (did it never arrive, or arrive with a
+  // status we do not render?). The dump is in the assertion value and in the meta.
+  const toolRows = await readToolRows(page)
+  const toolDump = describeToolRows(toolRows)
+  assertions.push(assertion('selector', `${P0.plan}${planOffered ? ` (planTool=${agent.planTool})` : ''}`,
+    planVisible ? 'present' : `missing; rendered tool rows: ${toolDump}`, planVisible, planOffered))
+  assertions.push(assertion('selector', 'completed tool cards',
+    completed > 0 ? seen.join(',') : `none; rendered tool rows: ${toolDump}`, completed > 0))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.tools ok=${assertions.filter(entry => entry.required !== false).every(entry => entry.ok)}`)
   return {
@@ -2052,6 +2242,9 @@ async function captureAgentTools(ctx) {
     meta: {
       approvals: approvals.answered,
       plan: planOffered ? 'asserted' : `not offered by ${agent.id}`,
+      // Capped so a runaway tool-heavy turn cannot make the meta unbounded; the
+      // assertion value names the total when it truncates.
+      tools: toolRows.slice(0, 40),
     },
   }
 }
@@ -2190,7 +2383,7 @@ async function captureAgentPermission(ctx) {
  * `agent.interrupt`: start a long answer, stop it mid-stream, keep the partial text.
  *
  * @param {object} ctx - capture context.
- * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ * @returns {Promise<{assertions:Assertion[],meta:{interrupt:{signal:string}}>} capture result.
  */
 async function captureAgentInterrupt(ctx) {
   const { page, run, agent, log } = ctx
@@ -2219,16 +2412,25 @@ async function captureAgentInterrupt(ctx) {
       + ` (the send did not land; badge=${state.badge ?? 'none'}, stop=${String(state.stop)}, card=${String(state.card)})`)
   }
   // Do not stop on "the flow grew": the prompt echo and a 20-character threshold
-  // both let the driver click stop before the first delta lands. Wait for the
-  // assistant row's own streamed text (`[data-streaming]`, non-empty), bounded.
+  // both let the driver click stop before the first delta lands. Wait for a real
+  // stream signal (`[data-streaming]` text, or a one-block answer with a running
+  // badge), bounded; click stop only after one of them is visible.
   const streamWait = Math.min(run.timeoutsMs.interruptStart, INTERRUPT_STREAM_WAIT_MS)
-  const partial = await readStreamedAssistantText(page, streamWait)
-  if (partial === null) {
+  const stream = await waitForInterruptibleStream(page, streamWait)
+  if (stream === null) {
     const state = await readBusyState(page)
-    throw new Error(`no streamed assistant text appeared within ${String(Math.round(streamWait / 1000))}s`
+    const answer = await readAssistantText(page)
+    const answerHint = answer.length === 0
+      ? 'no assistant answer row appeared either'
+      : `an assistant answer is present (${String(answer.length)} chars) but the badge is`
+        + ` ${state.badge ?? 'none'}, so there was nothing left to interrupt`
+    throw new Error(`no interruptible stream appeared within ${String(Math.round(streamWait / 1000))}s`
       + ` after the prompt row appeared (promptRow=visible, badge=${state.badge ?? 'none'},`
-      + ` stop=${String(state.stop)}, card=${String(state.card)})`)
+      + ` stop=${String(state.stop)}, card=${String(state.card)}; ${answerHint})`)
   }
+  const partial = stream.text
+  const streamSignal = stream.signal
+  assertions.push(assertion('text', 'stream signal', streamSignal, true, false))
   assertions.push(assertion('text', 'streamed text before stop', `${String(partial.length)} chars`, true))
   const stopped = await clickStop(page)
   assertions.push(assertion('action', 'stop control clicked', String(stopped), stopped))
@@ -2244,7 +2446,7 @@ async function captureAgentInterrupt(ctx) {
   assertions.push(assertion('text', 'stopped marker rendered', String(stoppedMarker), stoppedMarker, false))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.interrupt ok=${assertions.filter(entry => entry.required !== false).every(entry => entry.ok)}`)
-  return { assertions }
+  return { assertions, meta: { interrupt: { signal: streamSignal } } }
 }
 
 /**
@@ -2807,8 +3009,12 @@ async function writeMeta(run, entry, extra) {
     // Whether the plan row was required for this agent (`agent.tools`), and the
     // denial facts that prove the decision reached the daemon (`agent.permission`).
     ...(typeof extra.plan === 'string' ? { plan: extra.plan } : {}),
+    ...(Array.isArray(extra.tools) ? { tools: extra.tools } : {}),
     ...(extra.denial !== null && extra.denial !== undefined && typeof extra.denial === 'object'
       ? { denial: extra.denial }
+      : {}),
+    ...(extra.interrupt !== null && extra.interrupt !== undefined && typeof extra.interrupt === 'object'
+      ? { interrupt: extra.interrupt }
       : {}),
     ok: entry.ok,
     skipped: entry.skipped,
@@ -2857,6 +3063,17 @@ async function phasePage(run, browser, matrix, log) {
 /**
  * Run every agent-scoped capability for one agent, plus the witness page shots.
  *
+ * Every capability gets its **own** fresh session: it starts blank, selects the
+ * preset + this agent's route/model, sends only its own prompt, and is never
+ * reused. Sharing one session (as this phase did before) made a later capability
+ * inherit earlier prompts: when a prompt was sent while the composer still
+ * pointed at the shell model, DSH held it and the external agent later received a
+ * batch, so e.g. the echo stream turn asked for the tools prompt's write
+ * permission. Fresh sessions also make the evidence cleaner (one capability per
+ * conversation) and stop a failed capability from poisoning the next, at the cost
+ * of one preparation pass per capability (and one extra short turn for the two
+ * shots that need a live binding before they can be read).
+ *
  * @param {object} run - run state.
  * @param {import('playwright').Browser} browser - browser.
  * @param {object} matrix - matrix document.
@@ -2866,97 +3083,90 @@ async function phasePage(run, browser, matrix, log) {
  * @returns {Promise<void>} resolves after the agent phase.
  */
 async function phaseAgent(run, browser, matrix, agent, witness, log) {
-  const wanted = AGENT_CAPABILITIES.filter(capability => run.selected(capability) && capability !== 'agent.error')
-  if (wanted.length === 0 && !witness) return
+  const capabilities = [
+    ...AGENT_CAPABILITIES.filter(capability => capability !== 'agent.error' && run.selected(capability)),
+    ...(witness
+      ? ['session.header-agent', 'composer.agent-model'].filter(capability => run.selected(capability))
+      : []),
+  ]
+  if (capabilities.length === 0) return
   const opened = await openApp(browser, run, log)
   run.problems.push(...opened.problems)
   const { page } = opened
-  let modelId = null
+  /**
+   * Write one capability entry (its own PNG + meta), whether it passed or threw.
+   */
+  const call = async (capability, fn, extra = {}) => {
+    await runEntry(run, {
+      capability, agent, page, outDir: run.outDir,
+      file: `${capability}--${agent.id}.png`,
+      required: run.requiredSet.has(capability),
+      extra: { ...extra, matrix },
+    }, fn, log)
+  }
+  /**
+   * One short turn in a fresh session. Only needed where a shot must document a
+   * bound external agent: the header badge is projected after a first step and the
+   * select shot reads that badge.
+   */
+  const shortTurn = async ctx => {
+    await sendPrompt(ctx.page, agent.promptStream, ctx.run)
+    await settleTurn(ctx.page, ctx.run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  }
   try {
-    let prepared
-    try {
-      prepared = await prepareSession(page, run, agent, log)
-    } catch (error) {
-      const message = run.redact(error instanceof Error ? error.message : String(error))
-      const owned = [...wanted.map(capability => `${capability}--${agent.id}.png`)]
-      if (witness) {
-        if (run.selected('session.header-agent')) owned.push(`session.header-agent--${agent.id}.png`)
-        if (run.selected('composer.agent-model')) owned.push(`composer.agent-model--${agent.id}.png`)
-      }
-      for (const file of owned) {
-        const capability = file.split('--')[0]
-        await runEntry(run, {
-          capability, agent, page, outDir: run.outDir,
-          file, required: run.requiredSet.has(capability),
-          extra: { matrix, selectors: { root: P1.conversationView, assert: P0.badge } },
-        }, async () => { throw new Error(message) }, log)
-      }
-      return
-    }
-    modelId = prepared.modelId
-    const base = {
-      agent, page, outDir: run.outDir, modelId,
-      file: '',
-      required: false,
-    }
-    const call = async (capability, fn, extra = {}) => {
-      const file = `${capability}--${agent.id}.png`
-      await runEntry(run, {
-        ...base, capability, file,
-        required: run.requiredSet.has(capability),
-        extra: { ...extra, matrix },
-      }, fn, log)
-    }
-    // `agent.select` is captured *after* the first turn on purpose: the badge only
-    // exists once the Host has opened the external agent (binding is projected by
-    // TurnRegistry after the first step), so a pre-turn select shot could not
-    // prove the agent/model selection in the header.
-    const hasStream = wanted.includes('agent.stream')
-    if (hasStream) {
-      // The stream turn runs once; `agent.select` consumes the binding it
-      // produces, and `agent.stream` consumes its evidence right after.
-      let streamEvidence = null
-      let streamError = null
+    for (let index = 0; index < capabilities.length; index += 1) {
+      const capability = capabilities[index]
+      let prepared
       try {
-        streamEvidence = await runTurnForStream(run, { page, matrix, agent, modelId, log })
+        prepared = await beginCapabilitySession(page, run, agent, log)
       } catch (error) {
-        streamError = run.redact(error instanceof Error ? error.message : String(error))
+        // A preparation failure is not this capability's defect: the page,
+        // Workspace or route publication is broken, so later capabilities cannot
+        // be attempted either. Fail them with that reason instead of spending one
+        // route timeout per capability, and keep the manifest complete.
+        const message = run.redact(error instanceof Error ? error.message : String(error))
+        for (const remaining of capabilities.slice(index)) {
+          const reason = remaining === capability
+            ? message
+            : `not attempted: session preparation failed before ${capability} (${message})`
+          await call(remaining, async () => { throw new Error(reason) })
+        }
+        log.warn(`session preparation for ${capability} failed; later capabilities were not attempted`)
+        return
       }
-      // Both shots consume the one stream turn: attach its settlement (badge
-      // status + failure notice) to each meta so a failed turn says why.
-      const streamTurn = streamEvidence?.turn ?? null
-      const turnExtra = streamTurn === null ? {} : { turn: streamTurn }
-      if (wanted.includes('agent.select')) await call('agent.select', captureAgentSelect, turnExtra)
-      if (streamEvidence !== null) {
+      const extra = { modelId: prepared.modelId }
+      if (capability === 'agent.select') {
+        await call('agent.select', async ctx => {
+          // The badge exists only after the Host opened the external agent, so this
+          // session runs one short turn before the picker/header shot is taken.
+          await shortTurn(ctx)
+          return captureAgentSelect(ctx)
+        }, extra)
+      } else if (capability === 'agent.stream') {
         await call('agent.stream', async ctx => {
+          const evidence = await runTurnForStream(run, {
+            page: ctx.page, matrix, agent, modelId: prepared.modelId, log,
+          })
           await capture(ctx.page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-          return { assertions: streamEvidence.assertions, meta: turnExtra }
-        }, turnExtra)
-      } else {
-        await call('agent.stream', async () => { throw new Error(streamError ?? 'the stream turn failed') })
-      }
-    } else if (wanted.includes('agent.select')) {
-      await call('agent.select', captureAgentSelect)
-    }
-    if (wanted.includes('agent.tools')) await call('agent.tools', captureAgentTools)
-    if (wanted.includes('agent.permission')) await call('agent.permission', captureAgentPermission)
-    if (wanted.includes('agent.interrupt')) await call('agent.interrupt', captureAgentInterrupt)
-    if (witness) {
-      if (run.selected('session.header-agent')) {
-        await runEntry(run, {
-          capability: 'session.header-agent', agent, page, outDir: run.outDir, modelId,
-          file: `session.header-agent--${agent.id}.png`,
-          required: run.requiredSet.has('session.header-agent'),
-          extra: { pageLevel: true, selectors: { root: P1.sessionHeader, assert: P0.badge } },
-        }, captureSessionHeader, log)
-      }
-      if (run.selected('composer.agent-model')) {
-        await runEntry(run, {
-          capability: 'composer.agent-model', agent, page, outDir: run.outDir, modelId,
-          file: `composer.agent-model--${agent.id}.png`,
-          required: run.requiredSet.has('composer.agent-model'),
-          extra: { pageLevel: true, selectors: { root: P1.inputModel, assert: `${P2.modelOption}:has([data-provider-id])` } },
-        }, captureComposerModel, log)
+          return { assertions: evidence.assertions, meta: { turn: evidence.turn } }
+        }, extra)
+      } else if (capability === 'agent.tools') {
+        await call('agent.tools', captureAgentTools, extra)
+      } else if (capability === 'agent.permission') {
+        await call('agent.permission', captureAgentPermission, extra)
+      } else if (capability === 'agent.interrupt') {
+        await call('agent.interrupt', captureAgentInterrupt, extra)
+      } else if (capability === 'session.header-agent') {
+        await call(capability, async ctx => {
+          await shortTurn(ctx)
+          return captureSessionHeader(ctx)
+        }, { ...extra, pageLevel: true, selectors: { root: P1.sessionHeader, assert: P0.badge } })
+      } else if (capability === 'composer.agent-model') {
+        await call(capability, captureComposerModel, {
+          ...extra,
+          pageLevel: true,
+          selectors: { root: P1.inputModel, assert: `${P2.modelOption}:has([data-provider-id])` },
+        })
       }
     }
   } finally {
@@ -2967,8 +3177,9 @@ async function phaseAgent(run, browser, matrix, agent, witness, log) {
 /**
  * Run the stream turn and return its assertions without writing the entry yet.
  *
- * WHY split: `agent.select` needs the post-turn badge, while `agent.stream` owns
- * the turn evidence. The turn therefore runs once and both captures consume it.
+ * The assertions are returned (not written) so `agent.stream` can take its shot and
+ * attach the turn facts itself; no other capture consumes this turn, because every
+ * capability now runs in its own session.
  *
  * @param {object} run - run state.
  * @param {object} ctx - page/agent/matrix/model/log.
@@ -3054,10 +3265,9 @@ async function phaseErrors(run, browser, matrix, log) {
           selectors: { root: P1.chatFlow, assert: `${P0.notice}[data-aad-notice-level="error"]` },
         },
       }, async ctx => {
-        // A prompt needs a fresh blank session bound to this agent's route; the
-        // previous agent's session may still be open in this context.
-        await startNewSession(page, run, log)
-        await prepareSession(page, run, agent, log)
+        // One fresh session for this agent's error evidence; the same helper as the
+        // capability phase also refuses a carried-over conversation.
+        await beginCapabilitySession(page, run, agent, log)
         return captureAgentError(ctx)
       }, log)
       captured.push(agent)

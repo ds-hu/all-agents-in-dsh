@@ -87,6 +87,8 @@ export const P0 = {
   settings: '[data-aad-settings]',
   /** Connection indicator inside the config page (`data-aad-connected`). */
   connection: '[data-aad-connection]',
+  /** Every synthetic external tool card, whatever its kind. */
+  tool: '[data-aad-tool]',
   /**
    * One synthetic external tool card.
    * @param kind - shell|read|edit|write|search|fetch|task|generic.
@@ -117,6 +119,14 @@ export const P1 = {
    * assistant row exists; the text inside is the streamed delta.
    */
   assistantStream: '[data-streaming]',
+  /**
+   * One assistant answer row in the conversation flow (`ChatNodeSeat.tsx:161`
+   * writes `data-chat-flow-kind` from the node's discriminant). Used only when the
+   * one-block fixture settles `[data-streaming]` before a poll can see it.
+   */
+  assistantNode: '[data-chat-flow-kind="assistant-step"]',
+  /** Any rendered conversation node; used to prove a session is still blank. */
+  chatFlowItem: '[data-chat-flow-kind]',
   /** Native model picker seat (`ModelSelect` registers this slot). */
   inputModel: '[data-slot="conversation.input.model"]',
   /** Session header. */
