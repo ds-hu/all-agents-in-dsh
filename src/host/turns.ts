@@ -903,7 +903,11 @@ export class TurnRegistry {
     model: string
     reasoningEffort?: string
   }): Promise<PaseoAgentHandle> {
-    const recorded = this.env.sink.lastBinding(session.sessionId)?.paseoAgentId
+    const recordedBinding = this.env.sink.lastBinding(session.sessionId)
+    // Only a binding of the *same* agent may be resumed: attaching Codex's agent
+    // to a Session the person switched to Claude would label one process with the
+    // other's name and send Claude's models to Codex.
+    const recorded = recordedBinding?.agentKind === input.agentKind ? recordedBinding.paseoAgentId : undefined
     if (recorded !== undefined) {
       const attached = await this.env.link.attachAgent(recorded).catch(() => undefined)
       if (attached !== undefined) {
