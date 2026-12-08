@@ -550,20 +550,29 @@ jobs:
           const { join } = require('node:path')
           const { pathToFileURL } = require('node:url')
           const dir = process.argv[2]
-          const entries = ['all-agents-in-dsh', 'all-agents-in-dsh/preset', 'all-agents-in-dsh/client']
+          // The browser half is a `__ModuleLoader__` bundle: importing it in node is
+          // *expected* to touch `window`, so it is resolved and read instead of run.
+          const hostEntries = ['all-agents-in-dsh', 'all-agents-in-dsh/preset']
           void (async () => {
-            for (const entry of entries) {
+            for (const entry of hostEntries) {
               try {
                 const resolved = require.resolve(entry, { paths: [dir] })
-                // The Host half is ESM, the client half is a CJS loader bundle: import
-                // both through the same path the loader uses and report what loaded.
-                const loaded = entry.endsWith('/client') ? require(resolved) : await import(pathToFileURL(resolved).href)
+                const loaded = await import(pathToFileURL(resolved).href)
                 const keys = Object.keys(loaded).slice(0, 12)
                 console.log(`ok   ${entry} -> ${resolved} (${keys.join(', ') || 'no named exports'})`)
               } catch (error) {
                 console.error(`FAIL ${entry}: ${String(error?.stack ?? error)}`)
                 process.exitCode = 1
               }
+            }
+            try {
+              const client = require.resolve('all-agents-in-dsh/client', { paths: [dir] })
+              const text = require('node:fs').readFileSync(client, 'utf8')
+              if (!text.includes('__ModuleLoader__')) throw new Error('the client bundle does not register with __ModuleLoader__')
+              console.log(`ok   all-agents-in-dsh/client -> ${client} (${text.length} bytes of loader bundle)`)
+            } catch (error) {
+              console.error(`FAIL all-agents-in-dsh/client: ${String(error?.stack ?? error)}`)
+              process.exitCode = 1
             }
           })()
           NODE
