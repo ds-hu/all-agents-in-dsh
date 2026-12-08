@@ -1,0 +1,220 @@
+# Publish: the only workflow allowed to write to the npm registry or create a Release.
+#
+# Triggers:
+#   - push tags v*      : release a tag (`v0.1.0` must match `package.json.version`)
+#   - workflow_dispatch : rehearsal; `dry-run` defaults to true, so the usual manual
+#                         run is `npm publish --dry-run` plus the tarball assertion
+#                         (`gh workflow run publish.yml` or `-f dry-run=false` to ship)
+#
+# This workflow never modifies the tag. When NPM_TOKEN is absent it skips the
+# publish with a warning and a summary line instead of failing the tag run: a
+# missing secret is an operator mistake, not a broken release commit.
+#
+# Real-agent behaviour is not verified here — that is acceptance.yml's job, and it
+# is deliberately not a required check.
+name: publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Rehearse only: assert the tarball and run `npm publish --dry-run`'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # the GitHub Release, not repository contents
+  id-token: write # unused while --provenance=false; harmless and required if that flips
+
+# One publisher per ref; never cancel a half-finished release.
+concurrency:
+  group: "aaid-publish-${{ github.ref }}"
+  cancel-in-progress: false
+
+env:
+  TZ: UTC
+  LANG: C.UTF-8
+  AAID_NPM_REGISTRY: 'https://registry.npmjs.org'
+  # A tag push always publishes for real; a manual dispatch follows the input.
+  AAID_DRY_RUN: ${{ github.event_name == 'push' && 'false' || inputs['dry-run'] == true }}
+
+jobs:
+  publish:
+    name: verify → publish → release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AAID_TARBALL_DIR: ${{ runner.temp }}/aaid-publish
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # `gh release create --generate-notes` needs history and tags
+
+      - name: Use Node.js 22.22.1
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.1
+          cache: npm
+          registry-url: ${{ env.AAID_NPM_REGISTRY }}
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # `npm run verify` is the repository's own gate (build + unit tests); it is the
+      # only script called here, so this workflow cannot drift from ci.yml's meaning.
+      - name: Verify (build + tests)
+        run: npm run verify
+
+      # Same assertion as ci.yml: the tarball must carry every runtime file the Loader
+      # reads. Keep the list identical to .github/workflows/ci.yml lines 61-76.
+      - name: Verify the published tarball carries the runtime files
+        run: |
+          set -euo pipefail
+          npm pack --dry-run --json --ignore-scripts > /tmp/pack.json
+          node - <<'EOF'
+          const fs = require('node:fs')
+          const [pack] = JSON.parse(fs.readFileSync('/tmp/pack.json', 'utf8'))
+          const files = new Set(pack.files.map((entry) => entry.path))
+          const required = [
+            'package.json',
+            'lib/index.js',
+            'lib/client.js',
+            'lib/preset/index.js',
+            'cordis.patch.yml',
+            'presets/aaid.patch.yml',
+            'locale/en.json',
+            'locale/zh.json',
+            'docs/DETAIL.md',
+            'docs/DETAIL.zh.md',
+            'docs/preview.svg',
+            'icon.svg',
+            'LICENSE',
+            'NOTICE',
+          ]
+          const missing = required.filter((path) => !files.has(path))
+          if (missing.length > 0) {
+            console.error(`tarball is missing: ${missing.join(', ')}`)
+            process.exit(1)
+          }
+          console.log(`tarball ok: ${pack.files.length} files, ${pack.size} bytes`)
+          EOF
+
+      - name: Check the tag matches the package version
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error title=tag-mismatch::tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}; refusing to publish a mismatched artifact"
+            exit 1
+          fi
+          echo "tag ${GITHUB_REF_NAME} matches package version ${VERSION}"
+
+      - name: Decide whether to publish
+        id: gate
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$AAID_DRY_RUN" = "true" ]; then
+            echo "mode=dry-run" >> "$GITHUB_OUTPUT"
+            echo "::notice title=dry-run::rehearsal only: the tarball is asserted and \`npm publish --dry-run\` runs; nothing is published and no Release is created"
+            exit 0
+          fi
+          if [ -z "${NPM_TOKEN:-}" ]; then
+            echo "mode=skipped" >> "$GITHUB_OUTPUT"
+            echo "::warning title=missing-npm-token::NPM_TOKEN is not configured; skipping npm publish and the Release. The tag is left untouched — configure the secret, then re-run this workflow."
+            exit 0
+          fi
+          echo "mode=release" >> "$GITHUB_OUTPUT"
+          echo "version ${VERSION} will be published to $AAID_NPM_REGISTRY"
+
+      - name: Pack the artifact
+        run: |
+          set -euo pipefail
+          mkdir -p "$AAID_TARBALL_DIR"
+          npm pack --pack-destination "$AAID_TARBALL_DIR"
+          ls -l "$AAID_TARBALL_DIR"
+
+      - name: Rehearse the publish (no registry write)
+        if: steps.gate.outputs.mode == 'dry-run'
+        run: |
+          set -euo pipefail
+          npm publish --dry-run --access public --provenance=false
+          echo "dry run complete: version ${{ steps.gate.outputs.version }} was not published"
+
+      - name: Publish to npm
+        if: steps.gate.outputs.mode == 'release'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          npm publish --access public --provenance=false
+          echo "published ${{ steps.gate.outputs.version }} to $AAID_NPM_REGISTRY"
+
+      - name: Create the GitHub Release and attach the tarball
+        if: steps.gate.outputs.mode == 'release' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::warning title=release-exists::a Release for $TAG already exists; uploading the tarball to it"
+            gh release upload "$TAG" "$AAID_TARBALL_DIR"/*.tgz --clobber
+            exit 0
+          fi
+          gh release create "$TAG" "$AAID_TARBALL_DIR"/*.tgz \
+            --title "$TAG" \
+            --generate-notes \
+            --notes "Published to npm as \`all-agents-in-dsh@${{ steps.gate.outputs.version }}\`.
+
+          Acceptance evidence (screenshots of DSH's native UI on real instances) lives in \`docs/ACCEPTANCE.md\`; \`acceptance.yml\` is not a required check and never blocks a release."
+
+      - name: Summarise the outcome
+        if: always()
+        run: |
+          set -euo pipefail
+          MODE="${{ steps.gate.outputs.mode }}"
+          VERSION="${{ steps.gate.outputs.version }}"
+          {
+            echo "## AAID publish"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| version | \`${VERSION:-unknown}\` |"
+            echo "| ref | \`${GITHUB_REF_NAME}\` (${GITHUB_REF_TYPE:-branch}) |"
+            echo "| mode | \`${MODE:-unknown}\` |"
+            echo "| registry | \`$AAID_NPM_REGISTRY\` |"
+            echo ""
+            case "${MODE}" in
+              release)
+                echo "Published \`${VERSION}\` and $( [ "${GITHUB_REF_TYPE}" = "tag" ] && echo "created the GitHub Release" || echo "did not create a Release (not a tag run)" )."
+                ;;
+              dry-run)
+                echo "Rehearsal only: the tarball was asserted and \`npm publish --dry-run\` ran. Nothing was published and no Release was created. Re-run with \`-f dry-run=false\` to ship."
+                ;;
+              skipped)
+                echo "**Skipped**: \`NPM_TOKEN\` is not configured. The tag is untouched. Add the secret and re-run this workflow."
+                ;;
+              *)
+                echo "The publish gate did not run; inspect the earlier failed step."
+                ;;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the packed artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aaid-npm-tarball
+          path: ${{ runner.temp }}/aaid-publish
+          if-no-files-found: warn
+          retention-days: 14
