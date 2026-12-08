@@ -268,10 +268,10 @@ Beyond the PNG, each shot needs `.meta/<same name>.json` and the run needs `imag
     { "id": "echo",   "provider": "echo",   "label": "Echo (AAID)", "planTool": "plan" }
   ],
   "agentCapabilities": ["agent.select", "agent.stream", "agent.tools", "agent.permission", "agent.interrupt", "agent.error"],
-  "pageCapabilities": ["settings.enable-agent", "session.header-agent", "composer.agent-model", "dashboard.sidebar-agent", "install.card"],
+  "pageCapabilities": ["settings.enable-agent", "session.header-agent", "composer.agent-model", "composer.inherit-agent", "dashboard.sidebar-agent", "install.card"],
   "required": {
     "agents": ["codex", "claude", "echo"],
-    "pageCapabilities": ["settings.enable-agent", "session.header-agent", "composer.agent-model", "dashboard.sidebar-agent"]
+    "pageCapabilities": ["settings.enable-agent", "session.header-agent", "composer.agent-model", "composer.inherit-agent", "dashboard.sidebar-agent"]
   },
   "viewport": { "width": 1440, "height": 900, "deviceScaleFactor": 2 }
 }

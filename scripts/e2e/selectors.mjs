@@ -352,6 +352,25 @@ export const NOTES = {
   modelRows:
     'Model rows carry data-provider-id / data-model-id on the label span, and the selected row has '
     + 'aria-checked="true" — these are DSH-owned attributes, used only as P1 assertions, never as the P0 contract.',
+  composerTyping:
+    'The composer editor is Lexical (DraftEditor.tsx → ComposerContentEditable.tsx: setRootElement + '
+    + 'setEditable; runtime.ts registers @lexical/plain-text). Its draft is committed from the browser\'s '
+    + 'own beforeinput/input sequence, so the driver types with real key events (locator.pressSequentially, '
+    + 'chunked). A protocol-level insertText (Playwright keyboard.insertText) did not commit in CI — every '
+    + 'send failed with draft=empty — and is kept only as a fallback for an empty draft.',
+  agentIdentity:
+    'The composer\'s model chip names a MODEL only (the CI gateway model, e.g. DeepSeek-V4.1-Flash); the '
+    + 'agent is the session-header badge [data-aad-badge][data-aad-agent], which the Host projects only '
+    + 'once a step has published the binding. A blank prepared session therefore has no badge; the driver '
+    + 'records header=absent instead of treating the chip as agent evidence. Route identity before that '
+    + 'step is the model picker\'s data-provider-id (aaid-<kind>).',
+  inheritance:
+    'A blank Session whose preset is aaid inherits the last AAID provider/model pair from '
+    + 'localStorage[all-agents-in-dsh:last-selection] ({provider, model}); the browser half writes it from '
+    + 'a session-list observer (src/client/inherit-selection.ts), so it appears asynchronously after a '
+    + 'turn settles. The driver clears the slot before the teaching turn, then polls the second blank '
+    + 'session\'s model chip (≤15 s) without opening the picker; the picker is opened only afterwards to '
+    + 'count the enabled routes (inheritance is a default, not a lock).',
   providerIds:
     'Paseo provider ids stay codex/claude/echo. providerRouteFor() derives "aaid-<kind>"; writing aaid-* '
     + 'into agents.providers would produce aaid-aaid-codex and break enabledAgents + the docs.',

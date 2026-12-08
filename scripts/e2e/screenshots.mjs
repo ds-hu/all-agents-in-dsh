@@ -145,7 +145,8 @@ const AGENT_CAPABILITIES = [
 
 /** Page-level capability ids. */
 const PAGE_CAPABILITIES = [
-  'settings.enable-agent', 'session.header-agent', 'composer.agent-model', 'dashboard.sidebar-agent', 'install.card',
+  'settings.enable-agent', 'session.header-agent', 'composer.agent-model', 'composer.inherit-agent',
+  'dashboard.sidebar-agent', 'install.card',
 ]
 
 // ---------------------------------------------------------------------------
@@ -223,6 +224,11 @@ function normalizeChip(text) {
   return String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
+/** Collapse whitespace so a draft, header or prompt compares as one line. */
+function collapseText(text) {
+  return String(text ?? '').replace(/\s+/g, ' ').trim()
+}
+
 /**
  * The visible composer capsule.
  *
@@ -274,6 +280,40 @@ function describeChips(chips) {
   return `workspace=${quotedChip(chips.workspace)}, preset=${quotedChip(chips.preset)}, model=${quotedChip(model)}`
 }
 
+/**
+ * Read the session-header agent pill.
+ *
+ * The composer's model chip names a **model** (the gateway model here, e.g.
+ * "DeepSeek-V4.1-Flash"), never the agent: the agent is this header badge, which
+ * the plugin mounts once a Host step has published the binding. A blank prepared
+ * session therefore has no badge yet; reporting that explicitly keeps the chip
+ * from silently standing in for an agent identity the page has not declared.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{present:boolean,agent:string|null,model:string|null,title:string|null,text:string}>} header facts.
+ */
+async function readSessionAgentHeader(page) {
+  const header = page.locator(`${P1.sessionHeader}:visible`).first()
+  const headerVisible = await header.isVisible().catch(() => false)
+  const text = headerVisible ? collapseText(await header.innerText().catch(() => '')) : ''
+  if (!headerVisible) return { present: false, agent: null, model: null, title: null, text }
+  const badge = header.locator(P0.badge).first()
+  if (!(await badge.isVisible().catch(() => false))) return { present: false, agent: null, model: null, title: null, text }
+  return {
+    present: true,
+    agent: await badge.getAttribute('data-aad-agent').catch(() => null),
+    model: await badge.getAttribute('data-aad-model').catch(() => null),
+    title: await badge.getAttribute('title').catch(() => null),
+    text: collapseText(await badge.innerText().catch(() => '')),
+  }
+}
+
+/** Render the header evidence as one failure fragment. */
+function describeHeader(header) {
+  if (!header.present) return 'header=absent (the agent badge is projected only after the first step)'
+  return `header agent=${quotedChip(header.agent)}, model=${quotedChip(header.model)}`
+}
+
 /** Whether a workspace chip label names the run's configured workspace. */
 function workspaceMatches(label, workspace) {
   if (label === null || label === '') return false
@@ -283,13 +323,62 @@ function workspaceMatches(label, workspace) {
   return shown.includes(expected.toLowerCase()) || label.includes(workspace)
 }
 
-/** Whether the model chip names the model selected for this session. */
+/**
+ * Whether the model chip names the model selected for this session.
+ *
+ * The chip caption is a model display name; the agent is deliberately not
+ * encoded there (see {@link readSessionAgentHeader}). A thinking option appends
+ * its own label to the caption ("… High"), so a chip that contains the selected
+ * name — or is a shorter part of it — matches.
+ *
+ * @param {object} chips - composer chips from {@link readComposerChips}.
+ * @param {string} expected - selected model label (or the model id).
+ * @returns {boolean} whether any chip field names it.
+ */
 function modelChipMatches(chips, expected) {
   const wanted = normalizeChip(expected)
   if (wanted === '') return false
   return [chips.model, chips.modelTitle, chips.modelAria]
     .map(value => normalizeChip(value))
     .some(value => value !== '' && (value.includes(wanted) || wanted.includes(value)))
+}
+
+/**
+ * A model chip caption with a trailing thinking-effort word removed.
+ *
+ * The chip names the model and appends the route's thinking option (`… High`), and
+ * inheritance restores the provider/model pair but not an effort choice, so two
+ * sessions on the same model can differ only by that trailing word.
+ *
+ * @param {string|null|undefined} label - chip caption or model id.
+ * @returns {string} comparable model name (normalized, lower case).
+ */
+function modelNameOf(label) {
+  const normalized = normalizeChip(label)
+  const words = normalized.split(' ')
+  if (words.length > 1 && new Set(['high', 'medium', 'low', 'minimal', '高', '中', '低']).has(words[words.length - 1])) {
+    return words.slice(0, -1).join(' ')
+  }
+  return normalized
+}
+
+/**
+ * Whether two composer chips name the same model.
+ *
+ * Exact after the effort suffix is stripped — unlike {@link modelChipMatches},
+ * which tolerates bidirectional containment for a label the driver selected
+ * itself. Inheritance has to distinguish the inherited AAID model from a shell
+ * default whose name may be a prefix of it (`DeepSeek-V4.1` vs
+ * `DeepSeek-V4.1-Flash`), so a shorter shell label must not count as a match.
+ *
+ * @param {object} chips - composer chips to test.
+ * @param {object} expectedChips - the session whose model must be inherited.
+ * @returns {boolean} whether both name the same model.
+ */
+function sameModelChip(chips, expectedChips) {
+  const actual = modelNameOf(chips.model ?? chips.modelTitle ?? chips.modelAria)
+  const expected = modelNameOf(expectedChips.model ?? expectedChips.modelTitle ?? expectedChips.modelAria)
+  return actual !== '' && actual === expected
 }
 
 /**
@@ -499,6 +588,39 @@ const PRESET_SETTLE_MS = 45_000
 
 /** Bound on the model chip settling after a pick; the seat closes only on a Host commit. */
 const MODEL_SETTLE_MS = 20_000
+
+/**
+ * Longest prompt chunk handed to one `pressSequentially` call.
+ *
+ * The composer's editor is Lexical, so typing is one real key sequence per
+ * character; a bounded chunk keeps a single call from sitting on thousands of
+ * protocol events while still letting the test type long prompts.
+ */
+const TYPE_CHUNK_CHARS = 160
+
+/**
+ * How long the draft may take to appear after real key events.
+ *
+ * Lexical reconciles on its own update cycle, so the DOM draft can trail the last
+ * key by a frame or two; the driver polls this long before concluding the text
+ * never arrived.
+ */
+const TYPE_SETTLE_MS = 4_000
+
+/**
+ * Bound on the browser applying an inherited selection to a new blank Session.
+ *
+ * The client writes the remembered pair when the first turn settles and applies it
+ * from a session-list observer, so the composer chip updates asynchronously after
+ * the second session's preset commits.
+ */
+const INHERIT_CHIP_WAIT_MS = 15_000
+
+/** Bound on the client writing the remembered provider/model pair after the first turn. */
+const INHERIT_STORAGE_WAIT_MS = 20_000
+
+/** Where the client remembers the last AAID provider/model pair (`src/shared/inherit-selection.ts`). */
+const INHERIT_STORAGE_KEY = 'all-agents-in-dsh:last-selection'
 
 /**
  * Text of the last plugin error notice, as durable turn-failure evidence.
@@ -1314,7 +1436,7 @@ async function workspaceIsChosen(page, run) {
  * @param {object} run - run settings (url, workspace, matrix, timeouts).
  * @param {{id:string,provider:string,label:string}} agent - matrix agent.
  * @param {{warn:Function,info:Function}} log - logger.
- * @returns {Promise<{modelId:string|null,modelLabel:string,chips:object,presetOk:boolean,workspaceOk:boolean}>} selection facts.
+ * @returns {Promise<{modelId:string|null,modelLabel:string,chips:object,header:object,presetOk:boolean,workspaceOk:boolean}>} selection facts.
  */
 async function prepareSession(page, run, agent, log) {
   await dismissFirstRun(page, page.context(), log)
@@ -1356,14 +1478,24 @@ async function prepareSession(page, run, agent, log) {
   // preset recomposition must fail here — before a prompt can be typed.
   run.sessionFacts = {
     agent: agent.id,
+    route: `aaid-${attrValue(agent.provider)}`,
     workspace: workspaceBasename(run.workspace),
     preset: PRESET_NAME,
     model: selection.modelLabel,
+    modelId: selection.modelId,
   }
-  const chips = await assertComposerPrepared(page, run, selection.modelLabel)
-  run.sessionFacts.chips = chips
-  log.info(`session ready: ${describeChips(chips)}`)
-  return { modelId: selection.modelId, modelLabel: selection.modelLabel, chips, presetOk, workspaceOk }
+  const prepared = await assertComposerPrepared(page, run, selection.modelLabel)
+  run.sessionFacts.chips = prepared.chips
+  run.sessionFacts.header = prepared.header
+  log.info(`session ready: ${describeChips(prepared.chips)}; ${describeHeader(prepared.header)}`)
+  return {
+    modelId: selection.modelId,
+    modelLabel: selection.modelLabel,
+    chips: prepared.chips,
+    header: prepared.header,
+    presetOk,
+    workspaceOk,
+  }
 }
 
 /**
@@ -1375,13 +1507,21 @@ async function prepareSession(page, run, agent, log) {
  * sending turns that into a named setup failure, and its message carries every
  * chip value so the next run says which one regressed.
  *
+ * The agent is checked from the session header, not from the model chip: the chip
+ * only carries a model name, and a blank session's header badge may legitimately
+ * be absent before its first step. When the badge is present it must name the
+ * matrix agent; when it is absent the check records that instead of passing the
+ * chip off as agent evidence.
+ *
  * @param {import('playwright').Page} page - page.
- * @param {{workspace:string}} run - run settings (`workspace` is the configured path).
+ * @param {object} run - run settings (`workspace` is the configured path; `sessionFacts.agent` the matrix agent).
  * @param {string} expectedModel - model label selected for this session.
- * @returns {Promise<object>} the chips that satisfied the check.
+ * @returns {Promise<{chips:object,header:object}>} the evidence that satisfied the check.
  */
 async function assertComposerPrepared(page, run, expectedModel) {
   const chips = await readComposerChips(page)
+  const header = await readSessionAgentHeader(page)
+  const expectedAgent = run.sessionFacts?.agent
   const problems = []
   if (!workspaceMatches(chips.workspace, run.workspace)) {
     problems.push(`the workspace chip does not name "${workspaceBasename(run.workspace)}"`)
@@ -1392,11 +1532,16 @@ async function assertComposerPrepared(page, run, expectedModel) {
   if (!modelChipMatches(chips, expectedModel)) {
     problems.push(`the model chip is not "${expectedModel}"`)
   }
-  if (problems.length > 0) {
-    throw new Error(`session setup: the visible composer is not the prepared session (${describeChips(chips)})`
-      + `; ${problems.join('; ')}; expected model "${expectedModel}"`)
+  if (header.present && expectedAgent !== undefined && header.agent !== expectedAgent) {
+    problems.push(`the session header names agent ${quotedChip(header.agent)}, not ${quotedChip(expectedAgent)}`)
   }
-  return chips
+  if (problems.length > 0) {
+    throw new Error(`session setup: the visible composer is not the prepared session`
+      + ` (${describeChips(chips)}; ${describeHeader(header)})`
+      + `; ${problems.join('; ')}; expected model "${expectedModel}"`
+      + `${expectedAgent === undefined ? '' : `, expected agent "${expectedAgent}"`}`)
+  }
+  return { chips, header }
 }
 
 /**
@@ -1560,16 +1705,113 @@ async function closeModelMenu(page) {
 // Composer, badge, turn settlement and text assertions
 // ---------------------------------------------------------------------------
 
+/** Read the composer draft as one normalized line. */
+async function readDraft(editor) {
+  return collapseText(await editor.innerText().catch(() => ''))
+}
+
+/** Whether the draft holds exactly this prompt (the editor stores plain text). */
+function draftHolds(draft, prompt) {
+  return collapseText(draft) === collapseText(prompt)
+}
+
+/**
+ * Poll the editor until its draft holds the prompt.
+ *
+ * Lexical reconciles its DOM on its own update cycle, so the draft can trail the
+ * last key event by a frame or two; reading immediately after typing races it.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {import('playwright').Locator} editor - the composer's contenteditable.
+ * @param {string} prompt - text the draft should hold.
+ * @param {number} timeoutMs - bound.
+ * @returns {Promise<{ok:boolean,draft:string}>} the settled draft.
+ */
+async function waitForDraft(page, editor, prompt, timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  let draft = await readDraft(editor)
+  while (Date.now() < deadline && !draftHolds(draft, prompt)) {
+    await sleep(page, 100)
+    draft = await readDraft(editor)
+  }
+  return { ok: draftHolds(draft, prompt), draft }
+}
+
+/**
+ * Clear the editor draft with select-all + backspace, verifying it emptied.
+ *
+ * Only used *before* typing: a draft restored by a failed send is this prompt and
+ * is resubmitted untouched, and nothing is ever cleared after a submit.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {import('playwright').Locator} editor - the composer's contenteditable.
+ * @returns {Promise<{cleared:boolean,draft:string}>} whether the editor is empty now.
+ */
+async function clearDraft(page, editor) {
+  await editor.focus().catch(() => undefined)
+  let draft = await readDraft(editor)
+  for (let attempt = 0; attempt < 2 && draft !== ''; attempt += 1) {
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    draft = await readDraft(editor)
+  }
+  return { cleared: draft === '', draft }
+}
+
+/**
+ * Type the prompt into the focused editor with real key events.
+ *
+ * WHY real keys: the composer is a Lexical editor (`DraftEditor` →
+ * `ComposerContentEditable`, `registerPlainText`), whose draft is committed from
+ * the browser's own `beforeinput`/`input` sequence. The protocol-level
+ * `insertText` inserts a synthetic input event that this editor did not commit in
+ * CI (a whole run failed with "draft=empty" on every send), while a real key
+ * sequence is exactly what a person produces — and what the repository's own
+ * DSH e2e precedent (`ref/dsh-ntr/tests/e2e/real-dsh.mjs:432`) types with.
+ *
+ * A prompt is typed in bounded chunks; an embedded newline goes through
+ * Shift+Enter because plain Enter submits the draft.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {import('playwright').Locator} editor - the composer's contenteditable.
+ * @param {string} prompt - text to type.
+ * @returns {Promise<number>} how many chunks were typed.
+ */
+async function typeDraft(page, editor, prompt) {
+  await editor.click()
+  let chunks = 0
+  const lines = String(prompt).split('\n')
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index > 0) {
+      await page.keyboard.press('Shift+Enter')
+      chunks += 1
+    }
+    const line = lines[index]
+    for (let start = 0; start < line.length; start += TYPE_CHUNK_CHARS) {
+      await editor.pressSequentially(line.slice(start, start + TYPE_CHUNK_CHARS))
+      chunks += 1
+    }
+  }
+  return chunks
+}
+
+/** Put the prompt into the focused editor with the protocol-level insert (fallback only). */
+async function insertDraftFallback(page, editor, prompt) {
+  await editor.focus().catch(() => undefined)
+  await page.keyboard.insertText(prompt)
+}
+
 /**
  * Send one prompt and prove it landed by finding its own user row.
  *
  * Recipe verified against DSH 0.2.2-rc.5: `InputBar.tsx` owns the
- * `[data-composer-card]` and its `contenteditable`; the primary control's
- * accessible name is `t('input.send')` (zh "发送消息") and it is disabled for an
- * empty draft. In the empty-state (hero) layout that round arrow is the working
- * submit path, so the driver clicks it and only falls back to Enter when it is
- * absent or still disabled. The echo is the human row carrying this prompt's own
- * head, not "any new row": a queued or misdirected prompt must not pass.
+ * `[data-composer-card]`; its editor is Lexical, so the text is typed with real
+ * key events (`pressSequentially`, chunked), and the primary control's accessible
+ * name is `t('input.send')` (zh "发送消息"), disabled for an empty draft. In the
+ * empty-state (hero) layout that round arrow is the working submit path, so the
+ * driver clicks it and only falls back to Enter when it is absent or stays
+ * disabled. The echo is the human row carrying this prompt's own head, not "any
+ * new row": a queued or misdirected prompt must not pass.
  *
  * One silently lost send per capability turned an earlier run into 14 identical
  * failures, so a send that produces no row is retried once (re-typing only when
@@ -1591,7 +1833,6 @@ async function sendPrompt(page, prompt, run) {
   // this turn's failure from an older one in the same session.
   run.noticeBaseline = await readTurnNotice(page).catch(() => '')
   const expectedModel = run.sessionFacts?.model
-  const head = normalizeEcho(prompt).slice(0, 40)
   let lastSubmit = 'none'
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     // Re-assert immediately before sending: this is where a session that was
@@ -1609,19 +1850,41 @@ async function sendPrompt(page, prompt, run) {
       throw new Error(`the composer could not accept the prompt (attempt=${String(attempt)},`
         + ` phase=${phase ?? 'unknown'}, ${describeChips(await readComposerChips(page))})`)
     }
-    await editor.click()
-    const current = (await editor.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
-    if (!normalizeEcho(current).includes(head)) {
-      // Replace a leftover draft only when it is not this prompt. A failed send's
-      // restored draft (the same prompt) is resubmitted, never cleared.
-      await page.keyboard.press('ControlOrMeta+A')
-      await page.keyboard.press('Backspace')
-      await page.keyboard.insertText(prompt)
-      const typed = (await editor.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
-      if (!normalizeEcho(typed).includes(head)) {
-        throw new Error('the prompt text never reached the composer'
-          + ` (draft=${typed === '' ? 'empty' : `"${typed.slice(0, 120)}"`}`
+    await editor.click().catch(() => undefined)
+    const draft = await readDraft(editor)
+    if (!draftHolds(draft, prompt)) {
+      // Replace a leftover draft only when it is not this prompt; a restored draft
+      // from a failed send is the same prompt and is resubmitted, never cleared.
+      const cleared = await clearDraft(page, editor)
+      if (!cleared.cleared) {
+        throw new Error(`the composer draft could not be cleared before typing`
+          + ` (draft=${cleared.draft === '' ? 'empty' : `"${cleared.draft.slice(0, 120)}"`}`
           + `; ${describeChips(await readComposerChips(page))})`)
+      }
+      let chunks = 0
+      let typeError = null
+      try {
+        chunks = await typeDraft(page, editor, prompt)
+      } catch (error) {
+        typeError = String(error?.message ?? error)
+      }
+      const typed = await waitForDraft(page, editor, prompt, TYPE_SETTLE_MS)
+      let fallback = { attempted: false, draft: typed.draft }
+      if (!typed.ok && typed.draft === '') {
+        // The documented fallback for a protocol-level text insert: only an empty
+        // draft gets it; a partial draft is reported as the failure it is.
+        await insertDraftFallback(page, editor, prompt).catch(() => undefined)
+        fallback = { attempted: true, draft: (await waitForDraft(page, editor, prompt, TYPE_SETTLE_MS)).draft }
+      }
+      if (!typed.ok && !draftHolds(fallback.draft, prompt)) {
+        throw new Error(`the prompt text never reached the composer`
+          + ` (typing=pressSequentially ${String(prompt.length)} chars in ${String(chunks)} chunk(s)`
+          + `${typeError === null ? '' : ` errored: ${typeError}`}`
+          + ` left draft=${typed.draft === '' ? 'empty' : `"${typed.draft.slice(0, 120)}"`}`
+          + `; insertText fallback=${fallback.attempted
+            ? (fallback.draft === '' ? 'left draft=empty' : `left draft="${fallback.draft.slice(0, 120)}"`)
+            : 'not attempted (the draft was not empty)'}`
+          + `; ${describeChips(await readComposerChips(page))}; ${describeHeader(await readSessionAgentHeader(page))})`)
       }
     }
     if (expectedModel !== undefined) await assertComposerPrepared(page, run, expectedModel)
@@ -1630,15 +1893,17 @@ async function sendPrompt(page, prompt, run) {
   }
   const state = await readBusyState(page)
   const composer = visibleComposer(page)
-  const draftNow = (await composer.locator(P2.editorChild).first().innerText().catch(() => ''))
-    .replace(/\s+/g, ' ').trim()
+  const draftNow = await readDraft(composer.locator(P2.editorChild).first())
   const phase = await composer.locator(P2.composerInput).first().getAttribute('data-phase').catch(() => null)
   const chips = await readComposerChips(page)
-  throw new Error('the prompt never appeared in the conversation after sending it'
+  const header = await readSessionAgentHeader(page)
+  const facts = run.sessionFacts ?? {}
+  throw new Error(`the prompt never appeared in the conversation after sending it`
     + ` (2 attempts, last submit=${lastSubmit};`
     + ` draft=${draftNow === '' ? 'empty' : `"${draftNow.slice(0, 80)}"`};`
     + ` ${describeChips(chips)}`
-    + `; expected model=${quotedChip(expectedModel ?? null)}`
+    + `; agent=${quotedChip(facts.agent ?? null)} (route ${quotedChip(facts.route ?? null)}), ${describeHeader(header)}`
+    + `; expected model=${quotedChip(expectedModel ?? null)}${facts.modelId === undefined ? '' : ` (id ${quotedChip(facts.modelId)})`}`
     + `; phase=${phase ?? 'unknown'}, badge=${state.badge ?? 'none'}, stop=${String(state.stop)}, card=${String(state.card)},`
     + ` menus=${String(await openMenuCount(page))})`)
 }
@@ -1648,21 +1913,25 @@ async function sendPrompt(page, prompt, run) {
  *
  * The hero (empty-session) composer's send control is the round arrow at the
  * composer's bottom right; clicking it is the submit path that works there, so
- * Enter is only the fallback for an absent or still-disabled control.
+ * Enter is only the fallback for an absent or still-disabled control. The return
+ * value names which path was taken and why, so a later failure can separate
+ * "the send control stayed disabled" from "the durable row never appeared".
  *
  * @param {import('playwright').Page} page - page.
  * @param {import('playwright').Locator} composer - the visible composer card.
  * @param {import('playwright').Locator} editor - its contenteditable.
- * @returns {Promise<'click'|'enter'>} which path submitted.
+ * @returns {Promise<string>} `click`, or `enter (<reason>)` when Enter was used.
  */
 async function submitComposer(page, composer, editor) {
   const controls = composer.locator(P2.composerControl)
   const count = await controls.count().catch(() => 0)
+  let sawSendControl = false
   for (let index = 0; index < count; index += 1) {
     const control = controls.nth(index)
     const label = await control.getAttribute('aria-label').catch(() => null)
     if (label === null || !TEXT.send.some(word => label.trim() === word)) continue
     if (!(await control.isVisible().catch(() => false))) continue
+    sawSendControl = true
     // An empty draft leaves the control disabled; clicking then would burn the
     // actionability timeout and prove nothing. The draft state reaches the bar a
     // frame or two after the typed text lands, so give it a short window first.
@@ -1673,13 +1942,17 @@ async function submitComposer(page, composer, editor) {
       }
     }
     if (!(await control.isEnabled().catch(() => false))) continue
-    await control.click()
-    return 'click'
+    try {
+      await control.click()
+      return 'click'
+    } catch {
+      // A control that vanished mid-click is the same as a missing one: use the
+      // keyboard submit the editor itself handles.
+    }
   }
-  // Fallback only: some layouts mount the control while the machine is not yet
-  // sendable, and Enter goes through the same submit gesture.
+  // Fallback only: Enter goes through the same submit gesture the editor owns.
   await editor.press('Enter')
-  return 'enter'
+  return sawSendControl ? 'enter (send control stayed disabled)' : 'enter (no send control found)'
 }
 
 /**
@@ -3070,6 +3343,351 @@ async function captureComposerModel(ctx) {
 }
 
 /**
+ * Read the plugin's remembered-selection slot from the page's localStorage.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{raw:string|null,error:string|null}>} raw JSON and a storage error, if any.
+ */
+async function readInheritStorage(page) {
+  return page.evaluate(key => {
+    try {
+      return { raw: localStorage.getItem(key), error: null }
+    } catch (error) {
+      return { raw: null, error: String(error?.message ?? error) }
+    }
+  }, INHERIT_STORAGE_KEY)
+}
+
+/**
+ * Remove the remembered pair so this capability proves the pair it taught itself.
+ *
+ * The browser profile is fresh per CI run, but the capability must not depend on
+ * that: a pair left by an earlier capability would make "step 2 inherited the
+ * pair from step 1" a statement about stale state.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<boolean>} whether the slot is empty now.
+ */
+async function clearInheritStorage(page) {
+  return page.evaluate(key => {
+    try {
+      localStorage.removeItem(key)
+      return localStorage.getItem(key) === null
+    } catch {
+      return false
+    }
+  }, INHERIT_STORAGE_KEY)
+}
+
+/**
+ * Parse `{provider, model}` from the remembered slot.
+ *
+ * @param {string|null} raw - raw localStorage value.
+ * @returns {{provider:string,model:string}|null} the pair, or null when absent/malformed.
+ */
+function parseInheritPair(raw) {
+  if (typeof raw !== 'string' || raw.length === 0) return null
+  try {
+    const parsed = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null) return null
+    const { provider, model } = parsed
+    if (typeof provider !== 'string' || typeof model !== 'string') return null
+    return { provider, model }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Wait for the client to write the provider/model pair it learned in step 1.
+ *
+ * The writer runs from a session-list observer, which fires when the first turn
+ * makes the session non-blank, so the slot is written asynchronously after the
+ * turn settles. A different pair is not accepted (it would be another session's
+ * selection); the last observation is returned for the failure value.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} expectedProvider - `aaid-<kind>` taught by step 1.
+ * @param {string} expectedModel - model id selected in step 1.
+ * @param {number} timeoutMs - bound.
+ * @returns {Promise<{ok:boolean,raw:string|null,pair:object|null,error:string|null}>} the observation.
+ */
+async function waitForInheritStorage(page, expectedProvider, expectedModel, timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  // Read once before judging the deadline: the caller needs the actual slot value
+  // in the failure message even when it gives the write no time at all.
+  for (;;) {
+    const stored = await readInheritStorage(page)
+    const pair = parseInheritPair(stored.raw)
+    if (pair !== null && pair.provider === expectedProvider && pair.model === expectedModel) {
+      return { ok: true, raw: stored.raw, pair, error: stored.error }
+    }
+    if (Date.now() >= deadline) return { ok: false, raw: stored.raw, pair, error: stored.error }
+    await sleep(page, 250)
+  }
+}
+
+/**
+ * The provider routes the plugin's status projection says are enabled with models.
+ *
+ * The inheritance is a default, not a lock: the picker must still offer every
+ * agent the Host has enabled, so the expectation comes from the Host's own status
+ * rather than from "whatever the menu shows".
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{ok:boolean,kinds:string[],status:string}>} enabled agent kinds.
+ */
+async function readEnabledAgentKinds(page) {
+  return page.evaluate(async statusUrl => {
+    try {
+      const response = await fetch(statusUrl, { headers: { accept: 'application/json' } })
+      if (!response.ok) return { ok: false, kinds: [], status: `http-${String(response.status)}` }
+      const body = await response.json()
+      const agents = Array.isArray(body?.agents) ? body.agents : []
+      const kinds = agents
+        .filter(agent => agent?.enabled === true && Array.isArray(agent.models) && agent.models.length > 0)
+        .map(agent => (typeof agent.kind === 'string' ? agent.kind : ''))
+        .filter(kind => kind.length > 0)
+      return { ok: true, kinds: [...new Set(kinds)], status: 'ok' }
+    } catch (error) {
+      return { ok: false, kinds: [], status: `fetch-error: ${String(error?.message ?? error)}` }
+    }
+  }, API.status)
+}
+
+/**
+ * Open the model picker on the inherited session, read every offered route, close it.
+ *
+ * Nothing is clicked in the menu: the point is that opening the picker neither
+ * changes the inherited selection nor loses the other agents.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {string} expectedProvider - inherited `aaid-<kind>` route.
+ * @param {string} expectedModel - inherited model id.
+ * @returns {Promise<{providers:string[],inheritedChecked:boolean}>} routes and whether the inherited row is checked.
+ */
+async function inspectModelMenuRoutes(page, run, expectedProvider, expectedModel) {
+  await openModelMenu(page, run)
+  const providers = await page.locator('[role="menuitemradio"] [data-provider-id]')
+    .evaluateAll(nodes => [...new Set(nodes
+      .map(node => node.getAttribute('data-provider-id'))
+      .filter(value => typeof value === 'string' && value.length > 0))])
+    .catch(() => [])
+  const checked = await page.locator('[role="menuitemradio"][aria-checked="true"]')
+    .evaluateAll(rows => rows.map(row => {
+      const mark = row.querySelector('[data-provider-id]')
+      if (mark === null) return null
+      return `${mark.getAttribute('data-provider-id') ?? ''}/${mark.getAttribute('data-model-id') ?? ''}`
+    }).filter(value => typeof value === 'string'))
+    .catch(() => [])
+  await closeModelMenu(page)
+  return { providers, inheritedChecked: checked.includes(`${expectedProvider}/${expectedModel}`) }
+}
+
+/**
+ * Stage the second, inheriting session without touching the model picker.
+ *
+ * The inheritance rule fires on a session-list change once a **blank** Session
+ * records the AAID preset, so only the preset and workspace may be prepared here:
+ * selecting a model by hand would replace the very value the capability asserts.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<object>} the composer chips after the preset committed.
+ */
+async function stageInheritingSession(page, run, log) {
+  await dismissFirstRun(page, page.context(), log)
+  // Same staging order as `prepareSession`, minus the model: the preset is staged
+  // first, the Workspace is only picked when the session has none (picking it
+  // navigates to another blank session and would drop the staged preset), and the
+  // preset is re-checked after a possible navigation. The model is deliberately
+  // never touched — it is the value the capability asserts.
+  await ensurePreset(page, run, log)
+  const workspaceChosen = await workspaceIsChosen(page, run)
+  const workspaceOk = workspaceChosen ? true : await ensureWorkspace(page, run, log)
+  if (!workspaceOk) {
+    throw new Error('composer.inherit-agent: the second blank session is not in the configured workspace'
+      + ` (${describeChips(await readComposerChips(page))}); expected "${workspaceBasename(run.workspace)}"`)
+  }
+  const presetOk = await ensurePreset(page, run, log)
+  if (!presetOk) {
+    throw new Error('composer.inherit-agent: the second blank session has no agent-preset chip'
+      + ' (there is no AAID session for the inherited selection to land in)')
+  }
+  const chips = await readComposerChips(page)
+  if (!workspaceMatches(chips.workspace, run.workspace)) {
+    throw new Error('composer.inherit-agent: the second session is not in the configured workspace'
+      + ` (${describeChips(chips)}); expected "${workspaceBasename(run.workspace)}"`)
+  }
+  if (chips.preset === null || !chips.preset.includes(PRESET_NAME)) {
+    throw new Error(`composer.inherit-agent: the second session did not commit the ${PRESET_NAME} preset`
+      + ` (${describeChips(chips)})`)
+  }
+  return chips
+}
+
+/**
+ * `composer.inherit-agent`: a new blank AAID session starts on the agent/model the
+ * person used last, without opening the picker.
+ *
+ * One session's lifetime is enough to prove it: a first capability session is
+ * prepared by hand (the generic loop already picked the witness agent's route and
+ * model), one turn teaches the client the pair, then a second blank session is
+ * created with only the preset staged. The composer chip of the second session
+ * must name the first session's model without any picker interaction; the picker
+ * itself must still list every enabled agent (inheritance is a default, not a
+ * lock); and the persisted pair must name the same provider/model id.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:{inherit:object}}>} capture result.
+ */
+async function captureComposerInheritAgent(ctx) {
+  const { page, run, agent, log } = ctx
+  const matrix = ctx.matrix ?? run.matrix
+  const inheritPrompt = typeof matrix.inheritPrompt === 'string' ? matrix.inheritPrompt : ''
+  if (inheritPrompt.length === 0) {
+    throw new Error('composer.inherit-agent: matrix.inheritPrompt is missing'
+      + ' (there is no prompt with which to teach the remembered pair)')
+  }
+  const expectedProvider = `aaid-${attrValue(agent.provider)}`
+  const expectedModel = typeof ctx.modelId === 'string' ? ctx.modelId : ''
+  const assertions = []
+  const facts = {
+    expectedProvider,
+    expectedModel,
+    remembered: null,
+    storageRaw: null,
+    storageError: null,
+    firstSessionChip: null,
+    secondSessionChip: null,
+    pickerOpened: false,
+    pickerProbedAfterInheritance: false,
+    headerPresent: false,
+    headerAgent: null,
+    routes: [],
+  }
+  await usePageViewport(page, run)
+  const firstChips = await readComposerChips(page)
+  facts.firstSessionChip = firstChips.model
+  const firstExpected = run.sessionFacts?.model ?? ''
+  assertions.push(assertion('attribute', 'first session model chip', describeChips(firstChips),
+    modelChipMatches(firstChips, firstExpected)))
+  // Step 1: teach the client this pair. The slot starts empty (and this context is
+  // fresh), so the pair proved in step 2 can only have come from this capability's
+  // own prepared selection.
+  const cleared = await clearInheritStorage(page)
+  assertions.push(assertion('storage', `removed ${INHERIT_STORAGE_KEY} before the teaching turn`,
+    String(cleared), cleared))
+  try {
+    await sendPrompt(page, inheritPrompt, run)
+  } catch (error) {
+    // The send failure already names the chips/header; append the slot so the
+    // inheritance-specific evidence is complete even when step 1 never ran.
+    const slot = await readInheritStorage(page).catch(() => ({ raw: null, error: null }))
+    throw new Error(`${String(error?.message ?? error)}`
+      + ` [inheritance evidence: ${INHERIT_STORAGE_KEY}=${slot.raw ?? 'absent'};`
+      + ` firstSessionChip=${quotedChip(facts.firstSessionChip)}]`)
+  }
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  // Idle, not merely "settled": an `error` badge is terminal too, and a turn that
+  // failed must fail this capability rather than be papered over by a selection
+  // that was remembered when the pair was picked by hand.
+  assertions.push(assertion('status', 'teaching turn settled idle',
+    `${String(settlement.status)} settled=${String(settlement.settled)}`
+    + ` notice=${settlement.notice === '' ? 'none' : settlement.notice}`,
+    settlement.settled && settlement.status === 'idle'))
+  const storage = await waitForInheritStorage(page, expectedProvider, expectedModel, INHERIT_STORAGE_WAIT_MS)
+  facts.remembered = storage.pair
+  facts.storageRaw = storage.raw
+  facts.storageError = storage.error
+  assertions.push(assertion('storage', `${INHERIT_STORAGE_KEY} remembers the step-1 pair`,
+    `${storage.raw ?? 'absent'}${storage.error === null ? '' : ` (storage error: ${storage.error})`}`
+    + `; firstChip=${quotedChip(facts.firstSessionChip)}`, storage.ok))
+  // Step 2: a second blank session in the same workspace; only the preset is staged.
+  // A staging throw happens after the storage assertion, so the persisted value is
+  // appended to its message: the failure must still carry the pair it was meant to
+  // inherit.
+  try {
+    await startNewSession(page, run, log)
+    await stageInheritingSession(page, run, log)
+  } catch (error) {
+    throw new Error(`${String(error?.message ?? error)}`
+      + ` [inheritance evidence: ${INHERIT_STORAGE_KEY}=${storage.raw ?? 'absent'};`
+      + ` firstSessionChip=${quotedChip(facts.firstSessionChip)}]`)
+  }
+  const started = Date.now()
+  const inherited = chips => sameModelChip(chips, firstChips)
+    || (facts.remembered !== null && sameModelChip(chips, { model: facts.remembered.model }))
+  let secondChips = await readComposerChips(page)
+  while (Date.now() - started < INHERIT_CHIP_WAIT_MS && !inherited(secondChips)) {
+    await sleep(page, POLL_MS)
+    secondChips = await readComposerChips(page)
+  }
+  const waitedMs = Date.now() - started
+  facts.secondSessionChip = secondChips.model
+  // Every failure below carries the persisted slot and both sessions' chips: which
+  // surface disagreed is only actionable with the values side by side.
+  const evidence = `storage=${storage.raw ?? 'absent'}; firstChip=${quotedChip(facts.firstSessionChip)};`
+    + ` secondChip=${quotedChip(facts.secondSessionChip)}`
+  assertions.push(assertion('attribute', 'second blank session inherits the step-1 model',
+    `${describeChips(secondChips)} (waited ${String(waitedMs)}ms, no picker interaction); ${evidence}`,
+    inherited(secondChips)))
+  const rowsOnSecond = await visibleFlowRowCount(page)
+  assertions.push(assertion('status', 'second session is still blank',
+    `${String(rowsOnSecond)} conversation row(s); ${evidence}`, rowsOnSecond === 0))
+  const header = await readSessionAgentHeader(page)
+  facts.headerPresent = header.present
+  facts.headerAgent = header.present ? header.agent : null
+  if (header.present) {
+    assertions.push(assertion('attribute', 'second session header data-aad-agent',
+      `${quotedChip(header.agent)}; ${evidence}`, header.agent === agent.id))
+    // A badge cannot exist before a first step; if one does, it must agree with the
+    // inherited model too, not only with the agent.
+    const headerModel = normalizeChip(header.model)
+    const inheritedModel = normalizeChip(facts.firstSessionChip)
+    const sameHeaderModel = headerModel !== ''
+      && (headerModel === inheritedModel
+        || headerModel.includes(inheritedModel)
+        || inheritedModel.includes(headerModel))
+    assertions.push(assertion('attribute', 'second session header data-aad-model',
+      `${quotedChip(header.model)} vs inherited chip ${quotedChip(facts.firstSessionChip)}; ${evidence}`,
+      sameHeaderModel))
+  } else {
+    assertions.push(assertion('attribute', 'second session header data-aad-agent',
+      'absent (the badge is projected only after the first step)', true, false))
+  }
+  // The shot documents the inherited composer, so it is taken before the picker probe.
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  // Step 3: inheritance is a default, not a lock.
+  const status = await readEnabledAgentKinds(page)
+  const expectedRoutes = status.kinds.map(kind => `aaid-${kind}`)
+  const menu = await inspectModelMenuRoutes(page, run, expectedProvider, expectedModel)
+  facts.pickerProbedAfterInheritance = true
+  facts.routes = menu.providers
+  const missingRoutes = expectedRoutes.filter(route => !menu.providers.includes(route))
+  assertions.push(assertion('selector', 'model picker still lists every enabled agent',
+    `expected=[${expectedRoutes.join(',')}] actual=[${menu.providers.join(',')}]`
+    + ` status=${status.status}; ${evidence}`,
+    status.ok && missingRoutes.length === 0))
+  // This is the route-level proof: the chip names a model, but only the picker
+  // reports which provider/model row the session actually carries. It is required
+  // because a shell model can share the gateway model's *label* with the inherited
+  // AAID one; the checked row separates them.
+  assertions.push(assertion('attribute', 'inherited row is checked in the picker',
+    `${expectedProvider}/${expectedModel} checked=${String(menu.inheritedChecked)}; ${evidence}`,
+    menu.inheritedChecked))
+  const afterMenu = await readComposerChips(page)
+  assertions.push(assertion('attribute', 'model chip unchanged after the picker probe',
+    `${describeChips(afterMenu)}; ${evidence}`,
+    modelChipMatches(afterMenu, facts.firstSessionChip ?? ''), false))
+  log.info(`composer.inherit-agent ok=${assertions.filter(entry => entry.required !== false).every(entry => entry.ok)}`
+    + ` remembered=${storage.raw ?? 'absent'} second=${quotedChip(facts.secondSessionChip)}`)
+  return { assertions, meta: { inherit: facts } }
+}
+
+/**
  * `dashboard.sidebar-agent`: session rows carry the bound agent, so the sidebar
  * answers "which agent is this session talking to?".
  *
@@ -3407,6 +4025,11 @@ async function writeMeta(run, entry, extra) {
       : {}),
     ...(extra.interrupt !== null && extra.interrupt !== undefined && typeof extra.interrupt === 'object'
       ? { interrupt: extra.interrupt }
+      : {}),
+    // The inherited-selection evidence: persisted pair, both sessions' chips and
+    // the picker probe (`composer.inherit-agent`).
+    ...(extra.inherit !== null && extra.inherit !== undefined && typeof extra.inherit === 'object'
+      ? { inherit: extra.inherit }
       : {}),
     ok: entry.ok,
     skipped: entry.skipped,
@@ -4209,6 +4832,31 @@ async function main() {
       if (!run.selectedAgent(agent)) continue
       const witness = witnessWanted && agent.id === witnessId
       await phaseAgent(run, browser, matrix, agent, witness, log)
+    }
+    if (run.selected('composer.inherit-agent')) {
+      // Page-level, but it needs one concrete agent to teach the pair: it runs in
+      // its own browser context so the remembered slot starts empty and the only
+      // turn that can have taught it is this capability's.
+      const opened = await openApp(browser, run, log)
+      run.problems.push(...opened.problems)
+      const witness = matrix.agents.find(entry => entry.id === (matrix.witnessAgent ?? matrix.agents[0]?.id))
+      try {
+        await runEntry(run, {
+          capability: 'composer.inherit-agent', agent: null, page: opened.page,
+          outDir: run.outDir, file: 'composer.inherit-agent--all.png',
+          required: run.requiredSet.has('composer.inherit-agent'),
+          extra: {
+            matrix,
+            pageLevel: true,
+            selectors: { root: P1.inputModel, assert: `${P0.badge}[data-aad-agent], ${P1.inputModel}` },
+          },
+        }, async ctx => {
+          const prepared = await beginCapabilitySession(ctx.page, ctx.run, witness, log)
+          return captureComposerInheritAgent({ ...ctx, agent: witness, modelId: prepared.modelId })
+        }, log)
+      } finally {
+        await opened.context.close().catch(() => undefined)
+      }
     }
     if (run.selected('dashboard.sidebar-agent')) {
       const opened = await openApp(browser, run, log)

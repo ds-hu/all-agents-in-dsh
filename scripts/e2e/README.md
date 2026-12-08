@@ -25,8 +25,10 @@ gateway key and a GitHub Actions runner (`docs/ACCEPTANCE.md` §1).
 
 ## 1. What the lane captures
 
-23 files, 22 required, 1 optional. Page-level shots use `--all` except the two
-that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`).
+24 files, 23 required, 1 optional. Page-level shots use `--all` except the two
+that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`)
+and are filed as `--codex`; `composer.inherit-agent` also needs a concrete agent
+but is filed as `--all` because it runs outside the agent loops.
 
 Every agent capability runs in its **own fresh session** (blank session → preset →
 route/model → only that capability's prompt → abandon it). Sessions are never
@@ -35,11 +37,15 @@ another route could stay queued, and the external agent would later receive a
 batch, making a turn ask for an earlier capability's permission. One failure can
 therefore not poison the next capability, and each PNG documents one capability in
 a clean conversation. The two witness page shots also get their own session;
+`composer.inherit-agent` runs in its own browser context and needs two blank
+sessions (one teaches the pair, the second must inherit it);
 `dashboard.sidebar-agent` is the deliberate exception (it needs several sessions),
 and `agent.error` already ran one session per agent. Immediately before every
 prompt the driver asserts the visible composer's three chips (workspace, preset,
-model) and submits through the composer's own send control, so a fresh session
-that quietly reset its model fails by name instead of losing the prompt.
+model) and, once the Host has projected one, the session header's
+`[data-aad-badge][data-aad-agent]` — the chip names a model, never the agent — and
+submits through the composer's own send control, so a fresh session that quietly
+reset its model fails by name instead of losing the prompt.
 
 | Capability | File | Required | What it proves |
 | --- | --- | --- | --- |
@@ -52,6 +58,7 @@ that quietly reset its model fails by name instead of losing the prompt.
 | `settings.enable-agent` | `settings.enable-agent--all.png` | yes | the bundle's own `plugins.bundle.config` page inside DSH's Plugins panel: `[data-aad-settings]`, `[data-aad-connection]`, per-agent rows/toggles |
 | `session.header-agent` | `session.header-agent--codex.png` | yes | in its own session: one short turn for the binding, then the header badge (inside `conversation.session.header`) names the driving agent and model |
 | `composer.agent-model` | `composer.agent-model--codex.png` | yes | in its own prepared blank session: the expanded native model picker groups this agent's models under `aaid-<provider>` and marks the selected row |
+| `composer.inherit-agent` | `composer.inherit-agent--all.png` | yes | "same agent and model as last time", in one capability: the driver clears `localStorage['all-agents-in-dsh:last-selection']`, prepares a first (codex) session by hand, sends `matrix.inheritPrompt` and settles it; a second blank session is created with **only** the preset staged, and within 15 s its composer chip must name the first session's model with no picker interaction. The slot must then hold `{provider: "aaid-codex", model: "<model id>"}`, the second session must still be blank (nothing is sent), and the model picker — opened only after that check — must still list every enabled `aaid-*` route and mark the inherited `aaid-codex/<model id>` row checked (inheritance is a default, not a lock, and the chip label alone cannot tell the AAID route from a shell model of the same name). `meta.inherit` records the stored pair, both sessions' chips and the header evidence; before the first step the header badge does not exist, so `headerAgent` is `null` and the assertion says so |
 | `dashboard.sidebar-agent` | `dashboard.sidebar-agent--all.png` | yes | session rows carry the agent mark (`sidebar.session.row.leading`) for ≥2 distinct agents; the capability creates those agent sessions itself (the mark only exists after a session actually opened an agent) |
 | `install.card` | `install.card--all.png` | no | the installed bundle card is present in the Plugins list |
 
@@ -75,6 +82,11 @@ writes with granted permission.
 * `agent.error` runs only while the daemon is unreachable. Its primary evidence is
   the plugin notice; `[data-aad-badge][data-aad-status="error"]` must agree and the
   native turn-error row is recorded as `required:false` supplementary evidence.
+* Inheritance is proven from three surfaces that must agree: the persisted
+  `{provider, model}` pair, the second session's model chip polled **before** the
+  picker is touched, and the picker's checked `aaid-<kind>/<model id>` row read
+  afterwards. The second session is asserted blank, so the image documents the
+  inherited selection and never a second turn.
 * Every capability is its own try/catch. A failure still writes a picture of the
   failure scene plus a meta file with `error`, so one broken capability cannot hide
   the other eight.
@@ -229,12 +241,15 @@ Environment read by the driver (all optional):
   (the turn behind this shot, when there was one), capability extras
   (`agent.tools`: `approvals`, `plan` and `tools[]`; `agent.permission`:
   `denial {clicked, cardGone, settleMs}`; `agent.interrupt`: `interrupt
-  {signal}`), `ok`, `skipped`, `error` (first required failure, then
+  {signal}`; `composer.inherit-agent`: `inherit {expectedProvider, expectedModel,
+  remembered, storageRaw, storageError, firstSessionChip, secondSessionChip,
+  pickerOpened, pickerProbedAfterInheritance, headerPresent, headerAgent, routes}`),
+  `ok`, `skipped`, `error` (first required failure, then
   `; also failed: …` for the rest).
 * `<out>/index.json` — merged manifest. **It is merged, not overwritten**: phase B
   runs in a second process and the index keeps phase A's entries (`entries` keyed
   by shot id, this run wins), a `runs[]` history, a cumulative `summary`, and a
-  cumulative `verdict`. `required` in the index is the complete 22-entry
+  cumulative `verdict`. `required` in the index is the complete 23-entry
   expectation, so "phase B has not run yet" is distinguishable from "phase A
   failed".
 * One stdout line per invocation:
@@ -362,6 +377,25 @@ preconditions and epilogue:
   to name this run's workspace, `AAID 模式` and that model; the failure message
   carries all three values. `dashboard.sidebar-agent` remains the one capability
   that deliberately creates several sessions.
+* **The chip is a model, the header is the agent.** The composer's model chip never
+  names the agent: it shows the selected model (in CI the gateway model, plus a
+  thinking-option suffix when one is active). `assertComposerPrepared` compares
+  that chip with the model selected in this session and reads the agent from the
+  session header's `[data-aad-badge][data-aad-agent]` whenever the Host has
+  published a binding. A blank session legitimately has no badge before its first
+  step; the failure message then says `header=absent` and names the route the
+  picker committed (`aaid-<kind>`), rather than letting the chip stand in for agent
+  evidence.
+* **Inheritance is its own capability.** `composer.inherit-agent` does not rely on
+  what earlier capabilities left in storage: it clears
+  `localStorage['all-agents-in-dsh:last-selection']`, teaches the pair with one
+  prepared session and one settled turn, then creates a second blank session with
+  only the preset staged. Only the composer chip is polled (≤15 s); the picker is
+  opened afterwards purely to prove every enabled `aaid-*` route is still offered.
+  The second session is asserted blank, so the shot documents the inherited
+  selection and never a second turn. Every assertion value after the second session
+  exists carries the persisted slot and both sessions' chips, so the failing line of
+  `index.json` already shows which surface disagreed.
 * `settleTurn` is hard-bounded at 90 s (`TURN_SETTLE_MS`) regardless of the
   per-capability timeout. A turn that does not settle is stopped, menus are
   closed, and the capability fails on `turn settled` instead of leaving the page
@@ -438,7 +472,8 @@ DSH `0.2.2-rc.5` (`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@de
 | workspace | hero `选择工作区` chip / inert composer → the picker **popover** (`role="menu"`): click the row titled after the run workspace's basename (already-checked row is accepted; a missing row goes through `添加工作区…`), which opens the directory dialog (`编辑路径` input → Enter → `打开`) only while no Workspace is registered | `dsh-client-ui-conversation/src/client/skeleton/EmptyHero.tsx:43-63`, `InputBar.tsx:458-497`; `dsh-client-ui-workspace/src/client/WorkspacePicker.tsx` (`WorkspacePickFlow`: `Menu` + `menu.addWorkspace`, `selectedId`), `locales.ts:40,48`; `dsh-client-ui-directory-picker-browse/src/client/index.ts:47-48`, `DirectoryBrowser.tsx:848,1002` |
 | agent preset | `[data-slot="conversation.hero.agentPreset"] button[aria-haspopup="menu"]` → item text `AAID 模式` | preset chip seat; `presets/aaid.patch.yml` (`id: aaid`, `name: AAID 模式`) |
 | agent+model | `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` → `[role="menuitem"]` cell `模型` → `button[role="menuitemradio"]` whose label span has `data-provider-id="aaid-<kind>"` | `dsh-client-ui-model-selection/src/client/index.ts:172`, `ModelSelect.tsx:588-620`, `locales.ts:23` |
-| send | the **visible** composer capsule (`[data-composer-card]:visible`): click its `[contenteditable="true"]`, type, then click the enabled primary control `button[aria-label="发送消息"]` (Enter only when that control is absent/disabled); proof is the prompt's own `[data-chat-flow-kind="user"]` row, retried once | `InputBar.tsx:462,566-571` (primary control: `aria-label`, then `disabled`), `locales.ts:29`; `dsh-client-ui-chat/src/client/chat/ChatNodeSeat.tsx:161` (flow kind), `MessageItem.tsx:223` (`data-submission-echo` is not the durable row) |
+| inherited selection | read/write `localStorage['all-agents-in-dsh:last-selection']` via `page.evaluate`; the value is `{"provider":"aaid-<kind>","model":"<model id>"}`. The second session's chip is polled, never clicked; the picker is opened afterwards only to count `[role="menuitemradio"] [data-provider-id]` routes | `src/shared/inherit-selection.ts` (`STORAGE_KEY`, `isInheritable`), `src/client/inherit-selection.ts` (session-list observer → `directoryFor(id).select(pair)`); ADR-011 |
+| send | the **visible** composer capsule (`[data-composer-card]:visible`): click its `[contenteditable="true"]`, type with **real key events** (`locator.pressSequentially`, ≤160-char chunks; `Shift+Enter` for a newline, never plain Enter), wait for the draft to hold the prompt, then click the enabled primary control `button[aria-label="发送消息"]` (Enter only when that control is absent/disabled); proof is the prompt's own `[data-chat-flow-kind="user"]` row, retried once. A protocol-level `insertText` is only a fallback for a still-empty draft: it inserts a synthetic input event that this editor did not commit in CI (run 48183481805: every send failed with `draft=empty`) | `InputBar.tsx:462,566-571` (primary control: `aria-label`, then `disabled`), `locales.ts:29`; `input/editor/DraftEditor.tsx` → `ComposerContentEditable.tsx` (Lexical `setRootElement`/`setEditable`), `runtime.ts` (`registerPlainText`); real-key precedent `ref/dsh-ntr/tests/e2e/real-dsh.mjs:432`; `dsh-client-ui-chat/src/client/chat/ChatNodeSeat.tsx:161` (flow kind), `MessageItem.tsx:223` (`data-submission-echo` is not the durable row) |
 | stop | button `停止生成` | `InputBar.tsx:551-567`, `locales.ts:28` |
 | streamed delta | assistant markdown root `[data-streaming]` under the chat flow: poll it and wait for non-empty text before stopping | `dsh-client-ui-chat/src/client/chat/AssistantMarkdown.tsx:149` |
 | badge | `[data-aad-badge]` + `data-aad-agent|model|status`; SSE-driven | `src/client/session-badge.tsx` (plugin), `src/host/service.ts` status projection |
@@ -512,12 +547,22 @@ packages ship only as build-time bundles):
 | `[data-aad-plan] (planTool=TodoWrite) (expected missing; rendered tool rows: …)` | the vendor's plan call did not produce a `[data-aad-plan]` row; the value lists every `data-aad-tool` row that did arrive | if the dump has `generic:completed (…TodoWrite…)`, the tool call arrived and the plugin's todo→plan mapping is the suspect; if the dump is empty, the call never reached the UI. `meta.tools` has the same rows |
 | `completed tool cards (expected none; rendered tool rows: …)` | no rendered call reached `data-aad-tool-status="completed"`; the dump shows whether the call is missing entirely or arrived with another status | a `failed` row means the command ran and failed (read its title); an empty dump means the adapter never forwarded the call — check `meta.approvals`, `meta.turn` and `paseo.log` |
 | `no interruptible stream appeared within 45s after the prompt row appeared` | the prompt was delivered but neither `[data-streaming]` text nor an answer-with-running-badge appeared | read the badge/stop/card state and the `answerHint` in the message; a slow gateway is a matrix/timeout decision, an idle badge with a visible answer means the turn finished before it could be interrupted, and `meta.interrupt.signal` records which signal (if any) proved the stream |
-| `the prompt never appeared in the conversation after sending it (2 attempts, …)` | neither the first submit nor its re-type produced this prompt's own `[data-chat-flow-kind="user"]` row; the value carries the draft state, the three composer chips, the expected model, the input phase, badge/stop/card and open menus | if `phase=sending`, the Host never admitted the submit (check `paseo.log` for the Agent being disposed/recomposed); if `draft="…"` the failed-send restore kept the text and the retry also failed; a model chip that is not the expected model means the pick was lost (see the chip rows below) |
-| `the prompt text never reached the composer (draft=…; …)` | the editor did not contain the prompt after `insertText` (focus/typing landed elsewhere), so submitting could not work | the chips in the value prove the session; a repeated failure means the editor/placeholder DOM changed (`P2.editorChild`), not an agent problem |
+| `the prompt never appeared in the conversation after sending it (2 attempts, last submit=…, …)` | neither the first submit nor its re-type produced this prompt's own `[data-chat-flow-kind="user"]` row; the value separates the three causes: `last submit=click` (the control was clicked but the Host never produced the row), `last submit=enter (send control stayed disabled)` (the draft never reached the input machine, so the bar kept its primary control disabled), `last submit=enter (no send control found)` (the control is missing/labelled differently), plus the draft state, the three chips, the agent/route and header evidence, the expected model/model id, the input phase, badge/stop/card and open menus | if `phase=sending`, the Host never admitted the submit (check `paseo.log` for the Agent being disposed/recomposed); if `draft="…"` the failed-send restore kept the text and the retry also failed; `header=absent` on a blank session is expected but a present header that names another agent is a session-replacement bug; a model chip that is not the expected model means the pick was lost (see the chip rows below) |
+| `the prompt text never reached the composer (typing=pressSequentially … left draft=…; insertText fallback=…)` | both typing methods were tried and the editor still did not hold the prompt: the real key sequence left it empty (focus/typing landed elsewhere) or left a partial draft (the fallback is deliberately not attempted then), and the protocol-level insert fallback left it empty too | the value separates the two methods and carries the chips plus the header evidence; a repeated failure means the editor DOM changed (`P2.editorChild` / the Lexical root), not an agent problem — read `DraftEditor.tsx`/`ComposerContentEditable.tsx` |
+| `the composer draft could not be cleared before typing (draft=…; …)` | the editor held a foreign draft and select-all+backspace did not empty it, so typing would have merged two texts; the driver fails before submitting | the draft value says what stayed; this is a composer-focus/keymap change (the driver clears only *before* typing, never after a submit) |
 | `the composer could not accept the prompt (attempt=…, phase=…)` | the contenteditable is not editable: the input machine is stuck (`data-phase=sending|submitting|adjudicating`) or the composer is blocked | `phase=sending` after a failed echo means the Host never answered the submit; a blocked composer names its reason in the placeholder |
-| `session setup: the visible composer is not the prepared session (workspace=…, preset=…, model=…)` | the three chips immediately before sending do not match this run: the model reset to the shell model (lost pick / replaced session), the workspace chip is absent/foreign, or the preset is not AAID | the message lists all three values; re-run after the preset/model commit waits if the model is the shell model, and treat an absent workspace chip as a session-replacement bug, not a selector bug |
+| `session setup: the visible composer is not the prepared session (workspace=…, preset=…, model=…; header …)` | the chips immediately before sending do not match this run, or the session header badge names another agent: the model reset to the shell model (lost pick / replaced session), the workspace chip is absent/foreign, the preset is not AAID, or the header badge disagrees | the message lists every value plus `header=absent` / the badge's agent; re-run after the preset/model commit waits if the model is the shell model, and treat an absent workspace chip or a header naming another agent as a session-replacement bug, not a selector bug |
 | `session setup: no current session in the configured workspace (…)` | the prepared session is not current in this run's workspace, so the model seat cannot even be opened | the workspace chip is the value to read; `ensureWorkspace` returned without a writable composer in this directory |
 | `model selection: the composer chip did not show "…" after the pick (…)` | the model row was clicked but the Host did not commit it (refused toast) or the seat's chip still shows the shell model | read the chips in the value and `meta.turn` for the next turn; a refused selection usually names `session/writer-held` or a missing route in the menu toast |
+| `composer.inherit-agent: the second blank session did not commit the AAID preset (…)` | the inheriting session never reached the state the rule requires (`blank` + preset `aaid`), so there was nothing to inherit into | the chips in the value show the preset it did get; check the preset seat/recompose in `paseo.log` |
+| `teaching turn settled idle` (failed) | the one turn that teaches the pair did not end `idle` (badge `error`, still `running`, or a turn notice), so the capability's own turn is broken even though the pair may already be in storage | read `meta.turn` and the value's `notice`; the next capability starts clean, so this points at the gateway/agent rather than inheritance |
+| `second session header data-aad-agent` / `data-aad-model` (failed) | a header badge is already projected but names a different agent or model than the inherited one | impossible before a first step, so a present badge with the wrong values means the session was opened on another route (or was not the fresh session the driver staged); `absent` is recorded as non-required evidence instead |
+| `all-agents-in-dsh:last-selection remembers the step-1 pair` (failed) | no pair, or a different pair, was written after the teaching turn: the observer did not run, or another session's selection won | `meta.inherit.storageRaw` is the value; the capability clears the slot first, so `absent` means the write never happened |
+| `second blank session inherits the step-1 model` (failed) | the composer chip on the second session does not name the model the first session used, after ≤15 s and with no picker interaction | read `meta.inherit.{firstSessionChip, secondSessionChip, storageRaw, headerAgent}`: a correct stored pair plus a shell-model chip is an inheritance/client bug, an empty/foreign pair points at the storage row above |
+| `model picker still lists every enabled agent` (failed) | opening the picker on the inherited session did not list every `aaid-*` route the Host reports enabled with models | the value compares the Host's status list with the menu's `data-provider-id`s; an empty menu means the model directory/recompose lost the routes, a single missing route means the inheritance became a lock |
+| `inherited row is checked in the picker` (failed) | the inherited `aaid-<kind>/<model id>` row is not `aria-checked` after opening the picker on the second session | the chip label can coincide with a shell model's, so this row is the route-level proof; if the chip matched but this failed, the second session carries another row — read `meta.inherit.routes` and the storage value |
+| `model chip unchanged after the picker probe` (failed) | opening and Escape-closing the picker changed the composer's model chip | supplementary evidence (`required:false`): a menu that commits on open is a picker bug to reconcile, not an inheritance failure |
+| `second session header data-aad-agent` (failed) | the header badge is present but names a different agent than the inherited one | a badge cannot exist before the first step; once it does, its `data-aad-agent` must equal the taught agent. `absent` is recorded as non-required evidence instead |
 | `agent preset: the chip reads "…" after selecting AAID 模式 (open menus=N; …)` | the preset pick never committed, so the session still runs the Host default composition | check the preset roster/toast error; a busy chip that never re-enables means `agentPresets.select` is hung in the Host |
 | `not attempted: session preparation failed before <capability>` | an earlier capability's fresh-session setup failed (Workspace, preset, route publication or a menu), so the remaining capabilities were recorded as failed without sending a prompt | fix the named setup error; this keeps the run bounded instead of spending one route timeout per capability |
 | `timed out after Ns waiting for a blank session surface` / `the fresh session already contains N conversation row(s)` | `startNewSession` did not land on a blank conversation: the sidebar New Session trigger was not found, the flow reused a used session, or the navigation never cleared the flow | check the sidebar trigger/locale in `selectors.mjs`; the capability fails instead of documenting a carried-over conversation |
