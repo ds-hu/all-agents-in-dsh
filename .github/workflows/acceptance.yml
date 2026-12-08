@@ -586,6 +586,19 @@ jobs:
           }
           smoke codex codex exec --skip-git-repo-check --color never "Reply with exactly AAID_SMOKE_OK and nothing else."
           smoke claude claude -p "Reply with exactly AAID_SMOKE_OK and nothing else."
+          # One-shot mode is not what the daemon uses: it drives `codex app-server`
+          # over JSON-RPC, where a config the CLI accepts can still stall. The probe
+          # speaks that protocol so the failure has a name before the browser phase.
+          echo "--- codex app-server ---"
+          set +e
+          node "$GITHUB_WORKSPACE/scripts/ci/codex-app-server-smoke.mjs" --cwd "$AAID_WORKSPACE" \
+            --model "$AAID_GATEWAY_MODEL" 2>&1 | tee "$AAID_REPORT/codex-app-server.log"
+          app_server_rc=${PIPESTATUS[0]}
+          set -e
+          echo "codex app-server probe exit code: $app_server_rc"
+          if [ "$app_server_rc" -ne 0 ]; then
+            echo "::warning title=codex-app-server-probe-failed::the app-server protocol probe failed; see codex-app-server.log in the log artifact"
+          fi
 
       - name: Start the Paseo daemon
         env:
