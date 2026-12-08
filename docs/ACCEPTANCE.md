@@ -39,7 +39,7 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 
 ---
 
-## 2. Capability table (109 entries)
+## 2. Capability table (110 entries)
 
 ### 2.1 Status values
 
@@ -81,6 +81,7 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 | C.1.11 Quick create from an agent profile | Profiles segment creates a session in one click (`server/agent/agent-profile.ts:11-34`) | DSH agent preset "AAID 模式" (`presets/aaid.patch.yml:42-51`, `D:src/shared/ids.ts:16`); the preset fixes only the composition (no tools/prompts, ADR-009), while provider+model come from the native model picker and its inheritance (ADR-008) | `agent.select--*` + `assert.preset-listed` | `截图验证` |
 | C.1.12 Import an existing provider session | Provider session listing (`supportsSessionListing` in `protocol/agent-types.ts`) | Provider-native sessions are not imported; the DSH session log is the only history | — | `延后(v0.2+)` |
 | C.1.13 Async creation receipt | `agent.create.request/update/response` (`protocol/messages.ts:2096`, `:5928`, `:5940`) | `openAgent()` inside the first `stream()` (`D:src/host/turns.ts:827-850`); state projected by `AaidSessionView.status` (`D:src/shared/api.ts:107-109`) → session-header badge `[data-aad-badge][data-aad-status]` | `assert.create-receipt`, `assert.badge-status` | `必测(v0.1.0)` |
+| C.1.14 Last selection inherited by a new conversation | A new conversation starts on the provider/model used last, without opening the picker (`app/src/hooks/use-provider-selection.ts`, `app/src/screens/new-workspace/*`) | `src/shared/inherit-selection.ts` (pure rule: blank Session + preset `aaid` + current route is not `aaid-*`) mounted by `src/client/inherit-selection.ts` through the shared model directory `ctx.modelDirectories.directoryFor(id).select(...)`, remembered in `localStorage['all-agents-in-dsh:last-selection']` (ADR-011) | `composer.inherit-agent` | `必测(v0.1.0)` |
 
 ### 2.4 Messages and streaming
 
@@ -247,10 +248,11 @@ The "Required" column below is this document's expectation; **at run time the `r
 | `settings.enable-agent` | `docs/acceptance/images/settings.enable-agent--all.png` | page-level | Plugins → this plugin's row → config page (agent list expanded) | P0 `[data-aad-settings]`, each agent's `[data-aad-agent-toggle="<kind>"]`, `[data-aad-connection][data-aad-connected="true"]`; P1 `[data-slot="plugins.tab"]` (plugin tab, see the note in §3.3); P2 each agent row shows label/status/default mode and the plugin version is `0.1.0` | C.1.3, C.1.6, C.7.8, C.7.9, C.8.14 | required |
 | `session.header-agent` | `docs/acceptance/images/session.header-agent--codex.png` | page-level (witness codex) | Open a codex session | P0 `[data-aad-badge]` with `data-aad-agent="codex"` and `data-aad-model`; P1 `[data-slot="conversation.session.header"]`; P2 the text contains the agent label | C.1.3, C.1.6, C.8.14 | required |
 | `composer.agent-model` | `docs/acceptance/images/composer.agent-model--codex.png` | page-level (witness codex) | Expand the composer's agent/model picker | P1 `[data-slot="conversation.input.model"]` expanded; P2 the listbox contains both the agent and `DeepSeek-V4.1-Flash` | C.1.3, C.1.4 | required |
+| `composer.inherit-agent` | `docs/acceptance/images/composer.inherit-agent--all.png` | page-level (witness codex) | Turn on the agent in a first AAID session, send one prompt, then open a second, blank AAID session | P0 the second session's composer already names the route of the agent used in the first one (`[data-aad-badge]` `data-aad-agent` once the first step runs, or the composer's model chip on the same model id) with **no** picker interaction; P1 the model picker still lists every agent (the inheritance is a default, not a lock); P2 `localStorage['all-agents-in-dsh:last-selection']` holds the pair the plugin wrote | C.1.3, C.1.4, C.1.7 | required |
 | `dashboard.sidebar-agent` | `docs/acceptance/images/dashboard.sidebar-agent--all.png` | page-level | The sidebar shows two sessions with different agents | P0 the `[data-aad-badge]` inside each session row (`data-aad-agent` is codex / claude respectively); P2 the two titles differ | C.1.3, C.8.14 | required |
 | `install.card` | `docs/acceptance/images/install.card--all.png` | page-level | Find this plugin on the marketplace/plugin detail page | P1 the plugin card container; P2 the title is the plugin name, the version is `0.1.0`, the icon loads | C.1.11 | optional |
 
-**Counts**: agent-scoped 6 capabilities × 3 agents = 18; page-level 5; **23 images in total**, 22 required and 1 optional (`install.card--all`).
+**Counts**: agent-scoped 6 capabilities × 3 agents = 18; page-level 6; **24 images in total**, 23 required and 1 optional (`install.card--all`).
 
 Beyond the PNG, each shot needs `.meta/<same name>.json` and the run needs `images/index.json`; an image without meta is not evidence (rule 5 in §1). **A missing image, a broken image, or meta that does not match means the capability is unverified — never substitute placeholder art.**
 

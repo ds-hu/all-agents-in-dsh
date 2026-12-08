@@ -1,5 +1,5 @@
 {
-  "$schema-comment": "Screenshot acceptance matrix for all-agents-in-dsh v0.1.0. Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the final 23-file image set (22 required + optional install.card). Agents are keyed by their Paseo provider id because that is what the Host catalog looks up (kind === provider id); the DSH model route 'aaid-<provider>' is DERIVED by providerRouteFor() in src/shared/ids.ts and must never be written into agents.providers. Per-agent prompt fields are promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt, recoveryPrompt — the first four are the names docs/ACCEPTANCE.md references.",
+  "$schema-comment": "Screenshot acceptance matrix for all-agents-in-dsh v0.1.0. Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the final 24-file image set (23 required + optional install.card). Agents are keyed by their Paseo provider id because that is what the Host catalog looks up (kind === provider id); the DSH model route 'aaid-<provider>' is DERIVED by providerRouteFor() in src/shared/ids.ts and must never be written into agents.providers. Per-agent prompt fields are promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt, recoveryPrompt — the first four are the names docs/ACCEPTANCE.md references.",
   "version": 1,
   "plugin": "all-agents-in-dsh",
   "witnessAgent": "codex",
@@ -54,6 +54,7 @@
     "settings.enable-agent",
     "session.header-agent",
     "composer.agent-model",
+    "composer.inherit-agent",
     "dashboard.sidebar-agent",
     "install.card"
   ],
@@ -67,6 +68,7 @@
       "settings.enable-agent",
       "session.header-agent",
       "composer.agent-model",
+      "composer.inherit-agent",
       "dashboard.sidebar-agent"
     ]
   },
@@ -98,5 +100,6 @@
     "recovery": 240000,
     "domQuiet": 400,
     "screenshot": 20000
-  }
+  },
+  "inheritPrompt": "Reply with exactly: AAID_INHERIT_OK. Do not use tools, do not run commands, do not change files."
 }

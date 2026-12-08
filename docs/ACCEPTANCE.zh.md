@@ -18,7 +18,7 @@
 | 验收范围 | 「对话必需」能力 + 工具卡 / 计划行 / 通知行等**由原生组件承载**的展示面 | `research/paseo-capabilities.md` §5.2 |
 | 明确排除 | MCP 注入、额外系统提示词、Paseo 式工作台（多 agent 并排、终端、队列、worktree、归档、编排） | `docs/ARCHITECTURE.md` ADR-009 |
 | 证据形态 | `docs/acceptance/images/<capability-id>--<agent>.png`，由 `.github/workflows/acceptance.yml` 在真实实例上产出；分支运行会把它提交回仓库 | §3、§6 |
-| 能力条目总数 | 109 条（`C.1.1` … `C.8.15`），逐条落在 §2 的能力总表 | `research/paseo-capabilities.md` §1 |
+| 能力条目总数 | 110 条（`C.1.1` … `C.8.15`），逐条落在 §2 的能力总表 | `research/paseo-capabilities.md` §1 |
 
 **图片说明（重要）**：§3.5 的图片由 `acceptance.yml` 在真实实例上产出，并在**分支运行**时自动提交回当前分支（提交信息带 `[skip ci]`），因此它们能在 GitHub 上直接渲染。**在本仓库第一次分支运行成功之前，这些图片不存在，链接显示为破图——这正表示对应能力尚未验收。** 严禁用占位图、示意图或截图工具合成的图代替真实截图；一张图配上假内容比缺图更糟。
 
@@ -39,7 +39,7 @@
 
 ---
 
-## 2. 能力总表（109 条）
+## 2. 能力总表（110 条）
 
 ### 2.1 状态取值
 
@@ -81,6 +81,7 @@
 | C.1.11 用 agent profile 快速创建 | Profiles 段一键建会话（`server/agent/agent-profile.ts:11-34`） | DSH agent preset「AAID 模式」（`presets/aaid.patch.yml:42-51`，`D:src/shared/ids.ts:16`）；preset 只固定 composition（无工具/提示词，ADR-009），provider+model 由原生模型选择器继承（ADR-008） | `agent.select--*` + `assert.preset-listed` | `截图验证` |
 | C.1.12 导入已有 provider 会话 | provider 会话列表导入（`protocol/agent-types.ts` 能力位 `supportsSessionListing`） | 不导入 provider 原生会话；DSH 会话日志是唯一历史 | — | `延后(v0.2+)` |
 | C.1.13 创建异步回执 | `agent.create.request/update/response`（`protocol/messages.ts:2096`、`:5928`、`:5940`） | 首个 `stream()` 内 `openAgent()`（`D:src/host/turns.ts:827-850`），状态投影 `AaidSessionView.status`（`D:src/shared/api.ts:107-109`）→ 会话头徽标 `[data-aad-badge][data-aad-status]` | `assert.create-receipt`、`assert.badge-status` | `必测(v0.1.0)` |
+| C.1.14 新会话沿用上次选择 | 新建会话直接沿用上次用过的 provider/model，无需再打开选择器（`app/src/hooks/use-provider-selection.ts`、`app/src/screens/new-workspace/*`） | `src/shared/inherit-selection.ts`（纯规则：空会话 + 预设 `aaid` + 当前路由不是 `aaid-*`）由 `src/client/inherit-selection.ts` 挂载，写入走共享模型目录 `ctx.modelDirectories.directoryFor(id).select(...)`，记忆存 `localStorage['all-agents-in-dsh:last-selection']`（ADR-011） | `composer.inherit-agent` | `必测(v0.1.0)` |
 
 ### 2.4 消息与流式渲染类
 
@@ -247,10 +248,11 @@
 | `settings.enable-agent` | `docs/acceptance/images/settings.enable-agent--all.png` | 页面级 | 插件 → 本插件行 → 配置页（agent 列表展开） | P0 `[data-aad-settings]`、每个 agent 的 `[data-aad-agent-toggle="<kind>"]`、`[data-aad-connection][data-aad-connected="true"]`；P1 `[data-slot="plugins.tab"]`（插件页签，见 §3.3 注）；P2 每个 agent 行显示 label/状态/默认档位，插件版本 `0.1.0` | C.1.3、C.1.6、C.7.8、C.7.9、C.8.14 | 必需 |
 | `session.header-agent` | `docs/acceptance/images/session.header-agent--codex.png` | 页面级（见证 codex） | 打开一个 codex 会话 | P0 `[data-aad-badge]` 带 `data-aad-agent="codex"` 与 `data-aad-model`；P1 `[data-slot="conversation.session.header"]`；P2 文本含 agent label | C.1.3、C.1.6、C.8.14 | 必需 |
 | `composer.agent-model` | `docs/acceptance/images/composer.agent-model--codex.png` | 页面级（见证 codex） | 展开 composer 的 agent/模型选择器 | P1 `[data-slot="conversation.input.model"]` 展开；P2 listbox 同时含 agent 与 `DeepSeek-V4.1-Flash` | C.1.3、C.1.4 | 必需 |
+| `composer.inherit-agent` | `docs/acceptance/images/composer.inherit-agent--all.png` | 页面级（见证 codex） | 在第一个 AAID 会话里启用该 agent 并发出一轮，然后新开一个**空白** AAID 会话 | P0 第二个会话的 composer 已经选中第一个会话用过的那个 agent 路由（第一个 step 跑过后看 `[data-aad-badge]` 的 `data-aad-agent`，或看 composer 模型 chip 的同一 model id），**全程没有打开选择器**；P1 模型选择器仍然列出全部 agent（继承只是默认值，不是锁定）；P2 `localStorage['all-agents-in-dsh:last-selection']` 里是插件写入的那一对 | C.1.3、C.1.4、C.1.7 | 必需 |
 | `dashboard.sidebar-agent` | `docs/acceptance/images/dashboard.sidebar-agent--all.png` | 页面级 | 侧栏同时存在两个不同 agent 的会话 | P0 每个会话行内的 `[data-aad-badge]`（`data-aad-agent` 分别为 codex / claude）；P2 两个标题不同 | C.1.3、C.8.14 | 必需 |
 | `install.card` | `docs/acceptance/images/install.card--all.png` | 页面级 | 在插件市场/插件详情页找到本插件 | P1 插件卡容器；P2 标题是本插件名、版本 `0.1.0`、图标加载成功 | C.1.11 | 可选 |
 
-**计数**：agent 级 6 类 × 3 agent = 18；页面级 5；**合计 23 张**，其中必需 22、可选 1（`install.card--all`）。
+**计数**：agent 级 6 类 × 3 agent = 18；页面级 6；**合计 24 张**，其中必需 23、可选 1（`install.card--all`）。
 
 除 PNG 外，每张图还需要 `.meta/<同名>.json`，整次运行需要 `images/index.json`；没有 meta 的图不算证据（§1 规则 5）。**图缺失、图破、meta 与实际不符，一律按该能力未验收处理——绝不用占位图代替。**
 
@@ -531,4 +533,4 @@ gh run watch <run-id>
 3. 真实模型是否会按提示调用 plan/fetch 工具（同样以夹具为基线，真实图是加分证据）。
 4. §3.3 的 P1 slot 在实际渲染中的 DOM 层级，以及 `data-aad-*` 是否会出现在 DSH 的虚拟化/懒挂载容器里（P1 列表来自 DSH 0.2.2-rc.5 源码，尚未在真实页面核实）。
 5. `paseo daemon config set daemon.listen` 与手写 `agents.providers` 的写入顺序（本规格要求先写 providers、再 `config set`、再 `daemon run`；若 `config set` 覆盖了 providers，需要改成先 `config set` 再写 providers）。
-6. 23 张截图 + 两次驱动器进程的时间预算是否落在 60 分钟 job 超时内（`research/ci-harness.md` §9.4 估 15–25 分钟/3 agents）。
+6. 24 张截图 + 两次驱动器进程的时间预算是否落在 60 分钟 job 超时内（`research/ci-harness.md` §9.4 估 15–25 分钟/3 agents）。

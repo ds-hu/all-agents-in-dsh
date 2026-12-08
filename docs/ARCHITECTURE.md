@@ -128,9 +128,11 @@ DSH 原生聊天面因此直接可用：composer、流式 markdown、思考折�
 
 - provider 路由 id：`aaid-<agent>`；provider 显示名：Paseo provider 的 `label`（如 `Codex`、`Claude Code`）；
 - `listModels(provider)` 返回该 agent 的模型目录（来自 Paseo `providers.listModels`）；
-- "自动继承上次所选"直接由 DSH 的 `agentDefaultModel`（`session/selectModel` 后台保存默认值）提供，不重复实现。
+- "自动继承上次所选"由本插件补上（ADR-011）：实测 DSH 的新会话仍从部署默认模型起步，`session/selectModel` 只改当前会话，因此"新会话沿用上次的 agent"必须由插件实现。
 
-**证据**：`dsh-api-session-controller/src/commands.ts` `selectModel()`（保存默认值）；`docs/subsystems/session.md`（模型选择持久化）；`dsh-client-ui-model-selection`（按 provider 分组的目录、badge、搜索）。
+**证据**：`dsh-client-ui-model-selection/src/client/{directory,catalog}.ts`（按 provider 分组的目录与 `session.selectModel` 提交）；`test/inherit-selection.test.mjs`（继承规则的单测）。
+
+**修正（2026-12-09）**：ADR-008 原来断言"继承由 DSH 的默认模型提供"，实测不成立——新建会话落在部署默认模型（CI 里是一个普通聊天模型），所以一个全新的 AAID 会话第一次发消息时根本不在外部 agent 路由上。继承改为插件自己负责，见 ADR-011。
 
 ---
 
@@ -218,3 +220,22 @@ DSH agent loop ──stream()──► AaidLlmAdapter ──► TurnRegistry ─
 | 验收 e2e（`.github/workflows/acceptance.yml`） | **独立工作流**，`workflow_dispatch` / 定时，绝不进入主 CI 线 | 真实 daemon + 真实 CLI + 网关 + 真实 DSH 页面截图 |
 
 验收工作流的存在理由是"证明能力"，不是"防止回归"；主 CI 必须保持廉价与确定，所以它不碰浏览器、不碰 daemon、不碰密钥。
+
+---
+
+## ADR-011：新会话沿用上次选的 agent / 模型（补实现）
+
+**背景**：用户要求第 3 步"选 agent 与模型的方式与 Paseo 一致（自动继承上次选择）"。DSH 的新会话从部署默认模型起步，且预设声明（`PresetDefinition`）没有 model 字段，所以"记住上次"没有现成的宿主能力可用。
+
+**决策**：浏览器半边在 `src/shared/inherit-selection.ts`（纯规则，可单测）+ `src/client/inherit-selection.ts`（localStorage 与服务装配）里实现：
+
+- 只对**空会话**（还没发过第一条消息）且 `projectionValues.agentPreset === 'aaid'` 的会话生效；
+- 只在该会话当前的选择**不是** `aaid-*` 路由时写入；
+- 通过 `ctx.modelDirectories.directoryFor(sessionId).select(...)` 写入——这是所有模型选择入口共用的那一份目录状态，所以 composer chip、`/model` 弹窗与 Host 侧选择保持一致；
+- 记住的一对在选择被观察到是 `aaid-*` 路由时更新（既覆盖继承来的，也覆盖手动选的），存 `localStorage` 键 `all-agents-in-dsh:last-selection`；
+- 每个会话最多尝试一次（失败也记，避免宿主拒绝时反复重试）；
+- `ctx.inject(['sessions','modelDirectories'], …)`：没有模型选择插件的 DSH 构建上，整块跳过，浏览器半边其余部分照常工作。
+
+**为什么不放在 Host**：适配器只在 `stream()` 被调用时才知道自己属于哪个会话，那时会话已经在跑，改写模型选择属于越权；而"哪个 agent 上次被用"是浏览器用户状态，不是部署配置。
+
+**证据**：`test/inherit-selection.test.mjs`（空白/非空白、已是 `aaid-*`、无记忆、已尝试、无 scope 重试）；`docs/ACCEPTANCE.md` §「新会话继承」。

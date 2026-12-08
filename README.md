@@ -63,6 +63,11 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 2. New session → choose the preset **AAID 模式**.
 3. Pick the agent and model in the composer and send a prompt.
 
+Every later AAID conversation starts on **the agent and model you used last**, the
+way Paseo does, so the picker is a one-time step. The choice is remembered per
+browser, applies only to an AAID conversation that has not sent a message yet, and
+never rewrites a conversation that is already running or one you changed by hand.
+
 The plugin finds the daemon at `daemonUrl` and authenticates with the credential file in the Paseo home directory, so a local daemon needs no password configuration.
 
 ## Configuration
