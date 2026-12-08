@@ -1,0 +1,2367 @@
+#!/usr/bin/env node
+/**
+ * The acceptance driver: drives a real DSH Web UI against a real Paseo daemon
+ * and real vendor CLIs, and captures one screenshot per capability.
+ *
+ * WHY A DRIVER AND NOT A TEST: the deliverable of this lane is *evidence* — a PNG
+ * plus a `.meta/<shot>.json` per capability, keyed to the run, the versions, the
+ * gateway and the viewport. A failing assertion must still leave a picture of the
+ * failure scene, and the run must keep going so one broken capability does not
+ * hide the other eight. Hence: every capability is its own try/catch, every wait
+ * is bounded, and the browser is always released.
+ *
+ * CONTRACT (docs/ACCEPTANCE.md §3, research/ci-harness.md §7.4/§8.8):
+ *   node scripts/e2e/screenshots.mjs --url <url> --out <dir> --matrix <file>
+ *        [--only cap,cap] [--keep-open] [--agents id,id]
+ *
+ * File names are `<capability>--<agent>.png` (`--all` for page-level shots); the
+ * metadata lands in `<out>/.meta/<shot>.json`, and `<out>/index.json` is the
+ * machine-readable manifest. The one line the workflow step summary consumes is
+ * printed to stdout as `AAID_ACCEPTANCE_RESULT {json}`; it carries `verdict`,
+ * `required`, `captured`, `missing`, `errors` and `safeUrl` (the URL with its
+ * token masked). The DSH URL token and the gateway key are never printed.
+ *
+ * Evidence rules the driver follows:
+ * - A turn is settled by the plugin's own badge (`data-aad-status` running→idle),
+ *   not by "some text appeared"; a marker string from the matrix must be present
+ *   in the reply, and a click is never accepted as proof by itself.
+ * - A required capability is satisfied only when its PNG exists *and* its meta
+ *   records `ok: true` (all fatal assertions passed). Failed attempts still write
+ *   a picture and meta with `error`, so the failure is inspectable.
+ * - Two skip classes are exempt from failing the run because they are environment
+ *   preconditions declared in the matrix, not driver failures: `agent.error` when
+ *   the daemon is still reachable (a separate daemon-down invocation captures it;
+ *   explicitly selecting it with --only makes it fatal instead), and
+ *   `agent.permission` for an agent the matrix declares `permissionRequest:false`
+ *   (the ACP fixture never sends `session/request_permission`).
+ *
+ * @module all-agents-in-dsh/scripts/e2e/screenshots
+ */
+
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  API, P0, P1, P2, PLUGIN_PACKAGE, PRESET_NAME, TEXT,
+  attrValue, labelContains, labelRegExp,
+} from './selectors.mjs'
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+/** Repo root, so the default workspace and matrix paths work from any cwd. */
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
+
+/** Console/page errors kept per run; enough to debug, too few to flood an artifact. */
+const MAX_CONSOLE_PROBLEMS = 40
+
+/** Polling interval for every state wait (badge, text, connection). */
+const POLL_MS = 250
+
+/** How long a failed capability may take to capture its failure picture. */
+const FAILURE_SHOT_TIMEOUT_MS = 10_000
+
+/** Defaults used when the matrix omits `timeoutsMs` (kept generous for real CLIs). */
+const DEFAULT_TIMEOUTS = {
+  appReady: 60_000,
+  badge: 30_000,
+  reply: 240_000,
+  tools: 300_000,
+  permission: 180_000,
+  interruptStart: 120_000,
+  error: 90_000,
+  recovery: 240_000,
+  domQuiet: 400,
+  screenshot: 20_000,
+}
+
+/** Capability ids in capture order. `agent.error` is deferred to the end by name. */
+const AGENT_CAPABILITIES = [
+  'agent.select', 'agent.stream', 'agent.tools', 'agent.permission', 'agent.interrupt', 'agent.error',
+]
+
+/** Page-level capability ids. */
+const PAGE_CAPABILITIES = [
+  'settings.enable-agent', 'session.header-agent', 'composer.agent-model', 'dashboard.sidebar-agent', 'install.card',
+]
+
+// ---------------------------------------------------------------------------
+// Small utilities
+// ---------------------------------------------------------------------------
+
+/**
+ * A capability precondition the matrix declares, so the driver stops without
+ * counting it as a failed capture (the meta still records why it was skipped).
+ */
+class SkippedCapability extends Error {
+  /**
+   * @param {string} reason - short machine-readable reason (`daemon-up`, ...).
+   * @param {string} [detail] - human sentence for the meta file.
+   */
+  constructor(reason, detail = reason) {
+    super(detail)
+    this.name = 'SkippedCapability'
+    this.reason = reason
+  }
+}
+
+/**
+ * Parse the fixed CLI surface.
+ *
+ * @param {string[]} argv - process.argv.slice(2).
+ * @returns {{url:string,out:string,matrix:string,only:Set<string>|undefined,agents:Set<string>|undefined,keepOpen:boolean}} parsed options.
+ */
+function parseArgs(argv) {
+  const options = { url: '', out: '', matrix: '', only: undefined, agents: undefined, keepOpen: false }
+  for (let index = 0; index < argv.length; index += 1) {
+    const flag = argv[index]
+    if (flag === '--keep-open') { options.keepOpen = true; continue }
+    const value = argv[index + 1]
+    if (value === undefined || value.startsWith('--')) throw new Error(`missing value for ${flag}`)
+    index += 1
+    switch (flag) {
+      case '--url': options.url = value; break
+      case '--out': options.out = value; break
+      case '--matrix': options.matrix = value; break
+      case '--only': options.only = new Set(value.split(',').map(s => s.trim()).filter(Boolean)); break
+      // `--agents` is an additive filter accepted for the CI workflow; the
+      // documented surface is capability-based (`--only`) and the matrix decides
+      // what runs, so this never changes the required set.
+      case '--agents': options.agents = new Set(value.split(',').map(s => s.trim()).filter(Boolean)); break
+      default: throw new Error(`unknown flag ${flag}`)
+    }
+  }
+  for (const key of ['url', 'out', 'matrix']) {
+    if (options[key] === '') throw new Error(`--${key} is required`)
+  }
+  return options
+}
+
+/**
+ * Redact a URL's token (and any occurrence of that token) for printing/storage.
+ *
+ * @param {string} url - DSH URL, possibly carrying `?token=...`.
+ * @returns {string} the same URL with the token value replaced by `***`.
+ */
+function redactUrl(url) {
+  return String(url).replace(/([?&#]token=)[^&#\s]+/gi, '$1***')
+}
+
+/**
+ * Build a redactor for arbitrary text (Playwright errors can quote the URL).
+ *
+ * @param {string} url - the run's URL.
+ * @returns {(text:string)=>string} redactor.
+ */
+function makeRedactor(url) {
+  const token = /[?&#]token=([^&#\s]+)/i.exec(url)?.[1]
+  const safe = redactUrl(url)
+  return text => {
+    let out = String(text ?? '')
+    if (token !== undefined && token.length > 0) out = out.split(token).join('***')
+    out = out.split(url).join(safe)
+    return out
+  }
+}
+
+/**
+ * Write one JSON file, creating its directory.
+ *
+ * @param {string} filePath - destination.
+ * @param {unknown} value - JSON-serializable value.
+ * @returns {Promise<void>} resolves when written.
+ */
+async function writeJson(filePath, value) {
+  await mkdir(dirname(filePath), { recursive: true })
+  await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+}
+
+/**
+ * Build a case-insensitive exact-match regular expression for a label group.
+ *
+ * @param {readonly string[]} labels - localized labels.
+ * @returns {RegExp} matcher.
+ */
+function exact(labels) {
+  return labelRegExp(labels)
+}
+
+/**
+ * Sleep that honours Playwright's own clock (kept in one place for tests).
+ *
+ * @param {import('playwright').Page} page - page to sleep on.
+ * @param {number} ms - milliseconds.
+ * @returns {Promise<void>} resolves after the delay.
+ */
+function sleep(page, ms) {
+  return page.waitForTimeout(ms)
+}
+
+/**
+ * Wait until a page function turns truthy, with a message that names the wait.
+ *
+ * @param {import('playwright').Page} page - page to evaluate on.
+ * @param {() => boolean} predicate - page-context predicate (no closures over Node state).
+ * @param {{timeout:number, label:string, arg?:unknown}} options - timeout, description, optional argument.
+ * @returns {Promise<void>} resolves when true.
+ */
+async function waitFor(page, predicate, { timeout, label, arg }) {
+  try {
+    await page.waitForFunction(predicate, arg, { timeout, polling: POLL_MS })
+  } catch {
+    throw new Error(`timed out after ${Math.round(timeout / 1000)}s waiting for ${label}`)
+  }
+}
+
+/**
+ * Wait until the DOM stops changing for `quietMs`, but never forever.
+ *
+ * WHY: a screenshot taken mid-animation or mid-render captures half a card. This
+ * is a *stability* helper only — the real waits above are semantic (badge, text,
+ * card), because "the DOM settled" alone can settle on the wrong state.
+ *
+ * @param {import('playwright').Page} page - page to observe.
+ * @param {number} quietMs - required quiet window.
+ * @param {number} timeout - cap.
+ * @returns {Promise<boolean>} whether the quiet window was reached.
+ */
+async function waitDomQuiet(page, quietMs, timeout) {
+  const deadline = Date.now() + timeout
+  let signature = ''
+  let changedAt = Date.now()
+  while (Date.now() < deadline) {
+    const next = await page.evaluate(
+      () => `${document.body.innerText.length}:${document.body.querySelectorAll('*').length}`,
+    ).catch(() => signature)
+    if (next !== signature) {
+      signature = next
+      changedAt = Date.now()
+    } else if (Date.now() - changedAt >= quietMs) {
+      return true
+    }
+    await sleep(page, Math.min(150, quietMs))
+  }
+  return false
+}
+
+/**
+ * Count elements matching a selector.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} selector - CSS selector.
+ * @returns {Promise<number>} match count.
+ */
+async function countOf(page, selector) {
+  return page.locator(selector).count().catch(() => 0)
+}
+
+/**
+ * Whether the first match is visible.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} selector - CSS selector.
+ * @returns {Promise<boolean>} visibility.
+ */
+async function visible(page, selector) {
+  return page.locator(selector).first().isVisible().catch(() => false)
+}
+
+// ---------------------------------------------------------------------------
+// App-level waits and first-run handling
+// ---------------------------------------------------------------------------
+
+/**
+ * Dismiss the first-run onboarding steps and any blocking dialog.
+ *
+ * WHY: a fresh DSH profile opens a model/account onboarding dialog; every
+ * screenshot behind it would show the dialog instead of the feature. Only known
+ * *dismissal* labels are clicked — never a generic primary button, which could
+ * turn a setting on as a side effect.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {import('playwright').Page['context']} _context - unused; kept for symmetry with other helpers.
+ * @param {{warn:(m:string)=>void}} log - logger.
+ * @returns {Promise<boolean>} whether anything was dismissed.
+ */
+async function dismissFirstRun(page, _context, log) {
+  let dismissed = false
+  const onboarding = [...TEXT.onboarding, ...TEXT.close]
+  for (let round = 0; round < 6; round += 1) {
+    const dialog = page.locator('[role="dialog"], [role="alertdialog"]').last()
+    const dialogVisible = await dialog.isVisible().catch(() => false)
+    if (dialogVisible) {
+      let clicked = false
+      for (const label of onboarding) {
+        const button = dialog.getByRole('button', { name: label, exact: true }).first()
+        if (await button.isVisible().catch(() => false)) {
+          await button.click({ timeout: 5_000 }).catch(() => undefined)
+          clicked = true
+          dismissed = true
+          break
+        }
+      }
+      if (!clicked) await page.keyboard.press('Escape').catch(() => undefined)
+      await sleep(page, 300)
+      continue
+    }
+    // An onboarding step may own the modal layer without a role=dialog card;
+    // it then marks #root inert. Escape is the shipped way out of that state.
+    const inert = await page.evaluate(() => document.getElementById('root')?.hasAttribute('inert') ?? false)
+    if (!inert) return dismissed
+    await page.keyboard.press('Escape').catch(() => undefined)
+    await sleep(page, 300)
+    dismissed = true
+  }
+  log.warn('first-run dialogs were still present after 6 rounds; continuing')
+  return dismissed
+}
+
+/**
+ * Wait for the Web app to mount and paint a usable surface.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {number} timeout - cap.
+ * @returns {Promise<void>} resolves when a composer, hero chip or conversation view exists.
+ */
+async function waitAppReady(page, timeout) {
+  await waitFor(page, () => Boolean(document.querySelector(
+    '[data-composer-card], [data-slot="conversation.hero.agentPreset"], [data-slot="conversation.view"]',
+  )), { timeout, label: 'the DSH app to mount (composer / hero / conversation)' })
+}
+
+/**
+ * Open the app in a fresh browser context.
+ *
+ * A new context per phase gives clean storage and a first-run pass that cannot
+ * inherit a half-open dialog from the previous agent, while server-side state
+ * (sessions, plugin config) is deliberately shared.
+ *
+ * @param {import('playwright').Browser} browser - launched browser.
+ * @param {{url:string,viewport:{width:number,height:number,deviceScaleFactor:number},timeoutsMs:object}} run - run settings.
+ * @param {{warn:(m:string)=>void}} log - logger.
+ * @returns {Promise<{context:import('playwright').BrowserContext,page:import('playwright').Page,problems:string[]}>} opened page.
+ */
+async function openApp(browser, run, log) {
+  const context = await browser.newContext({
+    viewport: { width: run.viewport.width, height: run.viewport.height },
+    deviceScaleFactor: run.viewport.deviceScaleFactor,
+    locale: 'zh-CN',
+    timezoneId: 'UTC',
+    ignoreHTTPSErrors: true,
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(20_000)
+  const problems = []
+  page.on('pageerror', error => {
+    if (problems.length < MAX_CONSOLE_PROBLEMS) problems.push(`pageerror: ${String(error?.message ?? error)}`)
+  })
+  page.on('console', message => {
+    if (message.type() === 'error' && problems.length < MAX_CONSOLE_PROBLEMS) problems.push(`console: ${message.text()}`)
+  })
+  await page.goto(run.url, { waitUntil: 'load', timeout: run.timeoutsMs.appReady })
+  await dismissFirstRun(page, context, log)
+  await waitAppReady(page, run.timeoutsMs.appReady)
+  await dismissFirstRun(page, context, log)
+  return { context, page, problems }
+}
+
+// ---------------------------------------------------------------------------
+// Session setup: workspace, agent preset, new session, model pick
+// ---------------------------------------------------------------------------
+
+/**
+ * Pick the workspace directory on the new-session screen when the hero asks for
+ * one. A fresh DSH profile has no workspace, and without one the composer is an
+ * inert "choose a workspace" placeholder.
+ *
+ * Recipe verified against DSH 0.2.2-rc.5:
+ * `dsh-client-ui-conversation/src/client/skeleton/EmptyHero.tsx:50-58` renders the
+ * trigger with `aria-label=t('hero.chooseWorkspace')`;
+ * `dsh-client-ui-directory-picker-browse/src/client/DirectoryBrowser.tsx:848,883`
+ * owns the "Edit path" affordance; the footer confirm is `t('browser.open')`.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{workspace:string,timeoutsMs:object}} run - run settings.
+ * @param {{warn:(m:string)=>void, info:(m:string)=>void}} log - logger.
+ * @returns {Promise<boolean>} whether a workspace was chosen.
+ */
+async function ensureWorkspace(page, run, log) {
+  const trigger = page.getByRole('button', { name: exact(TEXT.chooseWorkspace) }).first()
+  if (!(await trigger.isVisible().catch(() => false))) return false
+  await trigger.click()
+  const dialog = page.locator('[role="dialog"]').last()
+  await dialog.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
+  // Do NOT run dismissFirstRun here: it clicks known "close" labels and would
+  // close this very dialog. The picker's own controls are addressed by label.
+  const edit = dialog.getByRole('button', { name: exact(TEXT.editPath) }).first()
+  if (await edit.isVisible().catch(() => false)) await edit.click()
+  // `browser.editPath` labels both the crumb button and the path input; after the
+  // click the editor input (autofocused) replaces the button.
+  const pathInput = dialog.getByRole('textbox', { name: exact(TEXT.editPath) }).first()
+  const input = await pathInput.isVisible().catch(() => false)
+    ? pathInput
+    : dialog.locator('input:focus').first()
+  await input.waitFor({ state: 'visible', timeout: 15_000 })
+  await input.fill(run.workspace)
+  await input.press('Enter')
+  // The list navigates asynchronously; the confirm button is disabled until the
+  // browse flow has a valid directory, so retry the click rather than guess a delay.
+  const confirm = dialog.getByRole('button', { name: exact(TEXT.openDirectory) }).first()
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    if (await confirm.isEnabled().catch(() => false)) {
+      await confirm.click().catch(() => undefined)
+      break
+    }
+    await sleep(page, 200)
+  }
+  await dialog.waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined)
+  // A chosen workspace makes the composer editable; wait for that rather than
+  // for the dialog, which can unmount one frame before the session binds.
+  await waitFor(page, () => Boolean(document.querySelector('[data-composer-card] [contenteditable="true"]')), {
+    timeout: 30_000, label: 'the composer to accept input after choosing a workspace',
+  })
+  log.info(`workspace chosen: ${run.workspace}`)
+  return true
+}
+
+/**
+ * Make sure the staged agent preset for the next session is "AAID 模式".
+ *
+ * Recipe verified against DSH 0.2.2-rc.5:
+ * `dsh-client-ui-agent-preset/src/client/index.ts` registers the chip into
+ * `conversation.hero.agentPreset`; `AgentPresetSeat.tsx` renders the trigger as
+ * `button[aria-haspopup="menu"]` whose label is the current preset name and whose
+ * menu items are the roster (label = name + description). The preset id/name come
+ * from `presets/aaid.patch.yml` (`id: aaid`, `name: AAID 模式`).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{timeoutsMs:object}} run - run settings.
+ * @param {{warn:(m:string)=>void, info:(m:string)=>void}} log - logger.
+ * @returns {Promise<boolean>} whether the chip now shows the AAID preset.
+ */
+async function ensurePreset(page, run, log) {
+  const chip = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]`).first()
+  if (!(await chip.isVisible().catch(() => false))) return false
+  const current = (await chip.innerText().catch(() => '')).trim()
+  if (current.includes(PRESET_NAME)) return true
+  await chip.click()
+  const item = page.locator('[role="menuitem"], [role="menuitemradio"], [role="option"]')
+    .filter({ hasText: PRESET_NAME })
+    .first()
+  const fallback = page.getByText(PRESET_NAME, { exact: false }).last()
+  const deadline = Date.now() + 15_000
+  let clicked = false
+  while (Date.now() < deadline) {
+    if (await item.isVisible().catch(() => false)) { await item.click(); clicked = true; break }
+    if (await fallback.isVisible().catch(() => false)) { await fallback.click(); clicked = true; break }
+    await sleep(page, 150)
+  }
+  if (!clicked) {
+    await page.keyboard.press('Escape').catch(() => undefined)
+    log.warn('AAID preset chip did not offer a selectable "AAID 模式" item')
+    return false
+  }
+  // Selecting restages; the chip label follows the staged preset.
+  await waitFor(page, name => (document.querySelector('[data-slot="conversation.hero.agentPreset"] button[aria-haspopup="menu"]')?.textContent ?? '').includes(name), {
+    timeout: 10_000, label: `the preset chip to show ${PRESET_NAME}`, arg: PRESET_NAME,
+  }).catch(() => undefined)
+  const after = (await chip.innerText().catch(() => '')).trim()
+  log.info(`agent preset: ${after}`)
+  return after.includes(PRESET_NAME)
+}
+
+/**
+ * Start a blank session from the sidebar.
+ *
+ * Recipe verified against DSH 0.2.2-rc.5:
+ * `dsh-client-ui-sidebar/src/client/SidebarRoot.tsx:383-405` renders the trigger
+ * with `aria-label=t('session.new.label')` (and the wide brand button at :362
+ * carries the same label), so the first visible match is used.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{warn:(m:string)=>void, info:(m:string)=>void}} log - logger.
+ * @returns {Promise<void>} resolves on the new-session screen.
+ */
+async function startNewSession(page, run, log) {
+  const trigger = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
+  if (await trigger.isVisible().catch(() => false)) {
+    await trigger.click()
+  } else {
+    log.warn('new-session trigger not found; assuming the current screen is already a blank session')
+  }
+  await dismissFirstRun(page, page.context(), log)
+  await waitFor(page, () => Boolean(document.querySelector(
+    '[data-slot="conversation.hero.agentPreset"], [data-composer-card]',
+  )), { timeout: run.timeoutsMs.badge, label: 'a blank session surface' })
+  await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+}
+
+/**
+ * The first wizard step of one agent turn: workspace, preset, blank session, then
+ * the native model picker. Kept together because every capture needs all of it
+ * and a half-prepared session produces misleading per-capability errors.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings (url, workspace, matrix, timeouts).
+ * @param {{id:string,provider:string,label:string}} agent - matrix agent.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<{modelId:string|null,presetOk:boolean,workspaceOk:boolean}>} selection facts.
+ */
+async function prepareSession(page, run, agent, log) {
+  await dismissFirstRun(page, page.context(), log)
+  // Order matters: the preset is staged for the *next* session, so stage it
+  // before a workspace turns the hero into a real (blank) session.
+  const presetBefore = await ensurePreset(page, run, log)
+  const workspaceOk = await ensureWorkspace(page, run, log)
+  const presetOk = presetBefore || await ensurePreset(page, run, log)
+  if (!presetOk) {
+    // On a blank session the chip can sit behind the composer card; one more
+    // attempt after the workspace is chosen covers that layout.
+    await startNewSession(page, run, log)
+    await ensurePreset(page, run, log)
+  }
+  const modelId = await selectAgentModel(page, run, agent, log)
+  return { modelId, presetOk, workspaceOk }
+}
+
+/**
+ * Open the native model picker, drill into the model pane and pick this agent's
+ * route. This *is* the agent picker (docs/ARCHITECTURE.md ADR-008).
+ *
+ * Recipe verified against DSH 0.2.2-rc.5:
+ * - trigger: `conversation.input.model` slot contains `ModelSelect`'s
+ *   `button[aria-haspopup="menu"]`
+ *   (`dsh-client-ui-model-selection/src/client/index.ts:172`).
+ * - the menu opens on the root pane (two `role=menuitem` cells: Model, Effort)
+ *   and drills into the provider-grouped list
+ *   (`ModelSelect.tsx:520-660`), where every row is
+ *   `button[role="menuitemradio"]` and its label span carries
+ *   `data-provider-id` / `data-model-id`.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{id:string,provider:string}} agent - matrix agent.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<string|null>} the model id that was clicked.
+ */
+async function selectAgentModel(page, run, agent, log) {
+  const route = `aaid-${attrValue(agent.provider)}`
+  await openModelMenu(page, run)
+  const rows = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"])`)
+  await rows.first().waitFor({ state: 'visible', timeout: 20_000 })
+  const preferred = run.preferredModel
+  let row = rows.first()
+  if (typeof preferred === 'string' && preferred.length > 0) {
+    const specific = page.locator(
+      `[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(preferred)}"])`,
+    ).first()
+    if (await specific.count() > 0) row = specific
+  }
+  await row.scrollIntoViewIfNeeded().catch(() => undefined)
+  const modelId = await row.locator('[data-model-id]').first().getAttribute('data-model-id').catch(() => null)
+  await row.click()
+  await closeModelMenu(page)
+  log.info(`selected ${agent.id} route ${route} model ${modelId ?? '(unknown)'}`)
+  return modelId
+}
+
+/**
+ * Open the model menu and, when the root pane is shown, drill into the model list.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @returns {Promise<void>} resolves when model rows are visible.
+ */
+async function openModelMenu(page, run) {
+  const trigger = page.locator(P2.modelTrigger).first()
+  await trigger.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
+  await trigger.click()
+  await page.locator(P2.menuSurface).first().waitFor({ state: 'visible', timeout: 10_000 })
+  const rootCell = page.locator(P2.modelRootCell).filter({ hasText: labelContains(TEXT.modelRow) }).first()
+  if (await rootCell.isVisible().catch(() => false)) await rootCell.click()
+  await page.locator(P2.modelOption).first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined)
+}
+
+/**
+ * Close the model menu without selecting anything.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<void>} resolves once the menu is gone (or Escape was sent).
+ */
+async function closeModelMenu(page) {
+  await page.keyboard.press('Escape').catch(() => undefined)
+  await page.locator(P2.menuSurface).first().waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined)
+}
+
+// ---------------------------------------------------------------------------
+// Composer, badge, turn settlement and text assertions
+// ---------------------------------------------------------------------------
+
+/**
+ * Send one prompt through the native composer.
+ *
+ * Recipe verified against DSH 0.2.2-rc.5:
+ * `dsh-client-ui-conversation/src/client/skeleton/InputBar.tsx:462-497` owns the
+ * `[data-composer-card]` and its `contenteditable`; the send control's accessible
+ * name is `t('input.send')` (`InputBar.tsx:387-394`), zh "发送消息".
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} prompt - text to send.
+ * @param {object} run - run settings.
+ * @returns {Promise<void>} resolves after the submission is visible in the flow.
+ */
+async function sendPrompt(page, prompt, run) {
+  await dismissFirstRun(page, page.context(), { warn: () => undefined })
+  const editor = page.locator(P2.editor).first()
+  await editor.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
+  await editor.click()
+  await page.keyboard.insertText(prompt)
+  const send = page.getByRole('button', { name: exact(TEXT.send) }).first()
+  if (await send.isEnabled().catch(() => false)) {
+    await send.click()
+  } else {
+    await editor.press('Enter')
+  }
+  // The submission echo proves the composer accepted the text; without it a
+  // timeout later would be blamed on the agent.
+  const head = prompt.slice(0, 40)
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    const text = await flowText(page)
+    if (text.includes(head)) return
+    await sleep(page, POLL_MS)
+  }
+  throw new Error('the prompt never appeared in the conversation after sending it')
+}
+
+/**
+ * Read the conversation flow's text (all chat rows, plan/tool cards excluded from
+ * markdown fidelity but included as text nodes).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<string>} trimmed inner text of the flow (empty when absent).
+ */
+async function flowText(page) {
+  return page.evaluate(() => document.querySelector('[data-slot="conversation.chat.flow"]')?.innerText ?? '')
+    .catch(() => '')
+}
+
+/**
+ * Read the plugin's session badge state.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{agent:string|null,model:string|null,status:string|null}|null>} badge attrs, or null.
+ */
+async function readBadge(page) {
+  // Scope to the session header. `[data-aad-badge]` also exists in
+  // `sidebar.session.row.leading` for every other session, and the sidebar only
+  // mounts it while that row is idle — a global `.first()` would read another
+  // session's idle mark and never observe `running`.
+  const header = page.locator(P1.sessionHeader).first()
+  const scope = await header.count() > 0 && await header.isVisible().catch(() => false) ? header : page
+  const selector = scope === page ? P0.badge : `${P1.sessionHeader} ${P0.badge}`
+  const badge = page.locator(selector).first()
+  if (!(await badge.isVisible().catch(() => false))) return null
+  return {
+    agent: await badge.getAttribute('data-aad-agent', { timeout: 1_500 }).catch(() => null),
+    model: await badge.getAttribute('data-aad-model', { timeout: 1_500 }).catch(() => null),
+    status: await badge.getAttribute('data-aad-status', { timeout: 1_500 }).catch(() => null),
+  }
+}
+
+/**
+ * Wait for the plugin's own turn signal to settle.
+ *
+ * The badge is the P0 proof: `running` while the external turn streams and
+ * `idle` once it ends (`src/client/session-badge.tsx` emits it from the Host's
+ * `AaidSessionView.status`). The composer's stop button is only a fallback so a
+ * missing badge degrades to a recorded failed assertion instead of a blind
+ * timeout; the capability still fails, which is the point.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{agent:string|null,timeout:number}} options - expected agent kind and cap.
+ * @returns {Promise<{settled:boolean,runningSeen:boolean,badgeSeen:boolean,status:string|null,fallback:boolean}>} settlement facts.
+ */
+async function settleTurn(page, run, { agent, timeout }) {
+  const started = Date.now()
+  // The badge only exists once the Host has opened the external agent, and the
+  // first Codex/Claude turn can spend a long time in a cold CLI start; the badge
+  // budget is therefore wider than the generic UI timeout.
+  const badgeDeadline = started + Math.min(timeout, Math.max(run.timeoutsMs.badge, 90_000))
+  let badgeSeen = false
+  let runningSeen = false
+  let status = null
+  let badge = null
+  while (Date.now() < badgeDeadline) {
+    badge = await readBadge(page)
+    if (badge !== null && (agent === null || badge.agent === agent)) {
+      badgeSeen = true
+      status = badge.status
+      if (status === 'running') runningSeen = true
+      break
+    }
+    await sleep(page, POLL_MS)
+  }
+  if (badgeSeen) {
+    const deadline = Date.now() + timeout
+    while (Date.now() < deadline) {
+      badge = await readBadge(page)
+      status = badge?.status ?? null
+      if (status === 'running') runningSeen = true
+      if (status === 'idle' || status === 'error') {
+        return { settled: true, runningSeen, badgeSeen, status, fallback: false }
+      }
+      await sleep(page, POLL_MS)
+    }
+    return { settled: false, runningSeen, badgeSeen, status, fallback: false }
+  }
+  // Fallback: stop button flips to send when the stream ends. Capped tighter than
+  // the badge wait because without a badge we cannot distinguish "still working"
+  // from "the client half never rendered the hook" — either way the capability
+  // fails, and the run should not burn four minutes per turn doing it.
+  let seenStop = false
+  let idleConfirmations = 0
+  const fallbackDeadline = Date.now() + Math.min(timeout, 120_000)
+  while (Date.now() < fallbackDeadline) {
+    const stopVisible = await page.getByRole('button', { name: exact(TEXT.stop) }).first()
+      .isVisible().catch(() => false)
+    if (stopVisible) {
+      seenStop = true
+      idleConfirmations = 0
+    } else if (seenStop) {
+      return { settled: true, runningSeen: true, badgeSeen: false, status: null, fallback: true }
+    } else {
+      const sendReady = await page.getByRole('button', { name: exact(TEXT.send) }).first()
+        .isEnabled().catch(() => false)
+      idleConfirmations = sendReady ? idleConfirmations + 1 : 0
+      if (idleConfirmations >= 3) {
+        return { settled: true, runningSeen: false, badgeSeen: false, status: null, fallback: true }
+      }
+    }
+    await sleep(page, POLL_MS)
+  }
+  return { settled: false, runningSeen: seenStop, badgeSeen: false, status: null, fallback: true }
+}
+
+/**
+ * Wait for a marker string to appear in the conversation flow.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} marker - required substring.
+ * @param {number} timeout - cap.
+ * @returns {Promise<boolean>} whether the marker appeared.
+ */
+async function waitForMarker(page, marker, timeout) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if ((await flowText(page)).includes(marker)) return true
+    await sleep(page, POLL_MS)
+  }
+  return false
+}
+
+/**
+ * Click the composer's stop control (interrupt capability).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<boolean>} whether a stop control was clicked.
+ */
+async function clickStop(page) {
+  const stop = page.getByRole('button', { name: exact(TEXT.stop) }).first()
+  if (!(await stop.isVisible().catch(() => false))) return false
+  await stop.click().catch(() => undefined)
+  return true
+}
+
+/**
+ * Wait for a selector to disappear from the DOM (an approval card that resolved).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} selector - CSS selector.
+ * @param {number} timeout - cap.
+ * @returns {Promise<boolean>} whether it disappeared.
+ */
+async function waitForDetached(page, selector, timeout) {
+  return page.locator(selector).first().waitFor({ state: 'detached', timeout }).then(() => true).catch(() => false)
+}
+
+/**
+ * Find a pending approval/question surface and name it.
+ *
+ * AAID permission requests become user questions (`src/host/permissions.ts:71-76`)
+ * and are rendered by the generic question flow, so `[data-question-key]` is the
+ * primary surface; DSH's own approval card is accepted too because a future Host
+ * may route through the approval chain.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{surface:'question'|'approval',selector:string}|null>} the surface, or null.
+ */
+async function findPendingApproval(page) {
+  // The approval chain is checked first: when it is used, the card is the
+  // rendered decision surface and its detail is a child slot of the same card.
+  const approval = page.locator(P1.approvalCard).first()
+  if (await approval.isVisible().catch(() => false)) {
+    const body = await page.locator(P1.approvalCardBody).first().isVisible().catch(() => false)
+    return { surface: 'approval', selector: body ? P1.approvalCardBody : P1.approvalCard }
+  }
+  const question = page.locator(P1.questionCard).first()
+  if (await question.isVisible().catch(() => false)) return { surface: 'question', selector: P1.questionCard }
+  return null
+}
+
+/**
+ * Deny the pending card so the turn ends and teardown cannot hang.
+ *
+ * Question flow: pick the option whose label reads like a refusal (the Host sends
+ * the provider's own action labels), then click the localized Submit button;
+ * when no label matches, the last option is used (Paseo's synthesized deny action
+ * is appended last by the Host). Approval chain: click the reject button.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{surface:string,selector:string}} pending - surface from findPendingApproval.
+ * @param {object} run - run settings.
+ * @returns {Promise<boolean>} whether a deny action was submitted.
+ */
+async function denyPendingApproval(page, pending, run) {
+  const card = page.locator(pending.selector).first()
+  if (pending.surface === 'approval') {
+    // The approval card answers with one of its own buttons (拒绝 / 允许一次 /
+    // 始终允许); there is no separate submit step.
+    const reject = card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
+    if (!(await reject.isVisible().catch(() => false))) return false
+    await reject.click()
+    await page.locator(P1.approvalCardBody).first().waitFor({ state: 'detached', timeout: run.timeoutsMs.badge }).catch(() => undefined)
+    return true
+  }
+  const options = card.locator('button[role="radio"], button[role="checkbox"]')
+  const count = await options.count()
+  if (count === 0) {
+    // Fallback: close the panel, which makes the Host deny the request.
+    const close = card.locator('button[aria-label]').filter({ hasText: '' }).first()
+    await close.click({ timeout: 3_000 }).catch(() => undefined)
+    return true
+  }
+  let target = options.nth(count - 1)
+  for (let index = 0; index < count; index += 1) {
+    const label = (await options.nth(index).getAttribute('aria-label')) ?? ''
+    if (labelContains(TEXT.reject).test(label)) { target = options.nth(index); break }
+  }
+  await target.click()
+  const submit = card.getByRole('button', { name: exact(TEXT.submit) }).first()
+  await submit.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined)
+  await submit.click()
+  await card.waitFor({ state: 'detached', timeout: run.timeoutsMs.badge }).catch(() => undefined)
+  return true
+}
+
+// ---------------------------------------------------------------------------
+// Plugin settings page (sidebar Plugins -> bundle detail -> keyed config page)
+// ---------------------------------------------------------------------------
+
+/**
+ * Open the Plugins panel from the sidebar.
+ *
+ * Recipe verified against DSH 0.2.2-rc.5:
+ * `dsh-client-ui-plugin-manager/src/client/index.ts:167-172` registers the
+ * sidebar entry (id `plugins`, label `t('panel')`), and
+ * `dsh-client-ui-sidebar/src/client/SidebarRoot.tsx:80-90` renders each panel as
+ * `button[aria-label=<label>]` inside the panel nav.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @returns {Promise<boolean>} whether the page opened.
+ */
+async function openPluginsPage(page, run) {
+  const buttons = page.locator(P2.panelEntry)
+  await buttons.first().waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
+  const count = await buttons.count()
+  for (let index = 0; index < count; index += 1) {
+    const label = (await buttons.nth(index).getAttribute('aria-label')) ?? ''
+    if (!labelContains(TEXT.pluginsPanel).test(label)) continue
+    await buttons.nth(index).click()
+    await page.locator(P1.pluginPanel).first().waitFor({ state: 'visible', timeout: 30_000 })
+    await waitDomQuiet(page, run.timeoutsMs.domQuiet, 10_000)
+    return true
+  }
+  return false
+}
+
+/**
+ * Open this bundle's detail view (which renders its keyed `plugins.bundle.config`
+ * page) from the Plugins list.
+ *
+ * Recipe verified against DSH 0.2.2-rc.5:
+ * `dsh-client-ui-plugin-manager/src/client/PluginManagerPage.tsx:570-600` renders
+ * a package card `[data-plugin-package="<name>"]` whose title button's accessible
+ * name is `t('openDetail', { name })` (zh "查看 {name}"); the detail view is
+ * `[data-plugin-detail="<name>"]` and the bundle config is rendered inside
+ * `section[data-plugin-config]` at :821-825, in the
+ * `plugins.bundle.config` keyed slot (declared at index.ts:143,159).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @returns {Promise<boolean>} whether the detail view opened.
+ */
+async function openBundleDetail(page, run) {
+  const card = page.locator(P1.pluginPackage(PLUGIN_PACKAGE)).first()
+  await card.waitFor({ state: 'visible', timeout: 30_000 })
+  // The card also carries an enable switch; clicking the wrong button would
+  // disable the bundle under test. The detail opener is the one whose accessible
+  // name names the package.
+  const openers = card.getByRole('button')
+  const count = await openers.count()
+  let opened = false
+  for (let index = 0; index < count; index += 1) {
+    const button = openers.nth(index)
+    const name = (await button.getAttribute('aria-label')) ?? (await button.innerText().catch(() => ''))
+    if (!/查看|view|detail|详情/i.test(name)) continue
+    await button.click()
+    opened = true
+    break
+  }
+  if (!opened) throw new Error(`could not find the "view details" control inside the ${PLUGIN_PACKAGE} card`)
+  await page.locator(P1.pluginDetail(PLUGIN_PACKAGE)).first().waitFor({ state: 'visible', timeout: 30_000 })
+  await waitDomQuiet(page, run.timeoutsMs.domQuiet, 10_000)
+  return true
+}
+
+/**
+ * Read the plugin's own status projection from the loopback route.
+ *
+ * The route is loopback-only and unauthenticated by design, and the driver is
+ * already on that origin. Reading it here lets the error capability decide
+ * whether the daemon is really down *before* it wastes a prompt, and lets the
+ * recovery step wait for `connected: true`.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<object|null>} the AaidStatusView, or null when unreachable.
+ */
+async function statusProjection(page) {
+  return page.evaluate(async route => {
+    try {
+      const response = await fetch(route, { headers: { accept: 'application/json' } })
+      return response.ok ? await response.json() : null
+    } catch {
+      return null
+    }
+  }, API.status).catch(() => null)
+}
+
+/**
+ * Wait until `/aaid/status` reports the desired connection state.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {boolean} connected - desired state.
+ * @param {number} timeout - cap.
+ * @returns {Promise<boolean>} whether the state was reached.
+ */
+async function waitConnection(page, connected, timeout) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    const status = await statusProjection(page)
+    if (status !== null && status.connected === connected) return true
+    await sleep(page, POLL_MS)
+  }
+  return false
+}
+
+// ---------------------------------------------------------------------------
+// Screenshot + meta bookkeeping
+// ---------------------------------------------------------------------------
+
+/**
+ * Resize the page to the page-level shot size (docs: 1440x1200 @ dpr2).
+ *
+ * Device scale factor is fixed per browser context, so this only changes the CSS
+ * viewport; the extra height shows the first-run hero, the settings page and the
+ * sidebar without scrolling.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @returns {Promise<void>} resolves after the resize.
+ */
+async function usePageViewport(page, run) {
+  const target = run.pageViewport
+  if (target === undefined) return
+  if (page.viewportSize()?.width === target.width && page.viewportSize()?.height === target.height) return
+  await page.setViewportSize({ width: target.width, height: target.height })
+  await waitDomQuiet(page, 200, 5_000)
+}
+
+/**
+ * Capture one screenshot into the output directory.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} outDir - output directory.
+ * @param {string} file - PNG file name.
+ * @param {number} timeout - screenshot timeout.
+ * @returns {Promise<{bytes:number,sha256:string}>} file facts for the meta.
+ */
+async function capture(page, outDir, file, timeout) {
+  await waitDomQuiet(page, 250, 5_000)
+  const path = join(outDir, file)
+  await page.screenshot({ path, timeout, animations: 'disabled' })
+  const buffer = await readFile(path)
+  return { bytes: buffer.length, sha256: createHash('sha256').update(buffer).digest('hex') }
+}
+
+/**
+ * @typedef {object} Assertion
+ * @property {string} kind - text|selector|attribute|status|recovery.
+ * @property {string} target - what was inspected.
+ * @property {string|null} value - observed value (or expected marker).
+ * @property {boolean} ok - whether the assertion passed.
+ */
+
+/**
+ * Build one assertion record.
+ *
+ * `required: false` marks supplementary evidence (for example the native DSH
+ * turn-error row): it is captured so the meta shows the whole picture, but it
+ * cannot fail the capability on its own.
+ *
+ * @param {string} kind - assertion kind.
+ * @param {string} target - subject.
+ * @param {string|null} value - observed value.
+ * @param {boolean} ok - outcome.
+ * @param {boolean} [required] - whether this assertion is fatal for the capability.
+ * @returns {Assertion} normalized assertion.
+ */
+function assertion(kind, target, value, ok, required = true) {
+  return { kind, target, value, ok, required }
+}
+
+/**
+ * Human-readable one-line reason from an assertion list (for meta/index).
+ *
+ * @param {readonly Assertion[]} assertions - assertions.
+ * @returns {string|null} first failure description, or null.
+ */
+function firstFailure(assertions) {
+  const failed = assertions.find(entry => entry.required !== false && !entry.ok)
+  return failed === undefined ? null : `${failed.kind} ${failed.target} (expected ${failed.value ?? 'n/a'})`
+}
+
+// ---------------------------------------------------------------------------
+// Capability captures (agent-scoped)
+// ---------------------------------------------------------------------------
+
+/**
+ * `agent.select`: the native picker offers the agent's route and the chosen model
+ * is the selected row.
+ *
+ * The badge is asserted here only when it already exists: a brand-new session has
+ * no binding until its first external turn opens the agent, so the badge is
+ * asserted by `agent.stream` instead. That is a source fact, not a workaround:
+ * `src/host/service.ts:197-219` projects a binding only when
+ * `TurnRegistry` has a session, which happens on the first step.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureAgentSelect(ctx) {
+  const { page, run, agent, modelId, log } = ctx
+  const route = `aaid-${agent.provider}`
+  const assertions = []
+  await openModelMenu(page, run)
+  const row = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(modelId ?? '')}"])`).first()
+  const rowPresent = await row.count() > 0
+  await row.scrollIntoViewIfNeeded().catch(() => undefined)
+  const rowVisible = rowPresent && await row.isVisible().catch(() => false)
+  assertions.push(assertion('selector', `model row for ${route}/${modelId}`, String(rowVisible), rowVisible))
+  const checked = rowPresent ? await row.getAttribute('aria-checked').catch(() => null) : null
+  assertions.push(assertion('attribute', `selected model row aria-checked`, checked, checked === 'true'))
+  const badge = await readBadge(page)
+  assertions.push(assertion('status', `${P0.badge} agent=${agent.id} model=${modelId}`, badge === null ? 'no badge' : JSON.stringify(badge), badge !== null && badge.agent === agent.id && badge.model === modelId))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await closeModelMenu(page)
+  log.info(`agent.select ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+/**
+ * `agent.tools`: the external agent's plan row and at least one completed tool card.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureAgentTools(ctx) {
+  const { page, run, agent, matrix, log } = ctx
+  const assertions = []
+  await sendPrompt(page, agent.promptTools, run)
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.tools })
+  assertions.push(assertion('status', 'badge idle after tools turn', settlement.status, settlement.settled && settlement.status === 'idle'))
+  const marker = matrix.markers.tools
+  // The marker may be the agent's last words *after* tool calls; ask for it in the
+  // same prompt and wait for the turn to settle first, then for the text.
+  const markerSeen = await waitForMarker(page, marker, 20_000)
+  assertions.push(assertion('text', `reply contains ${marker}`, String(markerSeen), markerSeen))
+  const planVisible = await visible(page, P0.plan)
+  assertions.push(assertion('selector', P0.plan, String(planVisible), planVisible))
+  const toolKinds = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'task', 'generic']
+  let completed = 0
+  const seen = []
+  for (const kind of toolKinds) {
+    const count = await countOf(page, `${P0.toolKind(kind)}[data-aad-tool-status="completed"]`)
+    if (count > 0) seen.push(`${kind}:${count}`)
+    completed += count
+  }
+  assertions.push(assertion('selector', 'completed tool cards', seen.join(',') || 'none', completed > 0))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`agent.tools ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+/**
+ * `agent.permission`: capture the *pending* card, then deny it so the turn ends.
+ *
+ * The pending state is the evidence — clicking Allow is never done here, because
+ * the external agent's write would then run for real inside CI.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureAgentPermission(ctx) {
+  const { page, run, agent, matrix, log } = ctx
+  if (agent.permissionRequest === false) {
+    throw new SkippedCapability(
+      'agent-cannot-request-permission',
+      `${agent.id} cannot request permission: its provider never sends session/request_permission in this setup.`,
+    )
+  }
+  const assertions = []
+  await sendPrompt(page, agent.permissionPrompt, run)
+  let pending = null
+  const deadline = Date.now() + run.timeoutsMs.permission
+  while (Date.now() < deadline) {
+    pending = await findPendingApproval(page)
+    if (pending !== null) break
+    await sleep(page, POLL_MS)
+  }
+  // `assert.approval-card` (docs/ACCEPTANCE.md §3.4): locate the PARENT slot
+  // first, then read the child detail slot. Both are recorded even when the
+  // decision arrived as a user question, so the meta names the real surface.
+  const parent = await visible(page, P1.approvalCard)
+  const body = await visible(page, P1.approvalCardBody)
+  const detail = await visible(page, P1.approvalDetail)
+  assertions.push(assertion('assert.approval-card', P1.approvalCard, String(parent), parent, false))
+  assertions.push(assertion('assert.approval-card.body', P1.approvalCardBody, String(body), body, false))
+  assertions.push(assertion('assert.approval-card.detail', P1.approvalDetail, String(detail), detail, false))
+  assertions.push(assertion('assert.question-card', P1.questionCard, String(await visible(page, P1.questionCard)),
+    pending?.surface === 'question', false))
+  assertions.push(assertion('assert.pending-decision-surface',
+    pending === null ? 'none' : `${pending.surface} (${pending.selector})`, pending !== null))
+  if (pending === null) {
+    await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+    throw new Error(`no pending approval card appeared within ${Math.round(run.timeoutsMs.permission / 1000)}s`)
+  }
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  const denied = await denyPendingApproval(page, pending, run)
+  assertions.push(assertion('action.deny', 'deny the pending card', String(denied), denied))
+  // `assert.approval-resolved`: the card disappears once the decision is sent.
+  const resolved = await waitForDetached(page, pending.surface === 'approval' ? P1.approvalCardBody : P1.questionCard, 30_000)
+  assertions.push(assertion('assert.approval-resolved', 'pending card gone after denial', String(resolved), resolved))
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.permission })
+  assertions.push(assertion('status', 'badge idle after denial', settlement.status, settlement.settled && settlement.status === 'idle'))
+  if (!settlement.settled) await clickStop(page)
+  // Echo's fixture is the one that documents its own denial text and the failed
+  // tool_call_update; for the vendor CLIs those two are recorded as evidence only
+  // because their wording is not part of the fixture contract.
+  const denialText = (await flowText(page)).includes(matrix.markers.permissionDenied)
+  const failedTool = await countOf(page, '[data-aad-tool][data-aad-tool-status="failed"]') > 0
+  const strict = agent.id === 'echo'
+  assertions.push(assertion('assert.approval-resolved.text', matrix.markers.permissionDenied,
+    String(denialText), denialText, strict))
+  assertions.push(assertion('assert.approval-resolved.tool', '[data-aad-tool-status="failed"]',
+    String(failedTool), failedTool, strict))
+  log.info(`agent.permission ok=${assertions.filter(item => item.required !== false).every(item => item.ok)}`)
+  return { assertions }
+}
+
+/**
+ * `agent.interrupt`: start a long answer, stop it mid-stream, keep the partial text.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureAgentInterrupt(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  await sendPrompt(page, agent.interruptPrompt, run)
+  // Baseline AFTER the prompt row exists: otherwise the user's own text counts as
+  // "growth" and Stop would be clicked before the assistant produced anything.
+  const baseline = (await flowText(page)).length
+  const startDeadline = Date.now() + run.timeoutsMs.interruptStart
+  let streaming = false
+  let partial = ''
+  while (Date.now() < startDeadline) {
+    const badge = await readBadge(page)
+    const stopVisible = await page.getByRole('button', { name: exact(TEXT.stop) }).first().isVisible().catch(() => false)
+    const text = await flowText(page)
+    const grew = text.length > baseline + 20
+    if ((badge?.status === 'running' || stopVisible) && grew) { streaming = true; partial = text; break }
+    if (text.length > baseline + 20) partial = text
+    await sleep(page, POLL_MS)
+  }
+  assertions.push(assertion('status', 'visible streaming before stop', String(streaming), streaming))
+  const stopped = await clickStop(page)
+  assertions.push(assertion('action', 'stop control clicked', String(stopped), stopped))
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: 60_000 })
+  assertions.push(assertion('status', 'badge idle after stop', settlement.status, settlement.settled && settlement.status === 'idle'))
+  const after = await flowText(page)
+  const partialRetained = partial.length > 0 && after.length >= partial.length
+  assertions.push(assertion('text', 'partial text retained', `${partial.length} -> ${after.length}`, partialRetained))
+  const stoppedMarker = labelContains(TEXT.stopped).test(after)
+  assertions.push(assertion('text', 'stopped marker rendered', String(stoppedMarker), stoppedMarker, false))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`agent.interrupt ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+/**
+ * `agent.error`: the plugin's own error notice, with the badge state and the
+ * native DSH turn-error row as correlated evidence.
+ *
+ * Runs only while the daemon is unreachable (the workflow stops it for this
+ * capture). The Host's `failWith()` appends the notice record, sets the session
+ * status to `error` and the adapter finishes with an error, so three independent
+ * surfaces should agree.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureAgentError(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  await sendPrompt(page, agent.errorPrompt, run)
+  const deadline = Date.now() + run.timeoutsMs.error
+  const errorNotice = `${P0.notice}[data-aad-notice-level="error"]`
+  let notice = false
+  let noticeHeader = 0
+  let noticeFlow = 0
+  let badgeError = false
+  let turnError = false
+  while (Date.now() < deadline) {
+    // The notice may be the live header pill (connection state) or the durable
+    // row the Host appends to the flow; both are valid P0 evidence.
+    noticeHeader = await page.locator(`${P1.sessionHeader} ${errorNotice}`).count().catch(() => 0)
+    noticeFlow = await page.locator(`${P1.chatFlow} ${errorNotice}`).count().catch(() => 0)
+    notice = noticeHeader + noticeFlow > 0
+    const badge = await readBadge(page)
+    badgeError = badge?.status === 'error'
+    turnError = labelContains(TEXT.turnError).test(await flowText(page))
+    if (notice && badgeError) break
+    await sleep(page, POLL_MS)
+  }
+  assertions.push(assertion('selector', errorNotice,
+    `header=${String(noticeHeader)} flow=${String(noticeFlow)}`, notice))
+  assertions.push(assertion('status', `${P0.badge}[data-aad-status="error"]`, String(badgeError), badgeError))
+  assertions.push(assertion('selector', 'native turn-error row', String(turnError), turnError))
+  const composerUsable = await page.locator(P2.editor).first().isEnabled().catch(() => false)
+  assertions.push(assertion('status', 'composer still accepts input', String(composerUsable), composerUsable))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`agent.error ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+// ---------------------------------------------------------------------------
+// Capability captures (page-level)
+// ---------------------------------------------------------------------------
+
+/**
+ * `settings.enable-agent`: the bundle's own config page inside DSH's Plugins
+ * panel, with per-agent toggles and the live connection state.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureSettings(ctx) {
+  const { page, run, matrix, log } = ctx
+  const assertions = []
+  await usePageViewport(page, run)
+  const opened = await openPluginsPage(page, run)
+  assertions.push(assertion('selector', 'Plugins panel from the sidebar', String(opened), opened))
+  if (!opened) {
+    await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+    throw new Error('the sidebar exposes no Plugins panel entry (aria-label localized "Plugins"/"插件")')
+  }
+  assertions.push(assertion('selector', P1.pluginsTab, String(await countOf(page, P1.pluginsTab)), (await countOf(page, P1.pluginsTab)) > 0))
+  await openBundleDetail(page, run)
+  const settings = page.locator(`${P1.pluginConfigSection} ${P0.settings}`).first()
+  const settingsVisible = await settings.isVisible().catch(() => false)
+  assertions.push(assertion('selector', `${P1.pluginConfigSection} ${P0.settings}`, String(settingsVisible), settingsVisible))
+  assertions.push(assertion('assert.settings.root', P0.settings, String(settingsVisible), settingsVisible))
+  assertions.push(assertion('selector', `${P1.pluginConfigSection} [data-slot="plugins.bundle.config"]`,
+    String(await countOf(page, `${P1.pluginConfigSection} ${P1.pluginsBundleConfig}`)), await countOf(page, `${P1.pluginConfigSection} ${P1.pluginsBundleConfig}`) > 0, false))
+  const connection = page.locator(`${P0.settings} ${P0.connection}`).first()
+  const connected = await connection.getAttribute('data-aad-connected').catch(() => null)
+  assertions.push(assertion('assert.connection-state', `${P0.connection} data-aad-connected`, connected, connected === 'true'))
+  const rows = []
+  const toggles = []
+  for (const agent of matrix.agents) {
+    const row = page.locator(`${P0.settings} [data-aad-agent="${attrValue(agent.provider)}"]`).first()
+    if (await row.isVisible().catch(() => false)) rows.push(agent.provider)
+    const toggle = page.locator(P0.agentToggle(agent.provider)).first()
+    if (await toggle.isVisible().catch(() => false)) toggles.push(agent.provider)
+  }
+  assertions.push(assertion('assert.agent-row', 'per-agent rows data-aad-agent', rows.join(',') || 'none', rows.length === matrix.agents.length))
+  assertions.push(assertion('assert.agent-toggle', 'per-agent toggles data-aad-agent-toggle', toggles.join(',') || 'none', toggles.length === matrix.agents.length))
+  const detailText = await page.locator(P1.pluginDetail(PLUGIN_PACKAGE)).first().innerText().catch(() => '')
+  assertions.push(assertion('text', 'plugin version 0.1.0 is shown', String(detailText.includes('0.1.0')), detailText.includes('0.1.0')))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`settings.enable-agent ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+/**
+ * `install.card`: the installed-plugin card for this bundle in the Plugins list.
+ * Optional evidence (not in the required set).
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureInstallCard(ctx) {
+  const { page, run, log } = ctx
+  const assertions = []
+  await usePageViewport(page, run)
+  if (!(await visible(page, P1.pluginPanel))) {
+    const opened = await openPluginsPage(page, run)
+    assertions.push(assertion('selector', 'Plugins panel from the sidebar', String(opened), opened))
+    if (!opened) throw new Error('the sidebar exposes no Plugins panel entry')
+  }
+  // The previous capability leaves the bundle's detail view open; the package
+  // list is one back-navigation away and the card lives there.
+  const back = page.getByRole('button', { name: exact(TEXT.backToPlugins) }).first()
+  if (await back.isVisible().catch(() => false)) {
+    await back.click().catch(() => undefined)
+    await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+  }
+  const card = page.locator(P1.pluginPackage(PLUGIN_PACKAGE)).first()
+  const cardVisible = await card.isVisible().catch(() => false)
+  assertions.push(assertion('selector', P1.pluginPackage(PLUGIN_PACKAGE), String(cardVisible), cardVisible))
+  if (cardVisible) {
+    const text = await card.innerText().catch(() => '')
+    assertions.push(assertion('text', 'card shows the plugin name', 'all-agents-in-dsh', /all-agents-in-dsh|All Agents in DSH/i.test(text)))
+  }
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`install.card ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+/**
+ * `session.header-agent`: the session header badge names the driving agent/model.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureSessionHeader(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  const header = page.locator(P1.sessionHeader).first()
+  const headerVisible = await header.isVisible().catch(() => false)
+  assertions.push(assertion('selector', P1.sessionHeader, String(headerVisible), headerVisible))
+  const badge = header.locator(P0.badge).first()
+  const badgeVisible = await badge.isVisible().catch(() => false)
+  assertions.push(assertion('selector', `${P1.sessionHeader} ${P0.badge}`, String(badgeVisible), badgeVisible))
+  const badgeAgent = badgeVisible ? await badge.getAttribute('data-aad-agent').catch(() => null) : null
+  const badgeModel = badgeVisible ? await badge.getAttribute('data-aad-model').catch(() => null) : null
+  assertions.push(assertion('attribute', 'badge data-aad-agent', badgeAgent, badgeAgent === agent.id))
+  assertions.push(assertion('attribute', 'badge data-aad-model', badgeModel, typeof ctx.modelId === 'string' && badgeModel === ctx.modelId))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`session.header-agent ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+/**
+ * `composer.agent-model`: the expanded native picker shows this agent's provider
+ * group and the currently selected model row.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureComposerModel(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  await usePageViewport(page, run)
+  const route = `aaid-${agent.provider}`
+  await openModelMenu(page, run)
+  const group = page.locator(`[data-provider-id="${route}"]`).first()
+  await group.scrollIntoViewIfNeeded().catch(() => undefined)
+  const groupVisible = await group.isVisible().catch(() => false)
+  assertions.push(assertion('selector', `${P1.inputModel} provider mark ${route}`, String(groupVisible), groupVisible))
+  const row = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(ctx.modelId ?? '')}"])`).first()
+  const rowPresent = await row.count() > 0
+  await row.scrollIntoViewIfNeeded().catch(() => undefined)
+  const rowVisible = rowPresent && await row.isVisible().catch(() => false)
+  assertions.push(assertion('selector', `selected model row ${route}/${ctx.modelId}`, String(rowVisible), rowVisible))
+  const checked = rowPresent ? await row.getAttribute('aria-checked').catch(() => null) : null
+  assertions.push(assertion('attribute', 'selected row aria-checked', checked, checked === 'true'))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await closeModelMenu(page)
+  log.info(`composer.agent-model ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+/**
+ * `dashboard.sidebar-agent`: session rows carry the bound agent, so the sidebar
+ * answers "which agent is this session talking to?".
+ *
+ * Depends on the browser half registering the badge into
+ * `sidebar.session.row.leading` (`dsh-client-ui-workspace/src/client/rows/Rows.tsx:711`);
+ * a missing badge is recorded as evidence, not thrown away.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[]}>} capture result.
+ */
+async function captureSidebarAgent(ctx) {
+  const { page, run, log } = ctx
+  const assertions = []
+  await usePageViewport(page, run)
+  const rows = page.locator(P1.sessionRow)
+  const rowCount = await rows.count()
+  assertions.push(assertion('selector', `${P1.sessionRow} rows`, String(rowCount), rowCount >= 2))
+  const agents = new Set()
+  const collect = async () => {
+    for (let index = 0; index < rowCount; index += 1) {
+      const badge = rows.nth(index).locator(P0.badge).first()
+      const agent = await badge.getAttribute('data-aad-agent', { timeout: 1_000 }).catch(() => null)
+      if (agent !== null) agents.add(agent)
+    }
+  }
+  await collect()
+  // The leading cell is the row's own state cell: ui-workspace only mounts it
+  // while the row's primary state is idle (an unread reminder or a pending
+  // interaction replaces it). Visiting each row clears the unread reminder, so
+  // the marks mount; sessions are idle between phases anyway.
+  if (agents.size < 2) {
+    for (let index = 0; index < Math.min(rowCount, 4); index += 1) {
+      await rows.nth(index).click({ timeout: 5_000 }).catch(() => undefined)
+      await sleep(page, 800)
+      await dismissFirstRun(page, page.context(), log)
+      await collect()
+    }
+  }
+  const deadline = Date.now() + run.timeoutsMs.badge
+  while (Date.now() < deadline) {
+    await collect()
+    if (agents.size >= 2) break
+    await sleep(page, POLL_MS)
+  }
+  assertions.push(assertion('attribute', 'distinct agents in sidebar rows', [...agents].join(',') || 'none', agents.size >= 2))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`dashboard.sidebar-agent ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions }
+}
+
+// ---------------------------------------------------------------------------
+// Runner phases
+// ---------------------------------------------------------------------------
+
+/**
+ * Turn one capability attempt into a meta record + index entry, and never throw.
+ *
+ * @param {object} run - run state (entries, counters, output paths).
+ * @param {{capability:string, agent:object|null, page:import('playwright').Page|null, outDir:string, file:string, required:boolean, extra?:object}} spec - capture spec.
+ * @param {(ctx:object)=>Promise<{assertions:Assertion[]}>} fn - capture function.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<void>} resolves after the record is written.
+ */
+async function runEntry(run, spec, fn, log) {
+  const startedAt = new Date()
+  const entry = {
+    id: spec.capability,
+    capability: spec.capability,
+    agent: spec.agent?.id ?? null,
+    paseoProviderId: spec.agent?.provider ?? null,
+    file: spec.file,
+    required: spec.required,
+    ok: false,
+    skipped: null,
+    error: null,
+    assertions: [],
+    startedAt: startedAt.toISOString(),
+    durationMs: 0,
+  }
+  let metaExtra = spec.extra ?? {}
+  try {
+    const result = await fn({ run, ...spec, ...metaExtra, log })
+    entry.assertions = result.assertions
+    entry.ok = result.assertions.filter(item => item.required !== false).every(item => item.ok)
+    if (!entry.ok) entry.error = firstFailure(result.assertions)
+  } catch (error) {
+    if (error instanceof SkippedCapability) {
+      entry.skipped = { reason: error.reason, detail: error.message }
+      entry.ok = false
+    } else {
+      entry.error = run.redact(error instanceof Error ? error.message : String(error))
+      entry.ok = false
+      await captureFailure(run, spec)
+    }
+  }
+  entry.durationMs = Date.now() - startedAt.getTime()
+  await writeMeta(run, entry, metaExtra)
+  run.entries.push(entry)
+  const verdict = entry.skipped !== null ? 'skipped' : entry.ok ? 'ok' : 'FAILED'
+  log.info(`${spec.capability}${spec.agent === null ? '' : `--${spec.agent.id}`}: ${verdict}`)
+}
+
+/**
+ * Capture whatever the page shows when a capability threw, so the failure has a
+ * picture even though its assertions never ran.
+ *
+ * @param {object} run - run state.
+ * @param {object} spec - capture spec (for page/outDir/file).
+ * @returns {Promise<void>} resolves after the attempt.
+ */
+async function captureFailure(run, spec) {
+  if (spec.page === null) return
+  await capture(spec.page, spec.outDir, spec.file, FAILURE_SHOT_TIMEOUT_MS).catch(() => undefined)
+}
+
+/**
+ * Write `<out>/.meta/<shot>.json` with the §7.4 fields.
+ *
+ * @param {object} run - run state.
+ * @param {object} entry - entry record.
+ * @param {object} extra - capability-specific facts (selectors used, …).
+ * @returns {Promise<void>} resolves when written.
+ */
+async function writeMeta(run, entry, extra) {
+  const file = entry.file.replace(/\.png$/, '.json')
+  const meta = {
+    capability: entry.capability,
+    agent: entry.agent,
+    paseoProviderId: entry.paseoProviderId,
+    file: entry.file,
+    runId: run.runId,
+    runAttempt: run.runAttempt,
+    headSha: run.headSha,
+    workflow: run.workflow,
+    capturedAt: new Date().toISOString(),
+    durationMs: entry.durationMs,
+    versions: run.versions,
+    gateway: run.gateway,
+    viewport: extra.pageLevel === true ? run.pageViewportMeta : run.metaViewport,
+    url: run.safeUrl,
+    selectors: extra.selectors ?? { root: P1.conversationView, assert: P0.badge },
+    assertions: entry.assertions,
+    ok: entry.ok,
+    skipped: entry.skipped,
+    error: entry.error,
+  }
+  await writeJson(join(run.outDir, '.meta', file), meta)
+}
+
+/**
+ * Run all capabilities that need no agent session: the settings page and the
+ * install card.
+ *
+ * @param {object} run - run state.
+ * @param {import('playwright').Browser} browser - browser.
+ * @param {object} matrix - matrix document.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<void>} resolves after the phase.
+ */
+async function phasePage(run, browser, matrix, log) {
+  const selected = capability => run.selected(capability)
+  if (!selected('settings.enable-agent') && !selected('install.card')) return
+  const opened = await openApp(browser, run, log)
+  run.problems.push(...opened.problems)
+  try {
+    if (selected('settings.enable-agent')) {
+      await runEntry(run, {
+        capability: 'settings.enable-agent', agent: null, page: opened.page,
+        outDir: run.outDir, file: 'settings.enable-agent--all.png',
+        required: run.requiredSet.has('settings.enable-agent'),
+        extra: { matrix, pageLevel: true, selectors: { root: P1.pluginPanel, assert: P0.settings } },
+      }, captureSettings, log)
+    }
+    if (selected('install.card')) {
+      await runEntry(run, {
+        capability: 'install.card', agent: null, page: opened.page,
+        outDir: run.outDir, file: 'install.card--all.png',
+        required: run.requiredSet.has('install.card'),
+        extra: { matrix, pageLevel: true, selectors: { root: P1.pluginPanel, assert: P1.pluginPackage(PLUGIN_PACKAGE) } },
+      }, captureInstallCard, log)
+    }
+  } finally {
+    await opened.context.close().catch(() => undefined)
+  }
+}
+
+/**
+ * Run every agent-scoped capability for one agent, plus the witness page shots.
+ *
+ * @param {object} run - run state.
+ * @param {import('playwright').Browser} browser - browser.
+ * @param {object} matrix - matrix document.
+ * @param {object} agent - matrix agent.
+ * @param {boolean} witness - whether this agent also carries the page-level shots.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<void>} resolves after the agent phase.
+ */
+async function phaseAgent(run, browser, matrix, agent, witness, log) {
+  const wanted = AGENT_CAPABILITIES.filter(capability => run.selected(capability) && capability !== 'agent.error')
+  if (wanted.length === 0 && !witness) return
+  const opened = await openApp(browser, run, log)
+  run.problems.push(...opened.problems)
+  const { page } = opened
+  let modelId = null
+  try {
+    let prepared
+    try {
+      prepared = await prepareSession(page, run, agent, log)
+    } catch (error) {
+      const message = run.redact(error instanceof Error ? error.message : String(error))
+      const owned = [...wanted.map(capability => `${capability}--${agent.id}.png`)]
+      if (witness) {
+        if (run.selected('session.header-agent')) owned.push(`session.header-agent--${agent.id}.png`)
+        if (run.selected('composer.agent-model')) owned.push(`composer.agent-model--${agent.id}.png`)
+      }
+      for (const file of owned) {
+        const capability = file.split('--')[0]
+        await runEntry(run, {
+          capability, agent, page, outDir: run.outDir,
+          file, required: run.requiredSet.has(capability),
+          extra: { matrix, selectors: { root: P1.conversationView, assert: P0.badge } },
+        }, async () => { throw new Error(message) }, log)
+      }
+      return
+    }
+    modelId = prepared.modelId
+    const base = {
+      agent, page, outDir: run.outDir, modelId,
+      file: '',
+      required: false,
+    }
+    const call = async (capability, fn, extra = {}) => {
+      const file = `${capability}--${agent.id}.png`
+      await runEntry(run, {
+        ...base, capability, file,
+        required: run.requiredSet.has(capability),
+        extra: { ...extra, matrix },
+      }, fn, log)
+    }
+    // `agent.select` is captured *after* the first turn on purpose: the badge only
+    // exists once the Host has opened the external agent (binding is projected by
+    // TurnRegistry after the first step), so a pre-turn select shot could not
+    // prove the agent/model selection in the header.
+    const hasStream = wanted.includes('agent.stream')
+    if (hasStream) {
+      // The stream turn runs once; `agent.select` consumes the binding it
+      // produces, and `agent.stream` consumes its evidence right after.
+      let streamEvidence = null
+      let streamError = null
+      try {
+        streamEvidence = await runTurnForStream(run, { page, matrix, agent, modelId, log })
+      } catch (error) {
+        streamError = run.redact(error instanceof Error ? error.message : String(error))
+      }
+      if (wanted.includes('agent.select')) await call('agent.select', captureAgentSelect)
+      if (streamEvidence !== null) {
+        await call('agent.stream', async ctx => {
+          await capture(ctx.page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+          return { assertions: streamEvidence.assertions }
+        })
+      } else {
+        await call('agent.stream', async () => { throw new Error(streamError ?? 'the stream turn failed') })
+      }
+    } else if (wanted.includes('agent.select')) {
+      await call('agent.select', captureAgentSelect)
+    }
+    if (wanted.includes('agent.tools')) await call('agent.tools', captureAgentTools)
+    if (wanted.includes('agent.permission')) await call('agent.permission', captureAgentPermission)
+    if (wanted.includes('agent.interrupt')) await call('agent.interrupt', captureAgentInterrupt)
+    if (witness) {
+      if (run.selected('session.header-agent')) {
+        await runEntry(run, {
+          capability: 'session.header-agent', agent, page, outDir: run.outDir, modelId,
+          file: `session.header-agent--${agent.id}.png`,
+          required: run.requiredSet.has('session.header-agent'),
+          extra: { pageLevel: true, selectors: { root: P1.sessionHeader, assert: P0.badge } },
+        }, captureSessionHeader, log)
+      }
+      if (run.selected('composer.agent-model')) {
+        await runEntry(run, {
+          capability: 'composer.agent-model', agent, page, outDir: run.outDir, modelId,
+          file: `composer.agent-model--${agent.id}.png`,
+          required: run.requiredSet.has('composer.agent-model'),
+          extra: { pageLevel: true, selectors: { root: P1.inputModel, assert: `${P2.modelOption}:has([data-provider-id])` } },
+        }, captureComposerModel, log)
+      }
+    }
+  } finally {
+    await opened.context.close().catch(() => undefined)
+  }
+}
+
+/**
+ * Run the stream turn and return its assertions without writing the entry yet.
+ *
+ * WHY split: `agent.select` needs the post-turn badge, while `agent.stream` owns
+ * the turn evidence. The turn therefore runs once and both captures consume it.
+ *
+ * @param {object} run - run state.
+ * @param {object} ctx - page/agent/matrix/model/log.
+ * @returns {Promise<{assertions:Assertion[]}>} stream assertions.
+ */
+async function runTurnForStream(settings, ctx) {
+  const { page, agent, matrix, modelId, log } = ctx
+  const assertions = []
+  await sendPrompt(page, agent.promptStream, settings)
+  const settlement = await settleTurn(page, settings, { agent: agent.id, timeout: settings.timeoutsMs.reply })
+  assertions.push(assertion('status', 'badge running observed', String(settlement.runningSeen), settlement.runningSeen))
+  assertions.push(assertion('status', 'badge idle after turn', settlement.status, settlement.settled && settlement.status === 'idle'))
+  const marker = matrix.markers.stream
+  const markerSeen = await waitForMarker(page, marker, 15_000)
+  assertions.push(assertion('text', `reply contains ${marker}`, String(markerSeen), markerSeen))
+  const text = await flowText(page)
+  assertions.push(assertion('selector', 'assistant text is rendered', String(text.length > 0), text.length > 0))
+  const badge = await readBadge(page)
+  assertions.push(assertion('status', `badge agent=${agent.id} model=${modelId}`, badge === null ? 'no badge' : JSON.stringify(badge), badge !== null && badge.agent === agent.id && badge.model === modelId))
+  log.info(`agent.stream turn settled (ok=${assertions.every(entry => entry.ok)})`)
+  return { assertions }
+}
+
+/**
+ * `agent.error` phase: one fresh session per required agent while the daemon is
+ * unreachable, then restore the daemon and prove the composer works again.
+ *
+ * @param {object} run - run state.
+ * @param {import('playwright').Browser} browser - browser.
+ * @param {object} matrix - matrix document.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<void>} resolves after the phase.
+ */
+async function phaseErrors(run, browser, matrix, log) {
+  if (!run.selected('agent.error')) return
+  const agents = matrix.agents.filter(agent => run.selectedAgent(agent))
+  if (agents.length === 0) return
+  const explicit = run.only !== undefined && run.only.has('agent.error')
+  const opened = await openApp(browser, run, log)
+  run.problems.push(...opened.problems)
+  const { page } = opened
+  const captured = []
+  try {
+    const status = await statusProjection(page)
+    const daemonUp = status === null ? false : status.connected !== false
+    if (daemonUp) {
+      if (explicit) {
+        for (const agent of agents) {
+          await runEntry(run, {
+            capability: 'agent.error', agent, page, outDir: run.outDir,
+            file: `agent.error--${agent.id}.png`,
+            required: run.requiredSet.has('agent.error'),
+            extra: { selectors: { root: P1.chatFlow, assert: `${P0.notice}[data-aad-notice-level="error"]` } },
+          }, async () => { throw new Error('the daemon is still reachable: stop it before capturing agent.error') }, log)
+        }
+      } else {
+        // Not an explicit error run: the workflow captures this in a separate
+        // daemon-down invocation, so the main run must not fail on it.
+        for (const agent of agents) {
+          const entry = {
+            id: 'agent.error', capability: 'agent.error', agent: agent.id, paseoProviderId: agent.provider,
+            file: `agent.error--${agent.id}.png`, required: run.requiredSet.has('agent.error'),
+            ok: false, skipped: { reason: 'daemon-up', detail: 'captured by the daemon-down invocation' },
+            error: null, assertions: [], startedAt: new Date().toISOString(), durationMs: 0,
+          }
+          await writeMeta(run, entry, { selectors: { root: P1.chatFlow, assert: P0.notice } })
+          run.entries.push(entry)
+          log.info(`agent.error--${agent.id}: skipped (daemon-up)`)
+        }
+      }
+      return
+    }
+    for (const agent of agents) {
+      await runEntry(run, {
+        capability: 'agent.error', agent, page, outDir: run.outDir,
+        file: `agent.error--${agent.id}.png`,
+        required: run.requiredSet.has('agent.error'),
+        extra: {
+          matrix,
+          selectors: { root: P1.chatFlow, assert: `${P0.notice}[data-aad-notice-level="error"]` },
+        },
+      }, async ctx => {
+        // A prompt needs a fresh blank session bound to this agent's route; the
+        // previous agent's session may still be open in this context.
+        await startNewSession(page, run, log)
+        await prepareSession(page, run, agent, log)
+        return captureAgentError(ctx)
+      }, log)
+      captured.push(agent)
+    }
+  } finally {
+    // Restore the daemon once, then prove the composer and the badge recover.
+    // Only after a real capture: a daemon-up skip run must not restart anything.
+    const restored = captured.length === 0
+      ? { ok: false, reason: 'nothing-captured' }
+      : restoreDaemon(log)
+    if (restored.ok) {
+      const connected = await waitConnection(page, true, 120_000)
+      log.info(`daemon restored (connected=${connected})`)
+      for (const agent of captured) {
+        const recovery = await verifyRecovery(run, page, matrix, agent, log)
+        const entry = run.entries.findLast(item => item.capability === 'agent.error' && item.agent === agent.id)
+        if (entry !== undefined) {
+          entry.assertions = [...entry.assertions, ...recovery]
+          entry.ok = entry.assertions.filter(item => item.required !== false).every(item => item.ok)
+        }
+      }
+      // Rewrite the error metas with the recovery assertions.
+      for (const agent of captured) {
+        const entry = run.entries.findLast(item => item.capability === 'agent.error' && item.agent === agent.id)
+        if (entry !== undefined) await writeMeta(run, entry, { selectors: { root: P1.chatFlow, assert: P0.notice } })
+      }
+    } else {
+      // Restarting the daemon is the workflow's step, so an unrestored daemon is
+      // not a driver failure; the recovery evidence is recorded as supplementary
+      // and the workflow's own restart step covers the gap.
+      log.warn(`daemon restore skipped: ${restored.reason}`)
+      for (const agent of captured) {
+        const entry = run.entries.findLast(item => item.capability === 'agent.error' && item.agent === agent.id)
+        if (entry === undefined) continue
+        entry.assertions = [...entry.assertions,
+          assertion('recovery', 'composer usable after restore', `${restored.reason} (workflow restarts the daemon)`, false, false)]
+        entry.ok = entry.assertions.filter(item => item.required !== false).every(item => item.ok)
+        await writeMeta(run, entry, { selectors: { root: P1.chatFlow, assert: P0.notice } })
+      }
+    }
+    await opened.context.close().catch(() => undefined)
+  }
+}
+
+/**
+ * Restart the Paseo daemon after the error phase.
+ *
+ * `AAID_PASEO_RESTORE_CMD` wins so the workflow can own the restart; otherwise
+ * `paseo daemon start --home $PASEO_HOME --timeout 180` is used, which needs the
+ * `paseo` CLI on PATH (the acceptance workflow installs it globally).
+ *
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {{ok:boolean, reason:string}} restore outcome.
+ */
+function restoreDaemon(log) {
+  const custom = process.env.AAID_PASEO_RESTORE_CMD
+  if (typeof custom === 'string' && custom.trim().length > 0) {
+    const result = spawnSync('bash', ['-lc', custom], { encoding: 'utf8', timeout: 240_000 })
+    if (result.status === 0) return { ok: true, reason: 'custom-command' }
+    log.warn(`daemon restore command failed: ${String(result.stderr ?? '').slice(0, 300)}`)
+    return { ok: false, reason: `restore-command-failed(${String(result.status)})` }
+  }
+  const home = process.env.PASEO_HOME
+  if (typeof home !== 'string' || home.length === 0) return { ok: false, reason: 'PASEO_HOME-unset' }
+  const result = spawnSync('paseo', ['daemon', 'start', '--home', home, '--timeout', '180'], {
+    encoding: 'utf8', timeout: 240_000,
+  })
+  if (result.error !== undefined) return { ok: false, reason: 'paseo-cli-unavailable' }
+  if (result.status !== 0) {
+    log.warn(`paseo daemon start failed: ${String(result.stderr ?? '').slice(0, 300)}`)
+    return { ok: false, reason: `paseo-start-failed(${String(result.status)})` }
+  }
+  return { ok: true, reason: 'paseo-daemon-start' }
+}
+
+/**
+ * After restoring the daemon, send one short prompt in a fresh session and wait
+ * for the badge to return to idle. Recorded as assertions, never a screenshot.
+ *
+ * @param {object} run - run state.
+ * @param {import('playwright').Page} page - page.
+ * @param {object} matrix - matrix document.
+ * @param {object} agent - matrix agent.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<Assertion[]>} recovery assertions.
+ */
+async function verifyRecovery(run, page, matrix, agent, log) {
+  const assertions = []
+  try {
+    await startNewSession(page, run, log)
+    const prepared = await prepareSession(page, run, agent, log)
+    await sendPrompt(page, agent.recoveryPrompt, run)
+    const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.recovery })
+    assertions.push(assertion('recovery', 'badge returns to idle after restore', settlement.status, settlement.settled && settlement.status === 'idle'))
+    const markerSeen = await waitForMarker(page, matrix.markers.recovery, 20_000)
+    assertions.push(assertion('recovery', `reply contains ${matrix.markers.recovery}`, String(markerSeen), markerSeen))
+    assertions.push(assertion('recovery', 'model selection recovered', String(prepared.modelId), typeof prepared.modelId === 'string'))
+    log.info(`recovery for ${agent.id}: ok=${assertions.every(item => item.ok)}`)
+  } catch (error) {
+    assertions.push(assertion('recovery', 'composer usable after restore', run.redact(String(error?.message ?? error)), false))
+  }
+  return assertions
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+/**
+ * Load and validate the matrix document.
+ *
+ * @param {string} file - matrix path.
+ * @returns {Promise<object>} the matrix.
+ */
+async function loadMatrix(file) {
+  const raw = await readFile(file, 'utf8')
+  const matrix = JSON.parse(raw)
+  for (const key of ['agents', 'agentCapabilities', 'pageCapabilities', 'required', 'markers', 'viewport']) {
+    if (matrix[key] === undefined) throw new Error(`matrix is missing "${key}" (${file})`)
+  }
+  if (!Array.isArray(matrix.agents) || matrix.agents.length === 0) throw new Error('matrix.agents must be a non-empty array')
+  for (const agent of matrix.agents) {
+    for (const key of ['id', 'provider']) {
+      if (agent[key] === undefined) throw new Error(`matrix agent is missing "${key}"`)
+    }
+    // Provider ids must stay unprefixed: providerRouteFor() derives `aaid-<kind>`
+    // and the Host catalog matches kind === provider id, so `aaid-codex` here
+    // would select the impossible route `aaid-aaid-codex`.
+    if (agent.provider.startsWith('aaid-')) {
+      throw new Error(`matrix agent "${agent.id}" must use the Paseo provider id (no "aaid-" prefix), got "${agent.provider}"`)
+    }
+    // The four fields docs/ACCEPTANCE.md names by hand, plus the two the driver
+    // needs for the daemon-down phase; all six are required so a typo cannot
+    // silently fall back to another agent's prompt.
+    for (const field of ['promptStream', 'promptTools', 'permissionPrompt', 'interruptPrompt', 'errorPrompt', 'recoveryPrompt']) {
+      if (typeof agent[field] !== 'string' || agent[field].length === 0) {
+        throw new Error(`matrix agent "${agent.id}" is missing ${field}`)
+      }
+    }
+  }
+  const known = new Set([...AGENT_CAPABILITIES, ...PAGE_CAPABILITIES])
+  for (const capability of [...matrix.agentCapabilities, ...matrix.pageCapabilities]) {
+    if (!known.has(capability)) throw new Error(`matrix declares unknown capability "${capability}"`)
+  }
+  for (const capability of matrix.required.pageCapabilities ?? []) {
+    if (!matrix.pageCapabilities.includes(capability)) {
+      throw new Error(`required page capability "${capability}" is not listed in pageCapabilities`)
+    }
+  }
+  for (const id of matrix.required.agents ?? []) {
+    if (!matrix.agents.some(agent => agent.id === id)) throw new Error(`required agent "${id}" is not listed in agents`)
+  }
+  for (const marker of ['stream', 'tools', 'recovery']) {
+    if (typeof matrix.markers?.[marker] !== 'string' || matrix.markers[marker].length === 0) {
+      throw new Error(`matrix.markers.${marker} must be a non-empty string`)
+    }
+  }
+  return {
+    ...matrix,
+    timeoutsMs: { ...DEFAULT_TIMEOUTS, ...(matrix.timeoutsMs ?? {}) },
+    pageViewport: matrix.pageViewport ?? matrix.viewport,
+  }
+}
+
+/**
+ * Compute the required shot ids for this run.
+ *
+ * A required entry is: every agent capability for a required agent, plus every
+ * required page capability. `--only` narrows the run, so only selected entries
+ * are evaluated (a daemon-down error invocation must not fail for the shots it
+ * deliberately did not run).
+ *
+ * @param {object} matrix - matrix document.
+ * @param {{only:Set<string>|undefined, agents:Set<string>|undefined}} args - CLI filters.
+ * @returns {{requiredSet:Set<string>, selectedAgent:(agent:object)=>boolean, selected:(capability:string)=>boolean}} run policy.
+ */
+function buildPolicy(matrix, args) {
+  const requiredAgents = new Set(matrix.required.agents ?? [])
+  const requiredPage = new Set(matrix.required.pageCapabilities ?? [])
+  const required = new Set()
+  for (const agent of matrix.agents) {
+    if (!requiredAgents.has(agent.id)) continue
+    for (const capability of matrix.agentCapabilities) required.add(capability)
+  }
+  for (const capability of requiredPage) required.add(capability)
+  const selected = capability => args.only === undefined || args.only.has(capability)
+  const selectedAgent = agent => args.agents === undefined || args.agents.has(agent.id)
+  const requiredSet = new Set([...required].filter(capability => selected(capability)))
+  return { requiredSet, selected, selectedAgent }
+}
+
+/**
+ * Build the run context.
+ *
+ * @param {object} args - parsed CLI options.
+ * @param {object} matrix - matrix document.
+ * @returns {object} run state.
+ */
+function createRun(args, matrix) {
+  const url = args.url
+  const redact = makeRedactor(url)
+  const { requiredSet, selected, selectedAgent } = buildPolicy(matrix, args)
+  const run = {
+    url,
+    safeUrl: redactUrl(url),
+    redact,
+    workspace: process.env.AAID_WORKSPACE ?? join(REPO_ROOT, 'dist-acceptance-workspace'),
+    preferredModel: process.env.AAID_GATEWAY_MODEL,
+    only: args.only,
+    agentsFilter: args.agents,
+    keepOpen: args.keepOpen,
+    outDir: resolve(args.out),
+    matrix,
+    timeoutsMs: matrix.timeoutsMs,
+    viewport: matrix.viewport,
+    pageViewport: matrix.pageViewport,
+    metaViewport: {
+      width: matrix.viewport.width,
+      height: matrix.viewport.height,
+      dpr: matrix.viewport.deviceScaleFactor,
+    },
+    pageViewportMeta: {
+      width: matrix.pageViewport.width,
+      height: matrix.pageViewport.height,
+      dpr: matrix.pageViewport.deviceScaleFactor,
+    },
+    runId: process.env.GITHUB_RUN_ID ?? null,
+    runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+    headSha: process.env.GITHUB_SHA ?? null,
+    workflow: process.env.GITHUB_WORKFLOW ?? 'local',
+    versions: {
+      dsh: process.env.AAID_DSH_VERSION ?? null,
+      paseo: process.env.AAID_PASEO_VERSION ?? null,
+      plugin: process.env.AAID_PLUGIN_VERSION ?? '0.1.0',
+      codex: process.env.AAID_CODEX_VERSION ?? null,
+      claude: process.env.AAID_CLAUDE_CODE_VERSION ?? null,
+    },
+    gateway: {
+      base: process.env.AAID_GATEWAY_BASE ?? null,
+      model: process.env.AAID_GATEWAY_MODEL ?? null,
+    },
+    requiredSet,
+    phase: selected('agent.error') ? 'B' : 'A',
+    selected,
+    selectedAgent,
+    entries: [],
+    problems: [],
+  }
+  return run
+}
+
+/**
+ * Evaluate the run and print the machine-readable summary line.
+ *
+ * @param {object} run - run state.
+ * @returns {{pass:boolean, required:string[], captured:string[], missing:string[], errors:Record<string,string>}} verdict.
+ */
+function evaluate(run) {
+  const captured = run.entries.filter(entry => entry.ok).map(entry => shotId(entry))
+  const skipped = run.entries.filter(entry => entry.skipped !== null && entry.skipped !== undefined)
+  const errors = {}
+  for (const entry of run.entries) {
+    if (entry.error !== null && entry.error !== undefined) errors[shotId(entry)] = entry.error
+  }
+  const missing = []
+  for (const capability of run.requiredSet) {
+    const candidates = run.entries.filter(entry => entry.capability === capability)
+    if (candidates.length === 0) { missing.push(capability); continue }
+    for (const entry of candidates) {
+      const isRequiredAgent = entry.agent === null || run.matrix.required.agents.includes(entry.agent)
+      if (!isRequiredAgent) continue
+      if (entry.skipped !== null && entry.skipped !== undefined) {
+        // Declared preconditions are exempt (matrix verdict documents why); any
+        // other skip of a required entry is missing evidence.
+        if (entry.skipped.reason === 'daemon-up') continue
+        if (entry.skipped.reason === 'agent-cannot-request-permission') continue
+        missing.push(shotId(entry))
+        continue
+      }
+      if (!entry.ok) missing.push(shotId(entry))
+      else if (!existsSync(join(run.outDir, entry.file))) missing.push(`${shotId(entry)}:no-png`)
+    }
+  }
+  return { pass: missing.length === 0, captured, missing, errors, skipped: skipped.map(shotId) }
+}
+
+/**
+ * Stable shot id used in the summary line (`capability--agent`).
+ *
+ * @param {object} entry - entry record.
+ * @returns {string} shot id.
+ */
+function shotId(entry) {
+  return `${entry.capability}--${entry.agent ?? 'all'}`
+}
+
+/**
+ * The complete required set for a full acceptance (both invocation phases).
+ *
+ * The per-run `requiredSet` is narrowed by `--only`; the index keeps the full
+ * expectation so a reader can tell "phase B has not run yet" from "phase A
+ * failed".
+ *
+ * @param {object} matrix - matrix document.
+ * @returns {string[]} capability ids required by a complete run.
+ */
+function completeRequiredSet(matrix) {
+  const requiredAgents = new Set(matrix.required.agents ?? [])
+  const caps = []
+  for (const capability of matrix.agentCapabilities) {
+    if (matrix.agents.some(agent => requiredAgents.has(agent.id))) caps.push(capability)
+  }
+  for (const capability of matrix.required.pageCapabilities ?? []) caps.push(capability)
+  return [...new Set(caps)]
+}
+
+/**
+ * Flatten one run entry for the index manifest.
+ *
+ * @param {object} entry - internal entry record.
+ * @returns {object} index entry.
+ */
+function toIndexEntry(entry) {
+  return {
+    id: shotId(entry),
+    capability: entry.capability,
+    agent: entry.agent,
+    providerId: entry.paseoProviderId,
+    file: entry.file,
+    required: entry.required,
+    ok: entry.ok,
+    skipped: entry.skipped ?? null,
+    error: entry.error ?? null,
+    assertionFailures: (entry.assertions ?? []).filter(item => item.required !== false && !item.ok)
+      .map(item => `${item.kind}:${item.target}`),
+    durationMs: entry.durationMs,
+  }
+}
+
+/**
+ * Position of an index entry, so merged manifests stay in capture order.
+ *
+ * @param {object} matrix - matrix document.
+ * @param {object} entry - index entry.
+ * @returns {number} sort key.
+ */
+function indexOrder(matrix, entry) {
+  const pageOrder = PAGE_CAPABILITIES.indexOf(entry.capability)
+  const agentIndex = entry.agent === null ? -1 : matrix.agents.findIndex(agent => agent.id === entry.agent)
+  if (agentIndex >= 0) return agentIndex * 100 + AGENT_CAPABILITIES.indexOf(entry.capability) * 10
+  if (pageOrder >= 0) return 1000 + pageOrder
+  return 2000
+}
+
+/**
+ * Merge entries from a previous invocation with this one; this run wins per id.
+ *
+ * WHY MERGE: the workflow invokes the driver twice (main capabilities, then
+ * `agent.error` with the daemon down). Overwriting `index.json` in the second
+ * invocation would erase the first invocation's evidence, and the uploaded
+ * artifact would look like only three screenshots exist.
+ *
+ * @param {readonly object[]} previous - index entries from the prior run.
+ * @param {readonly object[]} current - index entries from this run.
+ * @returns {object[]} merged entries.
+ */
+function mergeIndexEntries(previous, current) {
+  const byId = new Map()
+  for (const entry of previous) byId.set(entry.id, entry)
+  for (const entry of current) byId.set(entry.id, entry)
+  return [...byId.values()]
+}
+
+/**
+ * Compute missing required shots across a merged manifest.
+ *
+ * @param {object} matrix - matrix document.
+ * @param {readonly object[]} entries - merged index entries.
+ * @returns {string[]} missing shot ids.
+ */
+function missingAcross(matrix, entries) {
+  const requiredAgents = new Set(matrix.required.agents ?? [])
+  const complete = completeRequiredSet(matrix)
+  const missing = []
+  for (const capability of complete) {
+    const candidates = entries.filter(entry => entry.capability === capability
+      && (entry.agent === null || requiredAgents.has(entry.agent)))
+    if (candidates.length === 0) { missing.push(`${capability}--*`); continue }
+    for (const entry of candidates) {
+      if (entry.ok === true) continue
+      const reason = entry.skipped?.reason
+      // A phase-A error skip is completed by phase B; a declared capability
+      // limitation stays visible in the manifest but does not fail the lane.
+      if (reason === 'daemon-up') { missing.push(entry.id); continue }
+      if (reason === 'agent-cannot-request-permission') continue
+      if (entry.ok !== true) missing.push(entry.id)
+    }
+  }
+  return [...new Set(missing)]
+}
+
+/**
+ * Write (and merge) `index.json` with the per-run and cumulative verdicts.
+ *
+ * @param {object} run - run state.
+ * @param {object} verdict - evaluate() result for this run.
+ * @returns {Promise<void>} resolves when written.
+ */
+async function writeIndex(run, verdict) {
+  const indexPath = join(run.outDir, 'index.json')
+  const previousIndex = await readFile(indexPath, 'utf8').then(JSON.parse).catch(() => null)
+  // A branch run commits docs/acceptance/images back, so the checkout may already
+  // carry an index from an OLDER run. Merging those entries would let stale green
+  // shots vouch for capabilities this run never captured. Merge only same-run,
+  // same-server evidence (phase A and phase B share both).
+  const sameRun = previousIndex !== null
+    && String(previousIndex.runId ?? 'local') === String(run.runId ?? 'local')
+    && String(previousIndex.runAttempt ?? '0') === String(run.runAttempt ?? '0')
+    && previousIndex.safeUrl === run.safeUrl
+  const previous = sameRun ? previousIndex : null
+  const entries = mergeIndexEntries(previous?.entries ?? [], run.entries.map(toIndexEntry))
+    .sort((left, right) => indexOrder(run.matrix, left) - indexOrder(run.matrix, right))
+  const runs = [...(previous?.runs ?? [])]
+  const runKey = `${run.runId ?? 'local'}:${run.runAttempt ?? '0'}:${run.phase}`
+  const record = {
+    key: runKey,
+    phase: run.phase,
+    runId: run.runId,
+    runAttempt: run.runAttempt,
+    headSha: run.headSha,
+    capturedAt: new Date().toISOString(),
+    verdict: verdict.pass ? 'pass' : 'fail',
+    required: [...run.requiredSet],
+    captured: verdict.captured,
+    missing: verdict.missing,
+    errors: verdict.errors,
+    skipped: verdict.skipped,
+  }
+  const existingRun = runs.findIndex(item => item.key === runKey)
+  if (existingRun >= 0) runs[existingRun] = record
+  else runs.push(record)
+  const cumulativeMissing = missingAcross(run.matrix, entries)
+  const index = {
+    generatedAt: new Date().toISOString(),
+    plugin: PLUGIN_PACKAGE,
+    version: run.versions.plugin,
+    runId: run.runId,
+    runAttempt: run.runAttempt,
+    headSha: run.headSha,
+    workflow: run.workflow,
+    safeUrl: run.safeUrl,
+    viewport: extra.pageLevel === true ? run.pageViewportMeta : run.metaViewport,
+    agents: run.matrix.agents.map(agent => ({ id: agent.id, provider: agent.provider, label: agent.label ?? null })),
+    required: completeRequiredSet(run.matrix),
+    entries,
+    runs,
+    latestRun: record,
+    summary: {
+      total: entries.length,
+      ok: entries.filter(entry => entry.ok === true).length,
+      skipped: entries.filter(entry => entry.skipped !== null && entry.skipped !== undefined).length,
+      failed: entries.filter(entry => entry.ok !== true && (entry.skipped === null || entry.skipped === undefined)).length,
+      missingRequired: cumulativeMissing,
+    },
+    consoleProblems: [...new Set([...(previous?.consoleProblems ?? []), ...run.problems.map(run.redact)])].slice(-100),
+    verdict: cumulativeMissing.length === 0 ? 'pass' : 'fail',
+  }
+  await writeJson(indexPath, index)
+}
+
+/**
+ * Main entry point: parse, run, evaluate, print, exit.
+ *
+ * @returns {Promise<void>} resolves after the process exit code is set.
+ */
+async function main() {
+  let args
+  try {
+    args = parseArgs(process.argv.slice(2))
+  } catch (error) {
+    process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify({ verdict: 'fail', error: String(error?.message ?? error) })}\n`)
+    process.stderr.write(`screenshots: ${String(error?.message ?? error)}\n`)
+    process.exitCode = 1
+    return
+  }
+  let matrix
+  try {
+    matrix = await loadMatrix(resolve(args.matrix))
+  } catch (error) {
+    const redact = makeRedactor(args.url)
+    const message = redact(String(error?.message ?? error))
+    await writeJson(join(resolve(args.out), 'index.json'), {
+      generatedAt: new Date().toISOString(), safeUrl: redactUrl(args.url), error: message, verdict: 'fail', entries: [],
+    }).catch(() => undefined)
+    process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify({ verdict: 'fail', error: message })}\n`)
+    process.stderr.write(`screenshots: ${message}\n`)
+    process.exitCode = 1
+    return
+  }
+  const run = createRun(args, matrix)
+  await mkdir(join(run.outDir, '.meta'), { recursive: true })
+  const log = {
+    info: message => process.stdout.write(`[aaid-acceptance] ${run.redact(message)}\n`),
+    warn: message => process.stderr.write(`[aaid-acceptance] warning: ${run.redact(message)}\n`),
+  }
+  let browser
+  let verdict = { pass: false, captured: [], missing: [], errors: {}, skipped: [] }
+  try {
+    if (!existsSync(run.workspace)) {
+      await mkdir(run.workspace, { recursive: true })
+      await writeFile(join(run.workspace, 'README.md'), '# AAID acceptance workspace\n\nScratch workspace for external agents.\n', 'utf8')
+    }
+    const playwright = await import('playwright').catch(() => null)
+    if (playwright === null) throw new Error('playwright is not installed: add it to devDependencies (the driver needs it at run time)')
+    browser = await playwright.chromium.launch({ headless: true, args: ['--font-render-hinting=none'] })
+    log.info(`browser launched; ${run.matrix.agents.length} agent(s); required=${[...run.requiredSet].join(',') || 'none'}`)
+
+    await phasePage(run, browser, matrix, log)
+    const witnessId = matrix.witnessAgent ?? matrix.agents[0]?.id
+    const witnessWanted = run.selected('session.header-agent') || run.selected('composer.agent-model')
+    for (const agent of matrix.agents) {
+      if (!run.selectedAgent(agent)) continue
+      const witness = witnessWanted && agent.id === witnessId
+      await phaseAgent(run, browser, matrix, agent, witness, log)
+    }
+    if (run.selected('dashboard.sidebar-agent')) {
+      const opened = await openApp(browser, run, log)
+      run.problems.push(...opened.problems)
+      try {
+        await runEntry(run, {
+          capability: 'dashboard.sidebar-agent', agent: null, page: opened.page,
+          outDir: run.outDir, file: 'dashboard.sidebar-agent--all.png',
+          required: run.requiredSet.has('dashboard.sidebar-agent'),
+          extra: { pageLevel: true, selectors: { root: P1.sessionRow, assert: `${P0.badge}[data-aad-agent]` } },
+        }, captureSidebarAgent, log)
+      } finally {
+        await opened.context.close().catch(() => undefined)
+      }
+    }
+    await phaseErrors(run, browser, matrix, log)
+  } catch (error) {
+    run.problems.push(`fatal: ${run.redact(String(error?.stack ?? error))}`)
+    log.warn(`fatal: ${String(error?.message ?? error)}`)
+  } finally {
+    if (browser !== undefined && !run.keepOpen) await browser.close().catch(() => undefined)
+    verdict = evaluate(run)
+    await writeIndex(run, verdict).catch(() => undefined)
+  }
+  // `required`/`captured` are arrays (the contract the docs describe); the two
+  // numeric companions exist so a shell/step-summary consumer can sum across the
+  // two invocation phases without parsing the arrays.
+  const summary = {
+    verdict: verdict.pass ? 'pass' : 'fail',
+    phase: run.phase,
+    required: [...run.requiredSet],
+    requiredCount: run.requiredSet.size,
+    captured: verdict.captured,
+    capturedCount: verdict.captured.length,
+    missing: verdict.missing,
+    errors: verdict.errors,
+    safeUrl: run.safeUrl,
+    skipped: verdict.skipped,
+  }
+  process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify(summary)}\n`)
+  process.stdout.write(
+    `screenshots: phase ${run.phase} ${summary.verdict} — captured ${verdict.captured.length}`
+    + `, required ${run.requiredSet.size}, missing ${verdict.missing.length}` + '\n',
+  )
+  process.exitCode = verdict.pass ? 0 : 1
+}
+
+await main()

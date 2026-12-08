@@ -1,0 +1,89 @@
+{
+  "$schema-comment": "Screenshot acceptance matrix for all-agents-in-dsh v0.1.0. Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the final 23-file image set (22 required + optional install.card). Agents are keyed by their Paseo provider id because that is what the Host catalog looks up (kind === provider id); the DSH model route 'aaid-<provider>' is DERIVED by providerRouteFor() in src/shared/ids.ts and must never be written into agents.providers. Per-agent prompt fields are promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt, recoveryPrompt — the first four are the names docs/ACCEPTANCE.md references.",
+  "version": 1,
+  "plugin": "all-agents-in-dsh",
+  "witnessAgent": "codex",
+  "agents": [
+    {
+      "id": "codex",
+      "provider": "codex",
+      "label": "Codex (AAID)",
+      "planTool": "update_plan",
+      "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools, do not run commands, do not change files.",
+      "promptTools": "Run the shell command `uname -s` in the workspace, then record a three-step plan with update_plan (one step completed, two pending), then reply with exactly AAID_TOOL_OK.",
+      "permissionPrompt": "Create the file notes.txt with one line.",
+      "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
+      "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
+      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK. Do not use tools."
+    },
+    {
+      "id": "claude",
+      "provider": "claude",
+      "label": "Claude Code (AAID)",
+      "planTool": "TodoWrite",
+      "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools, do not run commands, do not change files.",
+      "promptTools": "Run the shell command `uname -s` in the workspace, then record a three-step plan with TodoWrite (one step completed, two pending), then reply with exactly AAID_TOOL_OK.",
+      "permissionPrompt": "Create the file notes.txt with one line.",
+      "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
+      "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
+      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK. Do not use tools."
+    },
+    {
+      "id": "echo",
+      "provider": "echo",
+      "label": "AAID echo (fixture)",
+      "planTool": "plan",
+      "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools.",
+      "promptTools": "Record a plan and shell: run a command, then reply AAID_TOOL_OK.",
+      "permissionPrompt": "write notes.txt please",
+      "interruptPrompt": "Count from 1 to 500, one number per line, slowly.",
+      "errorPrompt": "Reply with AAID_ERROR_OK.",
+      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK."
+    }
+  ],
+  "agentCapabilities": [
+    "agent.select",
+    "agent.stream",
+    "agent.tools",
+    "agent.permission",
+    "agent.interrupt",
+    "agent.error"
+  ],
+  "pageCapabilities": [
+    "settings.enable-agent",
+    "session.header-agent",
+    "composer.agent-model",
+    "dashboard.sidebar-agent",
+    "install.card"
+  ],
+  "required": {
+    "agents": ["codex", "claude", "echo"],
+    "pageCapabilities": [
+      "settings.enable-agent",
+      "session.header-agent",
+      "composer.agent-model",
+      "dashboard.sidebar-agent"
+    ]
+  },
+  "markers": {
+    "stream": "AAID_STREAM_OK",
+    "tools": "AAID_TOOL_OK",
+    "recovery": "AAID_RECOVERY_OK",
+    "permissionDenied": "permission: denied"
+  },
+  "staleAfterDays": 30,
+  "viewport": { "width": 1440, "height": 900, "deviceScaleFactor": 2 },
+  "pageViewport": { "width": 1440, "height": 1200, "deviceScaleFactor": 2 },
+  "timeoutsMs": {
+    "appReady": 60000,
+    "badge": 30000,
+    "reply": 240000,
+    "tools": 300000,
+    "permission": 180000,
+    "interruptStart": 120000,
+    "error": 90000,
+    "recovery": 240000,
+    "domQuiet": 400,
+    "screenshot": 20000
+  }
+}

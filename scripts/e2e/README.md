@@ -1,0 +1,300 @@
+# Acceptance driver (`scripts/e2e`)
+
+This directory owns the **evidence** for `all-agents-in-dsh` v0.1.0: real Codex /
+Claude Code / fixture ACP agents driven through a real Paseo daemon into a real
+DSH Web UI, with one screenshot per capability. It is not a unit test suite; a
+capability is "verified" only when its PNG exists **and** its metadata records every
+fatal assertion as passing.
+
+```
+scripts/
+  ci/prepare-home.mjs      # idempotent CI homes + Paseo provider config
+  e2e/
+    selectors.mjs          # the one selector table (P0/P1/P2/P3)
+    screenshots.mjs        # the driver: drives the UI, captures PNG + meta + index
+    README.md              # this file
+acceptance/
+  matrix.json              # agents, capabilities, required set, prompts, viewport
+```
+
+Nothing here runs in the normal `ci.yml`: the lane needs real vendor CLIs, a real
+gateway key and a GitHub Actions runner (`docs/ACCEPTANCE.md` §1).
+
+---
+
+## 1. What the lane captures
+
+23 files, 22 required, 1 optional. Page-level shots use `--all` except the two
+that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`).
+
+| Capability | File | Required | What it proves |
+| --- | --- | --- | --- |
+| `agent.select` | `agent.select--<agent>.png` | yes (×3) | the native composer picker offers this agent's route (`aaid-<provider>`) and the chosen model row is `aria-checked`; the header badge names the same agent+model |
+| `agent.stream` | `agent.stream--<agent>.png` | yes (×3) | one external turn: user row → streamed assistant text containing the matrix marker → badge `running` → `idle` |
+| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: a plan row (`data-aad-plan`) and at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`) |
+| `agent.permission` | `agent.permission--<agent>.png` | yes (×3) | a **pending** decision card is captured, then denied: the card resolves, the badge returns to `idle`; for echo also `permission: denied` and a `failed` tool card. Codex is configured read-only + `on-request` by `prepare-home.mjs` so its write really asks; Claude Code's default permission mode already asks |
+| `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: partial text is retained, badge returns to `idle`, stop marker is supplementary |
+| `agent.error` | `agent.error--<agent>.png` | yes (×3) | daemon unreachable → plugin notice `[data-aad-notice][data-aad-notice-level="error"]` + badge `error`; native turn-error row supplementary; composer still usable |
+| `settings.enable-agent` | `settings.enable-agent--all.png` | yes | the bundle's own `plugins.bundle.config` page inside DSH's Plugins panel: `[data-aad-settings]`, `[data-aad-connection]`, per-agent rows/toggles |
+| `session.header-agent` | `session.header-agent--codex.png` | yes | the header badge (inside `conversation.session.header`) names the driving agent and model |
+| `composer.agent-model` | `composer.agent-model--codex.png` | yes | the expanded native model picker groups this agent's models under `aaid-<provider>` and marks the selected row |
+| `dashboard.sidebar-agent` | `dashboard.sidebar-agent--all.png` | yes | session rows carry the agent mark (`sidebar.session.row.leading`) for ≥2 distinct agents |
+| `install.card` | `install.card--all.png` | no | the installed bundle card is present in the Plugins list |
+
+`agent.permission--echo` is required. The fixture asks for permission when the
+prompt contains `write` (matrix: `write notes.txt please`); the pending card comes
+from DSH's decision surface, and the driver denies it (never allows) so CI never
+writes with granted permission.
+
+### How the driver decides a capability passed
+
+* A turn is settled by **the plugin's own badge** (`[data-aad-badge]`
+  `data-aad-status`: `running` → `idle`), not by "some text appeared". The marker
+  string from `matrix.markers` must be present in the flow.
+* Permission captures the card **before** answering; a screenshot alone is not
+  proof that the card resolves, so `assert.approval-resolved` waits for the card
+  to detach and the badge to return to `idle`.
+* `agent.error` runs only while the daemon is unreachable. Its primary evidence is
+  the plugin notice; `[data-aad-badge][data-aad-status="error"]` must agree and the
+  native turn-error row is recorded as `required:false` supplementary evidence.
+* Every capability is its own try/catch. A failure still writes a picture of the
+  failure scene plus a meta file with `error`, so one broken capability cannot hide
+  the other eight.
+
+### Skips and exemptions
+
+Two entries may be *skipped* without failing the lane, and both remain visible in
+`index.json`:
+
+* `agent.error` while the daemon is reachable (`reason: daemon-up`): the main
+  invocation deliberately does not kill the daemon; the daemon-down invocation
+  captures it. If `agent.error` is selected explicitly with `--only agent.error`
+  and the daemon is still up, that is a **failure**, not a skip.
+* `agent.permission` for a matrix agent that declares `permissionRequest: false`
+  (none today): a provider that cannot ask cannot be photographed asking. This
+  exemption exists so a future agent without a permission prompt does not make the
+  lane meaningless; it is reported in the meta, never silently dropped.
+
+Everything else: a required entry that is missing or has `ok: false` fails the run.
+
+---
+
+## 2. Matrix schema (`acceptance/matrix.json`)
+
+```jsonc
+{
+  "version": 1,
+  "plugin": "all-agents-in-dsh",
+  "witnessAgent": "codex",            // which agent carries the two bound page shots
+  "agents": [
+    {
+      "id": "codex",                  // matrix id; also used in file names
+      "provider": "codex",            // Paseo provider id — NEVER prefixed with aaid-
+      "label": "Codex (AAID)",
+      "planTool": "update_plan",      // documentation only (what the prompt asks for)
+      "promptStream": "Reply with exactly: AAID_STREAM_OK. …",
+      "promptTools": "Run `uname -s` … record a plan … reply AAID_TOOL_OK.",
+      "permissionPrompt": "Create the file notes.txt with one line.", // echo: "write notes.txt please"
+      "interruptPrompt": "Count from 1 to 500, one number per line, slowly.",
+      "errorPrompt": "Reply with exactly: AAID_ERROR_OK.",
+      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK."
+    }
+  ],
+  "agentCapabilities": ["agent.select", "…", "agent.error"],
+  "pageCapabilities": ["settings.enable-agent", "…", "install.card"],
+  "required": {
+    "agents": ["codex", "claude", "echo"],
+    "pageCapabilities": ["settings.enable-agent", "session.header-agent",
+                         "composer.agent-model", "dashboard.sidebar-agent"]
+  },
+  "markers": { "stream": "AAID_STREAM_OK", "tools": "AAID_TOOL_OK",
+               "recovery": "AAID_RECOVERY_OK", "permissionDenied": "permission: denied" },
+  "staleAfterDays": 30,
+  "viewport":     { "width": 1440, "height": 900,  "deviceScaleFactor": 2 },
+  "pageViewport": { "width": 1440, "height": 1200, "deviceScaleFactor": 2 },
+  "timeoutsMs": { "appReady": 60000, "badge": 30000, "reply": 240000, "tools": 300000,
+                  "permission": 180000, "interruptStart": 120000, "error": 90000,
+                  "recovery": 240000, "domQuiet": 400, "screenshot": 20000 }
+}
+```
+
+Rules the loader enforces:
+
+* `agents[].provider` must be the **unprefixed** Paseo provider id. The Host
+  compares `kind === entry.provider` (`src/host/catalog.ts`) and derives the DSH
+  route with `providerRouteFor(kind) = "aaid-" + kind` (`src/shared/ids.ts`), so a
+  prefixed id would produce the impossible route `aaid-aaid-codex`.
+* All six `*Prompt` fields are required; a typo cannot fall back to another
+  agent's prompt.
+* `required.agents` / `required.pageCapabilities` must be subsets of `agents` /
+  `pageCapabilities`; unknown capability ids are rejected.
+* The required set is `|agents| × |agentCapabilities| + |required.pageCapabilities|`
+  = `3 × 6 + 4 = 22`; `install.card` is intentionally optional.
+
+---
+
+## 3. Local reproduction
+
+Prerequisites (versions matching `.github/workflows/acceptance.yml`):
+
+* Node 22, **Playwright** installed (`npm i -D playwright && npx playwright install chromium`);
+  the driver imports `playwright` at run time and fails with a clear message if absent.
+* `@deepseek-ai/dsh` (0.2.2-rc.5), `@getpaseo/cli` (0.20.2), plus the vendor CLIs
+  (`@openai/codex`, `@anthropic-ai/claude-code`) on `PATH`.
+* An LLM gateway key + base URL + model id (`AAID_LLM_API_KEY`,
+  `AAID_GATEWAY_BASE`, `AAID_GATEWAY_MODEL`).
+
+```bash
+# 1. Isolated homes, provider config and workspace (idempotent; safe to re-run)
+node scripts/ci/prepare-home.mjs \
+  --paseo-home  "$PWD/.tmp/aaid/paseo" \
+  --dsh-home    "$PWD/.tmp/aaid/dsh" \
+  --workspace   "$PWD/.tmp/aaid/workspace" \
+  --agents codex,claude,echo \
+  --fixture test/fixtures/acp-echo/agent.mjs \
+  --gateway "$AAID_GATEWAY_BASE" \
+  --model   "$AAID_GATEWAY_MODEL"
+#      (it reads AAID_LLM_API_KEY from the environment; the summary never prints it)
+
+# 2. Install the built plugin into the profile and enable the AAID preset
+#    (see the workflow's "activate" steps: build → `dsh plugin add`/bundle install
+#    → config patch with enabledAgents + showNotices + connectOnStart).
+
+# 3. Start the daemon and the web server
+paseo daemon start --home "$PASEO_HOME" --timeout 180
+dsh --profile web --no-open --host 127.0.0.1 --port 0
+#    read the printed `dsh web: http://127.0.0.1:<port>/?token=<token>` line; the
+#    token is a credential — mask it before pasting logs anywhere.
+
+# 4. Phase A — everything except the daemon-down state
+node scripts/e2e/screenshots.mjs \
+  --url "$DSH_URL" --out docs/acceptance/images --matrix acceptance/matrix.json \
+  --only agent.select,agent.stream,agent.tools,agent.permission,agent.interrupt,\
+settings.enable-agent,session.header-agent,composer.agent-model,dashboard.sidebar-agent,install.card
+
+# 5. Phase B — kill the daemon, then capture the error state
+paseo daemon stop --force --home "$PASEO_HOME"
+node scripts/e2e/screenshots.mjs \
+  --url "$DSH_URL" --out docs/acceptance/images --matrix acceptance/matrix.json \
+  --only agent.error
+
+# 6. Restart the daemon for the rest of the workflow
+paseo daemon start --home "$PASEO_HOME" --timeout 180
+```
+
+Useful flags: `--agents codex,echo` filters agents, `--keep-open` leaves the
+browser open for debugging (never in CI), `--out` defaults to nothing (required).
+
+Environment read by the driver (all optional):
+
+| Variable | Purpose |
+| --- | --- |
+| `AAID_WORKSPACE` | workspace the agents write in (default `dist-acceptance-workspace`) |
+| `AAID_GATEWAY_MODEL` | preferred model row in the picker |
+| `GITHUB_RUN_ID` / `GITHUB_RUN_ATTEMPT` / `GITHUB_SHA` / `GITHUB_WORKFLOW` | meta provenance |
+| `AAID_DSH_VERSION` / `AAID_PASEO_VERSION` / `AAID_PLUGIN_VERSION` / `AAID_CODEX_VERSION` / `AAID_CLAUDE_CODE_VERSION` | meta `versions` |
+| `AAID_GATEWAY_BASE` / `AAID_GATEWAY_MODEL` | meta `gateway` |
+| `AAID_PASEO_RESTORE_CMD` | shell command used to restart the daemon so the recovery assertion can run; falls back to `paseo daemon start --home $PASEO_HOME --timeout 180` |
+
+---
+
+## 4. Outputs
+
+* `<out>/<capability>--<agent|all>.png` — one screenshot per capability.
+* `<out>/.meta/<same-basename>.json` — the §7.4 metadata: capability, agent,
+  file, runId/attempt/sha/workflow, `capturedAt`, `durationMs`, `versions`,
+  `gateway`, `viewport`, `safeUrl` (token masked), `selectors {root, assert}`,
+  `assertions[] {kind, target, value, ok, required}`, `ok`, `skipped`, `error`.
+* `<out>/index.json` — merged manifest. **It is merged, not overwritten**: phase B
+  runs in a second process and the index keeps phase A's entries (`entries` keyed
+  by shot id, this run wins), a `runs[]` history, a cumulative `summary`, and a
+  cumulative `verdict`. `required` in the index is the complete 22-entry
+  expectation, so "phase B has not run yet" is distinguishable from "phase A
+  failed".
+* One stdout line per invocation:
+
+```
+AAID_ACCEPTANCE_RESULT {"verdict":"pass","phase":"A","required":["…"],"requiredCount":19,"captured":["…"],"capturedCount":19,"missing":[],"errors":{},"safeUrl":"http://127.0.0.1:PORT/?token=***","skipped":[]}
+```
+
+  `required`/`captured` are arrays (docs contract); `requiredCount`/`capturedCount`
+  are the numeric companions so a step summary can sum the phases. `missing` lists
+  shot ids (`capability--agent`), `errors` maps shot id → first fatal failure.
+  Exit code: `0` only when every entry this invocation was asked to capture is
+  verified; `1` otherwise.
+
+`--only` narrows **both** the work and the required set of that invocation. That is
+what makes the two-phase split sound: phase A is not failed by the error shots it
+never ran, and phase B is judged only on the three `agent.error` entries.
+
+---
+
+## 5. Selectors and the interaction recipe
+
+`selectors.mjs` is the single table; the driver never inlines a selector. Grading:
+**P0** = hooks this plugin owns (missing hook ⇒ capability not verified),
+**P1** = DSH slot anchors (`[data-slot="<key>"]`, emitted by the renderer at every
+render site), **P2** = stable DSH chrome, **P3** = localized labels (both `zh` and
+`en` are matched, so a profile in either locale passes).
+
+Recipe, with the source evidence that was verified against installed
+DSH `0.2.2-rc.5` (`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/`):
+
+| Step | Interaction | Evidence |
+| --- | --- | --- |
+| first-run dialogs | click `Continue`/`Later`/`Configure later`… then `Escape` if `#root[inert]` | settings-models onboarding dialog; precedent `ref/dsh-ntr/tests/e2e/real-dsh.mjs` |
+| new session | `button` with accessible name `新建会话` / `New session` | `dsh-client-ui-sidebar/src/client/SidebarRoot.tsx:367,386` + `locales.ts:8` |
+| workspace | hero `选择工作区` → dialog `编辑路径` input → Enter → `打开` | `dsh-client-ui-conversation/src/client/skeleton/EmptyHero.tsx:50`; `dsh-client-ui-directory-picker-browse/src/client/index.ts:47-48`, `DirectoryBrowser.tsx:848,1002` |
+| agent preset | `[data-slot="conversation.hero.agentPreset"] button[aria-haspopup="menu"]` → item text `AAID 模式` | preset chip seat; `presets/aaid.patch.yml` (`id: aaid`, `name: AAID 模式`) |
+| agent+model | `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` → `[role="menuitem"]` cell `模型` → `button[role="menuitemradio"]` whose label span has `data-provider-id="aaid-<kind>"` | `dsh-client-ui-model-selection/src/client/index.ts:172`, `ModelSelect.tsx:588-620`, `locales.ts:23` |
+| send | `[data-composer-card] [contenteditable="true"]` then button `发送消息` | `InputBar.tsx:462,389-394`, `locales.ts:29` |
+| stop | button `停止生成` | `InputBar.tsx:551-567`, `locales.ts:28` |
+| badge | `[data-aad-badge]` + `data-aad-agent|model|status`; SSE-driven | `src/client/session-badge.tsx` (plugin), `src/host/service.ts` status projection |
+| plan/tool | `[data-aad-plan]`, `[data-aad-tool="…"][data-aad-tool-status="…"]` | `src/client/plan-row.tsx:70`, `src/client/tool-views.tsx:698` |
+| decision card | parent `[data-slot="conversation.approval.card"]`, body `[data-approval-key]`, **child** detail `[data-slot="conversation.approval.detail"]`; fallback `[data-question-key]` (user-question flow) | `dsh-client-ui-approval/src/client/contract/slots.ts:37-51`, `ApprovalCard.tsx:54`; `QuestionComposer.tsx:464` |
+| deny | approval: button `拒绝`/`Reject`; question flow: deny-labelled radio + `提交` | `dsh-client-ui-approval/src/client/locales.ts`; `dsh-client-ui-locale/src/locales/zh.ts:21` |
+| turn error | `[role="status"]` row titled `本轮运行失败` / `This turn failed` | `dsh-client-ui-chat/src/client/chat/MessageItem.tsx:137-145`, `locale.ts:189` |
+| stopped | `已停止` / `Stopped` (process node) or `任务已停止` / `Task stopped` (interrupted turn) | `dsh-client-ui-chat/src/client/chat/TurnProcessNodeView.tsx:27`, `locale.ts:172,184,386,398` |
+| Plugins page | sidebar nav `button[aria-label="插件"]` → `[data-plugin-panel]` → card `[data-plugin-package=…]` → opener `查看 <name>` → `[data-plugin-detail]` → `section[data-plugin-config]` | `dsh-client-ui-plugin-manager/src/client/index.ts:167-172`, `PluginManagerPage.tsx:570-600,821-825` |
+| bundle config slot | `[data-slot="plugins.bundle.config"]`, keyed by package name | `slot-contract.ts:135-159`, `PluginManagerPage.tsx:821-823` |
+| sidebar rows | `[data-row-key="session:<id>"]`; agent mark is in `sidebar.session.row.leading` | `dsh-client-ui-workspace/src/client/rows/Rows.tsx:657,711` |
+
+### Selectors that could **not** be verified locally
+
+These are inferred from usage, not from rendered DOM (the primitives/slots
+packages ship only as build-time bundles):
+
+* The exact role of the agent-preset menu items (`menuitem` vs `menuitemradio`) —
+  the driver accepts `menuitem`, `menuitemradio` and `option`.
+* The onboarding dialog's exact button set; the driver only clicks known dismissal
+  labels and falls back to `Escape`.
+* Whether `conversation.approval.card` actually renders for AAID permissions in a
+  given Host revision. The acceptance contract expects that card; the Host's
+  permission bridge in this checkout still calls `ctx.userQuestions.ask`
+  (`src/host/permissions.ts`), which renders as the generic question card. The
+  driver waits for either surface, records which one it photographed
+  (`assert.pending-decision-surface`), and denies on both — so the meta answers the
+  question instead of the run hanging. A question card here is a Host/docs
+  mismatch to reconcile, not a driver failure. No `data-aad-approval` hook exists
+  by design.
+* Whether Codex turns a workspace write into an approval request under
+  `sandbox_mode: read-only` + `approval_policy: on-request`: Paseo exposes both
+  provider options (`ref/paseo/packages/server/src/server/agent/providers/codex/options.ts:43-44`),
+  but the exact Codex CLI behavior needs one recorded CI run to confirm.
+* The sidebar mark is mounted **only while the row's primary state is idle**
+  (running/unread rows show the native state dot instead), so the driver visits
+  each row to clear the unread reminder before asserting ≥2 distinct agents. A row
+  that is running at capture time legitimately has no mark.
+
+---
+
+## 6. Failure modes and what to do
+
+| Symptom | Meaning | Action |
+| --- | --- | --- |
+| `no pending approval card appeared` | the provider never asked for permission, or the card renders somewhere new | check the fixture knob (`echo`: prompt must contain `write`), then re-check `selectors.mjs` against the installed source |
+| badge never appears | the browser half is not loaded in the profile, or the session is not AAID | confirm the bundle is active and `enabledAgents` includes the agent |
+| `agent.error` missing | daemon was still reachable during phase B | stop it with `paseo daemon stop --force` and re-run phase B |
+| marker missing but text exists | the agent answered something else | the prompt and marker live in the matrix; adjust there, never in the driver |
+| codex permission card never appears | the codex provider ran without the read-only/`on-request` options (the workflow's own config writer does not set them) | call `scripts/ci/prepare-home.mjs` for provider config instead of duplicating it in the workflow |
+| `no AAID_ACCEPTANCE_RESULT line` | the driver crashed before the summary | the tail of the log has the redacted stack; the index may still hold earlier entries |

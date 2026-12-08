@@ -96,16 +96,18 @@ DSH 原生聊天面因此直接可用：composer、流式 markdown、思考折�
 
 ---
 
-## ADR-006：权限请求投影为原生审批卡（待实测）
+## ADR-006：权限请求投影为 DSH 原生「提问卡 + 审批意图」（确认）
 
-**决策**：外部 agent 的权限请求（`permission_requested`）在**工具执行线程**里被等待中的合成工具捕获，通过 `ctx.userQuestions.ask({ agent, intent: 'approval', ... })` 呈现为 DSH 原生审批卡；用户选择映射回 `AgentPermissionResponse` 调 `handle.respondToPermission()`。
+**决策**：外部 agent 的权限请求（Paseo 时间线里的 `permission_requested`）由 `TurnRegistry` 的订阅在收到时立即处理：用 `ctx.userQuestions.ask({ agent, questions:[…], intent:{kind:'approval', approve, reject} })` 呈现为 **DSH 原生提问卡**，把用户的选择按 label 映射回该 agent 自己的动作 id，再经 `link.respondToPermission()` 回给 Paseo。
 
-- 不使用 `ctx.approval`：外部 agent 的授权语义（allow/deny + 动作变体 + 建议规则）与 DSH 的 sandbox/approval 策略不同源，混用会把两套语义搅在一起。
-- 合成工具的 `exec.agent` 提供 live Agent，满足 Web 回答端"必须携带 live Agent scope"的前置条件。
+- **不用 `ctx.approval`**：那条链回答的是"这个沙箱策略问题是否可以放行"，其语义、策略开关（`ask` / `never`）与审计事件都属于 DSH 自己的工具调用；外部 agent 的授权是它自己的进程在等，混用会把两套语义搅在一起（Paseo 的动作还有 allow/always/reject 变体，本插件按 label 原样呈现）。
+- **呈现成提问卡而不是审批卡**：`@deepseek-ai/dsh-client-ui-user-questions` 对 `intent` 的 `approve`/`reject` 提供原生按钮，卡片同样接管 composer、同样写进会话日志、同样能跨刷新恢复；`conversation.approval.card` 是 DSH 工具审批链自有的面，本插件不产生 `approval/request` 事件，因此也不会占用它。
+- **在时间线回调里问，而不是在合成工具线程里问**：Paseo 的权限请求与工具调用是两个事件，且并不保证一一对应（同一调用可能连续两次请求）。在订阅回调里判断 `asked` 标记，能把"问过一次"和"还没问"分开；合成工具只负责等待它自己那次调用的结果。
+- 没有 live Agent（会话已关、Host 正在关闭）时直接拒绝并说明原因：让一个外部 agent 永久阻塞在没人能回答的问题上比拒绝更糟。
 
-**证据**：`docs/subsystems/user-questions.md`（intent `approval` / `plan-review`；agent-scoped Web answering 的约束）；`dsh-tools/src/pipeline.ts`（`ToolRunContext.agent`）。
+**证据**：`docs/subsystems/user-questions.md`（`intent` 的 `approval` / `plan-review`；agent-scoped 回答的约束）；`dsh-client-ui-user-questions` 的实现只对 `plan-review` 另作渲染，其余 `intent` 落到普通提问卡 + 原生选项按钮；`ref/paseo/packages/server/src/server/agent/providers/acp-agent.ts:4938-4942`（动作 id = provider optionId）。
 
-**待实测**：在适配器/工具线程内 `ask()` 是否能被浏览器端渲染（Knowledge Map 记录过"宿主收下问题但不渲染"的坑）。
+**待验收**：该卡片必须在验收流水线的真实实例截图中出现（`agent.permission--*`），并验证"点拒绝后回合继续、无悬挂"，见 `docs/ACCEPTANCE.md` §3.1 与 `assert.approval-card` / `assert.approval-resolved`。
 
 ---
 
