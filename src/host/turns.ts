@@ -24,23 +24,18 @@
 import type { ContentBlock, GenerateOptions, Message, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
 import type { PaseoAgentHandle } from '@getpaseo/client'
-import type { AaidAgentBinding, AaidNoticeKind, AaidNoticeLevel, AaidPlanItem } from '../shared/events.ts'
-import { AAID_TOOL_NAMES, type AaidToolMeta } from '../shared/tools.ts'
-import type { DiagnosticLog } from './log.ts'
-import {
-  isRecord,
-  permissionResponseFor,
-  stringField,
-  usageOf,
-  type PaseoAgentSnapshot,
-  type PaseoPermissionAction,
-  type PaseoPermissionRequest,
-  type PaseoPermissionResponse,
-  type PaseoStreamEvent,
-  type PaseoUsage,
-} from './paseo/model.ts'
-import type { PaseoLink, PaseoSubscription } from './paseo/link.ts'
-import { translateNotification, translatePlan, translateToolCall, type TranslatedToolCall } from './translate.ts'
+import type { AaidAgentBinding, AaidNoticeKind, AaidNoticeLevel, AaidPlanItem } from '../shared/events.js'
+import { AAID_TOOL_NAMES, type AaidToolMeta } from '../shared/tools.js'
+import type { DiagnosticLog } from './log.js'
+import type {
+  PaseoPermissionRequest,
+  PaseoPermissionResponse,
+  PaseoStreamEvent,
+  PaseoTimelineItem,
+  PaseoUsage,
+} from './paseo/model.js'
+import type { PaseoLink, PaseoSubscription } from './paseo/link.js'
+import { translateNotification, translatePlan, translateToolCall, type TranslatedToolCall } from './translate.js'
 
 /** How long a step waits for a second parallel tool call before ending on the first. */
 const TOOL_GROUP_GRACE_MS = 60
@@ -271,10 +266,14 @@ export class ExternalSession {
       handle,
       event => this.ingest(event),
       (frame) => {
-        if (frame.type === 'agent.timeline.error') {
-          this.env.log.add('warn', `aaid: timeline error for ${handle.id}: ${String(frame.payload)}`)
+        if (frame.type === 'error') {
+          this.env.log.add('warn', `aaid: timeline error for ${handle.id}: ${frame.error ?? 'unknown'}`)
+          return
         }
-        if (frame.type === 'agent.timeline.replacement' || frame.type === 'agent.timeline.rewind') {
+        if (frame.type === 'replacement' || frame.type === 'rewind') {
+          // The daemon rewrote active history (a rewind, or a replaced epoch).
+          // The DSH log already holds what the human saw, so the bridge does not
+          // retro-edit it; it records the event and keeps streaming forward.
           this.env.log.add('info', `aaid: timeline ${frame.type} for ${handle.id}`)
         }
       },
@@ -600,7 +599,7 @@ export class ExternalSession {
         return
       }
       case 'timeline': {
-        if (event.item !== undefined) this.ingestTimeline(event.item)
+        this.ingestTimeline(event.item)
         return
       }
       default:
@@ -609,7 +608,7 @@ export class ExternalSession {
   }
 
   /** Fold one timeline entry into the queue. */
-  private ingestTimeline(item: NonNullable<PaseoStreamEvent['item']>): void {
+  private ingestTimeline(item: PaseoTimelineItem): void {
     switch (item.type) {
       case 'assistant_message': {
         if (typeof item.text === 'string' && item.text.length > 0) {
@@ -652,13 +651,12 @@ export class ExternalSession {
         return
       }
       case 'notification': {
-        const notice = translateNotification(item)
+        const notice = translateNotification(item.level, item.message)
         if (notice !== undefined) this.notice(notice.level, notice.kind, notice.message)
         return
       }
       case 'error': {
-        const message = typeof item.message === 'string' ? item.message : 'the external agent reported an error'
-        this.notice('error', 'generic', message)
+        this.notice('error', 'generic', item.message)
         return
       }
       case 'compaction': {
@@ -668,10 +666,7 @@ export class ExternalSession {
         return
       }
       case 'provider_switch': {
-        const to = stringField(item, 'toProvider')
-        if (to !== undefined) {
-          this.notice('info', 'model', `The external agent switched provider to ${to}.`)
-        }
+        this.notice('info', 'model', `The external agent switched provider to ${item.toProvider}.`)
         return
       }
       case 'user_message':

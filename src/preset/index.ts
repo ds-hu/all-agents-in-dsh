@@ -17,7 +17,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '../shared/context.ts'
+import type {} from '../shared/context.js'
 
 /** Cordis plugin name of this row. */
 export const name = 'all-agents-in-dsh/preset'

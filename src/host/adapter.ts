@@ -22,19 +22,19 @@
 import { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import type {
   GenerateOptions,
+  LlmModelInfo,
   LlmProviderInfo,
-  LlmResolvedModel,
-  ProviderModel,
+  LlmResolvedModelInfo,
   RequestMessage,
   ResolvedRetryPolicy,
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
-import type { AgentCatalog } from './catalog.ts'
-import { FALLBACK_CONTEXT_WINDOW } from './catalog.ts'
-import type { DiagnosticLog } from './log.ts'
-import { agentKindOf } from '../shared/ids.ts'
-import type { TurnRegistry } from './turns.ts'
-import { textOfContent } from './turns.ts'
+import type { AgentCatalog } from './catalog.js'
+import { FALLBACK_CONTEXT_WINDOW } from './catalog.js'
+import type { DiagnosticLog } from './log.js'
+import { agentKindOf } from '../shared/ids.js'
+import type { TurnRegistry } from './turns.js'
+import { textOfContent } from './turns.js'
 
 /** No retries: one DSH step maps to exactly one external turn, which cannot replay. */
 const NO_RETRY: ResolvedRetryPolicy = {
@@ -85,17 +85,17 @@ export class AaidLlmAdapter extends LlmAdapter {
    * @param provider - route id.
    * @returns the models the daemon reported, empty when it has none.
    */
-  override async listModels(provider: string): Promise<readonly ProviderModel[]> {
+  override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
     const kind = agentKindOf(provider)
     if (kind === undefined) return []
     await this.deps.catalog.refresh()
     const agent = this.deps.catalog.agent(kind)
     if (agent === undefined) return []
     return agent.models.map(model => ({
+      provider,
       id: model.id,
       name: model.label,
       ...(model.description === undefined ? {} : { description: model.description }),
-      ...(model.legacy === true ? {} : {}),
       ...(model.thinkingOptions === undefined || model.thinkingOptions.length === 0
         ? {}
         : {
@@ -124,7 +124,7 @@ export class AaidLlmAdapter extends LlmAdapter {
    * @param model - model id inside that agent.
    * @returns the resolved model.
    */
-  override async resolveModel(provider: string, model: string): Promise<LlmResolvedModel> {
+  override async resolveModel(provider: string, model: string, _signal?: AbortSignal): Promise<LlmResolvedModelInfo> {
     const kind = agentKindOf(provider)
     await this.deps.catalog.refresh()
     const agent = kind === undefined ? undefined : this.deps.catalog.agent(kind)

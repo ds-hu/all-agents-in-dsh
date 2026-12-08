@@ -9,12 +9,12 @@
  * @module all-agents-in-dsh/host/catalog
  */
 
-import type { AaidAgentView, AaidModelView, AaidModeView, AaidStatusView } from '../shared/api.ts'
-import { providerRouteFor } from '../shared/ids.ts'
-import type { DiagnosticLog } from './log.ts'
-import type { PaseoLink } from './paseo/link.ts'
-import type { PaseoModelDefinition, PaseoMode, PaseoProviderEntry } from './paseo/model.ts'
-import { readState, writeState, type CachedAgentCatalog, type AaidStateFile } from './state.ts'
+import type { AaidAgentView, AaidModelView, AaidModeView, AaidStatusView } from '../shared/api.js'
+import { providerRouteFor } from '../shared/ids.js'
+import type { DiagnosticLog } from './log.js'
+import type { PaseoLink } from './paseo/link.js'
+import type { PaseoModelDefinition, PaseoMode, PaseoProviderEntry } from './paseo/model.js'
+import { readState, writeState, type CachedAgentCatalog, type AaidStateFile } from './state.js'
 
 /** How long a live catalog is trusted before the settings page re-asks the daemon. */
 const LIVE_TTL_MS = 30_000
@@ -36,7 +36,7 @@ export interface ResolvedAgent {
 
 /** The catalog's public surface. */
 export class AgentCatalog {
-  private state: AaidStateFile = { version: 1, catalog: {} }
+  private state: AaidStateFile = { version: 1, catalog: {}, bindings: {} }
   private live: { at: number; entries: PaseoProviderEntry[] } | undefined
   private loading: Promise<void> | undefined
 
@@ -203,7 +203,7 @@ export class AgentCatalog {
         savedAt: Date.now(),
       }
     }
-    this.state = { version: 1, catalog }
+    this.state = { ...this.state, catalog }
     await writeState(this.state, this.log)
   }
 }

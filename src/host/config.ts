@@ -58,7 +58,7 @@ export interface Config {
 }
 
 /** Runtime schema: every field has a default so an empty patch row is usable. */
-export const Config: z<Config> = z.object({
+const schema = z.object({
   daemonUrl: z.string().default('127.0.0.1:6767').volatile(),
   daemonPasswordEnv: z.string().default('PASEO_PASSWORD'),
   paseoHome: z.string().default(''),
@@ -70,3 +70,13 @@ export const Config: z<Config> = z.object({
   showPlan: z.boolean().default(true),
   showNotices: z.boolean().default(true),
 })
+
+/**
+ * The row's schema.
+ *
+ * `daemonUrl` and `enabledAgents` are declared volatile, so the settings page can
+ * write them without restarting every dependent row. That intent lives in the
+ * schema, but its *typing* is deliberately the plain interface: consumers only
+ * ever read the resolved value, never a `Volatile` wrapper.
+ */
+export const Config = schema as unknown as z<Config>

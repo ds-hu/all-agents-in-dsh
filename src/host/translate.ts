@@ -1,10 +1,10 @@
 /**
- * Pure translation: one Paseo timeline item → the pieces DSH stores.
+ * Pure translation: one Paseo timeline entry → the pieces DSH stores.
  *
  * Nothing here touches the network, the Session or a clock, so every rule is
  * unit-testable from a fixture. The translation is deliberately lossy in one
  * direction only: fields the DSH cards do not draw are dropped from `meta`,
- * while the agent's own argument JSON is preserved verbatim for inspection.
+ * while the agent's own argument JSON is preserved for the inspect view.
  *
  * @module all-agents-in-dsh/host/translate
  */
@@ -18,12 +18,16 @@ import {
   SHELL_TOOL,
   TASK_TOOL,
   WRITE_TOOL,
-  type AaidPlanItem,
   type AaidToolMeta,
   type AaidToolName,
-} from '../shared/tools.ts'
-import type { AaidNoticeKind, AaidNoticeLevel } from '../shared/events.ts'
-import type { PasetoToolCallDetail, PaseoTaskItem, PaseoTimelineItem } from './paseo/model.ts'
+} from '../shared/tools.js'
+import type { AaidNoticeKind, AaidNoticeLevel, AaidPlanItem } from '../shared/events.js'
+import type {
+  PasetoToolCallDetail,
+  PaseoTaskItem,
+  PaseoTimelineItem,
+  PasetoToolCallItem,
+} from './paseo/model.js'
 
 /** Largest text field retained from one tool result (characters). */
 export const MAX_FIELD_CHARS = 60_000
@@ -61,24 +65,6 @@ function toolNameOf(detail: PasetoToolCallDetail): AaidToolName {
   }
 }
 
-/** Read a string member from a detail bag. */
-function textOf(detail: PasetoToolCallDetail, key: string): string | undefined {
-  const value = detail[key]
-  return typeof value === 'string' ? truncate(value) : undefined
-}
-
-/** Read a number member from a detail bag. */
-function numberOf(detail: PasetoToolCallDetail, key: string): number | undefined {
-  const value = detail[key]
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-/** Read a string array member from a detail bag. */
-function stringsOf(detail: PasetoToolCallDetail, key: string): string[] | undefined {
-  const value = detail[key]
-  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : undefined
-}
-
 /** Clamp one retained text field. */
 export function truncate(value: string): string {
   return value.length <= MAX_FIELD_CHARS
@@ -86,236 +72,206 @@ export function truncate(value: string): string {
     : `${value.slice(0, MAX_FIELD_CHARS)}\n… [truncated ${value.length - MAX_FIELD_CHARS} characters]`
 }
 
-/** Build the display payload and model-facing summary for one detail variant. */
-function metaOf(item: PaseoTimelineItem, detail: PasetoToolCallDetail): { meta: AaidToolMeta; summary: string } {
+/** First non-empty line of a block of text, clamped for a row summary. */
+export function firstLine(text: string): string {
+  const line = text.split('\n').find(candidate => candidate.trim().length > 0) ?? ''
+  const trimmed = line.trim()
+  return trimmed.length > 160 ? `${trimmed.slice(0, 160)}…` : trimmed
+}
+
+/** Build the display payload and row summary for one detail variant. */
+function metaOf(item: PasetoToolCallItem): { meta: AaidToolMeta; summary: string } {
+  const detail = item.detail
   switch (detail.type) {
     case 'shell': {
-      const command = textOf(detail, 'command') ?? ''
-      const output = textOf(detail, 'output')
-      const exitCode = numberOf(detail, 'exitCode')
+      const output = detail.output === undefined ? undefined : truncate(detail.output)
       return {
         meta: {
           kind: 'shell',
-          command,
-          ...optional('cwd', textOf(detail, 'cwd')),
-          ...optional('output', output),
-          ...(detail['exitCode'] === null ? { exitCode: null } : optional('exitCode', exitCode)),
+          command: truncate(detail.command),
+          ...(detail.cwd === undefined ? {} : { cwd: detail.cwd }),
+          ...(output === undefined ? {} : { output }),
+          ...(detail.exitCode === undefined ? {} : { exitCode: detail.exitCode }),
         },
-        summary: exitCode !== undefined && exitCode !== 0 ? `exit ${exitCode}` : command,
+        summary: detail.exitCode !== null && detail.exitCode !== undefined && detail.exitCode !== 0
+          ? `exit ${detail.exitCode}`
+          : firstLine(detail.command),
       }
     }
     case 'read': {
-      const filePath = textOf(detail, 'filePath') ?? ''
-      const content = textOf(detail, 'content')
       return {
         meta: {
           kind: 'read',
-          filePath,
-          ...optional('offset', numberOf(detail, 'offset')),
-          ...optional('limit', numberOf(detail, 'limit')),
-          ...optional('content', content),
+          filePath: detail.filePath,
+          ...(detail.content === undefined ? {} : { content: truncate(detail.content) }),
+          ...(detail.offset === undefined ? {} : { offset: detail.offset }),
+          ...(detail.limit === undefined ? {} : { limit: detail.limit }),
         },
-        summary: filePath,
+        summary: detail.filePath,
       }
     }
     case 'edit': {
-      const filePath = textOf(detail, 'filePath') ?? ''
       return {
         meta: {
           kind: 'edit',
-          filePath,
-          ...optional('oldString', textOf(detail, 'oldString')),
-          ...optional('newString', textOf(detail, 'newString')),
-          ...optional('unifiedDiff', textOf(detail, 'unifiedDiff')),
+          filePath: detail.filePath,
+          ...(detail.oldString === undefined ? {} : { oldString: truncate(detail.oldString) }),
+          ...(detail.newString === undefined ? {} : { newString: truncate(detail.newString) }),
+          ...(detail.unifiedDiff === undefined ? {} : { unifiedDiff: truncate(detail.unifiedDiff) }),
         },
-        summary: filePath,
+        summary: detail.filePath,
       }
     }
     case 'write': {
-      const filePath = textOf(detail, 'filePath') ?? ''
       return {
-        meta: { kind: 'write', filePath, ...optional('content', textOf(detail, 'content')) },
-        summary: filePath,
+        meta: {
+          kind: 'write',
+          filePath: detail.filePath,
+          ...(detail.content === undefined ? {} : { content: truncate(detail.content) }),
+        },
+        summary: detail.filePath,
       }
     }
     case 'search': {
-      const query = textOf(detail, 'query') ?? ''
-      const filePaths = stringsOf(detail, 'filePaths')
-      const webResults = Array.isArray(detail['webResults'])
-        ? detail['webResults'].flatMap((entry) => {
-            if (typeof entry !== 'object' || entry === null) return []
-            const record = entry as { title?: unknown; url?: unknown }
-            const title = typeof record.title === 'string' ? record.title : undefined
-            const url = typeof record.url === 'string' ? record.url : undefined
-            if (title === undefined && url === undefined) return []
-            return [{ title: title ?? url ?? '', ...(url === undefined ? {} : { url }) }]
-          })
-        : undefined
       const hits = [
-        ...(webResults ?? []),
-        ...(filePaths ?? []).map(path => ({ title: path, path })),
+        ...(detail.webResults ?? []).map(result => ({ title: result.title, url: result.url })),
+        ...(detail.filePaths ?? []).map(path => ({ title: path, path })),
       ]
       return {
         meta: {
           kind: 'search',
-          query,
-          ...optional('toolName', textOf(detail, 'toolName')),
+          query: detail.query,
+          ...(detail.toolName === undefined ? {} : { toolName: detail.toolName }),
           ...(hits.length === 0 ? {} : { hits }),
-          ...optional('numFiles', numberOf(detail, 'numFiles')),
-          ...optional('numMatches', numberOf(detail, 'numMatches')),
-          ...optional('content', textOf(detail, 'content')),
+          ...(detail.numFiles === undefined ? {} : { numFiles: detail.numFiles }),
+          ...(detail.numMatches === undefined ? {} : { numMatches: detail.numMatches }),
+          ...(detail.content === undefined ? {} : { content: truncate(detail.content) }),
         },
-        summary: query,
+        summary: firstLine(detail.query),
       }
     }
     case 'fetch': {
-      const url = textOf(detail, 'url') ?? ''
       return {
         meta: {
           kind: 'fetch',
-          url,
-          ...optional('code', numberOf(detail, 'code')),
-          ...optional('codeText', textOf(detail, 'codeText')),
-          ...optional('bytes', numberOf(detail, 'bytes')),
-          ...optional('result', textOf(detail, 'result')),
+          url: detail.url,
+          ...(detail.code === undefined ? {} : { code: detail.code }),
+          ...(detail.codeText === undefined ? {} : { codeText: detail.codeText }),
+          ...(detail.bytes === undefined ? {} : { bytes: detail.bytes }),
+          ...(detail.result === undefined ? {} : { result: truncate(detail.result) }),
         },
-        summary: url,
+        summary: detail.url,
       }
     }
     case 'sub_agent': {
-      const description = textOf(detail, 'description')
       return {
         meta: {
           kind: 'task',
-          ...optional('description', description),
-          ...optional('subAgentType', textOf(detail, 'subAgentType')),
-          ...optional('childSessionId', textOf(detail, 'childSessionId')),
-          ...optional('log', textOf(detail, 'log')),
+          ...(detail.description === undefined ? {} : { description: detail.description }),
+          ...(detail.subAgentType === undefined ? {} : { subAgentType: detail.subAgentType }),
+          ...(detail.childSessionId === undefined ? {} : { childSessionId: detail.childSessionId }),
+          ...(detail.log === undefined ? {} : { log: truncate(detail.log) }),
         },
-        summary: description ?? item.name,
+        summary: detail.description ?? item.name,
       }
     }
     case 'worktree_setup': {
-      const worktreePath = textOf(detail, 'worktreePath') ?? ''
-      const branchName = textOf(detail, 'branchName')
       return {
         meta: {
           kind: 'task',
-          description: branchName === undefined ? worktreePath : `${branchName} → ${worktreePath}`,
-          ...optional('log', textOf(detail, 'log')),
+          description: `${detail.branchName} → ${detail.worktreePath}`,
+          log: truncate(detail.log),
         },
-        summary: worktreePath,
+        summary: detail.worktreePath,
       }
     }
     case 'plan': {
-      const text = textOf(detail, 'text') ?? ''
       return {
-        meta: { kind: 'generic', toolName: item.name, label: 'Plan', text },
-        summary: firstLine(text),
+        meta: { kind: 'generic', toolName: item.name, label: 'Plan', text: truncate(detail.text) },
+        summary: firstLine(detail.text),
       }
     }
     case 'plain_text': {
-      const text = textOf(detail, 'text') ?? ''
       return {
         meta: {
           kind: 'generic',
           toolName: item.name,
-          ...optional('label', textOf(detail, 'label')),
-          ...optional('text', text),
+          ...(detail.label === undefined ? {} : { label: detail.label }),
+          ...(detail.text === undefined ? {} : { text: truncate(detail.text) }),
         },
-        summary: firstLine(text) || (textOf(detail, 'label') ?? item.name),
+        summary: firstLine(detail.text ?? '') || detail.label || item.name,
       }
     }
     default: {
-      const text = textOf(detail, 'text')
-      const label = textOf(detail, 'label')
       return {
-        meta: {
-          kind: 'generic',
-          toolName: item.name,
-          ...optional('label', label),
-          ...optional('text', text),
-          input: itemInput(detail),
-          output: itemOutput(detail),
-        },
-        summary: firstLine(text ?? '') || label || item.name,
+        meta: { kind: 'generic', toolName: item.name, input: detail.input, output: detail.output },
+        summary: item.name,
       }
     }
   }
 }
 
-/** First non-empty line of a block of text, clamped for a row summary. */
-export function firstLine(text: string): string {
-  const line = text.split('\n').find(candidate => candidate.trim().length > 0) ?? ''
-  return line.length > 160 ? `${line.slice(0, 160)}…` : line.trim()
-}
-
-/** The `input` bag of one unclassified detail, if it has one. */
-function itemInput(detail: PasetoToolCallDetail): unknown {
-  return detail['input']
-}
-
-/** The `output` bag of one unclassified detail, if it has one. */
-function itemOutput(detail: PasetoToolCallDetail): unknown {
-  return detail['output']
-}
-
-/**
- * Translate one Paseo `tool_call` item.
- *
- * @param item - timeline item whose `type` is `tool_call`.
- * @returns the normalized call, or `undefined` when the item names no call.
- */
-export function translateToolCall(item: PaseoTimelineItem): TranslatedToolCall | undefined {
-  const callId = typeof item.callId === 'string' && item.callId.length > 0 ? item.callId : undefined
-  if (callId === undefined) return undefined
-  const detail: PasetoToolCallDetail = item.detail !== undefined && typeof item.detail.type === 'string'
-    ? item.detail
-    : { type: 'unknown' }
-  const status = item.status === 'running' || item.status === 'completed' || item.status === 'failed' || item.status === 'canceled'
-    ? item.status
-    : 'running'
-  const { meta, summary } = metaOf(item, detail)
-  const argumentsJson = JSON.stringify({
-    ...(detail.type === 'shell' ? { command: meta.kind === 'shell' ? meta.command : '' } : {}),
-    ...(detail.type === 'read' || detail.type === 'edit' || detail.type === 'write'
-      ? { file_path: 'filePath' in meta ? meta.filePath : '' }
-      : {}),
-    ...(detail.type === 'search' ? { query: meta.kind === 'search' ? meta.query : '' } : {}),
-    ...(detail.type === 'fetch' ? { url: meta.kind === 'fetch' ? meta.url : '' } : {}),
-    // Everything else stays available for the inspect view.
-    detail,
-  })
-  return {
-    callId,
-    name: toolNameOf(detail),
-    argumentsJson,
-    meta,
-    summary: summary.length === 0 ? item.name : summary,
-    isError: status === 'failed' || status === 'canceled',
-    status,
+/** The agent's own arguments, JSON-encoded for the inspect view. */
+function argumentsOf(item: PasetoToolCallItem): string {
+  const detail = item.detail
+  const bag: Record<string, unknown> = {}
+  switch (detail.type) {
+    case 'shell': bag['command'] = detail.command; break
+    case 'read':
+    case 'edit':
+    case 'write': bag['file_path'] = detail.filePath; break
+    case 'search': bag['query'] = detail.query; break
+    case 'fetch': bag['url'] = detail.url; break
+    default: break
+  }
+  bag['detail'] = detail
+  try {
+    return JSON.stringify(bag)
+  } catch {
+    return JSON.stringify({ name: item.name })
   }
 }
 
 /**
- * Translate one Paseo `todo` item into the plan record's rows.
+ * Translate one Paseo `tool_call` entry.
+ *
+ * @param item - timeline entry whose `type` is `tool_call`.
+ * @returns the normalized call.
+ */
+export function translateToolCall(item: PasetoToolCallItem): TranslatedToolCall {
+  const { meta, summary } = metaOf(item)
+  return {
+    callId: item.callId,
+    name: toolNameOf(item.detail),
+    argumentsJson: argumentsOf(item),
+    meta,
+    summary: summary.length === 0 ? item.name : summary,
+    isError: item.status === 'failed' || item.status === 'canceled',
+    status: item.status,
+  }
+}
+
+/**
+ * Translate one Paseo `todo` entry into plan rows.
  *
  * @param items - provider task items.
  * @returns normalized rows; empty when the plan was cleared.
  */
 export function translatePlan(items: readonly PaseoTaskItem[] | undefined): AaidPlanItem[] {
   if (items === undefined) return []
-  return items.map((item) => {
+  return items.flatMap((item) => {
+    const text = typeof item.text === 'string' ? item.text.trim() : ''
+    if (text.length === 0) return []
     const status = item.status === 'pending' || item.status === 'in_progress' || item.status === 'completed'
       ? item.status
       : item.completed ? 'completed' : 'pending'
-    return {
-      text: typeof item.text === 'string' ? item.text : '',
+    return [{
+      text,
       status,
-      ...(typeof item.id === 'string' && item.id.length > 0 ? { id: item.id } : {}),
-      ...(typeof item.activeForm === 'string' && item.activeForm.length > 0 ? { activeForm: item.activeForm } : {}),
-    }
-  }).filter(item => item.text.length > 0)
+      ...(item.id === undefined || item.id.length === 0 ? {} : { id: item.id }),
+      ...(item.activeForm === undefined || item.activeForm.length === 0 ? {} : { activeForm: item.activeForm }),
+    }]
+  })
 }
 
 /** One notice translated from a timeline entry. */
@@ -326,19 +282,28 @@ export interface TranslatedNotice {
 }
 
 /**
- * Translate one `notification` timeline item.
+ * Translate one `notification` timeline entry.
  *
- * @param item - timeline item whose `type` is `notification`.
- * @returns the notice, or `undefined` when the item carries no message.
+ * @param level - provider-reported level.
+ * @param message - provider-reported text.
+ * @returns the notice, or `undefined` when the message is empty.
  */
-export function translateNotification(item: PaseoTimelineItem): TranslatedNotice | undefined {
-  const message = typeof item.message === 'string' ? item.message.trim() : ''
-  if (message.length === 0) return undefined
-  const level = item.level === 'error' || item.level === 'warning' ? item.level : 'info'
-  return { level, kind: 'generic', message: truncate(message) }
+export function translateNotification(level: string, message: string): TranslatedNotice | undefined {
+  const text = message.trim()
+  if (text.length === 0) return undefined
+  return {
+    level: level === 'error' || level === 'warning' ? level : 'info',
+    kind: 'generic',
+    message: truncate(text),
+  }
 }
 
-/** Spread helper that keeps `undefined` out of optional properties. */
-function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
-  return value === undefined ? {} : { [key]: value } as { [P in K]?: V }
+/**
+ * Summarize one non-text timeline entry for the debug log.
+ *
+ * @param item - any timeline entry.
+ * @returns a short diagnostic label.
+ */
+export function timelineLabel(item: PaseoTimelineItem): string {
+  return item.type
 }

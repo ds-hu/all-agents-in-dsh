@@ -19,8 +19,8 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import type { Session } from '@deepseek-ai/dsh-session/types'
 import { appendPluginRecord } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import {
   BINDING_RECORD,
   NOTICE_RECORD,
@@ -30,10 +30,10 @@ import {
   type AaidNoticeKind,
   type AaidNoticeLevel,
   type AaidPlanItem,
-} from '../shared/events.ts'
-import type { DiagnosticLog } from './log.ts'
-import { MAX_BINDINGS, writeState, type AaidStateFile, type PersistedBinding } from './state.ts'
-import type { TurnSink } from './turns.ts'
+} from '../shared/events.js'
+import type { DiagnosticLog } from './log.js'
+import { MAX_BINDINGS, writeState, type AaidStateFile, type PersistedBinding } from './state.js'
+import type { TurnSink } from './turns.js'
 
 /** Agent shape this sink needs; declared structurally to keep imports honest. */
 interface AgentLike {

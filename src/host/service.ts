@@ -20,23 +20,23 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type {} from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-user-questions'
-import type {} from '@deepseek-ai/dsh-web-server'
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-session'
-import type {} from '@deepseek-ai/dsh-agent'
+import type { Agent } from '@deepseek-ai/dsh-agent/types'
 import type { AdapterRegistrationHandle } from '@deepseek-ai/dsh-llm'
-import type { AaidEvent, AaidSessionView, AaidStatusView } from '../shared/api.ts'
-import { providerRouteFor } from '../shared/ids.ts'
-import type { AaidSessionView as SessionView } from '../shared/api.ts'
-import type { Config } from './config.ts'
-import { AaidLlmAdapter } from './adapter.ts'
-import { AgentCatalog } from './catalog.ts'
-import { AaidToolExecutor, type AaidToolEnvironment } from './executor.ts'
-import { DiagnosticLog } from './log.ts'
-import { UserQuestionPermissionGate } from './permissions.ts'
-import { PaseoLink } from './paseo/link.ts'
-import { SessionSink } from './sink.ts'
-import { readState } from './state.ts'
-import { TurnRegistry, type TurnSettings } from './turns.ts'
+import type { AaidEvent, AaidSessionView, AaidStatusView } from '../shared/api.js'
+import { providerRouteFor } from '../shared/ids.js'
+import type { AaidSessionView as SessionView } from '../shared/api.js'
+import type { Config } from './config.js'
+import { AaidLlmAdapter } from './adapter.js'
+import { AgentCatalog } from './catalog.js'
+import { AaidToolExecutor, type AaidToolEnvironment } from './executor.js'
+import { DiagnosticLog } from './log.js'
+import { UserQuestionPermissionGate } from './permissions.js'
+import { PaseoLink } from './paseo/link.js'
+import { SessionSink } from './sink.js'
+import { readState } from './state.js'
+import { TurnRegistry, type TurnSettings } from './turns.js'
 
 /** Route prefix this bundle owns on the DSH web server. */
 export const CLIENT_ROUTE_PREFIX = '/aaid'
@@ -186,7 +186,7 @@ export default class AaidHost extends Service {
 
   /** Current status projection. */
   status(): AaidStatusView {
-    return this.catalog.status(this.log.list().map(entry => `${entry.level}: ${entry.message}`))
+    return this.catalog.status(this.log.list())
   }
 
   /** Projection of one Session, or `undefined` when it is not an AAID Session. */
@@ -288,8 +288,8 @@ export default class AaidHost extends Service {
   }
 
   /** Live Agent lookup used by the sink, the gate and the turn registry. */
-  private agentOf(sessionId: string): unknown {
-    return this.ctx.agents.get(sessionId as never)
+  private agentOf(sessionId: string): Agent | undefined {
+    return this.ctx.agents.get(sessionId as never) as Agent | undefined
   }
 
   /**

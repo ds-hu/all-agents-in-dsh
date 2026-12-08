@@ -20,10 +20,11 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent/types'
 import type { AskUserQuestionItem, AskUserQuestionOption } from '@deepseek-ai/dsh-user-questions'
-import type { DiagnosticLog } from './log.ts'
-import type { PaseoPermissionAction, PaseoPermissionRequest, PaseoPermissionResponse } from './paseo/model.ts'
-import type { PermissionGate } from './turns.ts'
+import type { DiagnosticLog } from './log.js'
+import type { PaseoPermissionAction, PaseoPermissionRequest, PaseoPermissionResponse } from './paseo/model.js'
+import type { PermissionGate } from './turns.js'
 
 /** Cap on the request payload shown inside the card. */
 const MAX_DETAIL_CHARS = 4_000
@@ -34,7 +35,7 @@ const ALLOW_LABEL = 'Allow'
 const ALWAYS_LABEL = 'Always allow'
 
 /** One agent lookup the gate needs, kept as a callback so this module owns no registry. */
-export type AgentLookup = (sessionId: string) => unknown
+export type AgentLookup = (sessionId: string) => Agent | undefined
 
 /**
  * Translate external permission requests into native DSH questions.
@@ -59,7 +60,7 @@ export class UserQuestionPermissionGate implements PermissionGate {
    * @returns the response to send back to Paseo.
    */
   async ask(sessionId: string, request: PaseoPermissionRequest, signal?: AbortSignal): Promise<PaseoPermissionResponse> {
-    const agent = this.resolveAgent(sessionId)
+    const agent: Agent | undefined = this.resolveAgent(sessionId)
     if (agent === undefined) {
       this.log.add('warn', `aaid: permission ${request.id} arrived with no live Session ${sessionId}`)
       return { behavior: 'deny', message: 'The Session that owns this agent is no longer open.', interrupt: true }
@@ -68,7 +69,7 @@ export class UserQuestionPermissionGate implements PermissionGate {
     const question = buildQuestion(request, actions)
     try {
       const answer = await this.ctx.userQuestions.ask({
-        agent: agent as never,
+        agent,
         questions: [question],
         ...(signal === undefined ? {} : { signal }),
       })
@@ -88,7 +89,7 @@ export class UserQuestionPermissionGate implements PermissionGate {
  * @returns the actions the card offers.
  */
 export function normaliseActions(request: PaseoPermissionRequest): PaseoPermissionAction[] {
-  const actions = request.actions.filter(action => typeof action.label === 'string' && action.label.trim().length > 0)
+  const actions = (request.actions ?? []).filter(action => typeof action.label === 'string' && action.label.trim().length > 0)
   if (actions.length === 0) {
     return [
       { id: 'aaid-allow', label: ALLOW_LABEL, behavior: 'allow' },
@@ -112,10 +113,7 @@ export function buildQuestion(request: PaseoPermissionRequest, actions: readonly
   const title = (request.title ?? '').trim()
   const heading = title.length > 0 ? title : `${request.provider}: ${request.name}`
   const detail = detailText(request)
-  const options: AskUserQuestionOption[] = actions.map(action => ({
-    label: action.label,
-    ...(action.description === undefined ? {} : { description: action.description }),
-  }))
+  const options: AskUserQuestionOption[] = actions.map(action => ({ label: action.label }))
   const approve = actions.find(action => action.behavior === 'allow')?.label
   const reject = actions.find(action => action.behavior === 'deny')?.label
   const always = actions.find(action => action.behavior === 'allow' && isPersistent(action))?.label

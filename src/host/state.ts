@@ -16,10 +16,10 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
-import { STATE_DIRNAME } from '../shared/ids.ts'
-import type { AaidModelView, AaidModeView } from '../shared/api.ts'
-import type { AaidAgentBinding } from '../shared/events.ts'
-import type { DiagnosticLog } from './log.ts'
+import { STATE_DIRNAME } from '../shared/ids.js'
+import type { AaidModelView, AaidModeView } from '../shared/api.js'
+import type { AaidAgentBinding } from '../shared/events.js'
+import type { DiagnosticLog } from './log.js'
 
 /** Bumped when the file's shape changes incompatibly. */
 const STATE_VERSION = 1

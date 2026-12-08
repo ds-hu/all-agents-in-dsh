@@ -9,8 +9,8 @@
  *
  * Two client surfaces are used on purpose:
  * * `createHostClient()` from `@getpaseo/client/node` — the low-level client,
- *   the only one that can authenticate with the same-machine credential file and
- *   the only one with `cancelAgent`/`setAgentModel`/`setAgentMode`.
+ *   the only one that can authenticate with the same-machine credential file,
+ *   and the only one with `cancelAgent`/`setAgentModel`/`setAgentMode`.
  * * `createPaseoApi()` — the handle facade around that *same* client, so agent
  *   creation, timeline subscription and permission replies stay the official
  *   code path instead of a reimplementation.
@@ -19,11 +19,12 @@
  */
 
 import { createPaseoApi } from '@getpaseo/client'
-import type { PaseoAgentHandle, PaseoApi, PaseoProviderModelsResult, PaseoProviderSnapshotResult } from '@getpaseo/client'
+import type { PaseoAgentHandle, PaseoApi } from '@getpaseo/client'
 import { createHostClient } from '@getpaseo/client/node'
-import type { DaemonClient } from '@getpaseo/client/node'
-import type { DiagnosticLog } from '../log.ts'
+import type { AgentStreamEvent } from '@getpaseo/protocol/agent-types'
+import type { DiagnosticLog } from '../log.js'
 import {
+  agentSnapshotOf,
   modelListOf,
   modeListOf,
   providerEntriesOf,
@@ -32,8 +33,11 @@ import {
   type PaseoMode,
   type PaseoPermissionResponse,
   type PaseoProviderEntry,
-} from './model.ts'
-import { normalizeDaemonTarget, readLocalCredential, resolvePaseoHome } from './target.ts'
+} from './model.js'
+import { normalizeDaemonTarget, readLocalCredential, resolvePaseoHome } from './target.js'
+
+/** The concrete client type, derived from its factory (the package exports no class). */
+type DaemonClient = ReturnType<typeof createHostClient>
 
 /** What the link currently knows about its socket. */
 export type PaseoConnectionState = 'disconnected' | 'connecting' | 'connected'
@@ -55,6 +59,12 @@ export interface CreateExternalAgentInput {
   readonly title?: string
 }
 
+/** One wrapper frame of a timeline subscription that is not a conversation event. */
+export interface PaseoTimelineControl {
+  readonly type: string
+  readonly error?: string
+}
+
 /** Why one connect attempt failed, in a form the settings page can show. */
 export class PaseoUnavailableError extends Error {
   constructor(message: string, readonly code: string) {
@@ -63,16 +73,13 @@ export class PaseoUnavailableError extends Error {
   }
 }
 
-/** A subscription returned by {@link PaseoLink.subscribe}; releasing twice is a no-op. */
+/** A subscription returned by {@link PaseoLink.subscribe}. */
 export interface PaseoSubscription {
   /** Resolves once the daemon accepted the subscription; rejects when it did not. */
   readonly ready: Promise<void>
-  /** Release the subscription. */
+  /** Release the subscription. Releasing twice is a no-op. */
   release(): void
 }
-
-/** The daemon's callback signature for one unwrapped live event. */
-export type PaseoEventHandler = (event: unknown) => void
 
 /** Hard ceiling on one connect attempt, so a hung socket cannot block a turn forever. */
 const CONNECT_TIMEOUT_MS = 15_000
@@ -99,6 +106,10 @@ export class PaseoLink {
   private unsubscribeConnection: (() => void) | undefined
   private disposed = false
 
+  /**
+   * @param endpoint - live settings, read per connect attempt.
+   * @param log - diagnostics sink.
+   */
   constructor(
     private readonly endpoint: () => PaseoEndpoint,
     private readonly log: DiagnosticLog,
@@ -127,7 +138,7 @@ export class PaseoLink {
     }
   }
 
-  /** The machines this link serves, for diagnostics only. */
+  /** The address this link serves, for diagnostics only. */
   get address(): string {
     const configured = this.endpoint().daemonUrl
     try {
@@ -186,7 +197,7 @@ export class PaseoLink {
    * Ask the daemon for its provider catalog.
    *
    * @param force - bypass the short reuse window (settings page refresh).
-   * @returns provider entries; an empty array when the daemon is unreachable.
+   * @returns provider entries; empty when the daemon is unreachable.
    */
   async providers(force = false): Promise<PaseoProviderEntry[]> {
     const now = Date.now()
@@ -195,7 +206,7 @@ export class PaseoLink {
     }
     await this.ensureConnected()
     const payload = await this.requireApi().providers.snapshot()
-    const entries = providerEntriesOf(payload satisfies PaseoProviderSnapshotResult)
+    const entries = providerEntriesOf(payload)
     this.catalog = { at: now, entries }
     return entries
   }
@@ -210,8 +221,7 @@ export class PaseoLink {
     const snapshotModels = (await this.providers()).find(entry => entry.provider === agentKind)?.models ?? []
     try {
       await this.ensureConnected()
-      const payload: PaseoProviderModelsResult = await this.requireApi().providers.listModels(agentKind)
-      const models = modelListOf(payload)
+      const models = modelListOf(await this.requireApi().providers.listModels(agentKind))
       if (models.length > 0) return models
     } catch (error) {
       this.log.add('debug', `paseo: listModels(${agentKind}) failed: ${String(error)}`)
@@ -229,8 +239,7 @@ export class PaseoLink {
     const snapshotModes = (await this.providers()).find(entry => entry.provider === agentKind)?.modes ?? []
     try {
       await this.ensureConnected()
-      const payload = await this.requireApi().providers.listModes(agentKind)
-      const modes = modeListOf(payload)
+      const modes = modeListOf(await this.requireApi().providers.listModes(agentKind))
       if (modes.length > 0) return modes
     } catch (error) {
       this.log.add('debug', `paseo: listModes(${agentKind}) failed: ${String(error)}`)
@@ -246,10 +255,11 @@ export class PaseoLink {
    */
   async createAgent(input: CreateExternalAgentInput): Promise<PaseoAgentHandle> {
     await this.ensureConnected()
-    const api = this.requireApi()
-    const handle = await api.agents.create({
+    const handle = await this.requireApi().agents.create({
       config: {
-        provider: input.model === undefined ? input.agentKind : `${input.agentKind}/${input.model}`,
+        provider: input.model === undefined || input.model.length === 0
+          ? input.agentKind
+          : `${input.agentKind}/${input.model}`,
         ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
         ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
       },
@@ -277,50 +287,57 @@ export class PaseoLink {
     }
     await this.ensureConnected()
     const handle = this.requireApi().agents.ref(agentId)
-    const snapshot = await handle.refresh().catch(() => null)
-    if (snapshot === null || snapshot.agent.archivedAt !== null) return undefined
+    const refreshed = await handle.refresh().catch(() => null)
+    if (refreshed === null) return undefined
+    const snapshot = agentSnapshotOf(refreshed.agent)
+    if (snapshot === undefined || (snapshot.archivedAt !== null && snapshot.archivedAt !== undefined)) return undefined
     this.handles.set(agentId, handle)
     return handle
   }
 
-  /** Read one agent snapshot by id. */
+  /** Read one agent snapshot by id, when this Host still holds its handle. */
   async agent(agentId: string): Promise<PaseoAgentSnapshot | undefined> {
     const handle = this.handles.get(agentId)
-    if (handle !== undefined) {
-      const snapshot = handle.current()
-      if (snapshot !== null) return toSnapshot(snapshot)
-    }
-    const refreshed = await handle?.refresh().catch(() => null)
-    return refreshed === undefined || refreshed === null ? undefined : toSnapshot(refreshed.agent)
+    if (handle === undefined) return undefined
+    const current = handle.current()
+    if (current !== null && current !== undefined) return agentSnapshotOf(current)
+    const refreshed = await handle.refresh().catch(() => null)
+    return refreshed === null || refreshed === undefined ? undefined : agentSnapshotOf(refreshed.agent)
   }
 
   /**
    * Subscribe to one agent's live timeline.
    *
+   * The SDK's high-level subscription is used (not the raw `agent_stream` wire
+   * frames) because it owns connection scoping and reports readiness: awaiting
+   * `ready` is what guarantees no live event is missed between create and
+   * subscribe.
+   *
    * @param handle - live agent handle.
-   * @param onEvent - receives each unwrapped `AgentStreamEvent`; wrapper frames
-   *   (replacement, rewind, restored, error) are reported through `onControl`.
-   * @param onControl - wrapper frames and subscription failures.
+   * @param onEvent - receives each conversation event.
+   * @param onControl - receives wrapper frames (replacement, rewind, restored, error).
    * @returns a release handle whose `ready` settles when the daemon accepted it.
    */
   subscribe(
     handle: PaseoAgentHandle,
-    onEvent: PaseoEventHandler,
-    onControl: (frame: { type: string; payload?: unknown }) => void,
+    onEvent: (event: AgentStreamEvent) => void,
+    onControl: (frame: PaseoTimelineControl) => void,
   ): PaseoSubscription {
     const subscription = handle.timeline.subscribe((frame) => {
-      const record = frame as unknown as { type?: string; event?: { type?: string }; payload?: unknown }
-      if (record.type === 'agent_stream') {
-        const event = (frame as unknown as { event?: unknown }).event
-        if (event !== undefined) onEvent(event)
+      if (frame.type === 'agent_stream') {
+        onEvent(frame.payload.event)
         return
       }
-      onControl({ type: record.type ?? 'unknown', ...(record.payload === undefined ? {} : { payload: record.payload }) })
+      const wrapper = frame as { agentId: string; event: { type: string; error?: string } }
+      onControl({
+        type: wrapper.event.type,
+        ...(wrapper.event.error === undefined ? {} : { error: wrapper.event.error }),
+      })
     })
     return {
       ready: subscription.ready,
       release: () => {
-        void subscription.release?.()
+        void subscription.release().catch(() => {})
       },
     }
   }
@@ -380,6 +397,7 @@ export class PaseoLink {
     this.changed()
   }
 
+  /** One connect attempt, including the reconnect subscription. */
   private async dial(): Promise<void> {
     const endpoint = this.endpoint()
     const target = normalizeDaemonTarget(endpoint.daemonUrl)
@@ -413,28 +431,36 @@ export class PaseoLink {
     this.client = client
     this.api = createPaseoApi(client)
     this.unsubscribeConnection = client.subscribeConnectionStatus((status) => {
-      const state = status.status
-      if (state === 'connected') {
-        this.lastError = undefined
-        this.setState('connected')
-      } else if (state === 'reconnecting') {
-        this.setState('connecting')
-      } else {
-        this.setState('disconnected')
+      switch (status.status) {
+        case 'connected':
+          this.lastError = undefined
+          this.setState('connected')
+          return
+        case 'connecting':
+          this.setState('connecting')
+          return
+        case 'disconnected':
+          this.lastError = status.reason ?? this.lastError
+          this.setState('disconnected')
+          return
+        default:
+          this.setState('disconnected')
       }
     })
-    this.serverVersion = client.getLastServerInfoMessage()?.version
+    this.serverVersion = client.getLastServerInfoMessage()?.version ?? undefined
     this.lastError = undefined
     this.setState('connected')
     this.log.add('info', `paseo: connected (daemon ${this.serverVersion ?? 'unknown version'})`)
   }
 
+  /** Move to a new state and notify observers. */
   private setState(state: PaseoConnectionState): void {
     if (this.state === state) return
     this.state = state
     this.changed()
   }
 
+  /** Notify every observer, isolating failures. */
   private changed(): void {
     for (const listener of [...this.listeners]) {
       try {
@@ -445,6 +471,7 @@ export class PaseoLink {
     }
   }
 
+  /** The connected client, or a user-facing failure. */
   private requireClient(): DaemonClient {
     if (this.client === undefined) {
       throw new PaseoUnavailableError('the Paseo daemon is not connected', 'DAEMON_NOT_CONNECTED')
@@ -452,6 +479,7 @@ export class PaseoLink {
     return this.client
   }
 
+  /** The connected API facade, or a user-facing failure. */
   private requireApi(): PaseoApi {
     if (this.api === undefined) {
       throw new PaseoUnavailableError('the Paseo daemon is not connected', 'DAEMON_NOT_CONNECTED')
@@ -465,25 +493,5 @@ function readPassword(env: NodeJS.ProcessEnv, variable: string): string | undefi
   const name = variable.trim()
   if (name.length === 0) return undefined
   const value = env[name]
-  return value !== undefined && value.length > 0 ? value : undefined
-}
-
-/** Narrow a handle snapshot to the structural shape the plugin consumes. */
-function toSnapshot(snapshot: unknown): PaseoAgentSnapshot | undefined {
-  const record = snapshot as { id?: unknown; provider?: unknown; cwd?: unknown; status?: unknown }
-  if (typeof record?.id !== 'string') return undefined
-  return {
-    id: record.id,
-    provider: typeof record.provider === 'string' ? record.provider : '',
-    cwd: typeof record.cwd === 'string' ? record.cwd : '',
-    model: typeof (snapshot as { model?: unknown }).model === 'string'
-      ? (snapshot as { model: string }).model
-      : null,
-    status: typeof record.status === 'string'
-      ? record.status as PaseoAgentSnapshot['status']
-      : 'idle',
-    ...(snapshot as Record<string, unknown>)['currentModeId'] === undefined
-      ? {}
-      : { currentModeId: (snapshot as { currentModeId: string | null }).currentModeId },
-  }
+  return value === undefined || value.length === 0 ? undefined : value
 }

@@ -29,9 +29,9 @@ import {
   toolNameForMetaKind,
   type AaidToolMeta,
   type AaidToolName,
-} from '../shared/tools.ts'
-import type { DiagnosticLog } from './log.ts'
-import type { TurnRegistry } from './turns.ts'
+} from '../shared/tools.js'
+import type { DiagnosticLog } from './log.js'
+import type { TurnRegistry } from './turns.js'
 
 /** What one synthetic call's canonical value carries out of execution. */
 interface AaidToolValue {
@@ -65,23 +65,23 @@ const TOOL_DESCRIPTIONS: Record<AaidToolName, string> = {
 }
 
 /** Loose argument schema: the agent's own arguments are opaque to us. */
-const LOOSE_PARAMETERS = {
-  type: 'object',
-  additionalProperties: true,
-  properties: {},
-} as const
+function looseParameters(): Record<string, unknown> {
+  return { type: 'object', additionalProperties: true, properties: {} }
+}
 
 /** Canonical value schema: our own shape, validated by the shared pipeline. */
-const VALUE_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['summary', 'meta', 'isError'],
-  properties: {
-    summary: { type: 'string' },
-    meta: { type: 'object', additionalProperties: true },
-    isError: { type: 'boolean' },
-  },
-} as const
+function valueSchema(): Record<string, unknown> {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: ['summary', 'meta', 'isError'],
+    properties: {
+      summary: { type: 'string' },
+      meta: { type: 'object', additionalProperties: true },
+      isError: { type: 'boolean' },
+    },
+  }
+}
 
 /**
  * Build one synthetic tool definition.
@@ -98,9 +98,9 @@ function definitionFor(name: AaidToolName, env: AaidToolEnvironment): ToolDefini
   return {
     name,
     description: TOOL_DESCRIPTIONS[name],
-    parameters: { ...LOOSE_PARAMETERS },
+    parameters: looseParameters(),
     output: {
-      schema: { ...VALUE_SCHEMA },
+      schema: valueSchema(),
       render(_args, value) {
         const payload = value as unknown as AaidToolValue
         return [{ type: 'text', text: payload.isError ? `Error: ${payload.summary}` : payload.summary }]
@@ -189,7 +189,7 @@ export class AaidToolExecutor implements ToolExecutor {
    * @returns the settlement, including every call's result.
    */
   execute(input: ToolBatchInput): Promise<ToolBatchResult> {
-    return executeToolBatch(input, this.pipeline, this.env.maxParallel())
+    return executeToolBatch(input, this.pipeline, () => this.env.maxParallel())
   }
 }
 

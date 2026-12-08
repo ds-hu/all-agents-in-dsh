@@ -11,7 +11,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { AaidSessionView, AaidStatusView } from './api.ts'
+import type { AaidSessionView, AaidStatusView } from './api.js'
 
 /** What the preset half is allowed to call. */
 export interface AaidHostFace {

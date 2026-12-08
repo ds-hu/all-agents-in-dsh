@@ -15,8 +15,8 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { Config as configSchema, type Config } from './host/config.ts'
-import AaidHost from './host/service.ts'
+import { Config as configSchema, type Config } from './host/config.js'
+import AaidHost from './host/service.js'
 
 /** Cordis plugin name of the Host row. */
 export const name = 'all-agents-in-dsh'
