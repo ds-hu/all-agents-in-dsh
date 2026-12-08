@@ -140,6 +140,8 @@ export interface PermissionGate {
  */
 /** One registered consumer: woken by a push, released when the step ends. */
 interface QueueWaiter {
+  /** The step that registered this waiter; only the live step is woken. */
+  readonly step: number
   readonly wake: () => void
   readonly release: () => void
   readonly fail: (message: string) => void
@@ -149,6 +151,16 @@ export class EventQueue {
   private readonly items: QueueItem[] = []
   private readonly waiters: QueueWaiter[] = []
   private closed = false
+  /**
+   * The step that is allowed to consume.
+   *
+   * DSH stops reading a step's chunks at a finish chunk, and the generator may be
+   * left suspended inside `next()`; that consumer belongs to a step that is over. A
+   * new step bumps the number, and only the waiter carrying the current number is
+   * ever woken, so an abandoned consumer can neither take an event nor keep a stall
+   * timer alive.
+   */
+  private liveStep = 0
 
   push(item: QueueItem): void {
     if (this.closed) return
@@ -195,6 +207,7 @@ export class EventQueue {
       // A push only wakes this consumer; the item stays buffered until this closure
       // takes it, so a stale consumer can never swallow somebody else's event.
       const waiter: QueueWaiter = {
+        step: this.liveStep,
         wake: () => {
           const item = this.items.shift()
           if (item !== undefined) finish(item)
@@ -257,9 +270,17 @@ export class EventQueue {
     for (const waiter of this.waiters.splice(0, this.waiters.length)) waiter.release()
   }
 
-  /** Notify the one live waiter, if any. */
+  /** Begin a step and retire every consumer from the previous one. */
+  beginStep(): number {
+    this.liveStep += 1
+    this.abandonWaiters()
+    return this.liveStep
+  }
+
+  /** Notify the one waiter of the live step, if any. */
   private wake(): void {
-    this.waiters[0]?.wake()
+    const waiter = this.waiters.find(entry => entry.step === this.liveStep)
+    waiter?.wake()
   }
 }
 
@@ -454,7 +475,8 @@ export class ExternalSession {
       return
     }
     this.activeStep = true
-    if (this.queue.abandonWaiters() > 0) this.env.log.add('debug', 'aaid: released a stale queue waiter from the previous step')
+    // Retire every consumer from the previous step before this one starts reading.
+    this.queue.beginStep()
     let blockIndex = 0
     let openBlock: { index: number; type: 'text' | 'reasoning'; parts: string[] } | undefined
     try {

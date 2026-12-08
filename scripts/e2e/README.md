@@ -96,7 +96,7 @@ Everything else: a required entry that is missing or has `ok: false` fails the r
       "id": "codex",                  // matrix id; also used in file names
       "provider": "codex",            // Paseo provider id — NEVER prefixed with aaid-
       "label": "Codex (AAID)",
-      "planTool": "update_plan",      // documentation only (what the prompt asks for)
+      "planTool": null,               // what the prompt asks for; `null` = the agent offers no plan tool (codex 0.174 here), so the plan row is recorded, not required
       "promptStream": "Reply with exactly: AAID_STREAM_OK. …",
       "promptTools": "Run `uname -s` … record a plan … reply AAID_TOOL_OK.",
       "permissionPrompt": "Create the file notes.txt with one line.", // echo: "write notes.txt please"

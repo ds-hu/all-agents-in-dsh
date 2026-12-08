@@ -261,7 +261,7 @@ Beyond the PNG, each shot needs `.meta/<same name>.json` and the run needs `imag
 ```jsonc
 {
   "agents": [
-    { "id": "codex",  "provider": "codex",  "label": "Codex",  "planTool": "update_plan" },
+    { "id": "codex",  "provider": "codex",  "label": "Codex",  "planTool": null },
     { "id": "claude", "provider": "claude", "label": "Claude", "planTool": "TodoWrite" },
     { "id": "echo",   "provider": "echo",   "label": "Echo (AAID)", "planTool": "plan" }
   ],

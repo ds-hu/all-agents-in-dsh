@@ -8,13 +8,14 @@
       "id": "codex",
       "provider": "codex",
       "label": "Codex (AAID)",
-      "planTool": "update_plan",
+      "planTool": null,
       "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools, do not run commands, do not change files.",
       "promptTools": "Run the shell command `uname -s` in the workspace, then record a three-step plan with update_plan (one step completed, two pending), then reply with exactly AAID_TOOL_OK.",
       "permissionPrompt": "Create the file /tmp/aaid-outside-notes.txt with one line, then reply DONE. It is outside the workspace.",
       "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
       "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
-      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK. Do not use tools."
+      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK. Do not use tools.",
+      "planToolNote": "codex 0.174 exposes no update_plan tool in this environment (the model says so itself and `codex features list` has no plan feature), so the plan row is recorded as not offered instead of required"
     },
     {
       "id": "claude",
