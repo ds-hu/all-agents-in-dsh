@@ -465,32 +465,35 @@ jobs:
       - name: Wait for the Paseo daemon
         run: |
           set -euo pipefail
+          # The supervisor writes the pid lock before the worker is ready and fills in
+          # `listen` only once the worker reports it, so the file existing (or the port
+          # being open) is not proof: poll for the address itself, which is exactly what
+          # the driver will later connect to.
+          read_listen() {
+            node -e '
+              const fs = require("node:fs");
+              try {
+                const info = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+                process.stdout.write(typeof info.listen === "string" ? info.listen : "");
+              } catch { process.stdout.write(""); }
+            ' "$PASEO_HOME/paseo.pid" 2>/dev/null || true
+          }
           ready=0
           for _ in $(seq 1 120); do
-            if [ -f "$PASEO_HOME/local-credential" ] && [ -f "$PASEO_HOME/paseo.pid" ] \
-               && ss -ltn "sport = :6867" | grep -q LISTEN; then
+            if [ "$(read_listen)" = "$AAID_PASEO_LISTEN" ]; then
               ready=1
               break
             fi
             sleep 1
           done
           if [ "$ready" -ne 1 ]; then
-            echo "::error title=paseo-not-ready::the daemon did not expose 127.0.0.1:6867 within 120s"
+            echo "::error title=paseo-not-ready::the daemon did not publish listen=${AAID_PASEO_LISTEN} within 120s"
+            echo "paseo.pid: $(cat "$PASEO_HOME/paseo.pid" 2>/dev/null || echo missing)"
+            ss -ltn "sport = :6867" || true
             tail -200 "$AAID_LOGS/paseo.log" || true
             exit 1
           fi
-          # The pid file records the address the daemon actually bound, so a stale home
-          # or a fallback port is caught here rather than in a misleading screenshot.
-          node -e '
-            const fs = require("node:fs");
-            const info = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-            const expected = process.argv[2];
-            if (info.listen !== expected) {
-              console.error(`::error title=paseo-listen-mismatch::expected ${expected}, daemon reports ${info.listen}`);
-              process.exit(1);
-            }
-            console.log(`paseo ready: listen=${info.listen} pid=${info.pid ?? "?"}`);
-          ' "$PASEO_HOME/paseo.pid" "$AAID_PASEO_LISTEN"
+          echo "paseo ready: listen=$AAID_PASEO_LISTEN"
           grep -m1 "Listening on" "$AAID_LOGS/paseo.log" || true
 
       # --- DSH: isolated profile with the freshly packed bundle ---------------------
@@ -727,7 +730,7 @@ jobs:
                 // Read from the installed package: the lockfile is the single pin.
                 playwright: JSON.parse(
                   fs.readFileSync(
-                    path.join(process.env.GITHUB_WORKSPACE, 'node_modules/playwright/package.json'),
+                    path.join(process.env.GITHUB_WORKSPACE, "node_modules/playwright/package.json"),
                     'utf8',
                   ),
                 ).version,
