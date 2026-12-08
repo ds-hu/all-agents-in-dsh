@@ -67,10 +67,13 @@ export function apply(ctx: Context): void {
   // (Paseo parity). Optional: a build without the model-selection plugin keeps the
   // previous behaviour instead of losing the whole browser half.
   ctx.effect(
-    () => mountInheritance(ctx, (level, message) => {
-      if (level === 'warn') ctx.logger?.warn?.(`all-agents-in-dsh: ${message}`)
-      else ctx.logger?.info?.(`all-agents-in-dsh: ${message}`)
-    }),
+    () => {
+      const release = mountInheritance(ctx, (level, message) => {
+        if (level === 'warn') ctx.logger?.warn?.(`all-agents-in-dsh: ${message}`)
+        else ctx.logger?.info?.(`all-agents-in-dsh: ${message}`)
+      })
+      return () => { release?.() }
+    },
     'all-agents-in-dsh: inherited model selection',
   )
 
