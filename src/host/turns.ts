@@ -127,20 +127,33 @@ export interface PermissionGate {
   ask(sessionId: string, request: PaseoPermissionRequest, signal?: AbortSignal): Promise<PaseoPermissionResponse>
 }
 
-/** A queued event plus the waiters blocked on it. */
+/**
+ * A queued event plus the one consumer that may be waiting for it.
+ *
+ * Items are always buffered and waiters are only *woken*, never handed an item.
+ * Handing an item straight to the oldest waiter loses it as soon as that waiter
+ * belongs to a step DSH already stopped consuming at a finish chunk — and worse, the
+ * stale waiter keeps its stall timer, so the loss surfaces in a later step as "the
+ * external agent stopped responding". Buffering also keeps events that arrive between
+ * two steps (an agent that answers while DSH executes a tool) instead of dropping
+ * them.
+ */
+/** One registered consumer: woken by a push, released when the step ends. */
+interface QueueWaiter {
+  readonly wake: () => void
+  readonly release: () => void
+  readonly fail: (message: string) => void
+}
+
 export class EventQueue {
   private readonly items: QueueItem[] = []
-  private readonly waiters: Array<(item: QueueItem) => void> = []
+  private readonly waiters: QueueWaiter[] = []
   private closed = false
 
   push(item: QueueItem): void {
     if (this.closed) return
-    const waiter = this.waiters.shift()
-    if (waiter !== undefined) {
-      waiter(item)
-      return
-    }
     this.items.push(item)
+    this.wake()
   }
 
   /** Take one already-queued item without waiting. */
@@ -151,12 +164,8 @@ export class EventQueue {
   /** Put one item back at the head, preserving order after a speculative read. */
   unshift(item: QueueItem): void {
     if (this.closed) return
-    const waiter = this.waiters.shift()
-    if (waiter !== undefined) {
-      waiter(item)
-      return
-    }
     this.items.unshift(item)
+    this.wake()
   }
 
   /**
@@ -179,32 +188,72 @@ export class EventQueue {
         clearTimeout(timer)
         clearTimeout(graceTimer)
         signal?.removeEventListener('abort', onAbort)
-        const index = this.waiters.indexOf(finish)
+        const index = this.waiters.indexOf(waiter)
         if (index >= 0) this.waiters.splice(index, 1)
         resolve(item)
       }
+      // A push only wakes this consumer; the item stays buffered until this closure
+      // takes it, so a stale consumer can never swallow somebody else's event.
+      const waiter: QueueWaiter = {
+        wake: () => {
+          const item = this.items.shift()
+          if (item !== undefined) finish(item)
+        },
+        release: () => finish({ kind: 'closed' }),
+        fail: (message: string) => finish({ kind: 'turn-failed', message }),
+      }
       const onAbort = (): void => finish({ kind: 'closed' })
-      const timer = setTimeout(() => finish({ kind: 'turn-failed', message: 'the external agent stopped responding' }), timeoutMs)
+      const timer = setTimeout(() => finish({
+        kind: 'turn-failed',
+        message: `the external agent stopped responding (no event for ${Math.round(timeoutMs / 1000)}s; queued=${this.items.length})`,
+      }), timeoutMs)
       timer.unref?.()
       const graceTimer = graceMs <= 0
         ? undefined
         : setTimeout(() => finish({ kind: 'closed' }), graceMs)
       graceTimer?.unref?.()
       signal?.addEventListener('abort', onAbort, { once: true })
-      this.waiters.push(finish)
+      this.waiters.push(waiter)
     })
   }
 
-  /** Deliver a synthetic item to whoever is waiting (used to fail pending waits). */
-  failAll(message: string): void {
+  /**
+   * Release every registered waiter as `closed`, without failing the turn.
+   *
+   * A waiter outlives its step whenever DSH stops consuming the generator at a
+   * finish chunk. Because waiters only wake (they never own an item), a leftover is
+   * harmless for delivery — but its stall timer would still fire into a promise
+   * nobody reads and its abort listener would linger, so each step starts and ends
+   * from a clean list.
+   *
+   * @returns how many waiters were released.
+   */
+  abandonWaiters(): number {
     const waiters = this.waiters.splice(0, this.waiters.length)
-    for (const waiter of waiters) waiter({ kind: 'turn-failed', message })
+    for (const waiter of waiters) waiter.release()
+    return waiters.length
+  }
+
+  /** How many consumers are currently waiting (diagnostics only). */
+  waiterCount(): number {
+    return this.waiters.length
+  }
+
+  /** Deliver a synthetic failure to the consumer and to whoever comes next. */
+  failAll(message: string): void {
+    if (this.closed) return
+    for (const waiter of this.waiters.splice(0, this.waiters.length)) waiter.fail(message)
     this.items.push({ kind: 'turn-failed', message })
   }
 
   close(): void {
     this.closed = true
-    for (const waiter of this.waiters.splice(0, this.waiters.length)) waiter({ kind: 'closed' })
+    for (const waiter of this.waiters.splice(0, this.waiters.length)) waiter.release()
+  }
+
+  /** Notify the one live waiter, if any. */
+  private wake(): void {
+    this.waiters[0]?.wake()
   }
 }
 
@@ -232,8 +281,16 @@ export class ExternalSession {
   private subscription: PaseoSubscription | undefined
   /** Settles when the daemon accepted the live subscription; awaited before the first send. */
   private subscriptionReady: Promise<void> = Promise.resolve()
-  /** DSH's cancellation for the step being streamed, so a pending question can follow it. */
-  private stepSignal: AbortSignal | undefined
+  /**
+   * Aborted when the external turn stops, so a pending question stops waiting with it.
+   *
+   * Deliberately *not* the DSH step signal: a step ends at every tool-call boundary,
+   * and an agent's permission request is often raised while DSH is executing the
+   * tool — i.e. between two steps. Following the step signal made the question abort
+   * the instant it was asked, the gate answered "deny" with `interrupt`, and the
+   * daemon cancelled the turn, which read as "the agent stopped responding".
+   */
+  private turnAbort = new AbortController()
   private readonly queue = new EventQueue()
   private readonly tools = new Map<string, PendingTool>()
   private readonly permissions = new Map<string, PendingPermission>()
@@ -377,7 +434,7 @@ export class ExternalSession {
       return
     }
     this.activeStep = true
-    this.stepSignal = signal
+    if (this.queue.abandonWaiters() > 0) this.env.log.add('debug', 'aaid: released a stale queue waiter from the previous step')
     let blockIndex = 0
     let openBlock: { index: number; type: 'text' | 'reasoning'; parts: string[] } | undefined
     try {
@@ -477,7 +534,8 @@ export class ExternalSession {
       }
     } finally {
       this.activeStep = false
-      this.stepSignal = undefined
+      // Nothing may stay subscribed to this step's queue once the step is over.
+      this.queue.abandonWaiters()
     }
   }
 
@@ -526,6 +584,7 @@ export class ExternalSession {
     if (this.disposed) return
     this.disposed = true
     this.signal.abort()
+    this.turnAbort.abort()
     this.subscription?.release()
     this.subscription = undefined
     this.subscriptionReady = Promise.resolve()
@@ -549,8 +608,7 @@ export class ExternalSession {
    * @returns the session lifetime and the running step, whichever aborts first.
    */
   private questionSignal(): AbortSignal {
-    const step = this.stepSignal
-    return step === undefined ? this.signal.signal : AbortSignal.any([this.signal.signal, step])
+    return AbortSignal.any([this.signal.signal, this.turnAbort.signal])
   }
 
   /** Interrupt the external turn. */
@@ -601,6 +659,7 @@ export class ExternalSession {
     switch (event.type) {
       case 'turn_started': {
         this.turnOpen = true
+        this.turnAbort = new AbortController()
         this.status = 'running'
         this.lastTurnId = event.turnId
         this.env.sink.sessionChanged(this.sessionId)
@@ -608,6 +667,7 @@ export class ExternalSession {
       }
       case 'turn_completed': {
         this.turnOpen = false
+        this.turnAbort.abort()
         this.lastUsage = event.usage ?? this.lastUsage
         this.status = 'idle'
         this.env.sink.publishTurn(this.sessionId, {
@@ -638,6 +698,7 @@ export class ExternalSession {
       }
       case 'turn_canceled': {
         this.turnOpen = false
+        this.turnAbort.abort()
         this.status = 'idle'
         this.env.sink.publishTurn(this.sessionId, { outcome: 'canceled' })
         this.queue.push({ kind: 'turn-canceled', reason: event.reason ?? 'the external turn was canceled' })
