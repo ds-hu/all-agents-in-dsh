@@ -185,8 +185,8 @@ export class EventQueue {
       const finish = (item: QueueItem): void => {
         if (settled) return
         settled = true
-        clearTimeout(timer)
-        clearTimeout(graceTimer)
+        if (timer !== undefined) clearTimeout(timer)
+        if (graceTimer !== undefined) clearTimeout(graceTimer)
         signal?.removeEventListener('abort', onAbort)
         const index = this.waiters.indexOf(waiter)
         if (index >= 0) this.waiters.splice(index, 1)
@@ -203,11 +203,17 @@ export class EventQueue {
         fail: (message: string) => finish({ kind: 'turn-failed', message }),
       }
       const onAbort = (): void => finish({ kind: 'closed' })
-      const timer = setTimeout(() => finish({
-        kind: 'turn-failed',
-        message: `the external agent stopped responding (no event for ${Math.round(timeoutMs / 1000)}s; queued=${this.items.length})`,
-      }), timeoutMs)
-      timer.unref?.()
+      // A grace read ("is another tool call coming?") is not a stall guard: arming
+      // both made the stall timer win the race with the grace timer, so the caller
+      // got `turn-failed` where it asked for `closed` — one tool call was enough to
+      // end the turn with "the external agent stopped responding".
+      const timer = graceMs > 0
+        ? undefined
+        : setTimeout(() => finish({
+            kind: 'turn-failed',
+            message: `the external agent stopped responding (no event for ${Math.round(timeoutMs / 1000)}s; queued=${this.items.length})`,
+          }), timeoutMs)
+      timer?.unref?.()
       const graceTimer = graceMs <= 0
         ? undefined
         : setTimeout(() => finish({ kind: 'closed' }), graceMs)
@@ -405,6 +411,20 @@ export class ExternalSession {
     }
     for (const entry of fresh) this.forwarded.add(entry.id)
     return true
+  }
+
+  /** Whether this Session is currently waiting for the external agent. */
+  hasPendingWork(): boolean {
+    return !this.disposed && (this.activeStep || this.turnOpen || this.queue.waiterCount() > 0)
+  }
+
+  /**
+   * Fail the step that is waiting on the queue.
+   *
+   * @param message - human-facing reason.
+   */
+  queueFailAll(message: string): void {
+    this.queue.failAll(message)
   }
 
   /**
@@ -1098,6 +1118,27 @@ export class TurnRegistry {
     this.sessions.delete(sessionId)
     session.dispose()
     this.env.sink.publishBinding(sessionId, 'closed')
+  }
+
+  /**
+   * Fail every turn that is waiting for an event.
+   *
+   * The daemon going away is not a slow agent: waiting out the stall guard would
+   * take minutes and the person would sit in front of a spinner. Every live Session
+   * therefore settles immediately with the same readable reason.
+   *
+   * @param message - human-facing reason shown in the chat row.
+   * @returns how many Sessions were told.
+   */
+  failAll(message: string): number {
+    let count = 0
+    for (const session of this.sessions.values()) {
+      if (!session.hasPendingWork()) continue
+      session.failWith(message, 'connection')
+      session.queueFailAll(message)
+      count += 1
+    }
+    return count
   }
 
   /** Release every session. */

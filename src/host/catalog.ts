@@ -159,7 +159,9 @@ export class AgentCatalog {
       connected,
       daemonUrl: this.link.address,
       ...(this.link.version === undefined ? {} : { daemonVersion: this.link.version }),
-      ...(this.link.error === undefined ? {} : { error: this.link.error }),
+      ...(this.link.error === undefined && connected
+        ? {}
+        : { error: this.link.error ?? 'The Paseo daemon connection was lost.' }),
       agents: this.all(),
       diagnostics,
       ...(this.live === undefined ? {} : { refreshedAt: this.live.at }),

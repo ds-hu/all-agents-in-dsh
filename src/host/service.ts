@@ -33,7 +33,7 @@ import { AgentCatalog } from './catalog.js'
 import { AaidToolExecutor, type AaidToolEnvironment } from './executor.js'
 import { DiagnosticLog } from './log.js'
 import { UserQuestionPermissionGate } from './permissions.js'
-import { PaseoLink } from './paseo/link.js'
+import { PaseoLink, type PaseoConnectionState } from './paseo/link.js'
 import { SessionSink } from './sink.js'
 import { readState } from './state.js'
 import { TurnRegistry, type TurnSettings } from './turns.js'
@@ -87,6 +87,8 @@ export default class AaidHost extends Service {
   private readonly catalog: AgentCatalog
   private readonly sink: SessionSink
   private readonly turns: TurnRegistry
+  /** Last socket state the service acted on, so one loss is handled once. */
+  private lastConnectionState: PaseoConnectionState = 'disconnected'
   private readonly adapter: AaidLlmAdapter
   private readonly subscribers = new Set<Subscriber>()
   private registration: AdapterRegistrationHandle | undefined
@@ -156,6 +158,7 @@ export default class AaidHost extends Service {
     // finishes discovery turns `aaid-*` from "no models" into a usable route.
     this.link.onChange(() => {
       this.catalog.absorb()
+      this.noteConnectionState()
       void this.publishStatus()
       void this.syncRoutes()
     })
@@ -218,6 +221,25 @@ export default class AaidHost extends Service {
     // `loading`. Follow it in the background instead of blocking the connection,
     // and republish when it lands (the link also pushes intermediate updates).
     void this.catalog.waitReady().then(() => this.publishStatus())
+  }
+
+  /**
+   * React to the socket going away.
+   *
+   * A lost daemon is not a slow agent: the turns that are waiting would otherwise
+   * sit in front of a spinner until the stall guard fires minutes later. They are
+   * failed at once with one readable reason, which is also what makes the native
+   * error row and the connection pill appear.
+   */
+  private noteConnectionState(): void {
+    const state = this.link.connectionState
+    if (state === this.lastConnectionState) return
+    const previous = this.lastConnectionState
+    this.lastConnectionState = state
+    if (state !== 'disconnected' && state !== 'connecting') return
+    if (previous !== 'connected') return
+    const failed = this.turns.failAll('The Paseo daemon connection was lost.')
+    this.log.add('warn', `aaid: the daemon connection was lost; failed ${failed} waiting turn(s)`)
   }
 
   /** Drop the socket; sessions keep their bindings but cannot send. */
