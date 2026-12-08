@@ -338,6 +338,84 @@ async function readTurnNotice(page) {
   return text.slice(0, 500)
 }
 
+/** Default budget for a route to publish models: the daemon spawns a real CLI per agent. */
+const ROUTE_WAIT_MS = 180_000
+
+/** Poll interval for the Host's status projection while routes are warming up. */
+const ROUTE_POLL_MS = 1_000
+
+/**
+ * Read one agent's catalog row from the plugin's own status projection.
+ *
+ * `/aaid/status` is served by the plugin's Host half on the same origin and needs
+ * no token, so the page context can poll it directly. The model picker only
+ * offers a provider route once the Host's catalog reports models for that agent;
+ * the catalogue can still be `loading` tens of seconds after boot because the
+ * daemon spawns each real CLI to ask for its models.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} kind - Paseo provider id (matrix `provider`).
+ * @returns {Promise<{ok:boolean,status:string,enabled:boolean,models:number,error:string}>} catalog row facts.
+ */
+async function readAgentRoute(page, kind) {
+  return page.evaluate(async ({ statusUrl, wanted }) => {
+    try {
+      const response = await fetch(statusUrl, { headers: { accept: 'application/json' } })
+      if (!response.ok) {
+        return { ok: false, status: `http-${String(response.status)}`, enabled: false, models: 0, error: '' }
+      }
+      const body = await response.json()
+      const agents = Array.isArray(body?.agents) ? body.agents : []
+      const agent = agents.find(entry => entry?.kind === wanted)
+      if (agent === undefined) return { ok: false, status: 'missing', enabled: false, models: 0, error: '' }
+      const models = Array.isArray(agent.models) ? agent.models : []
+      return {
+        ok: true,
+        status: typeof agent.status === 'string' ? agent.status : 'unknown',
+        enabled: agent.enabled === true,
+        models: models.length,
+        error: typeof agent.error === 'string' ? agent.error : '',
+      }
+    } catch (error) {
+      return { ok: false, status: 'fetch-error', enabled: false, models: 0, error: String(error?.message ?? error) }
+    }
+  }, { statusUrl: API.status, wanted: kind })
+}
+
+/**
+ * Wait until the plugin offers this agent's route with at least one model.
+ *
+ * WHY not just wait for the menu row: an empty menu is indiscernible from a
+ * selector bug, and the workflow's warm-up step can be invalidated by a daemon
+ * restart between phases. The Host's own projection is the authority on whether a
+ * route exists, so the driver asks it and fails with the catalog status.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} kind - Paseo provider id (matrix `provider`).
+ * @param {{timeoutMs?:number}} [options] - budget (default `routeWaitMs` from the run).
+ * @returns {Promise<{ok:boolean,status:string,enabled:boolean,models:number,error:string}>} the ready catalog row.
+ * @throws {Error} `agent route never published models: <kind> (status=…, loading for Ns)`.
+ */
+async function waitForAgentRoutes(page, kind, options = {}) {
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : ROUTE_WAIT_MS
+  const started = Date.now()
+  let last = { ok: false, status: 'unavailable', enabled: false, models: 0, error: '' }
+  while (Date.now() - started < timeoutMs) {
+    last = await readAgentRoute(page, kind)
+    if (last.enabled && last.models > 0) {
+      // `syncRoutes` publishes the provider route after the same catalog refresh;
+      // let the registration land before the menu is opened.
+      await sleep(page, 250)
+      return last
+    }
+    await sleep(page, ROUTE_POLL_MS)
+  }
+  const waited = Math.round((Date.now() - started) / 1000)
+  throw new Error(`agent route never published models: ${kind}`
+    + ` (status=${last.status}, loading for ${String(waited)}s, models=${String(last.models)}`
+    + `${last.error.length > 0 ? `, error=${last.error}` : ''})`)
+}
+
 /**
  * Remember what the last settled turn looked like on this run.
  *
@@ -750,6 +828,10 @@ async function prepareSession(page, run, agent, log) {
  */
 async function selectAgentModel(page, run, agent, log) {
   const route = `aaid-${attrValue(agent.provider)}`
+  // The catalogue can still be loading when the session is ready; the menu cannot
+  // offer a route that does not exist yet. Fail here, naming the catalog status,
+  // with the composer still on screen for the failure shot.
+  await waitForAgentRoutes(page, agent.provider, { timeoutMs: run.routeWaitMs })
   await openModelMenu(page, run)
   // The picker is a menu over the composer: leaving it open on an error makes the
   // *next* click land in the menu instead of the surface it targets.
@@ -1364,6 +1446,7 @@ async function captureAgentSelect(ctx) {
   const { page, run, agent, modelId, log } = ctx
   const route = `aaid-${agent.provider}`
   const assertions = []
+  await waitForAgentRoutes(page, agent.provider, { timeoutMs: run.routeWaitMs })
   await openModelMenu(page, run)
   const row = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(modelId ?? '')}"])`).first()
   const rowPresent = await row.count() > 0
@@ -1728,6 +1811,7 @@ async function captureComposerModel(ctx) {
   const assertions = []
   await usePageViewport(page, run)
   const route = `aaid-${agent.provider}`
+  await waitForAgentRoutes(page, agent.provider, { timeoutMs: run.routeWaitMs })
   await openModelMenu(page, run)
   const group = page.locator(`[data-provider-id="${route}"]`).first()
   await group.scrollIntoViewIfNeeded().catch(() => undefined)
@@ -1759,22 +1843,21 @@ async function captureComposerModel(ctx) {
  */
 async function captureSidebarAgent(ctx) {
   const { page, run, log } = ctx
+  const matrix = ctx.matrix ?? run.matrix
   const assertions = []
   await usePageViewport(page, run)
-  // Do not assert immediately: the sidebar only paints rows once the app has a
-  // session, and a fresh context can land on the hero with zero rows.
-  const rowCount = await ensureSessionRows(page, run)
-  assertions.push(assertion('selector', `${P1.sessionRow} rows`, String(rowCount), rowCount >= 2))
-  const agents = new Set()
-  const collect = async () => {
-    const total = await page.locator(P1.sessionRow).count().catch(() => 0)
-    for (let index = 0; index < total; index += 1) {
-      const badge = page.locator(P1.sessionRow).nth(index).locator(P0.badge).first()
-      const agent = await badge.getAttribute('data-aad-agent', { timeout: 1_000 }).catch(() => null)
-      if (agent !== null) agents.add(agent)
-    }
+  // The dashboard capability runs after the agent phases, but those may all have
+  // failed before creating a Session; it therefore makes its own evidence. The
+  // mark only exists for a session that actually opened an external agent.
+  const state = await ensureSidebarSessions(page, run, matrix, log)
+  assertions.push(assertion('selector', `${P1.sessionRow} rows`, String(state.rowCount), state.rowCount >= 2))
+  if (state.failures.length > 0) {
+    assertions.push(assertion('status', 'sidebar session creation', state.failures.join(' | '), false, false))
   }
-  await collect()
+  const agents = new Set(state.distinct)
+  const collect = async () => {
+    for (const agent of await collectSidebarAgents(page)) agents.add(agent)
+  }
   // The leading cell is the row's own state cell: ui-workspace only mounts it
   // while the row's primary state is idle (an unread reminder or a pending
   // interaction replaces it). Visiting each row clears the unread reminder, so
@@ -1804,30 +1887,122 @@ async function captureSidebarAgent(ctx) {
 }
 
 /**
- * Wait for at least one sidebar session row, creating a session if the sidebar
- * really has none.
+ * Read the agent kinds of all session rows that currently show a badge.
  *
- * The dashboard shot is about session rows: asserting on an empty sidebar would
- * report a missing badge for a state where no row exists at all. Creating a
- * session is a user-level action and a no-op when rows are already present.
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<Set<string>>} distinct `data-aad-agent` values.
+ */
+async function collectSidebarAgents(page) {
+  const kinds = new Set()
+  const total = await page.locator(P1.sessionRow).count().catch(() => 0)
+  for (let index = 0; index < total; index += 1) {
+    const badge = page.locator(P1.sessionRow).nth(index).locator(P0.badge).first()
+    const kind = await badge.getAttribute('data-aad-agent', { timeout: 1_000 }).catch(() => null)
+    if (kind !== null && kind.length > 0) kinds.add(kind)
+  }
+  return kinds
+}
+
+/**
+ * Make the sidebar prove itself: create sessions that actually open agents.
+ *
+ * "A session row carries the agent mark" is only true for a Session whose Host
+ * turn registry has a live binding, and that binding is projected after the first
+ * step (`AaidSessionView`, `src/host/service.ts:205-227`). So creating an empty
+ * session is not enough: each attempt stages the preset, chooses the workspace and
+ * model route, sends one short prompt, and settles. The fast ACP fixture is tried
+ * first, then the matrix witness, then any remaining agent.
  *
  * @param {import('playwright').Page} page - page.
  * @param {object} run - run settings.
- * @returns {Promise<number>} row count after waiting (may still be 0 on failure).
+ * @param {object} matrix - matrix document.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<{rowCount:number, distinct:Set<string>, created:number, failures:string[]}>} sidebar facts.
+ * @throws {Error} when no session row exists and creating one failed outright.
  */
-async function ensureSessionRows(page, run) {
-  let count = await page.locator(P1.sessionRow).count().catch(() => 0)
-  if (count > 0) return count
-  await quiescePage(page, run, 'waiting for a sidebar session row')
-  const trigger = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
-  if (await trigger.isVisible().catch(() => false)) await trigger.click({ timeout: 10_000 }).catch(() => undefined)
-  await waitFor(page, selector => document.querySelectorAll(selector).length > 0, {
-    timeout: run.timeoutsMs.badge,
-    label: 'a sidebar session row after creating a session',
-    arg: P1.sessionRow,
-  }).catch(() => undefined)
-  count = await page.locator(P1.sessionRow).count().catch(() => 0)
-  return count
+async function ensureSidebarSessions(page, run, matrix, log) {
+  const rowCount = async () => page.locator(P1.sessionRow).count().catch(() => 0)
+  let rows = await rowCount()
+  let distinct = await collectSidebarAgents(page)
+  const failures = []
+  let created = 0
+  if (rows > 0 && distinct.size < 2) {
+    // Existing Sessions may already carry the proof, but a fresh browser context
+    // sees every row as unread, and an unread reminder replaces the leading badge.
+    // Visiting the rows clears that; only then is "no mark" real.
+    await revealSidebarMarks(page, run, log)
+    distinct = await collectSidebarAgents(page)
+  }
+  if (rows >= 2 && distinct.size >= 2) return { rowCount: rows, distinct, created, failures }
+  const candidates = []
+  const addCandidate = id => {
+    const agent = matrix.agents.find(item => item.id === id)
+    if (agent !== undefined && !candidates.includes(agent)) candidates.push(agent)
+  }
+  addCandidate('echo')
+  addCandidate(matrix.witnessAgent)
+  for (const agent of matrix.agents) addCandidate(agent.id)
+  for (const agent of candidates) {
+    // Two agent sessions are what the capability needs.
+    if (created >= 2) break
+    // Every attempt starts from a blank session of its own: the previous attempt
+    // may have left a conversation (or failed before staging this agent).
+    await quiescePage(page, run, 'creating a sidebar session')
+    await startNewSession(page, run, log)
+    try {
+      await prepareSession(page, run, agent, log)
+      await sendPrompt(page, agent.promptStream, run)
+      // The Host projects a Session's binding after the first step; without a turn
+      // there is no `AaidSessionView` and therefore no sidebar mark.
+      await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+      created += 1
+      await sleep(page, 800)
+    } catch (error) {
+      failures.push(`${agent.id}: ${run.redact(error instanceof Error ? error.message : String(error))}`)
+      await quiescePage(page, run, `after sidebar session for ${agent.id}`).catch(() => undefined)
+    }
+    rows = await rowCount()
+  }
+  if (created > 0) {
+    await revealSidebarMarks(page, run, log)
+  }
+  rows = await rowCount()
+  distinct = await collectSidebarAgents(page)
+  if (rows === 0) {
+    throw new Error('dashboard.sidebar-agent: the sidebar has no session row and creating one failed'
+      + (failures.length === 0 ? '' : `: ${failures.join(' | ')}`))
+  }
+  if (distinct.size === 0) {
+    // Rows exist, but none carries an agent mark: the sessions that exist were not
+    // created against an AAID route, and this capability cannot prove anything.
+    throw new Error('dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed'
+      + (failures.length === 0 ? '' : `: ${failures.join(' | ')}`))
+  }
+  log.info(`dashboard: ${String(rows)} sidebar rows, ${String(distinct.size)} distinct agent marks (created ${String(created)})`)
+  return { rowCount: rows, distinct, created, failures }
+}
+
+/**
+ * Visit sidebar rows so unread reminders stop masking the agent marks.
+ *
+ * The row's leading cell is the row's own state cell: ui-workspace mounts the
+ * badge only while the row's primary state is idle, and an unread reminder
+ * replaces it. Visiting a row clears the reminder.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<void>} resolves after the visits.
+ */
+async function revealSidebarMarks(page, run, log) {
+  const rows = page.locator(P1.sessionRow)
+  const total = await rows.count().catch(() => 0)
+  for (let index = 0; index < Math.min(total, 6); index += 1) {
+    await quiescePage(page, run, 'revealing sidebar session marks')
+    await rows.nth(index).click({ timeout: 10_000 }).catch(() => undefined)
+    await sleep(page, 400)
+    await dismissFirstRun(page, page.context(), log)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2415,6 +2590,10 @@ function createRun(args, matrix) {
     turnSettleMs: Number(process.env.AAID_TURN_SETTLE_MS) > 0
       ? Number(process.env.AAID_TURN_SETTLE_MS)
       : TURN_SETTLE_MS,
+    // How long one agent's provider route may take to publish models.
+    routeWaitMs: Number(process.env.AAID_ROUTE_WAIT_MS) > 0
+      ? Number(process.env.AAID_ROUTE_WAIT_MS)
+      : ROUTE_WAIT_MS,
     viewport: matrix.viewport,
     pageViewport: matrix.pageViewport,
     metaViewport: {
@@ -2750,7 +2929,7 @@ async function main() {
           capability: 'dashboard.sidebar-agent', agent: null, page: opened.page,
           outDir: run.outDir, file: 'dashboard.sidebar-agent--all.png',
           required: run.requiredSet.has('dashboard.sidebar-agent'),
-          extra: { pageLevel: true, selectors: { root: P1.sessionRow, assert: `${P0.badge}[data-aad-agent]` } },
+          extra: { matrix, pageLevel: true, selectors: { root: P1.sessionRow, assert: `${P0.badge}[data-aad-agent]` } },
         }, captureSidebarAgent, log)
       } finally {
         await opened.context.close().catch(() => undefined)

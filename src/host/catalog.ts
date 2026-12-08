@@ -39,6 +39,7 @@ export class AgentCatalog {
   private state: AaidStateFile = { version: 1, catalog: {}, bindings: {} }
   private live: { at: number; entries: PaseoProviderEntry[] } | undefined
   private loading: Promise<void> | undefined
+  private ready: Promise<void> | undefined
 
   constructor(
     private readonly link: PaseoLink,
@@ -67,6 +68,35 @@ export class AgentCatalog {
       this.loading = undefined
     })
     await this.loading
+  }
+
+  /**
+   * Accept entries the link already holds, without a round trip.
+   *
+   * The daemon pushes a fresh snapshot whenever discovery advances, and the link
+   * caches it; forwarding it here keeps the projection live and lets the route
+   * sync see models as soon as the daemon knows them.
+   *
+   * @param entries - entries from the link's cache or a push.
+   */
+  accept(entries: readonly PaseoProviderEntry[]): void {
+    if (entries.length === 0) return
+    this.live = { at: Date.now(), entries: [...entries] }
+    void this.persist(entries).catch((error: unknown) => {
+      this.log.add('debug', `aaid: catalog persist failed: ${String(error)}`)
+    })
+  }
+
+  /**
+   * Pull the link's current entries into the projection.
+   *
+   * @returns the entries that were applied (possibly none).
+   */
+  absorb(): readonly PaseoProviderEntry[] {
+    const entries = this.link.cachedProviders()
+    if (entries === undefined || entries.length === 0) return []
+    this.accept(entries)
+    return entries
   }
 
   /** Resolve one agent kind from the live catalog, then the cache. */
@@ -166,6 +196,32 @@ export class AgentCatalog {
     } catch (error) {
       this.log.add('warn', `aaid: catalog refresh failed: ${String(error)}`)
     }
+  }
+
+  /**
+   * Wait for the daemon's provider discovery, then publish what it found.
+   *
+   * Called once per connection in the background: discovery spawns every vendor
+   * CLI, so the first snapshot is legitimately `loading`, and only a later push
+   * or this call turns the picker's `aaid-*` routes into usable ones.
+   *
+   * Deduplicated: the connection, a model listing and the settings page's refresh
+   * all want the same answer and the daemon only needs to be asked once.
+   *
+   * @param timeoutMs - how long the daemon may take; the shared attempt keeps the longest.
+   */
+  async waitReady(timeoutMs?: number): Promise<void> {
+    this.ready ??= this.link.providersReady(timeoutMs)
+      .then((entries) => {
+        this.accept(entries)
+      })
+      .catch((error: unknown) => {
+        this.log.add('warn', `aaid: provider discovery did not finish: ${String(error)}`)
+      })
+      .finally(() => {
+        this.ready = undefined
+      })
+    await this.ready
   }
 
   /** Store the catalog slice this plugin needs, so a later start can fall back. */

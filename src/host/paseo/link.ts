@@ -36,6 +36,9 @@ import {
 } from './model.js'
 import { normalizeDaemonTarget, readLocalCredential, resolvePaseoHome } from './target.js'
 
+/** How long the daemon may spend discovering providers before we accept a partial catalogue. */
+const PROVIDER_READY_TIMEOUT_MS = 90_000
+
 /** The concrete client type, derived from its factory (the package exports no class). */
 type DaemonClient = ReturnType<typeof createHostClient>
 
@@ -104,6 +107,7 @@ export class PaseoLink {
   private readonly listeners = new Set<() => void>()
   private readonly handles = new Map<string, PaseoAgentHandle>()
   private unsubscribeConnection: (() => void) | undefined
+  private unsubscribeProviders: (() => void) | undefined
   private disposed = false
 
   /**
@@ -172,6 +176,8 @@ export class PaseoLink {
     this.handles.clear()
     this.unsubscribeConnection?.()
     this.unsubscribeConnection = undefined
+    this.unsubscribeProviders?.()
+    this.unsubscribeProviders = undefined
     this.catalog = undefined
     this.setState('disconnected')
     try {
@@ -208,6 +214,40 @@ export class PaseoLink {
     const payload = await this.requireApi().providers.snapshot()
     const entries = providerEntriesOf(payload)
     this.catalog = { at: now, entries }
+    return entries
+  }
+
+  /**
+   * The provider entries last received, without asking the daemon.
+   *
+   * The daemon pushes `providers_snapshot_update` while it spawns the CLIs to
+   * discover their models, so the pushed copy is strictly newer than the one an
+   * `snapshot()` call returns. Readers that only render (the status projection,
+   * the route sync) use this instead of paying for a round trip.
+   *
+   * @returns the cached entries, or `undefined` before the first push/snapshot.
+   */
+  cachedProviders(): readonly PaseoProviderEntry[] | undefined {
+    return this.catalog?.entries
+  }
+
+  /**
+   * Wait until the daemon's lazy provider discovery has finished.
+   *
+   * Discovery is what turns a provider from `loading` into `ready` with models,
+   * and it takes as long as the vendor CLIs take to start. The plugin therefore
+   * treats the pushed/cached entries as current and uses this only to know when
+   * waiting is over; the result is stored exactly like a push.
+   *
+   * @param timeoutMs - how long the daemon may take before answering with what it has.
+   * @returns provider entries after discovery.
+   */
+  async providersReady(timeoutMs = PROVIDER_READY_TIMEOUT_MS): Promise<PaseoProviderEntry[]> {
+    await this.ensureConnected()
+    const payload = await this.requireApi().providers.waitForReady({ timeoutMs })
+    const entries = providerEntriesOf(payload)
+    this.catalog = { at: Date.now(), entries }
+    this.changed()
     return entries
   }
 
@@ -458,10 +498,37 @@ export class PaseoLink {
           this.setState('disconnected')
       }
     })
+    this.subscribeProviders()
     this.serverVersion = client.getLastServerInfoMessage()?.version ?? undefined
     this.lastError = undefined
     this.setState('connected')
     this.log.add('info', `paseo: connected (daemon ${this.serverVersion ?? 'unknown version'})`)
+  }
+
+  /**
+   * Follow the daemon's provider snapshot.
+   *
+   * Without this the catalogue is whatever the first `snapshot()` call returned —
+   * providers still `loading`, no models — because discovery finishes later and
+   * is *pushed*, never polled for. That made the model picker offer no agent at
+   * all until something else happened to ask again, and made `/aaid/status` lie
+   * about a daemon that had long been ready.
+   */
+  private subscribeProviders(): void {
+    this.unsubscribeProviders?.()
+    this.unsubscribeProviders = undefined
+    const api = this.api
+    if (api === undefined) return
+    try {
+      this.unsubscribeProviders = api.providers.subscribe((update) => {
+        const entries = providerEntriesOf(update)
+        if (entries.length === 0) return
+        this.catalog = { at: Date.now(), entries }
+        this.changed()
+      })
+    } catch (error) {
+      this.log.add('warn', `paseo: provider subscription failed: ${String(error)}`)
+    }
   }
 
   /** Move to a new state and notify observers. */

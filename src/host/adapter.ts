@@ -45,6 +45,9 @@ const NO_RETRY: ResolvedRetryPolicy = {
   backoff: { initialDelayMs: 1_000, maxDelayMs: 1_000, jitterRatio: 0 },
 } as unknown as ResolvedRetryPolicy
 
+/** How long a model listing waits for the daemon's provider discovery. */
+const MODEL_LIST_DISCOVERY_MS = 20_000
+
 /** Longest title this adapter will suggest from a first user message. */
 const TITLE_CHARS = 48
 
@@ -90,7 +93,15 @@ export class AaidLlmAdapter extends LlmAdapter {
     const kind = agentKindOf(provider)
     if (kind === undefined) return []
     await this.deps.catalog.refresh()
-    const agent = this.deps.catalog.agent(kind)
+    let agent = this.deps.catalog.agent(kind)
+    // The daemon discovers a provider's models by spawning its CLI, and the first
+    // snapshot after start says `loading`. The picker asks precisely in that
+    // window, so wait once for discovery instead of answering "this agent has no
+    // models" and leaving the route unusable until something else refreshes.
+    if (agent !== undefined && agent.models.length === 0) {
+      await this.deps.catalog.waitReady(MODEL_LIST_DISCOVERY_MS)
+      agent = this.deps.catalog.agent(kind)
+    }
     if (agent === undefined) return []
     return agent.models.map(model => ({
       provider,

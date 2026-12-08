@@ -128,7 +128,11 @@ export default class AaidHost extends Service {
     const state = await readState(this.log)
     this.sink.replaceState(state)
     await this.catalog.load()
+    // The link notifies on connection changes *and* on every provider push, so
+    // absorbing its cache here is what makes the projection live: a provider that
+    // finishes discovery turns `aaid-*` from "no models" into a usable route.
     this.link.onChange(() => {
+      this.catalog.absorb()
       void this.publishStatus()
       void this.syncRoutes()
     })
@@ -187,6 +191,10 @@ export default class AaidHost extends Service {
     await this.catalog.refresh(true)
     await this.syncRoutes()
     await this.publishStatus()
+    // Discovery spawns every vendor CLI; the snapshot above is therefore mostly
+    // `loading`. Follow it in the background instead of blocking the connection,
+    // and republish when it lands (the link also pushes intermediate updates).
+    void this.catalog.waitReady().then(() => this.publishStatus())
   }
 
   /** Drop the socket; sessions keep their bindings but cannot send. */

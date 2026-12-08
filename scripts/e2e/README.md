@@ -39,7 +39,7 @@ that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`)
 | `settings.enable-agent` | `settings.enable-agent--all.png` | yes | the bundle's own `plugins.bundle.config` page inside DSH's Plugins panel: `[data-aad-settings]`, `[data-aad-connection]`, per-agent rows/toggles |
 | `session.header-agent` | `session.header-agent--codex.png` | yes | the header badge (inside `conversation.session.header`) names the driving agent and model |
 | `composer.agent-model` | `composer.agent-model--codex.png` | yes | the expanded native model picker groups this agent's models under `aaid-<provider>` and marks the selected row |
-| `dashboard.sidebar-agent` | `dashboard.sidebar-agent--all.png` | yes | session rows carry the agent mark (`sidebar.session.row.leading`) for ≥2 distinct agents |
+| `dashboard.sidebar-agent` | `dashboard.sidebar-agent--all.png` | yes | session rows carry the agent mark (`sidebar.session.row.leading`) for ≥2 distinct agents; the capability creates those agent sessions itself (the mark only exists after a session actually opened an agent) |
 | `install.card` | `install.card--all.png` | no | the installed bundle card is present in the Plugins list |
 
 `agent.permission--echo` is required. The fixture asks for permission when the
@@ -193,6 +193,7 @@ Environment read by the driver (all optional):
 | `AAID_WORKSPACE` | workspace the agents write in (default `dist-acceptance-workspace`) |
 | `AAID_GATEWAY_MODEL` | preferred model row in the picker |
 | `AAID_TURN_SETTLE_MS` | hard bound on one turn's settle wait (default `90000`); a turn that misses it is stopped and fails that capability only |
+| `AAID_ROUTE_WAIT_MS` | how long one agent's provider route may take to publish models before a menu is opened (default `180000`); the driver polls `/aaid/status` itself |
 | `GITHUB_RUN_ID` / `GITHUB_RUN_ATTEMPT` / `GITHUB_SHA` / `GITHUB_WORKFLOW` | meta provenance |
 | `AAID_DSH_VERSION` / `AAID_PASEO_VERSION` / `AAID_PLUGIN_VERSION` / `AAID_CODEX_VERSION` / `AAID_CLAUDE_CODE_VERSION` | meta `versions` |
 | `AAID_GATEWAY_BASE` / `AAID_GATEWAY_MODEL` | meta `gateway` |
@@ -319,6 +320,38 @@ preconditions and epilogue:
   `error`/`errors[]` string becomes `… ; turn failed: <notice>` (for
   `agent.error`, the outage notice is the expected evidence, so it is recorded in
   `turn.notice` without an error-map entry).
+
+---
+
+## 4d. Route publication and self-sufficient dashboard
+
+A provider route only exists once the Host's catalog reports models for that agent,
+and the daemon spawns each real CLI to ask for them — tens of seconds after boot.
+A menu that has not got the route yet looks exactly like a broken selector, so the
+driver asks the plugin's own projection (`GET /aaid/status`, same origin, no token)
+before it opens the model menu:
+
+* `waitForAgentRoutes(page, kind, {timeoutMs})` polls the page-context
+  `fetch('/aaid/status')` until `agents[kind].enabled && models.length > 0` (then
+  gives the route registration one tick), or throws
+  `agent route never published models: <kind> (status=…, loading for Ns,
+  models=N, error=…)`. It runs in `selectAgentModel` and again wherever a
+  capability reopens the picker (`agent.select`, `composer.agent-model`), so the
+  driver does not depend on a workflow warm-up step it cannot see (a daemon
+  restart between phases would invalidate it). `AAID_ROUTE_WAIT_MS` (default 180 s)
+  tunes the budget. Because the wait happens immediately before the menu opens,
+  the failure screenshot still shows the composer with 请选择模型 / AAID 模式.
+
+`dashboard.sidebar-agent` creates its own evidence. It runs after the agent
+phases, but those may all have failed before creating a Session, and the sidebar
+mark only exists for a Session whose Host turn registry has a live binding —
+projected after the first step. So the capability
+tries the fast ACP fixture, then the matrix witness, then any remaining agent:
+new session → preset → workspace → route/model → one short prompt → settle, then
+re-reads the rows (visiting them clears the unread reminder that replaces the
+mark). With no rows at all, or rows but no agent mark, it fails with
+`dashboard.sidebar-agent: …` naming the per-agent preparation failures instead of
+asserting on an empty sidebar.
 
 ---
 
