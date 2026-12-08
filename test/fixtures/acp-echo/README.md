@@ -24,7 +24,7 @@ diagnostics go to `stderr` only.
 | --- | --- |
 | `initialize` | echoes the requested `protocolVersion`; advertises `loadSession: false` |
 | `session/new` | `{sessionId: "echo-<n>", modes: {default, read-only}}` |
-| `session/prompt` | `agent_message_chunk` (`echo: <prompt>`), plus an `execute` tool call when the prompt contains `shell`, plus a plan when it contains `plan`; then `{stopReason: "end_turn"}` |
+| `session/prompt` | `agent_message_chunk` (`echo: <prompt>`), plus an `execute` tool call when the prompt contains `shell`, plus a plan when it contains `plan`; a prompt containing `write` or `permission` instead goes through `session/request_permission` and answers `permission: granted` / `permission: denied` / `permission: cancelled`; then `{stopReason: "end_turn"}` |
 | `session/set_mode` | `{}` |
 | `session/close` | `{}` |
 | anything else | JSON-RPC `-32601` |
@@ -32,11 +32,17 @@ diagnostics go to `stderr` only.
 Notifications: `session/update`, and `session/cancel` (sets a flag; in-flight
 prompts answer `cancelled`).
 
+Agent→client requests: `session/request_permission`, with the three options a
+vendor agent offers (`allow_once`, `allow_always`, `reject_once`). This is why the
+fixture can prove the approval card is reachable without depending on a vendor
+CLI's permission policy.
+
 ## Knobs
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `AAID_ECHO_DELAY_MS` | `0` | simulated latency per phase, so a screenshot can catch the running state |
+| `AAID_ECHO_PERMISSION_TIMEOUT_MS` | `120000` | how long a permission request waits before answering `cancelled` |
 
 ## Registering it with Paseo
 
@@ -47,7 +53,7 @@ prompts answer `cancelled`).
       "aaid-echo": {
         "extends": "acp",
         "label": "AAID echo (fixture)",
-        "command": "node /absolute/path/to/test/fixtures/acp-echo/agent.mjs",
+        "command": ["node", "/absolute/path/to/test/fixtures/acp-echo/agent.mjs"],
         "models": [{ "id": "echo", "label": "echo", "isDefault": true }]
       }
     }

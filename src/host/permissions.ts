@@ -140,15 +140,84 @@ export function buildQuestion(request: PaseoPermissionRequest, actions: readonly
 /**
  * Render the request body the card shows above the buttons.
  *
+ * The ordering matters: `detail` is what Paseo's provider adapters fill in
+ * (a `detail` is present for every ACP request), while `description` and `input`
+ * are the vendor-SDK spellings some providers use. Rendering only the latter
+ * would show an empty card for exactly the agents a person is most likely to
+ * meet, so the readable detail wins whenever it exists.
+ *
  * @param request - external request.
  * @returns readable detail, possibly empty.
  */
 export function detailText(request: PaseoPermissionRequest): string {
+  const rendered = request.detail === undefined ? '' : detailBody(request.detail)
   const description = typeof request.description === 'string' ? request.description.trim() : ''
   const input = request.input === undefined ? '' : safeJson(request.input)
-  const parts = [description, input.length === 0 ? '' : `\`\`\`json\n${input}\n\`\`\``].filter(part => part.length > 0)
+  const parts = [rendered, description, input.length === 0 ? '' : `\`\`\`json\n${input}\n\`\`\``]
+    .filter(part => part.length > 0)
   const text = parts.join('\n\n')
   return text.length <= MAX_DETAIL_CHARS ? text : `${text.slice(0, MAX_DETAIL_CHARS)}\n…`
+}
+
+/** Clamp one field of the rendered detail. */
+function clip(value: string, limit = 900): string {
+  const trimmed = value.trim()
+  return trimmed.length <= limit ? trimmed : `${trimmed.slice(0, limit)}\n…`
+}
+
+/**
+ * Render one tool detail as the body a person can judge.
+ *
+ * This is deliberately shorter than the chat card's own rendering: a permission
+ * prompt has to answer "what exactly am I approving" in the space of a question
+ * card, so it shows the command or the path and drops everything optional.
+ *
+ * @param detail - the provider's structured tool detail.
+ * @returns readable text; empty for a variant with nothing to show.
+ */
+export function detailBody(detail: NonNullable<PaseoPermissionRequest['detail']>): string {
+  switch (detail.type) {
+    case 'shell': {
+      const header = detail.cwd === undefined ? '' : `# ${detail.cwd}\n`
+      const output = detail.output === undefined || detail.output.trim().length === 0
+        ? ''
+        : `\n\n${clip(detail.output)}`
+      return `${header}\`\`\`sh\n${clip(detail.command)}\n\`\`\`${output}`
+    }
+    case 'read': {
+      const range = detail.offset === undefined ? '' : ` (from line ${detail.offset}${detail.limit === undefined ? '' : `, ${detail.limit} lines`})`
+      return `Read \`${detail.filePath}\`${range}`
+    }
+    case 'edit':
+    case 'write': {
+      const diff = detail.type === 'edit'
+        ? detail.unifiedDiff ?? diffBlock(detail.oldString, detail.newString)
+        : detail.content === undefined ? '' : `\`\`\`\n${clip(detail.content)}\n\`\`\``
+      return `Write \`${detail.filePath}\`${diff.length === 0 ? '' : `\n\n${diff}`}`
+    }
+    case 'search': {
+      const scope = detail.toolName === undefined ? '' : ` (${detail.toolName})`
+      return `Search${scope}: \`${detail.query}\``
+    }
+    case 'fetch':
+      return `Fetch \`${detail.url}\`${detail.prompt === undefined ? '' : `\n\n${clip(detail.prompt)}`}`
+    case 'sub_agent':
+      return `Sub-agent${detail.subAgentType === undefined ? '' : ` (${detail.subAgentType})`}${detail.description === undefined ? '' : `\n\n${clip(detail.description)}`}`
+    case 'worktree_setup':
+      return `Worktree \`${detail.worktreePath}\`${detail.branchName.length === 0 ? '' : ` on ${detail.branchName}`}`
+    case 'plain_text':
+      return clip(detail.text ?? detail.label ?? '')
+    default:
+      return clip(safeJson(detail))
+  }
+}
+
+/** Render an old/new pair as a compact diff block. */
+function diffBlock(oldString: string | undefined, newString: string | undefined): string {
+  const lines: string[] = []
+  if (oldString !== undefined) for (const line of oldString.split('\n')) lines.push(`- ${line}`)
+  if (newString !== undefined) for (const line of newString.split('\n')) lines.push(`+ ${line}`)
+  return lines.length === 0 ? '' : `\`\`\`diff\n${clip(lines.join('\n'))}\n\`\`\``
 }
 
 /** Serialize an unknown payload without throwing. */

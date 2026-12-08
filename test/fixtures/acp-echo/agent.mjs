@@ -19,9 +19,12 @@
  *   initialize · session/new · session/prompt · session/set_mode · session/close
  *   notifications: session/update (agent_message_chunk, tool_call,
  *   tool_call_update, plan), session/cancel
+ *   agent→client: session/request_permission
  *
  * Everything it emits is derived from the prompt text, so the same input always
- * produces the same screenshot.
+ * produces the same screenshot. The permission path is included on purpose: it is
+ * the one interaction that blocks on a human, and a fixture that never asks
+ * cannot prove the approval card is reachable.
  *
  * Usage: `node agent.mjs` (Paseo sets the cwd; stdin/stdout are the wire).
  */
@@ -30,6 +33,14 @@ import { createInterface } from 'node:readline'
 
 /** Milliseconds of simulated latency before a reply, to keep the UI honest. */
 const REPLY_DELAY_MS = Number.parseInt(process.env['AAID_ECHO_DELAY_MS'] ?? '0', 10) || 0
+
+/**
+ * How long a permission request waits for the client before answering "cancelled".
+ *
+ * The person on the other side of a screenshot needs time to look at the card, but
+ * a CI job must not hang forever if nothing is listening.
+ */
+const PERMISSION_TIMEOUT_MS = Number.parseInt(process.env['AAID_ECHO_PERMISSION_TIMEOUT_MS'] ?? '120000', 10) || 120_000
 
 /** Longest prompt text echoed back, so a huge prompt cannot bloat the timeline. */
 const MAX_ECHO_CHARS = 200
@@ -89,6 +100,39 @@ const sessions = new Map()
 
 /** Monotone message counter, so chunk ids are stable within a session. */
 let messageSequence = 0
+
+/** Requests this agent sent to the client and has not heard back about. */
+const outgoing = new Map()
+
+/** Monotone request id for agent→client requests. */
+let requestSequence = 0
+
+/**
+ * Ask the client one question and wait for its answer.
+ *
+ * @param method - ACP method name.
+ * @param params - request parameters.
+ * @returns the response result.
+ */
+function request(method, params) {
+  requestSequence += 1
+  const id = `agent-${requestSequence}`
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      outgoing.delete(id)
+      reject(new Error(`${method} timed out`))
+    }, PERMISSION_TIMEOUT_MS)
+    timer.unref?.()
+    outgoing.set(id, {
+      settle: (message) => {
+        clearTimeout(timer)
+        if (message.error !== undefined) reject(new Error(String(message.error.message)))
+        else resolve(message.result)
+      },
+    })
+    send({ jsonrpc: '2.0', id, method, params })
+  })
+}
 
 /** Delay a reply, so the UI has a chance to show a running agent. */
 function wait() {
@@ -158,6 +202,59 @@ function emitShellCall(sessionId, command) {
   })
 }
 
+/**
+ * Ask the client for permission to write a file, and report what it decided.
+ *
+ * @param sessionId - session the request belongs to.
+ * @returns a stable word for the decision: `granted`, `denied` or `cancelled`.
+ */
+async function askPermission(sessionId) {
+  messageSequence += 1
+  const toolCallId = `perm-${sessionId}-${messageSequence}`
+  const toolCall = {
+    toolCallId,
+    title: 'Write notes.txt',
+    kind: 'edit',
+    status: 'pending',
+    rawInput: { path: 'notes.txt', content: 'AAID fixture line\n' },
+  }
+  // The tool call is announced before the question so a client that only renders
+  // cards from tool calls still has one to attach the approval to.
+  update(sessionId, { sessionUpdate: 'tool_call', ...toolCall })
+  try {
+    const answer = await request('session/request_permission', {
+      sessionId,
+      toolCall,
+      options: [
+        { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
+        { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' },
+        { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+      ],
+    })
+    const outcome = answer?.outcome
+    if (outcome?.outcome === 'cancelled') {
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed' })
+      return 'cancelled'
+    }
+    const optionId = typeof outcome?.optionId === 'string' ? outcome.optionId : ''
+    if (optionId.startsWith('allow')) {
+      update(sessionId, {
+        sessionUpdate: 'tool_call_update',
+        toolCallId,
+        status: 'completed',
+        rawOutput: { path: 'notes.txt', written: true },
+      })
+      return optionId === 'allow-always' ? 'granted (always)' : 'granted'
+    }
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', rawOutput: { denied: true } })
+    return 'denied'
+  } catch (error) {
+    log(`permission request failed: ${String(error)}`)
+    update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed' })
+    return 'cancelled'
+  }
+}
+
 /** Emit one plan with two steps. */
 function emitPlan(sessionId) {
   messageSequence += 1
@@ -190,7 +287,18 @@ async function handlePrompt(id, params) {
 
   // The reply always names the input, so a screenshot proves which prompt produced
   // which bubble, and a regression in forwarding shows up as a mismatch.
-  emitText(sessionId, `echo: ${clamp(text)}`)
+  // A prompt that asks to write is the one that must go through approval, exactly
+  // as a vendor agent would before touching the workspace.
+  if (lowered.includes('permission') || lowered.includes('write')) {
+    const decision = await askPermission(sessionId)
+    emitText(sessionId, `permission: ${decision}`)
+    if (decision === 'cancelled') {
+      reply(id, { stopReason: 'cancelled' })
+      return
+    }
+  } else {
+    emitText(sessionId, `echo: ${clamp(text)}`)
+  }
   if (lowered.includes('shell')) emitShellCall(sessionId, 'git status --short')
   if (lowered.includes('plan')) emitPlan(sessionId)
 
@@ -201,6 +309,14 @@ async function handlePrompt(id, params) {
 /** Handle one parsed wire message. */
 function handle(message) {
   const { id, method, params } = message ?? {}
+  // A message with an id and no method is the answer to something this agent
+  // asked: deliver it, never treat it as a request.
+  if (method === undefined && id !== undefined && outgoing.has(id)) {
+    const pending = outgoing.get(id)
+    outgoing.delete(id)
+    pending.settle(message)
+    return
+  }
   const isRequest = id !== undefined && id !== null
   switch (method) {
     case METHODS.initialize:

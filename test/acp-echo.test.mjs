@@ -33,6 +33,8 @@ async function withAgent(body, env = {}) {
   })
   const notifications = []
   const pending = new Map()
+  const asked = []
+  let answerer = () => ({ outcome: { outcome: 'selected', optionId: 'deny' } })
   let sequence = 0
   let buffer = ''
 
@@ -46,7 +48,12 @@ async function withAgent(body, env = {}) {
       if (line.length > 0) {
         const message = JSON.parse(line)
         if (message.method === 'session/update') notifications.push(message.params)
-        else if (message.id !== undefined && pending.has(message.id)) {
+        else if (message.method === 'session/request_permission') {
+          // The fixture asks; the harness answers through whatever `answerer` the
+          // test installed, so each test states the decision it is exercising.
+          asked.push(message.params)
+          child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: answerer(message.params) })}\n`)
+        } else if (message.id !== undefined && pending.has(message.id)) {
           const settle = pending.get(message.id)
           pending.delete(message.id)
           settle(message)
@@ -80,7 +87,7 @@ async function withAgent(body, env = {}) {
   }
 
   try {
-    await body({ request, notifications, stop })
+    await body({ request, notifications, asked, setAnswerer: (next) => { answerer = next }, stop })
   } finally {
     await stop()
   }
@@ -148,6 +155,52 @@ test('a prompt containing "plan" always yields one plan', async () => {
     assert.equal(plans.length, 1)
     assert.equal(plans[0].update.entries.length, 2)
     assert.equal(plans[0].update.entries[0].status, 'completed')
+  })
+})
+
+test('a prompt that asks to write goes through a permission request', async () => {
+  await withAgent(async ({ request, notifications, asked, setAnswerer }) => {
+    setAnswerer(() => ({ outcome: { outcome: 'selected', optionId: 'allow-once' } }))
+    await request('initialize', { protocolVersion: 1 })
+    const { result } = await request('session/new', { cwd: ROOT, mcpServers: [] })
+    await request('session/prompt', {
+      sessionId: result.sessionId,
+      prompt: [{ type: 'text', text: 'write notes.txt please' }],
+    })
+    assert.equal(asked.length, 1)
+    // Exactly the vocabulary the plugin turns into an approval card.
+    assert.equal(asked[0].options.length, 3)
+    assert.deepEqual(asked[0].options.map(option => option.kind), ['allow_once', 'allow_always', 'reject_once'])
+    assert.equal(typeof asked[0].toolCall.toolCallId, 'string')
+    const text = notifications
+      .filter(entry => entry.update.sessionUpdate === 'agent_message_chunk')
+      .map(entry => entry.update.content.text)
+      .join('')
+    assert.match(text, /permission: granted/)
+    // The announcement before the question is what lets a card attach to it.
+    const announced = notifications.filter(entry => entry.update.sessionUpdate === 'tool_call')
+    assert.equal(announced.length, 1)
+    assert.equal(announced[0].update.toolCallId, asked[0].toolCall.toolCallId)
+  })
+})
+
+test('a denied permission is reported as denied and the turn still ends', async () => {
+  await withAgent(async ({ request, notifications, setAnswerer }) => {
+    setAnswerer(() => ({ outcome: { outcome: 'selected', optionId: 'deny' } }))
+    await request('initialize', { protocolVersion: 1 })
+    const { result } = await request('session/new', { cwd: ROOT, mcpServers: [] })
+    const answered = await request('session/prompt', {
+      sessionId: result.sessionId,
+      prompt: [{ type: 'text', text: 'write notes.txt please' }],
+    })
+    assert.equal(answered.result.stopReason, 'end_turn')
+    const text = notifications
+      .filter(entry => entry.update.sessionUpdate === 'agent_message_chunk')
+      .map(entry => entry.update.content.text)
+      .join('')
+    assert.match(text, /permission: denied/)
+    const finished = notifications.filter(entry => entry.update.sessionUpdate === 'tool_call_update')
+    assert.equal(finished[0].update.status, 'failed')
   })
 })
 
