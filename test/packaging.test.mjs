@@ -1,0 +1,185 @@
+/**
+ * The published shape of the package.
+ *
+ * Every assertion here corresponds to a bug that ships silently: a missing
+ * `exports` subpath makes the Loader unable to resolve the preset, a `files` glob
+ * that misses an asset makes the plugin page render without its detail image, and
+ * a patch row naming a package that is not an export makes the profile fail to
+ * boot with a message that does not mention this plugin at all.
+ *
+ * @module all-agents-in-dsh/test/packaging
+ */
+
+import assert from 'node:assert/strict'
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import test from 'node:test'
+import { ROOT, readRepoFile } from './helpers.mjs'
+
+/** The parsed manifest. */
+const manifest = JSON.parse(await readRepoFile('package.json'))
+
+/**
+ * Read the `- id:` rows of one patch file.
+ *
+ * The patch files are declarative YAML with a deliberately small shape, so the
+ * tests read them with a 15-line scanner instead of adding a YAML dependency to
+ * the published package.
+ *
+ * @param {string} text - patch file contents.
+ * @returns {Array<{id: string, name: string}>} rows in file order.
+ */
+function patchRows(text) {
+  const rows = []
+  let current
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/#.*$/, '')
+    const id = /^\s*-\s*id:\s*(\S+)\s*$/.exec(line)
+    if (id !== null) {
+      current = { id: id[1], name: '' }
+      rows.push(current)
+      continue
+    }
+    const name = /^\s+name:\s*(.+?)\s*$/.exec(line)
+    if (name !== null && current !== undefined && current.name === '') {
+      current.name = name[1].replace(/^['"]|['"]$/g, '')
+    }
+  }
+  return rows
+}
+
+test('the package is the unscoped name the user installs', () => {
+  assert.equal(manifest.name, 'all-agents-in-dsh')
+  assert.equal(manifest.type, 'module')
+  assert.match(manifest.version, /^0\.1\.0/)
+  assert.equal(manifest.license, 'MIT')
+  assert.equal(manifest.private, undefined)
+})
+
+test('every entry point the Loader needs is an export', () => {
+  const exports = manifest.exports ?? {}
+  for (const subpath of ['.', './preset', './client', './icon', './package.json']) {
+    assert.ok(subpath in exports, `missing export ${subpath}`)
+  }
+  // Client bundles are resolved by the browser module registry, so the client
+  // export must be reachable without a condition the loader does not send.
+  const client = exports['./client']
+  assert.ok(typeof client === 'string' || typeof client['default'] === 'string', JSON.stringify(client))
+})
+
+test('both locale documents are reachable through the exports map', async () => {
+  const exports = manifest.exports ?? {}
+  const localeSubpaths = Object.keys(exports).filter(path => path.startsWith('./locale/'))
+  assert.ok(localeSubpaths.length > 0, 'the locale directory must be exported')
+  const wildcard = localeSubpaths.includes('./locale/*.json')
+  const covered = (language) => wildcard
+    || localeSubpaths.includes(`./locale/${language}.json`)
+    || (localeSubpaths.includes('./locale/*') )
+  for (const language of ['en', 'zh']) {
+    assert.ok(covered(language), `locale/${language}.json is not exported`)
+    const info = await stat(join(ROOT, `locale/${language}.json`))
+    assert.equal(info.isFile(), true, `locale/${language}.json`)
+  }
+})
+
+test('the bundle patch list names files that exist', async () => {
+  const patches = manifest.dsh?.bundle?.patch
+  assert.ok(Array.isArray(patches))
+  assert.ok(patches.includes('./cordis.patch.yml'))
+  assert.ok(patches.some(path => path.includes('presets/')))
+  for (const patch of patches) {
+    const info = await stat(join(ROOT, patch))
+    assert.equal(info.isFile(), true, patch)
+  }
+})
+
+test('the host patch row inserts exactly this package', async () => {
+  const rows = patchRows(await readRepoFile('cordis.patch.yml'))
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].name, 'all-agents-in-dsh')
+  assert.doesNotMatch(await readRepoFile('cordis.patch.yml'), /^\s*config:/m,
+    'the row must not carry config; that is deployment-owned')
+})
+
+test('the preset patch declares the AAID preset and its tool plane', async () => {
+  const patch = await readRepoFile('presets/aaid.patch.yml')
+  assert.match(patch, /id:\s*aaid\b/)
+  const rows = patchRows(patch)
+  const names = rows.map(row => row.name)
+  assert.deepEqual(names, [
+    '@deepseek-ai/dsh-agent-preset',
+    '@deepseek-ai/dsh-persona',
+    'all-agents-in-dsh/preset',
+  ])
+  // A preset row name resolves against the profile's installed packages, never
+  // against this patch file, so the tool plane must be an exported subpath.
+  for (const name of names) {
+    if (name.startsWith('all-agents-in-dsh')) assert.ok(name in (manifest.exports ?? {}), name)
+  }
+})
+
+test('the preset deliberately ships no tool rows of its own', async () => {
+  const patch = await readRepoFile('presets/aaid.patch.yml')
+  // The executor is installed in-process by the preset plugin; listing tool rows
+  // would add a second, competing executor to the same scope.
+  const names = patchRows(patch).map(row => row.name)
+  for (const name of names) assert.doesNotMatch(name, /(^|\/)tool-/)
+  assert.doesNotMatch(patch, /dsh-tool-/)
+  assert.doesNotMatch(patch, /agent-instructions|compaction-basic|command-compact|plan-mode/)
+})
+
+test('the client bundle metadata matches the shipped artifact', () => {
+  const client = manifest.dsh?.client
+  assert.ok(client !== undefined)
+  assert.equal(client.platform, 'web')
+  assert.ok(Array.isArray(client.inject))
+  assert.ok(client.inject.length > 0)
+  // The runtime dependency of a client plugin is the file the Loader loads.
+  assert.ok(String(manifest.exports['./client']).includes('lib/client'))
+})
+
+test('the locale documents point at detail pages that are shipped', async () => {
+  for (const [language, detail] of [['en', 'docs/DETAIL.md'], ['zh', 'docs/DETAIL.zh.md']]) {
+    const locale = JSON.parse(await readRepoFile(`locale/${language}.json`))
+    assert.equal(typeof locale.meta?.title, 'string')
+    assert.equal(typeof locale.meta?.description, 'string')
+    assert.equal(locale.meta.detail, detail, language)
+    const detailBody = await readRepoFile(detail)
+    assert.match(detailBody, /!\[[^\]]*\]\(preview(\.[a-z]+)?\.svg\)/, `${detail} must embed its preview`)
+    assert.ok(manifest.files.includes('docs/*.md'))
+    assert.ok(manifest.files.includes('docs/*.svg'))
+  }
+})
+
+test('the plugin icon is a shipped SVG within the registry limit', async () => {
+  assert.equal(manifest.icon, 'icon.svg')
+  const info = await stat(join(ROOT, 'icon.svg'))
+  assert.ok(info.size > 0 && info.size <= 256 * 1024, `${info.size} bytes`)
+  const svg = await readRepoFile('icon.svg')
+  assert.match(svg, /^<svg[\s>]/)
+})
+
+test('the tarball globs cover every runtime artifact', async () => {
+  for (const required of ['lib', 'presets', 'locale', 'cordis.patch.yml', 'icon.svg', 'LICENSE', 'NOTICE']) {
+    assert.ok(manifest.files.includes(required), required)
+  }
+  for (const built of ['lib/index.js', 'lib/client.js', 'lib/preset/index.js']) {
+    const info = await stat(join(ROOT, built))
+    assert.equal(info.isFile(), true, built)
+  }
+})
+
+test('the engine range admits the DSH release this plugin was built against', () => {
+  const engines = manifest.engines ?? {}
+  assert.match(engines.node ?? '', />=22/)
+  assert.match(engines.dsh ?? '', />=0\.2\.2/)
+  assert.match(engines.dsh ?? '', /<0\.3\.0/)
+})
+
+test('Paseo is a runtime dependency, not a peer the user must add', () => {
+  const dependencies = manifest.dependencies ?? {}
+  assert.ok('@getpaseo/client' in dependencies)
+  assert.ok('@getpaseo/protocol' in dependencies)
+  // DSH services are the host's, so they stay peer/optional.
+  assert.equal(dependencies['@deepseek-ai/dsh-tools'], undefined)
+})

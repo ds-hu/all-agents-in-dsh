@@ -1,0 +1,58 @@
+/**
+ * Deployment configuration contract.
+ *
+ * The defaults are the plugin's advertised behaviour: an empty patch row must be
+ * usable, and a value the settings page writes must survive validation. The
+ * upper bound on parallel tool calls is also a real safety property (every
+ * parallel call is a settled external call, so the bound only caps DSH's own
+ * scheduling), which is why it is asserted rather than assumed.
+ *
+ * @module all-agents-in-dsh/test/config
+ */
+
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Config } from '../lib/host/config.js'
+
+test('an empty configuration resolves to the documented defaults', () => {
+  const config = Config({})
+  assert.equal(config.daemonUrl, '127.0.0.1:6767')
+  assert.equal(config.daemonPasswordEnv, 'PASEO_PASSWORD')
+  assert.equal(config.paseoHome, '')
+  assert.deepEqual(config.enabledAgents, [])
+  assert.deepEqual(config.defaultModes, {})
+  assert.equal(config.connectOnStart, true)
+  assert.equal(config.turnIdleTimeoutMs, 15 * 60 * 1_000)
+  assert.equal(config.maxParallelToolCalls, 8)
+  assert.equal(config.showPlan, true)
+  assert.equal(config.showNotices, true)
+})
+
+test('deployment values pass through validation', () => {
+  const config = Config({
+    daemonUrl: 'ws://127.0.0.1:6867',
+    enabledAgents: ['codex', 'claude'],
+    defaultModes: { codex: 'plan' },
+    connectOnStart: false,
+  })
+  assert.equal(config.daemonUrl, 'ws://127.0.0.1:6867')
+  assert.deepEqual(config.enabledAgents, ['codex', 'claude'])
+  assert.equal(config.defaultModes['codex'], 'plan')
+  assert.equal(config.connectOnStart, false)
+})
+
+test('the parallel-tool bound is enforced', () => {
+  assert.equal(Config({ maxParallelToolCalls: 1 }).maxParallelToolCalls, 1)
+  assert.equal(Config({ maxParallelToolCalls: 32 }).maxParallelToolCalls, 32)
+  assert.throws(() => Config({ maxParallelToolCalls: 33 }))
+  assert.throws(() => Config({ maxParallelToolCalls: 0 }))
+})
+
+test('a nonsensical idle timeout is rejected instead of silently accepted', () => {
+  assert.throws(() => Config({ turnIdleTimeoutMs: 0 }))
+})
+
+test('a wrong type is rejected rather than coerced', () => {
+  assert.throws(() => Config({ connectOnStart: 'yes' }))
+  assert.throws(() => Config({ enabledAgents: 'codex' }))
+})

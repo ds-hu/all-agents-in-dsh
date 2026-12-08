@@ -55,8 +55,14 @@ export interface ToolOutcome {
   readonly meta: AaidToolMeta
 }
 
-/** One item the pump can consume. */
-type QueueItem =
+/**
+ * One buffered step event.
+ *
+ * Exported with {@link EventQueue} because the ordering, timeout and
+ * cancellation rules below are where a subtle bug reads to the user as "the
+ * agent stopped responding", so they are covered by direct unit tests.
+ */
+export type QueueItem =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'reasoning'; readonly text: string }
   | { readonly kind: 'tool'; readonly call: TranslatedToolCall }
@@ -122,7 +128,7 @@ export interface PermissionGate {
 }
 
 /** A queued event plus the waiters blocked on it. */
-class EventQueue {
+export class EventQueue {
   private readonly items: QueueItem[] = []
   private readonly waiters: Array<(item: QueueItem) => void> = []
   private closed = false
