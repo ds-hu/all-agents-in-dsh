@@ -42,4 +42,5 @@ export async function apply(ctx: Context, config: ConfigOptions): Promise<void> 
   await ctx.plugin(AaidHost, config)
 }
 
-export type { ConfigOptions as Config }
+/** The validated shape of this row's configuration (value and type share one name). */
+export type Config = ConfigOptions
