@@ -223,7 +223,7 @@ jobs:
           set -euo pipefail
           # --- gateway probe: minimal request, exponential backoff, redacted output ---
           cat > "$AAID_BIN/gateway-probe.mjs" <<'NODE'
-          import { mkdirSync, writeFileSync } from 'node:fs'
+          import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
           import { dirname } from 'node:path'
 
           const base = process.env.AAID_GATEWAY_BASE
@@ -286,6 +286,41 @@ jobs:
               }),
             })
             console.log(`chat: ok in ${chat.ms}ms (attempt ${chat.attempt})`)
+
+            // The vendor CLIs do not speak chat-completions: Codex wants the
+            // Responses API (or falls back to chat when the gateway has no
+            // /v1/responses), Claude Code wants the Anthropic Messages API. Probing
+            // them here decides the provider wiring instead of guessing, and a
+            // missing endpoint becomes evidence rather than a mystery turn failure.
+            const capabilities = {}
+            const probe = async (label, path, body, headers) => {
+              try {
+                await request(label, path, { method: 'POST', body: JSON.stringify(body), headers })
+                capabilities[label] = { ok: true }
+                console.log(`${label}: ok`)
+              } catch (cause) {
+                capabilities[label] = { ok: false, status: cause.status ?? null, error: String(cause.message).slice(0, 200) }
+                console.log(`${label}: unavailable (${String(cause.message).slice(0, 120)})`)
+              }
+            }
+            await probe('responses', '/v1/responses', {
+              model,
+              input: [{ role: 'user', content: [{ type: 'input_text', text: 'ping' }] }],
+              max_output_tokens: 16,
+              stream: false,
+            })
+            await probe('anthropic', '/v1/messages', {
+              model,
+              max_tokens: 16,
+              messages: [{ role: 'user', content: 'ping' }],
+            }, { 'x-api-key': key, 'anthropic-version': '2023-06-01' })
+
+            const codexWireApi = capabilities.responses?.ok === true ? 'responses' : 'chat'
+            appendFileSync(process.env.GITHUB_ENV, `AAID_CODEX_WIRE_API=${codexWireApi}\n`)
+            console.log(`codex wire api: ${codexWireApi}`)
+            if (capabilities.anthropic?.ok !== true) {
+              console.log('::warning title=no-anthropic-endpoint::the gateway has no /v1/messages, so Claude Code cannot be driven in this run')
+            }
             mkdirSync(dirname(reportPath), { recursive: true })
             writeFileSync(reportPath, JSON.stringify({
               ok: true,
@@ -296,6 +331,8 @@ jobs:
               modelsAttempts: models.attempt,
               chatMs: chat.ms,
               chatAttempts: chat.attempt,
+              capabilities,
+              codexWireApi,
               at: new Date().toISOString(),
             }, null, 2) + '\n')
           } catch (cause) {
@@ -472,7 +509,9 @@ jobs:
             --agents "${AAID_VENDOR_AGENTS},echo" \
             --fixture "$AAID_FIXTURE" \
             --gateway "$AAID_GATEWAY_BASE" \
-            --model "$AAID_GATEWAY_MODEL" > "$AAID_REPORT/prepared.json"
+            --model "$AAID_GATEWAY_MODEL" \
+            --codex-home "$CODEX_HOME" \
+            --codex-wire-api "${AAID_CODEX_WIRE_API:-responses}" > "$AAID_REPORT/prepared.json"
           node -e "const p = require('$AAID_REPORT/prepared.json'); console.log('prepared:', p.listen, '| providers:', p.providers.join(', '), '| key present:', p.keyPresent)"
           paseo daemon config set daemon.listen "$AAID_PASEO_LISTEN" --home "$PASEO_HOME"
           paseo daemon config get daemon.listen --home "$PASEO_HOME"
