@@ -232,6 +232,8 @@ export class ExternalSession {
   private subscription: PaseoSubscription | undefined
   /** Settles when the daemon accepted the live subscription; awaited before the first send. */
   private subscriptionReady: Promise<void> = Promise.resolve()
+  /** DSH's cancellation for the step being streamed, so a pending question can follow it. */
+  private stepSignal: AbortSignal | undefined
   private readonly queue = new EventQueue()
   private readonly tools = new Map<string, PendingTool>()
   private readonly permissions = new Map<string, PendingPermission>()
@@ -375,6 +377,7 @@ export class ExternalSession {
       return
     }
     this.activeStep = true
+    this.stepSignal = signal
     let blockIndex = 0
     let openBlock: { index: number; type: 'text' | 'reasoning'; parts: string[] } | undefined
     try {
@@ -474,6 +477,7 @@ export class ExternalSession {
       }
     } finally {
       this.activeStep = false
+      this.stepSignal = undefined
     }
   }
 
@@ -539,16 +543,54 @@ export class ExternalSession {
     this.handle = undefined
   }
 
+  /**
+   * The signal a permission question listens to.
+   *
+   * @returns the session lifetime and the running step, whichever aborts first.
+   */
+  private questionSignal(): AbortSignal {
+    const step = this.stepSignal
+    return step === undefined ? this.signal.signal : AbortSignal.any([this.signal.signal, step])
+  }
+
   /** Interrupt the external turn. */
   private async cancelExternal(reason: string): Promise<void> {
     const agentId = this.binding.paseoAgentId
     if (agentId === undefined) return
+    await this.rejectPendingPermissions(agentId)
     try {
       await this.env.link.cancel(agentId)
       this.env.log.add('info', `aaid: canceled ${agentId}: ${reason}`)
     } catch (error) {
       this.env.log.add('warn', `aaid: cancel failed: ${String(error)}`)
     }
+  }
+
+  /**
+   * Answer every unanswered permission with a denial.
+   *
+   * The agent blocks until each request is answered, so an interrupted turn that
+   * left one open keeps the agent busy and every later message queues behind it —
+   * which reads to the person as "the stop button stopped nothing".
+   *
+   * @param agentId - the agent whose requests are being closed.
+   */
+  private async rejectPendingPermissions(agentId: string): Promise<void> {
+    if (this.permissions.size === 0) return
+    const pending = [...this.permissions.keys()]
+    this.permissions.clear()
+    for (const requestId of pending) {
+      try {
+        await this.env.link.respondToPermission(agentId, requestId, {
+          behavior: 'deny',
+          message: 'The turn was interrupted.',
+          interrupt: true,
+        })
+      } catch (error) {
+        this.env.log.add('debug', `aaid: could not close permission ${requestId}: ${String(error)}`)
+      }
+    }
+    this.env.log.add('info', `aaid: denied ${pending.length} pending permission request(s) after the turn was interrupted`)
   }
 
   /** Fold one live agent event into the queue. */
@@ -748,7 +790,10 @@ export class ExternalSession {
     entry.asked = true
     const agentId = this.binding.paseoAgentId
     if (agentId === undefined) return
-    const response = await this.env.gate.ask(this.sessionId, request, this.signal.signal)
+    // Follow DSH's step cancellation too: a person who stops the turn must not be
+    // left holding a question card the agent is still waiting on, and the daemon
+    // would keep that agent busy until the approval is answered either way.
+    const response = await this.env.gate.ask(this.sessionId, request, this.questionSignal())
     try {
       await this.env.link.respondToPermission(agentId, request.id, response)
       this.permissions.delete(request.id)
