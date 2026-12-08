@@ -97,21 +97,10 @@ jobs:
        github.event.label.name == 'acceptance' &&
        github.event.pull_request.head.repo.full_name == github.repository)
     env:
-      # Every runtime home is isolated under the runner's temp dir, so the run never
-      # reads a developer's ~/.paseo, ~/.codex or ~/.claude and never pollutes them.
-      AAID_TMP: ${{ runner.temp }}/aaid
-      AAID_BIN: ${{ runner.temp }}/aaid/bin
-      AAID_LOGS: ${{ runner.temp }}/aaid/logs
-      AAID_REPORT: ${{ runner.temp }}/aaid/report
-      DSH_HOME: ${{ runner.temp }}/aaid/dsh
-      PASEO_HOME: ${{ runner.temp }}/aaid/paseo
-      CODEX_HOME: ${{ runner.temp }}/aaid/agents/codex
-      CLAUDE_CONFIG_DIR: ${{ runner.temp }}/aaid/agents/claude
-      XDG_CONFIG_HOME: ${{ runner.temp }}/aaid/agents/xdg
+      # Paths under the runner's own temp dir are computed in the first step and
+      # exported through $GITHUB_ENV: the `runner` context does not exist at job-env
+      # level, and a fixed path would collide between concurrent jobs.
       AAID_SHOTS: ${{ github.workspace }}/docs/acceptance/images
-      # The directory the external agents actually run in. It holds one README so a
-      # model has something to look at that is not this repository's source.
-      AAID_WORKSPACE: ${{ runner.temp }}/aaid/workspace
       # The echo fixture is a matrix agent like the others; this input only decides
       # which vendor CLIs are installed and which providers get credentials.
       AAID_VENDOR_AGENTS: ${{ inputs.agents || 'codex,claude' }}
@@ -120,10 +109,26 @@ jobs:
       - name: Prepare isolated homes
         run: |
           set -euo pipefail
+          # Every runtime home is isolated under the runner's temp dir, so the run never
+          # reads a developer's ~/.paseo, ~/.codex or ~/.claude and never pollutes them.
+          AAID_TMP="$RUNNER_TEMP/aaid"
           rm -rf "${AAID_TMP:?}"
-          mkdir -p "$DSH_HOME" "$PASEO_HOME" "$CODEX_HOME" "$CLAUDE_CONFIG_DIR" "$XDG_CONFIG_HOME" \
-                   "$AAID_BIN" "$AAID_LOGS" "$AAID_REPORT" "$AAID_SHOTS"
-          echo "AAID_RUN_ID=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
+          mkdir -p "$AAID_TMP/dsh" "$AAID_TMP/paseo" "$AAID_TMP/agents/codex" \
+                   "$AAID_TMP/agents/claude" "$AAID_TMP/agents/xdg" "$AAID_TMP/bin" \
+                   "$AAID_TMP/logs" "$AAID_TMP/report" "$AAID_TMP/workspace" "$AAID_SHOTS"
+          {
+            echo "AAID_TMP=$AAID_TMP"
+            echo "AAID_BIN=$AAID_TMP/bin"
+            echo "AAID_LOGS=$AAID_TMP/logs"
+            echo "AAID_REPORT=$AAID_TMP/report"
+            echo "AAID_WORKSPACE=$AAID_TMP/workspace"
+            echo "DSH_HOME=$AAID_TMP/dsh"
+            echo "PASEO_HOME=$AAID_TMP/paseo"
+            echo "CODEX_HOME=$AAID_TMP/agents/codex"
+            echo "CLAUDE_CONFIG_DIR=$AAID_TMP/agents/claude"
+            echo "XDG_CONFIG_HOME=$AAID_TMP/agents/xdg"
+            echo "AAID_RUN_ID=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          } >> "$GITHUB_ENV"
 
       - name: Checkout
         uses: actions/checkout@v4

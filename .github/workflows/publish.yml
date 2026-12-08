@@ -47,9 +47,10 @@ jobs:
     name: verify → publish → release
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      AAID_TARBALL_DIR: ${{ runner.temp }}/aaid-publish
     steps:
+      - name: Use a scratch directory outside the checkout
+        run: echo "AAID_TARBALL_DIR=$RUNNER_TEMP/aaid-publish" >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
