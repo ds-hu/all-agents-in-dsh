@@ -11,6 +11,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Config } from '../lib/host/config.js'
 
@@ -58,7 +59,7 @@ test('the schema is the deployment layer, not the user layer, for automation', (
   // the two fields it must set are readable from the process environment. The
   // schema captured the values at import time; this asserts the contract the
   // workflow relies on rather than re-reading its own environment.
-  const source = require('node:fs').readFileSync(new URL('../src/host/config.ts', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/host/config.ts', import.meta.url), 'utf8')
   assert.match(source, /AAID_PASEO_URL/)
   assert.match(source, /AAID_ENABLED_AGENTS/)
   assert.match(source, /process\.env\[ENV_ENABLED_AGENTS\]/)

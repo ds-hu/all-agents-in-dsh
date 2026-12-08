@@ -67,11 +67,17 @@ async function withAgent(body, env = {}) {
     }, 5_000).unref()
   })
 
-  const stop = () => new Promise((resolve) => {
-    child.once('exit', resolve)
-    child.stdin.end()
-    setTimeout(() => child.kill('SIGKILL'), 2_000).unref()
-  })
+  let stopped = false
+  const stop = () => {
+    if (stopped) return Promise.resolve()
+    stopped = true
+    return new Promise((resolve) => {
+      child.once('exit', resolve)
+      child.stdin.end()
+      // The child may already be gone or never answer; never keep the runner alive.
+      setTimeout(() => child.kill('SIGKILL'), 2_000).unref()
+    })
+  }
 
   try {
     await body({ request, notifications, stop })
@@ -107,7 +113,6 @@ test('a plain prompt streams one assistant chunk and ends the turn', async () =>
     // No tool call unless the prompt asks for one: that is what makes the shell
     // assertion in the acceptance run meaningful.
     assert.equal(notifications.filter(entry => entry.update.sessionUpdate === 'tool_call').length, 0)
-    await stop()
   })
 })
 
