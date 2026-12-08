@@ -1020,8 +1020,10 @@ export class TurnRegistry {
       external = await this.prepare(sessionId, options, agentKind)
     } catch (error) {
       const message = `could not open the external agent: ${describe(error)}`
-      this.env.log.add('warn', `aaid: ${message}`)
-      if (this.env.settings().showNotices) this.env.sink.publishNotice(sessionId, 'error', 'connection', message)
+      // Mark the Session itself, not only the chat: the badge and the connection
+      // pill are projections of this state, and an unreachable daemon is exactly
+      // when a person needs to see them.
+      this.sessions.get(sessionId)?.failWith(message, 'connection')
       yield finishWith({ kind: 'error', failure: { message, code: 'AAID_AGENT_OPEN_FAILED' } })
       return
     }
@@ -1046,9 +1048,13 @@ export class TurnRegistry {
     }
     const session = new ExternalSession(sessionId, { ...binding, provider, agentKind, model }, this.env)
     this.sessions.set(sessionId, session)
+    // Publish the binding before the agent exists. The human already chose this
+    // agent and model, so the Session's identity is a fact even when the daemon is
+    // unreachable: without it the badge, the connection pill and the error row have
+    // nothing to attach to, and an outage would look like an ordinary empty chat.
+    this.env.sink.publishBinding(sessionId, previous === undefined ? 'opened' : 'changed', session.binding)
     const handle = await this.openAgent(session, { provider, agentKind, model, reasoningEffort: options.reasoningEffort })
     session.attach(handle)
-    this.env.sink.publishBinding(sessionId, previous === undefined ? 'opened' : 'changed', session.binding)
     return session
   }
 
