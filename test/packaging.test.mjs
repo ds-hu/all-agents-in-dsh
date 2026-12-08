@@ -114,7 +114,9 @@ test('the preset patch declares the AAID preset and its tool plane', async () =>
   // A preset row name resolves against the profile's installed packages, never
   // against this patch file, so the tool plane must be an exported subpath.
   for (const name of names) {
-    if (name.startsWith('all-agents-in-dsh')) assert.ok(name in (manifest.exports ?? {}), name)
+    if (!name.startsWith('all-agents-in-dsh')) continue
+    const subpath = `.${name.slice('all-agents-in-dsh'.length)}`
+    assert.ok(subpath in (manifest.exports ?? {}), `${name} needs export ${subpath}`)
   }
 })
 
@@ -124,8 +126,11 @@ test('the preset deliberately ships no tool rows of its own', async () => {
   // would add a second, competing executor to the same scope.
   const names = patchRows(patch).map(row => row.name)
   for (const name of names) assert.doesNotMatch(name, /(^|\/)tool-/)
-  assert.doesNotMatch(patch, /dsh-tool-/)
-  assert.doesNotMatch(patch, /agent-instructions|compaction-basic|command-compact|plan-mode/)
+  // Comments are allowed to name the absent rows (that is the rationale); the
+  // declarative part of the file is what must not contain them.
+  const declarative = patch.split('\n').map(line => line.replace(/#.*$/, '')).join('\n')
+  assert.doesNotMatch(declarative, /dsh-tool-/)
+  assert.doesNotMatch(declarative, /agent-instructions|compaction-basic|command-compact|plan-mode/)
 })
 
 test('the client bundle metadata matches the shipped artifact', () => {
@@ -135,7 +140,9 @@ test('the client bundle metadata matches the shipped artifact', () => {
   assert.ok(Array.isArray(client.inject))
   assert.ok(client.inject.length > 0)
   // The runtime dependency of a client plugin is the file the Loader loads.
-  assert.ok(String(manifest.exports['./client']).includes('lib/client'))
+  const clientExport = manifest.exports['./client']
+  const clientTarget = typeof clientExport === 'string' ? clientExport : clientExport.default
+  assert.ok(String(clientTarget).includes('lib/client'), String(clientTarget))
 })
 
 test('the locale documents point at detail pages that are shipped', async () => {

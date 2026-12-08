@@ -84,11 +84,11 @@ export default class AaidHost extends Service {
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'aaid')
     this.link = new PaseoLink(() => ({
-      daemonUrl: this.config.daemonUrl,
+      daemonUrl: this.config.daemonUrl.get(),
       paseoHome: this.config.paseoHome,
       passwordEnv: this.config.daemonPasswordEnv,
     }), this.log)
-    this.catalog = new AgentCatalog(this.link, this.log, () => this.config.enabledAgents)
+    this.catalog = new AgentCatalog(this.link, this.log, () => this.config.enabledAgents.get())
     this.sink = new SessionSink(
       { version: 1, catalog: {}, bindings: {} },
       this.log,

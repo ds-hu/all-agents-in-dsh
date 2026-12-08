@@ -15,14 +15,18 @@
  */
 
 import z from '@deepseek-ai/schemastery'
+import type { Volatile } from '@deepseek-ai/cosmokit'
 
 /** Deployment configuration of one AAID bundle installation. */
 export interface Config {
   /**
    * Paseo daemon address: `host:port`, a full `ws://` URL, or a Unix socket
    * path. The default matches Paseo's own daemon.
+   *
+   * Volatile: the settings page writes it and the Host reconnects without
+   * remounting the row, so it is read through `get()`.
    */
-  daemonUrl: string
+  daemonUrl: Volatile<string>
   /**
    * Environment variable holding the daemon password. Empty means "no
    * password"; a local daemon authenticates with its own credential file
@@ -38,8 +42,11 @@ export interface Config {
    * External agent kinds this installation offers, by Paseo provider id
    * (`codex`, `claude`, `opencode`, `pi`, `omp`, `copilot`, `muse`, …).
    * Empty offers every provider the daemon reports as ready.
+   *
+   * Volatile: this is the one switch the plugin's settings page edits, and it
+   * must take effect for the next session without a restart.
    */
-  enabledAgents: string[]
+  enabledAgents: Volatile<string[]>
   /**
    * Default Paseo mode per agent kind, used when a Session starts a new
    * external agent. A Session's live mode wins after that.

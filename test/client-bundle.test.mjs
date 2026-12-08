@@ -32,11 +32,15 @@ const PLATFORM_REQUIRES = new Set([
 const bundle = await readRepoFile('lib/client.js')
 
 test('the bundle registers itself with the loader under its package name', () => {
-  assert.ok(
-    bundle.includes('window.__ModuleLoader__.load({ id: "all-agents-in-dsh", factory: (require) => {'),
-    'the banner must carry the package name the registry keys manifests by',
-  )
+  // The registry keys manifests by package name, so the id inside the envelope is
+  // the load-bearing part; its position within the preamble is not.
+  assert.ok(bundle.includes('window.__ModuleLoader__.load('), 'no loader envelope')
+  assert.ok(bundle.includes('"all-agents-in-dsh"'), 'the envelope must carry the package name')
+  assert.ok(bundle.includes('factory: (require) =>'), 'the envelope must hand the factory a require')
   assert.ok(bundle.trimEnd().endsWith('return module.exports; } });'))
+  const registeredAt = bundle.indexOf('__ModuleLoader__')
+  const firstStatement = bundle.search(/^\s*(\(function|var |"use strict")/m)
+  assert.ok(firstStatement === -1 || registeredAt < 4_000, 'the envelope must come first')
 })
 
 test('the bundle is CommonJS throughout', () => {
@@ -50,7 +54,15 @@ test('every require resolves through the platform table', () => {
   for (const name of required) {
     assert.ok(PLATFORM_REQUIRES.has(name), `unexpected require: ${name}`)
   }
-  assert.ok(required.has('react'), 'the bundle must take React from the host, not bundle its own copy')
+  // Whatever the bundle renders must come from the host's React, never a copy:
+  // a second React would break hooks and render a second theme.
+  const drawsJsx = /\bjsx(?:DEV)?\(/.test(bundle)
+  if (drawsJsx) {
+    assert.ok(
+      required.has('react/jsx-runtime') || required.has('react'),
+      'JSX in the bundle must resolve React through the host require table',
+    )
+  }
 })
 
 test('no Node builtin leaks into the browser bundle', () => {

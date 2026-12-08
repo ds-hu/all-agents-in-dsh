@@ -4,6 +4,7 @@
   "description": "All agents in DSH: chat with Codex, Claude Code, Antigravity, Cursor and other coding agents inside the DeepSeek Harness native Web UI. A host plugin connects to a Paseo daemon, an LLM adapter turns each external agent into a DSH model route, and the AAID agent preset mounts the matching tool plane so the native chat renders the agent's own turns.",
   "type": "module",
   "main": "lib/index.js",
+  "icon": "icon.svg",
   "exports": {
     ".": {
       "types": "./lib/types/index.d.ts",
@@ -63,6 +64,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cosmokit": "^1.9.0",
     "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
     "@deepseek-ai/dsh-agent-loop": "0.2.2-rc.5",
     "@deepseek-ai/dsh-agent-preset": "0.2.2-rc.5",

@@ -16,10 +16,11 @@ import { Config } from '../lib/host/config.js'
 
 test('an empty configuration resolves to the documented defaults', () => {
   const config = Config({})
-  assert.equal(config.daemonUrl, '127.0.0.1:6767')
+  // Volatile fields resolve to an accessor the settings page can rewrite live.
+  assert.equal(config.daemonUrl.get(), '127.0.0.1:6767')
   assert.equal(config.daemonPasswordEnv, 'PASEO_PASSWORD')
   assert.equal(config.paseoHome, '')
-  assert.deepEqual(config.enabledAgents, [])
+  assert.deepEqual(config.enabledAgents.get(), [])
   assert.deepEqual(config.defaultModes, {})
   assert.equal(config.connectOnStart, true)
   assert.equal(config.turnIdleTimeoutMs, 15 * 60 * 1_000)
@@ -35,8 +36,8 @@ test('deployment values pass through validation', () => {
     defaultModes: { codex: 'plan' },
     connectOnStart: false,
   })
-  assert.equal(config.daemonUrl, 'ws://127.0.0.1:6867')
-  assert.deepEqual(config.enabledAgents, ['codex', 'claude'])
+  assert.equal(config.daemonUrl.get(), 'ws://127.0.0.1:6867')
+  assert.deepEqual(config.enabledAgents.get(), ['codex', 'claude'])
   assert.equal(config.defaultModes['codex'], 'plan')
   assert.equal(config.connectOnStart, false)
 })
