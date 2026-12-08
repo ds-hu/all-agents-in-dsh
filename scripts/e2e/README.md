@@ -32,9 +32,9 @@ that need a concrete bound agent (they use the matrix's `witnessAgent`, `codex`)
 | --- | --- | --- | --- |
 | `agent.select` | `agent.select--<agent>.png` | yes (×3) | the native composer picker offers this agent's route (`aaid-<provider>`) and the chosen model row is `aria-checked`; the header badge names the same agent+model |
 | `agent.stream` | `agent.stream--<agent>.png` | yes (×3) | one external turn: user row → streamed assistant text containing the matrix marker → badge `running` → `idle` |
-| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: a plan row (`data-aad-plan`) and at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`). When the sandbox makes the agent ask to run its command outside the sandbox, the driver answers the resulting question card with Allow (preferring a one-shot grant) and records `meta.approvals: 1` |
+| `agent.tools` | `agent.tools--<agent>.png` | yes (×3) | the external tool plane: a plan row (`data-aad-plan`) and at least one completed tool card (`data-aad-tool` + `data-aad-tool-status=completed`). Codex runs `workspace-write`, so `uname` needs no escalation and this shot should not contain a card; if an agent still raises one, the driver answers it with Allow (preferring a one-shot grant) and records `meta.approvals: 1` — the answer is a safety net, not the expected path |
 | `agent.permission` | `agent.permission--<agent>.png` | yes (×3) | a **pending** decision card is captured, then denied: the card resolves, the badge returns to `idle`; for echo also `permission: denied` and a `failed` tool card. Codex runs `workspace-write` + `on-request` (a read-only sandbox cannot even run `uname` in this runner, and a plain in-workspace write is refused without asking) and its prompt asks for a write *outside* the workspace, which is what codex escalates; Claude Code's default permission mode already asks |
-| `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: partial text is retained, badge returns to `idle`, stop marker is supplementary |
+| `agent.interrupt` | `agent.interrupt--<agent>.png` | yes (×3) | a long answer is stopped mid-stream: the driver first waits (≤45 s) for the assistant row to show one non-empty streamed delta, then clicks stop; partial text is retained, badge returns to `idle`, stop marker is supplementary |
 | `agent.error` | `agent.error--<agent>.png` | yes (×3) | daemon unreachable → plugin notice `[data-aad-notice][data-aad-notice-level="error"]` + badge `error`; native turn-error row supplementary; composer still usable |
 | `settings.enable-agent` | `settings.enable-agent--all.png` | yes | the bundle's own `plugins.bundle.config` page inside DSH's Plugins panel: `[data-aad-settings]`, `[data-aad-connection]`, per-agent rows/toggles |
 | `session.header-agent` | `session.header-agent--codex.png` | yes | the header badge (inside `conversation.session.header`) names the driving agent and model |
@@ -391,11 +391,12 @@ DSH `0.2.2-rc.5` (`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@de
 | --- | --- | --- |
 | first-run dialogs | click `Continue`/`Later`/`Configure later`… then `Escape` if `#root[inert]` | settings-models onboarding dialog; precedent `ref/dsh-ntr/tests/e2e/real-dsh.mjs` |
 | new session | `button` with accessible name `新建会话` / `New session` | `dsh-client-ui-sidebar/src/client/SidebarRoot.tsx:367,386` + `locales.ts:8` |
-| workspace | hero `选择工作区` → dialog `编辑路径` input → Enter → `打开` | `dsh-client-ui-conversation/src/client/skeleton/EmptyHero.tsx:50`; `dsh-client-ui-directory-picker-browse/src/client/index.ts:47-48`, `DirectoryBrowser.tsx:848,1002` |
+| workspace | hero `选择工作区` chip / inert composer → the picker **popover** (`role="menu"`): click the row titled after the run workspace's basename (already-checked row is accepted; a missing row goes through `添加工作区…`), which opens the directory dialog (`编辑路径` input → Enter → `打开`) only while no Workspace is registered | `dsh-client-ui-conversation/src/client/skeleton/EmptyHero.tsx:43-63`, `InputBar.tsx:458-497`; `dsh-client-ui-workspace/src/client/WorkspacePicker.tsx` (`WorkspacePickFlow`: `Menu` + `menu.addWorkspace`, `selectedId`), `locales.ts:40,48`; `dsh-client-ui-directory-picker-browse/src/client/index.ts:47-48`, `DirectoryBrowser.tsx:848,1002` |
 | agent preset | `[data-slot="conversation.hero.agentPreset"] button[aria-haspopup="menu"]` → item text `AAID 模式` | preset chip seat; `presets/aaid.patch.yml` (`id: aaid`, `name: AAID 模式`) |
 | agent+model | `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` → `[role="menuitem"]` cell `模型` → `button[role="menuitemradio"]` whose label span has `data-provider-id="aaid-<kind>"` | `dsh-client-ui-model-selection/src/client/index.ts:172`, `ModelSelect.tsx:588-620`, `locales.ts:23` |
 | send | `[data-composer-card] [contenteditable="true"]` then button `发送消息` | `InputBar.tsx:462,389-394`, `locales.ts:29` |
 | stop | button `停止生成` | `InputBar.tsx:551-567`, `locales.ts:28` |
+| streamed delta | assistant markdown root `[data-streaming]` under the chat flow: poll it and wait for non-empty text before stopping | `dsh-client-ui-chat/src/client/chat/AssistantMarkdown.tsx:149` |
 | badge | `[data-aad-badge]` + `data-aad-agent|model|status`; SSE-driven | `src/client/session-badge.tsx` (plugin), `src/host/service.ts` status projection |
 | plan/tool | `[data-aad-plan]`, `[data-aad-tool="…"][data-aad-tool-status="…"]` | `src/client/plan-row.tsx:70`, `src/client/tool-views.tsx:698` |
 | decision card | parent `[data-slot="conversation.approval.card"]`, body `[data-approval-key]`, **child** detail `[data-slot="conversation.approval.detail"]`; fallback `[data-question-key]` (user-question flow) | `dsh-client-ui-approval/src/client/contract/slots.ts:37-51`, `ApprovalCard.tsx:54`; `QuestionComposer.tsx:464` |
@@ -405,15 +406,18 @@ DSH `0.2.2-rc.5` (`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@de
 | stopped | `已停止` / `Stopped` (process node) or `任务已停止` / `Task stopped` (interrupted turn) | `dsh-client-ui-chat/src/client/chat/TurnProcessNodeView.tsx:27`, `locale.ts:172,184,386,398` |
 | Plugins page | sidebar nav `button[aria-label="插件"]` → `[data-plugin-panel]` → card `[data-plugin-package=…]` → opener `查看 <name>` → `[data-plugin-detail]` → `section[data-plugin-config]` | `dsh-client-ui-plugin-manager/src/client/index.ts:167-172`, `PluginManagerPage.tsx:570-600,821-825` |
 | bundle config slot | `[data-slot="plugins.bundle.config"]`, keyed by package name | `slot-contract.ts:135-159`, `PluginManagerPage.tsx:821-823` |
-| sidebar rows | `[data-row-key="session:<id>"]`; agent mark is in `sidebar.session.row.leading` | `dsh-client-ui-workspace/src/client/rows/Rows.tsx:657,711` |
+| sidebar rows | `[data-row-key="session:<id>"]`; agent mark is in `sidebar.session.row.leading`; on failure every row's `data-aad-agent/model/status` is dumped into the error | `dsh-client-ui-workspace/src/client/rows/Rows.tsx:657,711` |
 
 ### Selectors that could **not** be verified locally
 
 These are inferred from usage, not from rendered DOM (the primitives/slots
 packages ship only as build-time bundles):
 
-* The exact role of the agent-preset menu items (`menuitem` vs `menuitemradio`) —
-  the driver accepts `menuitem`, `menuitemradio` and `option`.
+* The exact role of the menu items shared by the agent-preset, model and
+  workspace pickers (`menuitem` vs `menuitemradio`) — the driver accepts
+  `menuitem`, `menuitemradio` and `option`, falls back to `button` inside the
+  open workspace menu, and reads the checked state from
+  `aria-checked`/`aria-selected`/`data-state`.
 * The onboarding dialog's exact button set; the driver only clicks known dismissal
   labels and falls back to `Escape`.
 * Whether `conversation.approval.card` actually renders for AAID permissions in a
@@ -425,14 +429,14 @@ packages ship only as build-time bundles):
   question instead of the run hanging. A question card here is a Host/docs
   mismatch to reconcile, not a driver failure. No `data-aad-approval` hook exists
   by design.
-* Codex under the CI sandbox **does** ask for approval: its sandboxed `uname -s`
-  fails with the loopback permission error and it asks to run the command outside
-  the sandbox (observed in run 48145327363). The request reaches DSH as the generic
-  question card with the Host's synthesized `Allow`/`Deny`, which is why
-  `agent.tools` answers it and records `meta.approvals: 1`. Whether a workspace
-  *write outside the workspace* asks under `sandbox_mode: workspace-write` + `approval_policy: on-request`
-  still needs the `agent.permission` shot on a codex turn to confirm; Paseo exposes
-  both provider options
+* Codex now runs `sandbox_mode: workspace-write` + `approval_policy: on-request`
+  (run 48145327363 showed the earlier read-only sandbox failing `uname` with a
+  loopback permission error, which raised an approval and then failed the command).
+  `agent.tools` therefore expects **no** card on the codex shot; the Allow answer
+  stays as a safety net (`meta.approvals` records whether it was needed). The
+  codex `permissionPrompt` writes *outside* the workspace, which is the escalation
+  Codex genuinely requests, so `agent.permission` should now capture a real pending
+  card. Paseo exposes both provider options
   (`ref/paseo/packages/server/src/server/agent/providers/codex/options.ts:43-44`).
 * The sidebar mark is mounted **only while the row's primary state is idle**
   (running/unread rows show the native state dot instead), so the driver visits
@@ -453,6 +457,8 @@ packages ship only as build-time bundles):
 | `… ; turn failed: <notice>` | the turn behind this shot failed on the page; the notice is the vendor/Host reason (e.g. a 401), the badge status is in `meta.turn` | read `turn.notice` in the meta; the capability failed on its own turn, and the driver stopped/cleared the page so the next capability still starts from idle |
 | `question card: no allow option to choose (options: …)` | the decision card offered no label the driver reads as Allow | compare the listed labels with `TEXT.allow` in `selectors.mjs`; the Host synthesizes `Allow`/`Deny` for Paseo providers without actions |
 | `turn-still-running: …` | the badge stayed `running` even after the pending card was cleared and stop was clicked | the failure PNG shows what the page still shows; check `paseo.log` for an agent that never honours interrupts, and `meta.turn.notice` for its reason |
-| `agent preset: … after two attempts` / `the workspace picker did not open … twice` | a menu or modal survived the setup cleanup, or the trigger never matched | the error carries `open menus=N`; the failure PNG shows the surviving surface, and an open menu there is a selector/overlay bug to fix rather than retry |
+| `agent preset: … after two attempts` / `neither the workspace popover nor the directory dialog opened … twice` | a menu or modal survived the setup cleanup, or the trigger never matched | the error carries `open menus=N`; the failure PNG shows the surviving surface, and an open menu there is a selector/overlay bug to fix rather than retry |
+| `nothing appeared within 45s …` for `agent.interrupt` | the assistant never streamed a visible delta, so stopping would not prove the interrupted state | read the badge/stop state in the error; a slow gateway or an agent that answers only after the prompt is normal — raise `AAID_TURN_SETTLE_MS`/`interruptStart` in the matrix, never shorten the wait below the first delta |
+| `the workspace menu listed no row for <path> (items: …)` / `the workspace menu opened but listed nothing` | the picker's rows did not name the run workspace (title/suffix mismatch), or the list was still loading/empty | compare the listed labels with the run path's basename; a one-item menu without `添加工作区…` falls back to that single row, and a menu with `添加工作区…` adopts the path through the directory dialog |
 | `overlay-blocked: <title>; intercepted: <text>` | a modal survived Escape + mask click + close, and the driver aborted the capability instead of letting a click time out | the failure PNG shows the modal; fix the profile/config that opens it, or extend `overlays.mjs` for its close path |
 | `no AAID_ACCEPTANCE_RESULT line` | the driver crashed before the summary | the tail of the log has the redacted stack; the index may still hold earlier entries |

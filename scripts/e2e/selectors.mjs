@@ -111,6 +111,12 @@ export const P1 = {
   conversationView: '[data-slot="conversation.view"]',
   /** The message flow that every chat assertion scopes to. */
   chatFlow: '[data-slot="conversation.chat.flow"]',
+  /**
+   * Assistant markdown root while its turn streams (`AssistantMarkdown.tsx:149`,
+   * `data-streaming={streaming || undefined}`). The element mounts as soon as the
+   * assistant row exists; the text inside is the streamed delta.
+   */
+  assistantStream: '[data-streaming]',
   /** Native model picker seat (`ModelSelect` registers this slot). */
   inputModel: '[data-slot="conversation.input.model"]',
   /** Session header. */
@@ -159,6 +165,8 @@ export const P2 = {
   modelOption: '[role="menuitemradio"]',
   /** Portaled menu surface. */
   menuSurface: '[role="menu"]',
+  /** Generic menu row (the primitives' Menu uses menuitem; pickers use menuitemradio/option). */
+  menuItem: '[role="menuitem"], [role="menuitemradio"], [role="option"]',
   /** Sidebar panel entry (Plugins, Terminal, ...), localized aria-label. */
   panelEntry: 'nav button[aria-label]',
 }
@@ -177,6 +185,7 @@ export const P2 = {
  * @property {readonly string[]} reject - approval card / question option that refuses.
  * @property {readonly string[]} skip - question card skip button (answers "no decision").
  * @property {readonly string[]} dismissQuestions - question card close control.
+ * @property {readonly string[]} addWorkspace - workspace picker's add entry.
  * @property {readonly string[]} settings - settings trigger label.
  * @property {readonly string[]} pluginsPanel - sidebar Plugins entry.
  * @property {readonly string[]} backToPlugins - detail-view back control.
@@ -201,6 +210,7 @@ export const LABELS = /** @type {const} */ ({
     reject: ['拒绝', '不允许'],
     skip: ['跳过'],
     dismissQuestions: ['放弃整组问题', '收起问题面板', '取消'],
+    addWorkspace: ['添加工作区…', '添加工作区'],
     settings: ['设置'],
     pluginsPanel: ['插件'],
     backToPlugins: ['返回插件'],
@@ -222,6 +232,7 @@ export const LABELS = /** @type {const} */ ({
     reject: ['Reject', 'Deny'],
     skip: ['Skip'],
     dismissQuestions: ['Dismiss all questions', 'Close the panel', 'Cancel'],
+    addWorkspace: ['Add workspace…', 'Add workspace'],
     settings: ['Settings'],
     pluginsPanel: ['Plugins'],
     backToPlugins: ['Back to plugins'],
@@ -269,6 +280,7 @@ export const TEXT = /** @type {const} */ ({
   reject: [...LABELS.zh.reject, ...LABELS.en.reject],
   skip: [...LABELS.zh.skip, ...LABELS.en.skip],
   dismissQuestions: [...LABELS.zh.dismissQuestions, ...LABELS.en.dismissQuestions],
+  addWorkspace: [...LABELS.zh.addWorkspace, ...LABELS.en.addWorkspace],
   settings: [...LABELS.zh.settings, ...LABELS.en.settings],
   pluginsPanel: [...LABELS.zh.pluginsPanel, ...LABELS.en.pluginsPanel],
   backToPlugins: [...LABELS.zh.backToPlugins, ...LABELS.en.backToPlugins],
@@ -304,6 +316,13 @@ export const NOTES = {
     + 'finding, not a selector bug. Policy per capability: `agent.tools` answers this card with the allow '
     + 'option (a sandboxed agent asking to run its command is the bridge working, and the completed tool card '
     + 'is the proof); `agent.permission` denies it because CI must never write with a granted permission.',
+  workspace:
+    'The workspace chooser is a popover, not a dialog: EmptyHero.tsx:43-63 renders the chip as a button '
+    + 'with aria-label hero.chooseWorkspace, InputBar.tsx:458-497 makes the inert composer carry the same '
+    + 'label, and WorkspacePicker.tsx WorkspacePickFlow opens a Menu (role="menu") of the registered '
+    + 'Workspaces plus menu.addWorkspace (添加工作区…). The driver clicks the row whose text/title names the '
+    + 'run workspace basename and accepts a checked row. The directory dialog (编辑路径 → 打开) is only the '
+    + 'add path, reached directly while no Workspace is registered.',
   modelRows:
     'Model rows carry data-provider-id / data-model-id on the label span, and the selected row has '
     + 'aria-checked="true" — these are DSH-owned attributes, used only as P1 assertions, never as the P0 contract.',

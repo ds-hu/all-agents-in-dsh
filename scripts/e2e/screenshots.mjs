@@ -44,6 +44,17 @@
  *   `meta.approvals`), then the turn is stopped and the badge bounded at 20 s.
  *   A setup step that finds an open menu closes it, asserts `open menus=0`, and
  *   re-opens its trigger once before failing.
+ * - The workspace chooser is the composer's popover (`WorkspacePicker.tsx`), not a
+ *   directory dialog: the driver opens it and clicks the registered row for this
+ *   run's directory (a missing row goes through `添加工作区…`), then waits for the
+ *   composer to accept input. The directory dialog is only the no-workspace /
+ *   add path.
+ * - `agent.interrupt` stops only after the assistant row shows a non-empty
+ *   streamed delta (bounded at 45 s); if nothing streams, that is the failure
+ *   reason instead of an "expected false" assertion. `dashboard.sidebar-agent`
+ *   dumps every session row's agent-mark attributes when fewer than two distinct
+ *   marks exist, so the failure says whether the Host projected none or two rows
+ *   collapsed onto one agent.
  * - Two skip classes are exempt from failing the run because they are environment
  *   preconditions declared in the matrix, not driver failures: `agent.error` when
  *   the daemon is still reachable (a separate daemon-down invocation captures it;
@@ -327,6 +338,14 @@ const TURN_STOP_RECOVERY_MS = 20_000
 
 /** How long a cleanup may wait for a denied question card to leave the DOM. */
 const CARD_DISMISS_MS = 15_000
+
+/**
+ * Bound on waiting for the first visible streamed delta before an interrupt.
+ *
+ * Stopping before any text is on screen cannot prove "the interrupted turn kept
+ * its partial answer"; it only proves the stop control worked.
+ */
+const INTERRUPT_STREAM_WAIT_MS = 45_000
 
 /**
  * Text of the last plugin error notice, as durable turn-failure evidence.
@@ -722,31 +741,135 @@ async function openApp(browser, run, log) {
  * @param {{warn:(m:string)=>void, info:(m:string)=>void}} log - logger.
  * @returns {Promise<boolean>} whether a workspace was chosen.
  */
-async function ensureWorkspace(page, run, log) {
-  await quiescePage(page, run, 'choosing a workspace')
-  const trigger = page.getByRole('button', { name: exact(TEXT.chooseWorkspace) }).first()
-  if (!(await trigger.isVisible().catch(() => false))) return false
-  // A menu left open by the previous attempt swallows this click; clear it and
-  // prove it is gone before spending the picker timeout on a click that cannot land.
-  await requireNoOpenMenus(page, 'choosing a workspace')
-  const dialog = page.locator('[role="dialog"]').last()
-  let opened = false
-  for (let attempt = 0; attempt < 2 && !opened; attempt += 1) {
-    if (attempt > 0) {
-      log.warn('the workspace picker did not open; closing menus and clicking 选择工作区 once more')
-      await closeAllMenus(page)
+/** Basename of a POSIX/Windows path, matching `workspaceTitleOf` in DSH. */
+function workspaceBasename(path) {
+  const trimmed = path.replace(/[/\\]+$/, '')
+  const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
+  return trimmed.slice(cut + 1)
+}
+
+/**
+ * Locate the workspace picker's trigger.
+ *
+ * DSH publishes two of them (`dsh-client-ui-conversation/src/client/skeleton`):
+ * the hero chip (`EmptyHero.tsx:43-63`), a `button` whose `aria-label` is
+ * `hero.chooseWorkspace`; and the no-session composer (`InputBar.tsx:458-497`),
+ * where the inert DraftEditor carries the same `aria-label` and the card's click
+ * opens the picker (`InputBar.tsx:463`).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<import('playwright').Locator|null>} the visible trigger, or null.
+ */
+async function findWorkspaceTrigger(page) {
+  const chip = page.getByRole('button', { name: exact(TEXT.chooseWorkspace) }).first()
+  if (await chip.isVisible().catch(() => false)) return chip
+  const expected = exact(TEXT.chooseWorkspace)
+  const candidates = page.locator('[data-composer-card] [aria-label]')
+  const count = await candidates.count().catch(() => 0)
+  for (let index = 0; index < count; index += 1) {
+    const candidate = candidates.nth(index)
+    const label = await candidate.getAttribute('aria-label').catch(() => null)
+    if (label === null || !expected.test(label.trim())) continue
+    if (await candidate.isVisible().catch(() => false)) return candidate
+  }
+  return null
+}
+
+/**
+ * Pick the configured workspace out of the open picker menu.
+ *
+ * The picker is `WorkspacePicker.tsx`'s `WorkspacePickFlow`: a `Menu` listing the
+ * registered Workspaces (`workspaceDisplayTitle` + a disambiguating path suffix)
+ * with `添加工作区…` pinned in the footer. The row for the directory this run uses
+ * is matched by its basename (DSH's own `workspaceTitleOf`) or full path title,
+ * and an already-checked row is accepted as success.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings (`workspace`).
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<'picked'|'already'|'add'>} what the picker required.
+ */
+async function pickWorkspaceFromMenu(page, run, log) {
+  const menu = page.locator(`${P2.menuSurface}:visible`).first()
+  let items = null
+  const ready = Date.now() + 15_000
+  while (Date.now() < ready) {
+    const rows = menu.locator(P2.menuItem)
+    if (await rows.count().catch(() => 0) > 0) { items = rows; break }
+    const buttons = menu.locator('button')
+    if (await buttons.count().catch(() => 0) > 0) { items = buttons; break }
+    await sleep(page, 150)
+  }
+  if (items === null) {
+    const text = (await menu.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+    throw new Error(`choosing a workspace: the workspace menu opened but listed nothing`
+      + ` (open menus=${await openMenuCount(page)}${text === '' ? '' : `, text=${text}`})`)
+  }
+  const count = await items.count()
+  const entries = []
+  for (let index = 0; index < count; index += 1) {
+    const element = items.nth(index)
+    entries.push({
+      element,
+      label: (await element.innerText().catch(() => '')).replace(/\s+/g, ' ').trim(),
+      title: await element.getAttribute('title').catch(() => null),
+      checked: (await element.getAttribute('aria-checked').catch(() => null)) === 'true'
+        || (await element.getAttribute('aria-selected').catch(() => null)) === 'true'
+        || (await element.getAttribute('data-state').catch(() => null)) === 'checked',
+    })
+  }
+  const describe = () => entries.map(entry => `${entry.checked ? '✓ ' : ''}${entry.label || '(no text)'}`).join(' | ') || 'none'
+  const isAdd = labelContains(TEXT.addWorkspace)
+  const expected = [...new Set([workspaceBasename(run.workspace), run.workspace])].filter(value => value.length > 0)
+  const workspaces = entries.filter(entry => !isAdd.test(entry.label))
+  let target = workspaces.find(entry => expected.some(value => entry.label.includes(value) || entry.title === value))
+  if (target === undefined) {
+    // No row for this run's directory: adopting it through 添加工作区… is exact,
+    // whereas a lone different row would be a guess. Try adoption first.
+    const addEntry = entries.find(entry => isAdd.test(entry.label))
+    if (addEntry !== undefined) {
+      log.info(`the workspace menu has no row for ${run.workspace}; using 添加工作区…`)
+      await addEntry.element.click()
+      return 'add'
     }
-    await trigger.click({ timeout: 10_000 }).catch(() => undefined)
-    opened = await dialog.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false)
+    if (workspaces.length === 1) {
+      target = workspaces[0]
+      log.warn(`the workspace menu listed one row ("${target.label}"); using it for ${run.workspace}`)
+    }
   }
-  if (!opened) {
-    // Name the state instead of Playwright's bare timeout: a picker that does not
-    // open usually means a menu or a modal swallowed the click.
-    const menus = await openMenuCount(page)
-    const blocked = await describeBlockingOverlay(page).catch(() => null)
-    throw new Error(`choosing a workspace: the workspace picker did not open after clicking 选择工作区 twice`
-      + ` (open menus=${menus}${blocked === null ? '' : `, overlay=${blocked.title || blocked.role}`})`)
+  if (target === undefined) {
+    throw new Error(`choosing a workspace: the workspace menu listed no row for ${run.workspace} (items: ${describe()})`)
   }
+  if (target.checked) {
+    // The picker already reflects this Workspace: accept it instead of re-picking.
+    log.info(`workspace already selected in the picker: ${target.label}`)
+    await page.keyboard.press('Escape').catch(() => undefined)
+    await menu.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => undefined)
+    await closeAllMenus(page)
+    return 'already'
+  }
+  await target.element.click()
+  await menu.waitFor({ state: 'hidden', timeout: 15_000 }).catch(() => undefined)
+  await closeAllMenus(page)
+  return 'picked'
+}
+
+/**
+ * Walk the directory-picker dialog and adopt the run workspace.
+ *
+ * This is the "add workspace" occupant (`dsh-client-ui-directory-picker-browse`):
+ * `编辑路径` input → Enter → `打开`. It is reached directly when no Workspace is
+ * registered yet (the picker consumes the open request as its add action) and
+ * through the menu's `添加工作区…` entry otherwise.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @param {import('playwright').Locator} dialog - the dialog locator.
+ * @returns {Promise<void>} resolves once the dialog adopted the path.
+ */
+async function selectWorkspaceDirectory(page, run, log, dialog) {
+  await dialog.waitFor({ state: 'visible', timeout: 15_000 })
   // Do NOT run dismissFirstRun here: it clicks known "close" labels and would
   // close this very dialog. The picker's own controls are addressed by label.
   const edit = dialog.getByRole('button', { name: exact(TEXT.editPath) }).first()
@@ -772,13 +895,61 @@ async function ensureWorkspace(page, run, log) {
     await sleep(page, 200)
   }
   await dialog.waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined)
-  // A chosen workspace makes the composer editable; wait for that rather than
-  // for the dialog, which can unmount one frame before the session binds.
+  log.info(`workspace directory chosen: ${run.workspace}`)
+}
+
+/**
+ * Give the new session its workspace: pick it from the composer's workspace
+ * popover, or walk the directory dialog when the picker offers only "add".
+ *
+ * The popover is the real surface (`WorkspacePicker.tsx` + `EmptyHero.tsx`
+ * `WorkspaceChip`): it lists the registered Workspaces plus `添加工作区…`; it is
+ * NOT a `role="dialog"`. Waiting for a dialog here made every setup after the
+ * first one fail with `open menus=1` while the picker sat open on screen.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings (workspace, timeouts).
+ * @param {{warn:Function,info:Function}} log - logger.
+ * @returns {Promise<boolean>} whether a workspace was chosen (false when absent).
+ */
+async function ensureWorkspace(page, run, log) {
+  await quiescePage(page, run, 'choosing a workspace')
+  const trigger = await findWorkspaceTrigger(page)
+  if (trigger === null) return false
+  await requireNoOpenMenus(page, 'choosing a workspace')
+  const menu = page.locator(`${P2.menuSurface}:visible`).first()
+  const dialog = page.locator('[role="dialog"]:visible').last()
+  let opened = null
+  for (let attempt = 0; attempt < 2 && opened === null; attempt += 1) {
+    if (attempt > 0) {
+      log.warn('the workspace picker did not open; closing menus and clicking its trigger once more')
+      await closeAllMenus(page)
+    }
+    await trigger.click({ timeout: 10_000 }).catch(() => undefined)
+    const deadline = Date.now() + 15_000
+    while (Date.now() < deadline) {
+      if (await menu.isVisible().catch(() => false)) { opened = 'menu'; break }
+      if (await dialog.isVisible().catch(() => false)) { opened = 'dialog'; break }
+      await sleep(page, 150)
+    }
+  }
+  if (opened === null) {
+    const menus = await openMenuCount(page)
+    const blocked = await describeBlockingOverlay(page).catch(() => null)
+    throw new Error('choosing a workspace: neither the workspace popover nor the directory dialog opened'
+      + ` after clicking the workspace trigger twice (open menus=${menus}`
+      + `${blocked === null ? '' : `, overlay=${blocked.title || blocked.role}`})`)
+  }
+  if (opened === 'menu') {
+    const picked = await pickWorkspaceFromMenu(page, run, log)
+    if (picked === 'add') await selectWorkspaceDirectory(page, run, log, dialog)
+  } else {
+    await selectWorkspaceDirectory(page, run, log, dialog)
+  }
   await waitFor(page, () => Boolean(document.querySelector('[data-composer-card] [contenteditable="true"]')), {
     timeout: 30_000, label: 'the composer to accept input after choosing a workspace',
   })
   await requireNoOpenMenus(page, 'after choosing a workspace')
-  log.info(`workspace chosen: ${run.workspace}`)
   return true
 }
 
@@ -1189,6 +1360,31 @@ async function waitForMarker(page, marker, timeout) {
     await sleep(page, POLL_MS)
   }
   return false
+}
+
+/**
+ * Read the assistant row's streamed text, waiting until at least one non-empty
+ * delta is visible.
+ *
+ * `[data-streaming]` is the assistant markdown root while its turn streams
+ * (`AssistantMarkdown.tsx:149`); its text is what the reader sees arriving. An
+ * empty row means the model has not emitted anything yet, and stopping there
+ * would prove nothing about the interrupted state.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {number} timeout - cap in milliseconds.
+ * @returns {Promise<string|null>} the visible streamed text, or null when none arrived.
+ */
+async function readStreamedAssistantText(page, timeout) {
+  const rows = page.locator(`${P1.chatFlow} ${P1.assistantStream}`)
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    const text = await rows.last().innerText().catch(() => '')
+    const normalized = text.replace(/\s+/g, ' ').trim()
+    if (normalized.length > 0) return normalized
+    await sleep(page, POLL_MS)
+  }
+  return null
 }
 
 /**
@@ -1840,29 +2036,29 @@ async function captureAgentInterrupt(ctx) {
   const { page, run, agent, log } = ctx
   const assertions = []
   await sendPrompt(page, agent.interruptPrompt, run)
-  // Baseline AFTER the prompt row exists: otherwise the user's own text counts as
-  // "growth" and Stop would be clicked before the assistant produced anything.
-  const baseline = (await flowText(page)).length
-  const startDeadline = Date.now() + run.timeoutsMs.interruptStart
-  let streaming = false
-  let partial = ''
-  while (Date.now() < startDeadline) {
-    const badge = await readBadge(page)
-    const stopVisible = await page.getByRole('button', { name: exact(TEXT.stop) }).first().isVisible().catch(() => false)
-    const text = await flowText(page)
-    const grew = text.length > baseline + 20
-    if ((badge?.status === 'running' || stopVisible) && grew) { streaming = true; partial = text; break }
-    if (text.length > baseline + 20) partial = text
-    await sleep(page, POLL_MS)
+  // Do not stop on "the flow grew": the prompt echo and a 20-character threshold
+  // both let the driver click stop before the first delta lands. Wait for the
+  // assistant row's own streamed text (`[data-streaming]`, non-empty), bounded.
+  const streamWait = Math.min(run.timeoutsMs.interruptStart, INTERRUPT_STREAM_WAIT_MS)
+  const partial = await readStreamedAssistantText(page, streamWait)
+  if (partial === null) {
+    const badge = await readBadge(page).catch(() => null)
+    const stopVisible = await page.getByRole('button', { name: exact(TEXT.stop) }).first()
+      .isVisible().catch(() => false)
+    throw new Error(`no streamed assistant text appeared within ${String(Math.round(streamWait / 1000))}s`
+      + ` (badge=${badge?.status ?? 'none'}, stop=${String(stopVisible)})`)
   }
-  assertions.push(assertion('status', 'visible streaming before stop', String(streaming), streaming))
+  assertions.push(assertion('text', 'streamed text before stop', `${String(partial.length)} chars`, true))
   const stopped = await clickStop(page)
   assertions.push(assertion('action', 'stop control clicked', String(stopped), stopped))
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: 60_000 })
   assertions.push(assertion('status', 'badge idle after stop', settlement.status, settlement.settled && settlement.status === 'idle'))
-  const after = await flowText(page)
-  const partialRetained = partial.length > 0 && after.length >= partial.length
-  assertions.push(assertion('text', 'partial text retained', `${partial.length} -> ${after.length}`, partialRetained))
+  const after = (await flowText(page)).replace(/\s+/g, ' ').trim()
+  // The streamed delta must still be on screen after the stop; compare the visible
+  // text, not just lengths (a length check passes even if the answer was replaced).
+  const keptPrefix = partial.slice(0, Math.min(24, partial.length))
+  const partialRetained = partial.length > 0 && (after.includes(partial) || after.includes(keptPrefix))
+  assertions.push(assertion('text', 'partial text retained', `${partial.length} chars kept=${String(partialRetained)}`, partialRetained))
   const stoppedMarker = labelContains(TEXT.stopped).test(after)
   assertions.push(assertion('text', 'stopped marker rendered', String(stoppedMarker), stoppedMarker, false))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
@@ -2148,7 +2344,16 @@ async function captureSidebarAgent(ctx) {
     if (agents.size >= 2) break
     await sleep(page, POLL_MS)
   }
-  assertions.push(assertion('attribute', 'distinct agents in sidebar rows', [...agents].join(',') || 'none', agents.size >= 2))
+  if (agents.size < 2) {
+    // A bare "(expected ...)" assertion leaves the reader guessing whether the
+    // Host projected no mark, the row lost it, or two rows landed on one agent;
+    // the row dump answers that from the same DOM the screenshot shows.
+    const rows = await describeSidebarRows(page)
+    throw new Error(`dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw`
+      + ` ${[...agents].join(',') || 'none'} across ${String(rows.length)} session row(s)`
+      + `; rows=${JSON.stringify(rows)}`)
+  }
+  assertions.push(assertion('attribute', 'distinct agents in sidebar rows', [...agents].join(','), true))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`dashboard.sidebar-agent ok=${assertions.every(entry => entry.ok)}`)
   return { assertions }
@@ -2169,6 +2374,29 @@ async function collectSidebarAgents(page) {
     if (kind !== null && kind.length > 0) kinds.add(kind)
   }
   return kinds
+}
+
+/**
+ * Dump every session row's agent-mark state for a failure message.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<Array<object>>} row keys plus the badge attributes and leading-cell text.
+ */
+async function describeSidebarRows(page) {
+  return page.evaluate(() => Array.from(document.querySelectorAll('[data-row-key^="session:"]')).map(row => {
+    const badge = row.querySelector('[data-aad-badge]')
+    const leading = row.querySelector('[data-slot="sidebar.session.row.leading"]')
+    const shown = badge !== null && badge.getClientRects().length > 0
+    return {
+      rowKey: row.getAttribute('data-row-key'),
+      badgeInDom: badge !== null,
+      badgeShown: shown,
+      agent: badge === null ? null : badge.getAttribute('data-aad-agent'),
+      model: badge === null ? null : badge.getAttribute('data-aad-model'),
+      status: badge === null ? null : badge.getAttribute('data-aad-status'),
+      leadingText: leading === null ? null : (leading.textContent ?? '').trim().slice(0, 60),
+    }
+  })).catch(() => [])
 }
 
 /**
@@ -2244,7 +2472,8 @@ async function ensureSidebarSessions(page, run, matrix, log) {
     // Rows exist, but none carries an agent mark: the sessions that exist were not
     // created against an AAID route, and this capability cannot prove anything.
     throw new Error('dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed'
-      + (failures.length === 0 ? '' : `: ${failures.join(' | ')}`))
+      + (failures.length === 0 ? '' : `: ${failures.join(' | ')}`)
+      + `; rows=${JSON.stringify(await describeSidebarRows(page))}`)
   }
   log.info(`dashboard: ${String(rows)} sidebar rows, ${String(distinct.size)} distinct agent marks (created ${String(created)})`)
   return { rowCount: rows, distinct, created, failures }
