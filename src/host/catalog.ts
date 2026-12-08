@@ -136,38 +136,7 @@ export class AgentCatalog {
     }
   }
 
-  /** Rehydrate cached model views as the provider's own model shape. */
-function cachedModelsOf(kind: string, models: readonly AaidModelView[]): PaseoModelDefinition[] {
-  return models.map(model => ({
-    provider: kind,
-    id: model.id,
-    label: model.name,
-    ...(model.description === undefined ? {} : { description: model.description }),
-    ...(model.legacy === true ? { legacy: true } : {}),
-    ...(model.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: model.contextWindowMaxTokens }),
-    ...(model.thinkingOptions === undefined || model.thinkingOptions.length === 0
-      ? {}
-      : {
-          thinkingOptions: model.thinkingOptions.map(option => ({
-            id: option.id,
-            label: option.name,
-            ...(option.description === undefined ? {} : { description: option.description }),
-          })),
-        }),
-    ...(model.defaultThinkingOptionId === undefined ? {} : { defaultThinkingOptionId: model.defaultThinkingOptionId }),
-  }))
-}
-
-/** Rehydrate cached mode views as the provider's own mode shape. */
-function cachedModesOf(modes: readonly AaidModeView[]): PaseoMode[] {
-  return modes.map(mode => ({
-    id: mode.id,
-    label: mode.label,
-    ...(mode.description === undefined ? {} : { description: mode.description }),
-  }))
-}
-
-/** Render one agent view from a live entry and/or the cache. */
+  /** Render one agent view from a live entry and/or the cache. */
   private viewOf(kind: string, entry: PaseoProviderEntry | undefined): AaidAgentView {
     const resolved = this.agent(kind)
     const cached = this.state.catalog[kind]
@@ -217,6 +186,37 @@ function cachedModesOf(modes: readonly AaidModeView[]): PaseoMode[] {
     this.state = { ...this.state, catalog }
     await writeState(this.state, this.log)
   }
+}
+
+/** Rehydrate cached model views as the provider's own model shape. */
+function cachedModelsOf(kind: string, models: readonly AaidModelView[]): PaseoModelDefinition[] {
+  return models.map(model => ({
+    provider: kind,
+    id: model.id,
+    label: model.name,
+    ...(model.description === undefined ? {} : { description: model.description }),
+    ...(model.legacy === true ? { legacy: true } : {}),
+    ...(model.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: model.contextWindowMaxTokens }),
+    ...(model.thinkingOptions === undefined || model.thinkingOptions.length === 0
+      ? {}
+      : {
+          thinkingOptions: model.thinkingOptions.map(option => ({
+            id: option.id,
+            label: option.name,
+            ...(option.description === undefined ? {} : { description: option.description }),
+          })),
+        }),
+    ...(model.defaultThinkingOptionId === undefined ? {} : { defaultThinkingOptionId: model.defaultThinkingOptionId }),
+  }))
+}
+
+/** Rehydrate cached mode views as the provider's own mode shape. */
+function cachedModesOf(modes: readonly AaidModeView[]): PaseoMode[] {
+  return modes.map(mode => ({
+    id: mode.id,
+    label: mode.label,
+    ...(mode.description === undefined ? {} : { description: mode.description }),
+  }))
 }
 
 /** Map a provider model definition to the browser view. */
