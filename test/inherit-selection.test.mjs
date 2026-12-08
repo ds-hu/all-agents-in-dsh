@@ -124,12 +124,14 @@ test('a route the person already chose is remembered instead of being overridden
       select: async (choice) => { selected.push(choice) },
     }),
   }
-  watchInheritance({ sessions, directories, storage })()
+  const stop = watchInheritance({ sessions, directories, storage })
   await Promise.resolve()
   // Not blank, so nothing is selected; the observed pair is remembered for later.
   assert.deepEqual(selected, [])
   assert.deepEqual(readRemembered(storage), { provider: 'aaid-claude', model: 'opus' })
   assert.equal(typeof listener, 'function')
+  stop()
+  assert.equal(listener, undefined)
 })
 
 test('a Session without a scope is retried on the next list change', async () => {
