@@ -311,10 +311,8 @@ export class ExternalSession {
   async forwardNewUserMessages(messages: readonly RequestMessageLike[]): Promise<boolean> {
     const handle = this.handle
     if (handle === undefined) {
-      this.lastError = 'the external agent is not open yet'
-      this.status = 'error'
-      this.env.sink.sessionChanged(this.sessionId)
-      throw new Error(this.lastError)
+      this.failWith('the external agent is not open yet', 'connection')
+      throw new Error(this.lastError ?? 'the external agent is not open yet')
     }
     const fresh: Array<{ id: string; text: string }> = []
     for (const message of messages) {
@@ -329,9 +327,31 @@ export class ExternalSession {
     this.status = 'running'
     this.lastError = undefined
     this.env.sink.sessionChanged(this.sessionId)
-    await this.env.link.send(handle, fresh.map(entry => entry.text).join('\n\n'))
+    try {
+      await this.env.link.send(handle, fresh.map(entry => entry.text).join('\n\n'))
+    } catch (error) {
+      // The daemon is gone or refused the send. Record why as a notice row: the
+      // person needs to know the message never left, and the text must stay
+      // un-forwarded so the next step retries it.
+      this.failWith(`could not reach the agent: ${describe(error)}`, 'connection')
+      throw error
+    }
     for (const entry of fresh) this.forwarded.add(entry.id)
     return true
+  }
+
+  /**
+   * Record one turn-level failure: session status, error text and a notice row.
+   *
+   * @param message - human-facing reason.
+   * @param kind - which part of the bridge failed.
+   */
+  failWith(message: string, kind: 'connection' | 'agent' = 'agent'): void {
+    this.status = 'error'
+    this.lastError = message
+    this.env.log.add('warn', `aaid: ${message}`)
+    this.env.sink.sessionChanged(this.sessionId)
+    if (this.env.settings().showNotices) this.env.sink.publishNotice(this.sessionId, 'error', kind, message)
   }
 
   /**
@@ -426,9 +446,11 @@ export class ExternalSession {
               yield* closeBlock(openBlock)
               openBlock = undefined
             }
-            this.status = 'error'
-            this.lastError = item.message
-            this.env.sink.sessionChanged(this.sessionId)
+            // The external agent itself failed (a rejected model call, a crashed
+            // CLI, a permission it could not get). The row carries the agent's own
+            // words, which is the only place they survive: the finish chunk's text
+            // is shown once next to the native error row.
+            this.failWith(item.message, 'agent')
             yield finishWith({ kind: 'error', failure: { message: item.message, code: 'AAID_AGENT_FAILED' } })
             return
           }
@@ -786,6 +808,11 @@ function* closeBlock(block: { index: number; type: 'text' | 'reasoning'; parts: 
   }
 }
 
+/** One-line description of an unknown failure. */
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 /** Readable label for a mode id. */
 function modeLabel(modeId: string | null | undefined, modes: readonly { id: string; label: string }[] | undefined): string {
   if (modeId === null || modeId === undefined) return 'default'
@@ -828,7 +855,16 @@ export class TurnRegistry {
       yield finishWith({ kind: 'error', failure: { message: 'AAID sessions must be driven by a Session', code: 'AAID_NO_SESSION' } })
       return
     }
-    const external = await this.prepare(sessionId, options, agentKind)
+    let external: ExternalSession
+    try {
+      external = await this.prepare(sessionId, options, agentKind)
+    } catch (error) {
+      const message = `could not open the external agent: ${describe(error)}`
+      this.env.log.add('warn', `aaid: ${message}`)
+      if (this.env.settings().showNotices) this.env.sink.publishNotice(sessionId, 'error', 'connection', message)
+      yield finishWith({ kind: 'error', failure: { message, code: 'AAID_AGENT_OPEN_FAILED' } })
+      return
+    }
     await external.forwardNewUserMessages(options.messages as readonly RequestMessageLike[])
     yield* external.pump(options.signal, this.env.settings().turnIdleTimeoutMs)
   }
