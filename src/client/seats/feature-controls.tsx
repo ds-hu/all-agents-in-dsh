@@ -19,6 +19,7 @@
 import { useCallback, useState } from 'react'
 import { Menu, StateDot, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AaidFeatureValueView } from '../../shared/control.js'
+import type { InputPhaseHook } from './contracts.js'
 import { SeatGlyph } from './glyphs.js'
 import { useAaidSession } from './hooks.js'
 import type { SeatTranslate } from './locales.js'
@@ -36,6 +37,8 @@ export interface FeatureControlsProps {
   readonly t: SeatTranslate
   /** Shared AAID read model. */
   readonly aaid: AaidClientStore
+  /** Composer input projection (standard kit), read for its submit plane. */
+  readonly useInput: InputPhaseHook
 }
 
 /** One write failure, kept until the next attempt. */
@@ -50,8 +53,12 @@ interface FeatureFailure {
  * @param props - session seat, store and locale seat.
  * @returns the control row, or null when this Session exposes no controls.
  */
-export function FeatureControls({ sessionId, t, aaid }: FeatureControlsProps) {
+export function FeatureControls({ sessionId, t, aaid, useInput }: FeatureControlsProps) {
   const view = useAaidSession(aaid, sessionId)
+  // The left cluster gets no owner `locked`, so the composer's own submit plane
+  // stands in: a switch that wrote while a message was in flight would race the
+  // Host's turn handling for no benefit.
+  const phase = useInput(state => state.phase)
   const [pending, setPending] = useState<string | null>(null)
   const [failure, setFailure] = useState<FeatureFailure | null>(null)
   const [openFeature, setOpenFeature] = useState<string | null>(null)
@@ -81,12 +88,13 @@ export function FeatureControls({ sessionId, t, aaid }: FeatureControlsProps) {
     ).finally(() => { setPending(null) })
   }
 
+  const composerBusy = phase !== 'plain'
   const busy = pending !== null
 
   return (
     <div className="aaid-seat-features" role="group" aria-label={t('feature.section')}>
       {features.map((feature) => {
-        const disabled = busy || pending === feature.id
+        const disabled = composerBusy || busy || pending === feature.id
         if (feature.kind === 'toggle') {
           return (
             <span

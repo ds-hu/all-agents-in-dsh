@@ -40,6 +40,7 @@ import type {
   PaseoUsage,
 } from './paseo/model.js'
 import type { PaseoLink, PaseoSubscription } from './paseo/link.js'
+import type { PaseoPromptAttachments } from './prompt-capture.js'
 import { translateNotification, translatePlan, translateToolCall, type TranslatedToolCall } from './translate.js'
 
 /** How long a step waits for a second parallel tool call before ending on the first. */
@@ -93,7 +94,7 @@ export interface TurnEnvironment {
    * that step carries none. Read synchronously at the send site: the adapter
    * resolved and uploaded them before the step began.
    */
-  readonly outbound?: (sessionId: string) => PaseoSendOptions | undefined
+  readonly outbound?: (sessionId: string) => PaseoPromptAttachments | undefined
 }
 
 /**
@@ -382,6 +383,17 @@ export class ExternalSession {
   private status: 'idle' | 'running' | 'error' = 'idle'
   private lastError: string | undefined
   private lastUsage: PaseoUsage | undefined
+  /** Provider-side id of the newest assistant message in the current turn. */
+  private lastAssistantMessageId: string | undefined
+  /** How many turns this Host has driven to completion for this Session. */
+  private completedTurns = 0
+  /**
+   * Provider-side cut points, ascending.
+   *
+   * The browser needs these to rewind or fork one specific turn, and it cannot
+   * derive them from DSH ids: only the daemon knows its own message ids.
+   */
+  private readonly turnBoundaries: AaidTurnBoundaryView[] = []
   private lastTurnId: string | undefined
   private stopReason: 'max-tokens' | undefined
   private readonly signal = new AbortController()
@@ -477,7 +489,9 @@ export class ExternalSession {
       await this.env.link.send(
         handle,
         fresh.map(entry => entry.text).join('\n\n'),
-        this.env.outbound?.(this.sessionId) ?? {},
+        // The capture speaks the daemon's wire shape (images inlined, files
+        // uploaded first); `send` accepts exactly those two fields.
+        (this.env.outbound?.(this.sessionId) ?? {}) as PaseoSendOptions,
       )
       this.env.log.add('info', `aaid: send accepted by ${handle.id}`)
     } catch (error) {

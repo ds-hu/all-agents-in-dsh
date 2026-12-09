@@ -73,6 +73,7 @@ cannot produce.
 | an **unattended/dangerous mode** | ACP session modes carry `id`/`name`/`description`; `isUnattended` and the danger tier live in Paseo's *provider manifest*, so an ACP agent cannot mark a mode dangerous. That confirmation path must be proven with a provider that declares one (Codex `full-access`). |
 | a **provider sub-agent** | Sub-agents are a provider concept (Codex spawns them in its own process and reports them in its app-server protocol). ACP has no event for "I spawned a child agent", so the footer's empty state is the honest ACP evidence. |
 | an **attachment-update** notification | ACP attachments are content blocks on `session/prompt`; there is no update event for one after the turn starts. |
+| a **queued-message receipt** | The queue belongs to the Paseo daemon, not to the agent: ACP has no "this prompt is queued" event. The fixture only supplies the *window* (`slow` keeps a turn open), and the acceptance shot proves the queue track from the UI side. |
 
 ## Knobs
 

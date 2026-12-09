@@ -51,3 +51,22 @@ export type ModelOptionsOwnerProps = {
   /** Surface one failure inside the surface the child lives in. */
   readonly reportFailure: (message: string) => void
 }
+
+/** The part of the composer's input projection a control outside a seat reads. */
+export interface InputPhaseState {
+  /**
+   * Submit plane: `plain` while idle, otherwise a command is being checked or a
+   * message is in flight — the states in which the composer itself is read-only.
+   */
+  readonly phase: 'plain' | 'adjudicating' | 'claimed' | 'submitting' | 'sending'
+}
+
+/**
+ * The `useInput` standard prop, narrowed to the submit plane.
+ *
+ * Controls in the composer's left cluster receive no `locked` owner prop (the
+ * list slot declares no owner share), so they read the same input projection the
+ * composer uses to disable its own editor, which keeps them disabled exactly
+ * when the send button is.
+ */
+export type InputPhaseHook = <T>(selector: (state: InputPhaseState) => T) => T
