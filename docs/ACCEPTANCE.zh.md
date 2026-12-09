@@ -631,7 +631,7 @@ v0.2.0 车道在 B/C 两相已全绿，A 相 29 张截图中已产出 15 张。�
 
 | 能力 | 实测证据 | 含义 |
 | --- | --- | --- |
-| `agent.permission--*` | `/aaid/status` 诊断里 `permission_requested` 与 `permission_resolved` 恰好相隔 **120 秒**，即 `pendingAnswerTimeoutMs` | 驱动点击的拒绝没有送达审批桥，卡片是被兜底超时答掉的；回合因此要等到超时才结束，`agent.interrupt--claude` 看到的"仍在运行"也是同一原因 |
+| `agent.permission--*` | `/aaid/status` 诊断：`permission requested … (tool: CodexBash)` 之后是 `no browser answer … within 120000ms, falling back to the native card`；驱动记录的可见表面是 **提问卡**（`Allow / Deny`） | 发布出去的请求到了 Host，浏览器侧始终没有在超时前作答。我们的卡片注册在 `conversation.composer`，请求通过 `uiSession.registerPendingInteraction` 发布，因此先要确认真实绘制的表面（提问卡 vs 审批卡）：被当作 `ask` 发布的请求会渲染成提问卡，审批链根本不会运行 |
 | `agent.interrupt--claude` | 守护日志有 `cancelAgentRunCommand: cancelAgentRun completed`，而 `turn_canceled` 只在待答权限关闭后才到达 | 有未决权限卡片挡着时，取消无法结算回合；审批桥答复修好后此项随之解决 |
 | `agent.tools--codex` | 截图报告 `shell:failed (运行命令 uname -s (failed))`，回合 90 秒内未结算 | 外部 Agent 自己的工具在该 runner 上失败；卡片是真实证据，断言却按"干净的工具栏"判定 |
 | `agent.tools--echo` | 驱动仍在等 v0.1.0 的 `[data-aad-plan]` 行 | v0.2.0 的计划用原生 `todo/write` 清单承载（ADR-014），矩阵与断言需要改到原生清单 |
