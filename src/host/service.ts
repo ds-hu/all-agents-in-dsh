@@ -355,11 +355,13 @@ export default class AaidHost extends Service {
           return { ok: true }
         }
         case 'queuePromote': {
+          // The daemon's promote only knows two behaviors; "send now" is an
+          // interrupt, everything else steers into the running turn.
           const behavior = body['behavior']
           await this.control.promoteQueued(
             sessionIdOf(body),
             String(body['messageId'] ?? ''),
-            behavior === 'interrupt' || behavior === 'queue' ? behavior : 'steer',
+            behavior === 'interrupt' ? 'interrupt' : 'steer',
           )
           return { ok: true }
         }

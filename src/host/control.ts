@@ -443,7 +443,7 @@ export class AgentControlPlane {
   }
 
   /** Promote one queued prompt with the requested behavior. */
-  async promoteQueued(sessionId: string, messageId: string, behavior: 'interrupt' | 'steer' | 'queue'): Promise<void> {
+  async promoteQueued(sessionId: string, messageId: string, behavior: 'interrupt' | 'steer'): Promise<void> {
     const agentId = this.requireAgent(sessionId)
     await this.env.link.promoteQueued(agentId, messageId, behavior)
     await this.refreshQueue(sessionId, agentId, true)

@@ -39,6 +39,7 @@ import {
   uploadedFileOf,
   type PaseoAgentCommand,
   type PaseoAgentControlSnapshot,
+  type PaseoAgentSnapshot,
   type PaseoBackgroundItem,
   type PaseoModelDefinition,
   type PaseoMode,
@@ -690,8 +691,8 @@ export class PaseoLink {
     this.changed()
   }
 
-  /** Promote one queued prompt: interrupt the running turn, steer into it, or leave it queued. */
-  async promoteQueued(agentId: string, messageId: string, behavior: 'interrupt' | 'steer' | 'queue'): Promise<void> {
+  /** Promote one queued prompt: interrupt the running turn or steer into it. */
+  async promoteQueued(agentId: string, messageId: string, behavior: 'interrupt' | 'steer'): Promise<void> {
     await this.ensureConnected()
     await this.handleOf(agentId).queue.promote(messageId, behavior)
     this.changed()
