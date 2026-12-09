@@ -1,4 +1,4 @@
-# 验收规格：以 DSH 为 Client 复现 Paseo 的 Coding Agent 能力（v0.1.0）
+# 验收规格：以 DSH 为 Client 复现 Paseo 的 Coding Agent 能力（v0.2.0）
 
 [English](ACCEPTANCE.md) · **中文（本文件为基准版）**
 
@@ -34,7 +34,7 @@
 4. **能力 → 原生组件有明确承载。** 每张截图在 §2 能查到它覆盖的能力 ID，并且该 ID 的「DSH 原生承载」列写明是哪个 slot / 原生组件 / 事件（带 `src/` 或 DSH 源码依据）。截图里必须能看到 §3 该行列出的原生元素。
 5. **每张截图可追溯到具体 agent 与产物。** `docs/acceptance/images/index.json` 与每张图旁的 `.meta/<capability>--<agent>.json` 记录 `capability`、`agent`、`runId`、`headSha`、`versions`、`gateway`、`viewport`、`assertions`（§3.2）；没有这些元数据的图不算证据。
 6. **断言与截图同时成立。** 截图证明「用户看得见」，`assert.*`（§3.4）证明「语义对」。只有图没有断言、或只有断言没有图的条目，按 §2 的状态列分别记为「截图验证」「断言验证」；两者都缺就是未验收。
-7. **判定只看服务端事实，不看愿望。** 截图里的工具卡必须是 DSH 会话日志里真实提交的 `tool/call` + `tool/result` 事件（ADR-004），计划行必须是真实 `aaid/plan` 记录（ADR-007）——不允许客户端为了截图临时拼一条。
+7. **判定只看服务端事实，不看愿望。** 截图里的工具卡必须是 DSH 会话日志里真实提交的 `tool/call` + `tool/result` 事件（ADR-004）；待办列表必须是宿主日志里真实的 `todo/write` 事件（ADR-014，v0.1.0 的自有 `aaid/plan` 行已在 v0.2.0 停止发布）——不允许客户端为了截图临时拼一条。
 8. **跳过等于未验收。** 没有 secret、网关不健康、某个 agent 未被选中时，对应条目记 `UNVERIFIED` 并在 Job Summary 里用 ⚠️ 标明，绝不显示为通过（`docs/research/ci-harness.md` §9.5）。
 
 ---
@@ -238,12 +238,12 @@
 
 > 对账方式：任何对能力清单的改动，必须同时改这一节的计数与 `docs/research/paseo-capabilities.md` 的条目，否则视为文档漂移（§5 缓解措施③）。
 
-**v0.2.0 新增（本次改动）。** 下面 4 条随 v0.2.0 控制面加入，单列一处，使上面那张 v0.1.0 对账表对 v0.1.0 行集仍然成立；v0.2.0 改写时并入正表。
+**v0.2.0 新增（本次改动）。** 下面 8 条随 v0.2.0 控制面加入，单列一处，使上面那张 v0.1.0 对账表对 v0.1.0 行集仍然成立。
 
 | 状态 | 条数 | 覆盖的能力 ID |
 | --- | --- | --- |
 | `必测(v0.2.0)` | 8 | C.3.18、C.7.14、C.7.15、C.7.16、C.7.17、C.7.18、C.8.16、C.8.17 |
-| **新增合计** | **4** | — |
+| **新增合计** | **8** | — |
 
 ---
 
@@ -589,6 +589,56 @@ gh run watch <run-id>
 | 非对话能力不算通过 | `必测` 只包含 §5.2 的对话必需项（18 条含首条消息） | 任何新增「必需项」必须先进 `docs/research/paseo-capabilities.md` §5.2 再改本文件 |
 | 模型/agent 选择不走 Paseo 两段式（ADR-008） | C.1.3/C.1.4 的承载是 DSH 原生模型选择器；C.5.4/C.5.5 不做 | `composer.agent-model--all` 截图证明 provider 分组 + 默认继承都来自 DSH |
 | 插件自有事件是 log-only（ADR-007） | 计划/通知行的承载是 `plugin:all-agents-in-dsh/*` 记录，不进入模型上下文 | `docs/research/…` 无对应「模型可见」断言；`assert.plan-row` 只读 UI |
+
+---
+
+
+## 8. v0.2.0 的判定：已实现 / 等价 / 不做
+
+v0.1.0 的判定口径（§1）不变，变的是**判定对象的范围**：v0.2.0 不再只证明「对话闭环」，而是把 Paseo 里 agent 侧的真实控制面投影进 DSH 原生 UI。§2 的 44 条 `延后(v0.2+)` 因此重新分成三类。
+
+### 8.1 已实现（30 条，其中 8 条已升级为 `必测(v0.2.0)`）
+
+| 面 | 能力 ID | 承载（代码锚点） | 证据 |
+| --- | --- | --- | --- |
+| 模型 / 思考档座位 | C.1.5、C.2.6、C.2.7、C.2.9、C.2.10、C.2.11、C.3.2、C.3.10 | `src/client/seats/model-seat.tsx`、`src/host/control.ts` `setModel/setThinking`、`src/host/model-guard.ts` | `composer.model-seat--*`、`composer.agent-locked--*`、`model-selection-guard--*` |
+| 模式（agent 自己的权限面）/ 特性开关 | C.3.18、C.5.2、C.5.3、C.7.16 | `src/client/seats/mode-seat.tsx`、`feature-controls.tsx`、`src/host/control.ts` `setMode/setFeature` | `composer.mode-seat--*`、`composer.feature--echo` |
+| 附件与命令入口 | C.4.3、C.4.4、C.4.5、C.4.6、C.6.12、C.6.13 | `src/host/prompt-capture.ts`、`src/host/adapter.ts`、`src/client/intake/**`、`presets/aaid.patch.yml`（空技能注册表） | `agent.attachments--echo`、`agent.commands--echo`、`slash.agent-commands--echo` |
+| 计划 / 待办 / 子 agent | C.6.8、C.6.10、C.6.11 | `src/host/session-structures.ts`（写 `todo/write`、`subagent/catalog`）、`src/client/turn/subagent-footer.tsx` | `agent.todo--echo`、`agent.subagents--echo`（当前不可观测，见 8.3） |
+| 待处理交互（权限/计划/问题/模式） | C.7.3、C.7.4、C.7.11、C.7.12、C.7.14、C.7.15 | `src/host/approvals.ts`、`src/client/approval/**`（`conversation.composer` 链 + `renderFactorySlot('conversation.approval.card')`） | `approval.tool--*`、`approval.plan--*`、`approval.question--*`、`approval.headless--echo` |
+| 回合交互（队列 / 插话 / 用量 / 回滚 / 派生） | C.5.5、C.5.7、C.5.8、C.5.10、C.7.1、C.7.17、C.7.18、C.8.4、C.8.5、C.8.11、C.8.13、C.8.16、C.8.17 | `src/client/turn/{queue-track,background-pill,turn-metrics,rewind-fork}.tsx`、`src/host/control.ts`、`src/host/turns.ts`（`turnBoundaries`） | `agent.queue--echo`、`agent.usage--echo`、`agent.rewind--echo`、`agent.fork--echo` |
+
+`计 30 条 = 8 条升级为必测（C.3.18、C.7.14–C.7.18、C.8.16–C.8.17）+ 22 条按能力矩阵取证`；`C.7.1` 原本就是 `断言验证`，此处不重复计数。
+
+### 8.2 等价实现（4 条：非 AAID 会话由本插件等价重绘）
+
+模型与权限两个 single 槽是**整站替换**（ADR-012），替换后非 AAID 会话若什么都不画就是回归。因此这 4 条由同一份代码的 native 分支满足，证据是 `composer.model-seat-native`、`composer.mode-seat-native` 两张图：C.2.6、C.3.2、C.7.11、C.7.12。它们的判定口径与官方实现一致（同一份 `modelDirectories` 快照、同一个 `/permission` 提交路径、同样的 `RiskConfirmation`），差别只在**组件是这一份代码**，因此单列而不混进 8.1。
+
+### 8.3 证据缺口（已实现但当前车道不可观测）
+
+| 能力 | 为什么拍不到 |
+| --- | --- |
+| C.4.6 附件在 agent 侧的可见性（夹具部分已可证） | 夹具能回执字节数；真实 CLI 的原生附件呈现无法从 DSH 截图证明 |
+| C.6.10 / C.6.11 子 agent | ACP 线协议没有「我起了子 agent」事件；可行的确定性 agent（echo）造不出行。`subagent/catalog` 的写入与 `external` 行渲染由单测与代码锚点证明 |
+| C.7.16 特性开关 | ACP 不暴露 provider 特性词汇；空态截图证明「不发明行」 |
+| C.8.13 后台任务 | 同上：ACP 没有后台任务概念，空态截图 + `background-pill` 的行渲染由单测覆盖 |
+
+这四条不写成 `FAIL`，也不写成 `PASS`：它们是 §2 里的 `必测(v0.2.0)`，一次红运行若只挂在这里，报告会指名到具体的线协议缺口。
+
+### 8.4 不做（14 条，机制级理由）
+
+| 能力 ID | 内容 | 为什么不做 |
+| --- | --- | --- |
+| C.1.7、C.1.8、C.1.12 | Paseo 的 agent 分组、项目/工作区切换、agent 直连地址 | DSH 的会话创建/工作区由宿主拥有（`ctx.sessions.create` + Workspace），插件只能决定 `agentPreset` 与模型路由；再画一套工作区导航就是两套真相 |
+| C.6.2、C.6.3、C.6.4、C.6.5、C.6.6 | MCP 服务器管理、富附件（目录、粘贴的图片集合、拖拽文件夹）、附件预签名 | MCP 注入是 ADR-009 的明确排除；富附件的 DSH 侧入口是 `FileBlock`/`ImageBlock`，宿主只给出这两类引用（`dsh-llm`），插件不能凭空造出宿主没有的附件形态 |
+| C.6.9 | 工具调用的 Paseo 侧「中止」按钮 | 外部工具已经在 agent 进程里跑完；DSH 侧能中止的是**回合**（`cancel`），不是某个已发生的调用 |
+| C.6.12（Paseo 侧命令面板的键位/搜索） | Paseo 命令面板的交互细节 | 我们注册的是 `/` 的一个 source（ADR-016），弹窗本体是 DSH 的命令面板；键位与搜索属于宿主 UI，不属本插件 |
+| C.6.13（Paseo 侧 skill 管理） | 安装/卸载 agent 自己的 skill | skill 目录属于 agent 本体；插件只投影它报告的列表 |
+| C.7.2 | Paseo 的「审批历史」列表 | 审批在 DSH 里是逐次交互（`approval/asked` 审计事件由宿主写），插件的 pending 卡答完即消；历史列表要读宿主审计面，属于 DSH 产品决定 |
+| C.7.9 | Paseo 的审批超时策略自定义 | 时间预算由部署决定（`pendingAnswerTimeoutMs`），不是每会话 UI |
+| C.8.3 | Paseo 的用量图表/历史 | 等待控制面给出每回合记录；当前只投影「最后一回合」的用量（`AaidUsageView`），画历史就是编数据 |
+
+> 与 v0.1.0 §7 的关系：老 §7 说明的是「v0.1.0 排除项在规格里如何落点」，本节说明的是「v0.2.0 之后仍然不做的 14 条」。两节不冲突，§7 仍然成立。
 
 ---
 

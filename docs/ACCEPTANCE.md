@@ -1,4 +1,4 @@
-# Acceptance Specification: Reproducing Paseo's Coding Agents with DSH as the Client (v0.1.0)
+# Acceptance Specification: Reproducing Paseo's Coding Agents with DSH as the Client (v0.2.0)
 
 **English** · [中文（基准版）](ACCEPTANCE.zh.md)
 
@@ -278,7 +278,7 @@ The "Required" column below is this document's expectation; **at run time the `r
 | `agent.queue` | `docs/acceptance/images/agent.queue--echo.png` | echo | Send the fixture's `slow` prompt (the turn stays open) → send a second prompt while it runs → wait for the queue track → withdraw it | P0 `[data-aaid-queue]` lists the queued prompt's text, and clicking the row's withdraw action removes that row (the action order is the contract: send now, steer, withdraw — none of the three carries a data hook). A queue that keeps the prompt after a withdraw, or a track that never appears, fails | C.7.17, C.2.9 | required |
 | `agent.rewind` | `docs/acceptance/images/agent.rewind--echo.png` | echo | Finish one turn → expand the turn → click an action in the turn tail | P0 `[data-aaid-rewind]` is mounted on the finished turn, offers at least one button, and clicking it opens a menu — i.e. the control is wired, not merely drawn. Forking is not clicked: it opens a derived session, and the shot must stay one screen | C.7.18, C.3.12 | required |
 
-**Counts** (v0.1.0 set): agent-scoped 6 capabilities × 3 agents = 18; page-level 6; **24 images in total**, 23 required and 1 optional (`install.card--all`).
+**Counts** (v0.1.0 set; v0.2.0 adds the rows listed in §8): agent-scoped 6 capabilities × 3 agents = 18; page-level 6; **24 images in total**, 23 required and 1 optional (`install.card--all`).
 
 **v0.2.0 additions**: 8 fixture-only capabilities, captured for `echo` alone (`fixtureCapabilities` × `fixtureAgent` in the matrix), so the image set grows to **32 files**. They run in phase A like any other capability and each one gates the verdict through its own assertions (their `matrix.capabilityStatus` rows are `required`; the same file's `product-gap` mechanism remains available for a future row that has to be captured before its surface exists).
 
@@ -588,6 +588,56 @@ Already landed (verified while writing this, with implementation locations): the
 | Non-conversation capabilities never pass | `必测` contains only the §5.2 conversation-essential items (18 rows including first-message forwarding) | Any new "required" item must first enter `docs/research/paseo-capabilities.md` §5.2, then this document |
 | Model/agent selection does not use Paseo's two-stage picker (ADR-008) | C.1.3/C.1.4 are carried by the native model picker; C.5.4/C.5.5 are not done | The `composer.agent-model--all` screenshot proves provider grouping and default inheritance both come from DSH |
 | Plugin-owned events are log-only (ADR-007) | Plan/notice rows are carried by `plugin:all-agents-in-dsh/*` records that never enter the model context | No "model-visible" assertion exists; `assert.plan-row` only reads the UI |
+
+---
+
+
+## 8. The v0.2.0 verdict: implemented / equivalent / not done
+
+§1's bar is unchanged; what changed is *what is judged*. v0.1.0 proved the conversation loop; v0.2.0 projects the agent's real control surface into DSH's native UI. The 44 rows that said `延后(v0.2+)` therefore split three ways.
+
+### 8.1 Implemented (30 rows; 8 of them are now judged)
+
+| Surface | Capability IDs | Carrier (code anchor) | Evidence |
+| --- | --- | --- | --- |
+| Model / thinking seat | C.1.5, C.2.6, C.2.7, C.2.9, C.2.10, C.2.11, C.3.2, C.3.10 | `src/client/seats/model-seat.tsx`, `src/host/control.ts` (`setModel`, `setThinking`), `src/host/model-guard.ts` | `composer.model-seat--*`, `composer.agent-locked--*`, `model-selection-guard--*` |
+| Modes (the agent's own permission surface) / feature controls | C.3.18, C.5.2, C.5.3, C.7.16 | `src/client/seats/mode-seat.tsx`, `feature-controls.tsx`, `src/host/control.ts` (`setMode`, `setFeature`) | `composer.mode-seat--*`, `composer.feature--echo` |
+| Attachments and command intake | C.4.3, C.4.4, C.4.5, C.4.6, C.6.12, C.6.13 | `src/host/prompt-capture.ts`, `src/host/adapter.ts`, `src/client/intake/**`, `presets/aaid.patch.yml` (empty skill registry) | `agent.attachments--echo`, `agent.commands--echo`, `slash.agent-commands--echo` |
+| Plan / checklist / sub-agents | C.6.8, C.6.10, C.6.11 | `src/host/session-structures.ts` (writes `todo/write`, `subagent/catalog`), `src/client/turn/subagent-footer.tsx` | `agent.todo--echo`, `agent.subagents--echo` (not observable on this lane, see 8.3) |
+| Pending interactions (permission/plan/question/mode) | C.7.3, C.7.4, C.7.11, C.7.12, C.7.14, C.7.15 | `src/host/approvals.ts`, `src/client/approval/**` (composer chain + `renderFactorySlot('conversation.approval.card')`) | `approval.tool--*`, `approval.plan--*`, `approval.question--*`, `approval.headless--echo` |
+| Turn interaction (queue / steer / usage / rewind / fork) | C.5.5, C.5.7, C.5.8, C.5.10, C.7.1, C.7.17, C.7.18, C.8.4, C.8.5, C.8.11, C.8.13, C.8.16, C.8.17 | `src/client/turn/{queue-track,background-pill,turn-metrics,rewind-fork}.tsx`, `src/host/control.ts`, `src/host/turns.ts` (`turnBoundaries`) | `agent.queue--echo`, `agent.usage--echo`, `agent.rewind--echo`, `agent.fork--echo` |
+
+`30 rows = the 8 judged rows (C.3.18, C.7.14–C.7.18, C.8.16–C.8.17) + 22 rows covered through the capability matrix`; `C.7.1` was already `断言验证` and is not counted twice.
+
+### 8.2 Equivalent reimplementation (4 rows: non-AAID Sessions)
+
+The model and permission slots are **single** slots, so v0.2.0 replaces them outright (ADR-012). Drawing nothing for non-AAID Sessions would be a regression, so the same code's native branch reproduces the shipped controls: C.2.6, C.3.2, C.7.11, C.7.12, proven by `composer.model-seat-native` and `composer.mode-seat-native`. Their bar is the shipped behaviour (same `modelDirectories` snapshot, same `/permission` submit path, same `RiskConfirmation` risks); the only difference is which code renders them, which is why they are listed apart from 8.1.
+
+### 8.3 Evidence gaps (implemented, not observable on this lane)
+
+| Capability | Why no screenshot can prove it |
+| --- | --- |
+| C.4.6 the agent's own view of an attachment (fixture part is proven) | The fixture echoes the byte counts it received; a real CLI's native attachment rendering cannot be inferred from a DSH screenshot |
+| C.6.10 / C.6.11 sub-agents | The ACP wire has no "I spawned a sub-agent" event, so no deterministic agent can produce a row. The `subagent/catalog` write and the `external` row are proven by unit tests and code anchors |
+| C.7.16 feature controls | ACP exposes no provider feature vocabulary; the empty state is the honest screenshot |
+| C.8.13 background tasks | Same: ACP has no background-task concept. The empty state is captured; row rendering is covered by unit tests |
+
+These are neither `FAIL` nor `PASS`: they are judged rows whose lane has a documented wire-protocol hole, and a red run that only fails here names that hole.
+
+### 8.4 Not done (14 rows, mechanism-level reasons)
+
+| Capability IDs | What | Why not |
+| --- | --- | --- |
+| C.1.7, C.1.8, C.1.12 | Paseo's agent grouping, project/workspace switching, direct agent addresses | Session creation and Workspaces belong to the host (`ctx.sessions.create` + Workspace); a plugin decides the `agentPreset` and the model route. A second workspace navigator is a second truth |
+| C.6.2, C.6.3, C.6.4, C.6.5, C.6.6 | MCP server management, rich attachments (directories, pasted image sets, folder drops), attachment presigning | MCP injection is excluded by ADR-009; DSH hands a plugin exactly `FileBlock`/`ImageBlock` references (`dsh-llm`), so the plugin cannot invent attachment shapes the host never produced |
+| C.6.9 | Paseo's per-call "abort this tool" | The external call already ran in the agent process; what DSH can stop is the **turn** (`cancel`), not a call that happened |
+| C.6.12 (the Paseo command palette's own keys/search) | Paseo's palette interaction | This plugin registers one `/` source (ADR-016); the popup itself is DSH's command palette, and its keys and search belong to the host UI |
+| C.6.13 (managing the agent's skills) | Installing/uninstalling agent skills | The skill directory belongs to the agent; the plugin only projects the list the agent reports |
+| C.7.2 | Paseo's approval history list | In DSH an approval is a per-interaction card (the host writes `approval/asked` for its own audit); a history list would read host audit surfaces and is a DSH product decision |
+| C.7.9 | Per-request approval timeout UI | The budget is a deployment setting (`pendingAnswerTimeoutMs`), not per-Session UI |
+| C.8.3 | Paseo's usage chart/history | The control plane currently projects the last finished turn's usage (`AaidUsageView`); drawing history would mean inventing data |
+
+> Relationship to §7: the old §7 states where v0.1.0's exclusions land in this spec; this section states what is still not done after v0.2.0. Both hold.
 
 ---
 

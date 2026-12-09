@@ -107,11 +107,11 @@ test('the preset patch declares the AAID preset and its tool plane', async () =>
   const rows = patchRows(patch)
   const names = rows.map(row => row.name)
   assert.deepEqual(names, [
+    '@deepseek-ai/dsh-agent-preset',
     // An empty scoped skill registry: it makes the browser's skill list resolve
     // inside this preset (so DSH's packaged office skills never reach an AAID
     // conversation's `/` menu) without mounting any DSH provider.
     '@deepseek-ai/dsh-skill',
-    '@deepseek-ai/dsh-agent-preset',
     '@deepseek-ai/dsh-persona',
     'all-agents-in-dsh/preset',
   ])
