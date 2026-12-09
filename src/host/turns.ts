@@ -482,13 +482,14 @@ export class ExternalSession {
     try {
       while (true) {
         if (isAborted(signal)) {
-          // Close the in-flight block BEFORE the aborted finish: the harness keeps
-          // what a block-end carried, so a stop that arrives mid-sentence keeps the
-          // text the person already saw (and the driver's `partial text retained`
-          // assertion). A dangling block-start is what DSH drops.
+          // Order matters twice over. The in-flight block is closed BEFORE the
+          // aborted finish because the harness keeps what a block-end carried — that
+          // is the text the person already saw — and the external turn is cancelled
+          // before the finish too, because a consumer stops reading at `finish` and
+          // an await after it would never run.
           if (openBlock !== undefined) yield* closeBlock(openBlock)
-          yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
           await this.cancelExternal('canceled by the user')
+          yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
           return
         }
         const item = await this.queue.next(signal, idleTimeoutMs)
@@ -501,8 +502,8 @@ export class ExternalSession {
             const aborted = isAborted(signal)
             if (openBlock !== undefined) yield* closeBlock(openBlock)
             if (aborted) {
-              yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
               await this.cancelExternal('canceled by the user')
+              yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
               return
             }
             yield finishWith({ kind: 'stop' })
