@@ -1612,8 +1612,18 @@ async function prepareSession(page, run, agent, log) {
  * @returns {Promise<{chips:object,header:object}>} the evidence that satisfied the check.
  */
 async function assertComposerPrepared(page, run, expectedModel) {
-  const chips = await readComposerChips(page)
-  const header = await readSessionAgentHeader(page)
+  // The composer of a session that was just created mounts its chips a beat after the
+  // session becomes visible: a single read caught "workspace=absent, preset=absent" on a
+  // screen that was merely still mounting, and reported it as a wrong session. Poll
+  // until the chips are there, then judge.
+  const deadline = Date.now() + 20_000
+  let chips = await readComposerChips(page)
+  let header = await readSessionAgentHeader(page)
+  while (Date.now() < deadline && (chips.workspace === null || chips.preset === null)) {
+    await sleep(page, 250)
+    chips = await readComposerChips(page)
+    header = await readSessionAgentHeader(page)
+  }
   const expectedAgent = run.sessionFacts?.agent
   const problems = []
   if (!workspaceMatches(chips.workspace, run.workspace)) {
