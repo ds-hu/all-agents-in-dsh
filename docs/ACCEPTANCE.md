@@ -624,6 +624,19 @@ The model and permission slots are **single** slots, so v0.2.0 replaces them out
 
 These are neither `FAIL` nor `PASS`: they are judged rows whose lane has a documented wire-protocol hole, and a red run that only fails here names that hole.
 
+### 8.5 Lane failures being tracked (not verdict rows)
+
+The v0.2.0 lane itself is green in phases B and C and captures 14 of 29 shots in phase A.
+The capabilities below fail for reasons already measured, and each one is a fix in flight
+rather than a judgement on a row:
+
+| Capability | Measured evidence | What it means |
+| --- | --- | --- |
+| `agent.permission--*` | `permission_requested` and `permission_resolved` are exactly **120 s** apart in `/aaid/status` diagnostics — that is `pendingAnswerTimeoutMs`, the bridge's own fallback | The driver's denial never reached the bridge; the card was answered by the timeout, not by the click. The turn then stays open until that timeout, which is also why `agent.interrupt--claude` finds a running turn |
+| `agent.interrupt--claude` | the daemon logs `cancelAgentRunCommand: cancelAgentRun completed`, and `turn_canceled` arrives **only after** the pending permission is closed | A cancel cannot settle a turn that is blocked on a permission card; with the bridge answer fixed this follows |
+| `agent.tools--codex` | the shot reports `shell:failed (运行命令 uname -s (failed))` and the turn does not settle in 90 s | the external agent's own tool failed on this runner; the row is real evidence, the assertion expects a clean tool card |
+| `agent.tools--echo` | the driver still waits for the v0.1.0 `[data-aad-plan]` row | v0.2.0 renders the plan as the native `todo/write` checklist (ADR-014); the matrix and that assertion have to move to the native checklist |
+
 ### 8.4 Not done (14 rows, mechanism-level reasons)
 
 | Capability IDs | What | Why not |

@@ -625,6 +625,17 @@ v0.1.0 的判定口径（§1）不变，变的是**判定对象的范围**：v0.
 
 这四条不写成 `FAIL`，也不写成 `PASS`：它们是 §2 里的 `必测(v0.2.0)`，一次红运行若只挂在这里，报告会指名到具体的线协议缺口。
 
+### 8.5 车道失败项（非判定行）
+
+v0.2.0 车道在 B/C 两相已全绿，A 相 29 张截图中已产出 14 张。下面这些能力的失败原因都已测量清楚，属于正在修的缺陷，不是对某条能力行的判定：
+
+| 能力 | 实测证据 | 含义 |
+| --- | --- | --- |
+| `agent.permission--*` | `/aaid/status` 诊断里 `permission_requested` 与 `permission_resolved` 恰好相隔 **120 秒**，即 `pendingAnswerTimeoutMs` | 驱动点击的拒绝没有送达审批桥，卡片是被兜底超时答掉的；回合因此要等到超时才结束，`agent.interrupt--claude` 看到的"仍在运行"也是同一原因 |
+| `agent.interrupt--claude` | 守护日志有 `cancelAgentRunCommand: cancelAgentRun completed`，而 `turn_canceled` 只在待答权限关闭后才到达 | 有未决权限卡片挡着时，取消无法结算回合；审批桥答复修好后此项随之解决 |
+| `agent.tools--codex` | 截图报告 `shell:failed (运行命令 uname -s (failed))`，回合 90 秒内未结算 | 外部 Agent 自己的工具在该 runner 上失败；卡片是真实证据，断言却按"干净的工具栏"判定 |
+| `agent.tools--echo` | 驱动仍在等 v0.1.0 的 `[data-aad-plan]` 行 | v0.2.0 的计划用原生 `todo/write` 清单承载（ADR-014），矩阵与断言需要改到原生清单 |
+
 ### 8.4 不做（14 条，机制级理由）
 
 | 能力 ID | 内容 | 为什么不做 |
