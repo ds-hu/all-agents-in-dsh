@@ -63,7 +63,7 @@ export interface ControlEnvironment {
   readonly link: PaseoLink
   readonly log: DiagnosticLog
   /** Current binding of one Session, or undefined when it has none. */
-  bindingOf(sessionId: string): { readonly agentKind: string; readonly paseoAgentId?: string | undefined } | undefined
+  bindingOf(sessionId: string): AaidAgentBinding | undefined
   /** Catalog entry of one agent kind. */
   agentOf(kind: string): AaidAgentView | undefined
   /** Ask the browser views to re-read this Session's projection. */
@@ -205,7 +205,8 @@ export class AgentControlPlane {
     // the composer still has to render the agent's controls: the pre-start view
     // passes the route the Session is on, which is the plugin's own provider (so
     // the Session IS an AAID one) but not yet an opened agent process.
-    const binding = this.env.bindingOf(sessionId) ?? fallback
+    const recorded = this.env.bindingOf(sessionId)
+    const binding: AaidAgentBinding | undefined = recorded ?? fallback
     if (binding === undefined) return undefined
     const agent = this.env.agentOf(binding.agentKind)
     const snapshot = this.snapshots.get(sessionId)?.value
