@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.attachments--echo.png",
-  "runId": "48350795780",
+  "runId": "48361068352",
   "runAttempt": "1",
-  "headSha": "9db230da993a95fff6e18c6c85fd0d1550768fa1",
+  "headSha": "8560ac3080a0ac629d2dd8316e7b3a650bf24378",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T16:47:45.323Z",
-  "durationMs": 466,
+  "capturedAt": "2026-12-09T17:32:05.830Z",
+  "durationMs": 481,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:40513/?token=***",
+  "url": "http://127.0.0.1:39857/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -35,5 +35,5 @@
   "turn": null,
   "ok": false,
   "skipped": null,
-  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" trigger=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-focus=\"\"><span class=\"aaid-seat-chip-icon\" aria-hidden=\"true\"><svg width=\"16\" height=\"16\" data-icon=\"dsw-icon-data-outline-regular\" aria-hidden=\"true\"><use href=\"#dsw-icon-data-outline-regular\"></use></svg></span><span class=\"aaid-seat-chip-label\">deepseek-flash</span><span class=\"aaid-seat-chip-chevr slot=[{\"tag\":\"span\",\"role\":null,\"aria\":null,\"aaid\":[],\"text\":\"deepseek-flash\"},{\"tag\":\"button\",\"role\":null,\"aria\":\"模型：deepseek-flash\",\"aaid\":[\"data-aaid-native-seat\"],\"text\":\"deepseek-flash\"},{\"tag\":\"span\",\"role\":null,\"aria\":null,\"aaid\":[],\"text\":\"\"},{\"tag\":\"span\",\"role\":null,\"aria\":null,\"aaid\":[],\"text\":\"deepseek-flash\"},{\"tag\":\"span\",\"role\":null,\"aria\":null,\"aaid\":[],\"text\":\"\"}] dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
 }
