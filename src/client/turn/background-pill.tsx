@@ -83,19 +83,6 @@ export function BackgroundPill({ sessionId, aaid, t }: BackgroundPillProps) {
   })
   return (
     <div className="aaid-bg" data-aaid-background>
-      <Tooltip label={countLabel} side="top" disabled={open}>
-        <button
-          type="button"
-          className="aaid-bg-trigger"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={t('bg.pillAria', { count: tasks.length })}
-          onClick={() => { setOpen(current => !current) }}
-        >
-          <IconQueueOutlineRegular size={14} />
-          <span>{countLabel}</span>
-        </button>
-      </Tooltip>
       <Menu
         open={open}
         onClose={() => { setOpen(false) }}
@@ -106,6 +93,21 @@ export function BackgroundPill({ sessionId, aaid, t }: BackgroundPillProps) {
         compact
         items={rows}
         footer={[{ type: 'label', id: 'aaid-bg-foot', text: error === undefined ? t('bg.title') : t('action.failed', { error }) }]}
+        anchor={(
+          <Tooltip label={countLabel} side="top" disabled={open}>
+            <button
+              type="button"
+              className="aaid-bg-trigger"
+              aria-haspopup="menu"
+              aria-expanded={open}
+              aria-label={t('bg.pillAria', { count: tasks.length })}
+              onClick={() => { setOpen(current => !current) }}
+            >
+              <IconQueueOutlineRegular size={14} />
+              <span>{countLabel}</span>
+            </button>
+          </Tooltip>
+        )}
       />
     </div>
   )
