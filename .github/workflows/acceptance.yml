@@ -905,6 +905,30 @@ jobs:
             exit 1
           }
 
+      # Branch runs publish the evidence where the documentation embeds it. `[skip ci]`
+      # keeps the bot commit from re-running the main-line workflow.
+      - name: Commit the screenshots back to the branch
+        # Evidence is published before the verdict on purpose: a bug in the judge
+        # must not throw away screenshots that were really captured (run 48213769585
+        # failed the verdict on an empty errors map while every shot was green).
+        if: >-
+          success() &&
+          github.event_name != 'pull_request' &&
+          github.ref_type == 'branch'
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          if [ -z "$(git status --porcelain docs/acceptance/images)" ]; then
+            echo "no screenshot changes to commit"
+            exit 0
+          fi
+          git config user.name "aaid-acceptance[bot]"
+          git config user.email "aaid-acceptance[bot]@users.noreply.github.com"
+          git add docs/acceptance/images
+          git commit -m "chore(acceptance): refresh native-UI screenshots [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "committed $(git rev-parse --short HEAD) to ${GITHUB_REF_NAME}"
+
       # --- verdict: consume the driver's result lines, build the summary ------------
       - name: Judge the run and publish the summary
         id: verdict
@@ -919,7 +943,18 @@ jobs:
             { name: 'capture', log: process.env.AAID_LOGS + '/capture.log' },
             { name: 'daemon-down', log: process.env.AAID_LOGS + '/capture-error.log' },
           ]
-          const asList = (value) => Array.isArray(value) ? value.map(String) : (value == null ? [] : [String(value)])
+          // The driver reports `missing`/`captured`/`required` as arrays and `errors`
+          // as a capability→reason map. Treating that map as one value made a run
+          // with **zero** errors report `[object Object]` and fail the verdict even
+          // though both phases passed (run 48213769585).
+          const asList = (value) => Array.isArray(value)
+            ? value.map(String)
+            : value == null ? [] : [String(value)]
+          const asErrorList = (value) => Array.isArray(value)
+            ? value.map(String)
+            : value !== null && typeof value === 'object'
+              ? Object.entries(value).map(([key, reason]) => `${key}: ${typeof reason === 'string' ? reason : JSON.stringify(reason)}`)
+              : asList(value)
 
           const rows = []
           const missing = []
@@ -952,12 +987,16 @@ jobs:
             // The driver reports the pair names as arrays and the counts as numeric
             // companions; prefer the numbers so a future phase that filters by
             // `--only` still totals correctly.
-            required += Number.isFinite(result.requiredCount) ? result.requiredCount : asList(result.required).length
-            captured += Number.isFinite(result.capturedCount) ? result.capturedCount : asList(result.captured).length
-            missing.push(...asList(result.missing).map((entry) => `${phase.name}: ${entry}`))
-            errors.push(...asList(result.errors).map((entry) => `${phase.name}: ${entry}`))
+            const phaseRequired = Number.isFinite(result.requiredCount) ? result.requiredCount : asList(result.required).length
+            const phaseCaptured = Number.isFinite(result.capturedCount) ? result.capturedCount : asList(result.captured).length
+            const phaseMissing = asList(result.missing)
+            const phaseErrors = asErrorList(result.errors)
+            required += phaseRequired
+            captured += phaseCaptured
+            missing.push(...phaseMissing.map((entry) => `${phase.name}: ${entry}`))
+            errors.push(...phaseErrors.map((entry) => `${phase.name}: ${entry}`))
             if (result.safeUrl) safeUrl = String(result.safeUrl)
-            rows.push(`| ${phase.name} | \`${result.verdict ?? 'unknown'}\` | ${result.required ?? '?'} | ${result.captured ?? '?'} | ${asList(result.missing).length} | ${asList(result.errors).length} |`)
+            rows.push(`| ${phase.name} | \`${result.verdict ?? 'unknown'}\` | ${phaseRequired} | ${phaseCaptured} | ${phaseMissing.length} | ${phaseErrors.length} |`)
           }
 
           const reportOnly = process.env.AAID_SCREENSHOT_ONLY === 'true'
@@ -991,27 +1030,6 @@ jobs:
             }
           }
           NODE
-
-      # Branch runs publish the evidence where the documentation embeds it. `[skip ci]`
-      # keeps the bot commit from re-running the main-line workflow.
-      - name: Commit the screenshots back to the branch
-        if: >-
-          success() &&
-          github.event_name != 'pull_request' &&
-          github.ref_type == 'branch'
-        run: |
-          set -euo pipefail
-          cd "$GITHUB_WORKSPACE"
-          if [ -z "$(git status --porcelain docs/acceptance/images)" ]; then
-            echo "no screenshot changes to commit"
-            exit 0
-          fi
-          git config user.name "aaid-acceptance[bot]"
-          git config user.email "aaid-acceptance[bot]@users.noreply.github.com"
-          git add docs/acceptance/images
-          git commit -m "chore(acceptance): refresh native-UI screenshots [skip ci]"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-          echo "committed $(git rev-parse --short HEAD) to ${GITHUB_REF_NAME}"
 
       - name: Collect redacted logs
         if: always()
