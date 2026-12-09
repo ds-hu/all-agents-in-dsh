@@ -68,3 +68,29 @@ test('an unattached ring records lines without a sink', () => {
   log.add('info', 'nobody is listening')
   assert.equal(log.list().length, 1)
 })
+
+test('the file mirror survives a bad path and records the lines it accepts', async () => {
+  const { mkdtemp, readFile, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = await mkdtemp(join(tmpdir(), 'aaid-log-'))
+  try {
+    const file = join(dir, 'host.log')
+    const log = new DiagnosticLog()
+    log.attachFile(file)
+    log.add('info', 'first line')
+    log.add('warn', 'second line')
+    const written = await readFile(file, 'utf8')
+    assert.match(written, /# all-agents-in-dsh diagnostics/)
+    assert.match(written, /info first line/)
+    assert.match(written, /warn second line/)
+    // A directory that does not exist must disable the mirror, not throw: the
+    // diagnostic output can never be allowed to break a conversation.
+    const broken = new DiagnosticLog()
+    broken.attachFile(join(dir, 'missing-directory', 'host.log'))
+    assert.doesNotThrow(() => broken.add('error', 'still works'))
+    assert.equal(broken.list().length, 1)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

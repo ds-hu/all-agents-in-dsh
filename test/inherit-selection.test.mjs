@@ -107,31 +107,71 @@ test('watching the list selects once per Session and remembers what it sees', as
   stop()
 })
 
-test('a route the person already chose is remembered instead of being overridden', async () => {
+test('learning takes the pair from the most recently active conversation only', async () => {
   const storage = memoryStorage()
   const selected = []
   let listener
+  const rows = {
+    older: { id: 'older', blank: false, projectionValues: { agentPreset: 'aaid' } },
+    newest: { id: 'newest', blank: false, projectionValues: { agentPreset: 'aaid' } },
+  }
+  const current = {
+    newest: { provider: 'aaid-codex', model: 'gpt-5' },
+    older: { provider: 'aaid-claude', model: 'opus' },
+  }
   const sessions = {
     list: {
-      getSnapshot: () => ({ ids: ['s1'], byId: { s1: { id: 's1', blank: false, projectionValues: { agentPreset: 'aaid' } } } }),
+      getSnapshot: () => ({ ids: ['newest', 'older'], byId: rows }),
+      subscribe: (next) => { listener = next; return () => { listener = undefined } },
+    },
+    binding: () => undefined,
+  }
+  const directories = {
+    directoryFor: (id) => ({
+      store: { getSnapshot: () => ({ current: current[id] }) },
+      select: async (choice) => { selected.push(choice) },
+    }),
+  }
+  const stop = watchInheritance({ sessions, directories, storage })
+  await Promise.resolve()
+  // The stale conversation must not win: the newest row decides.
+  assert.deepEqual(readRemembered(storage), { provider: 'aaid-codex', model: 'gpt-5' })
+  assert.deepEqual(selected, [])
+  assert.equal(typeof listener, 'function')
+  stop()
+  assert.equal(listener, undefined)
+})
+
+test('a blank AAID conversation inherits and is never re-selected', async () => {
+  const storage = memoryStorage()
+  writeRemembered(storage, { provider: 'aaid-claude', model: 'opus' })
+  const selected = []
+  let listener
+  let blank = true
+  const sessions = {
+    list: {
+      getSnapshot: () => ({
+        ids: ['s1'],
+        byId: { s1: { id: 's1', blank, projectionValues: { agentPreset: 'aaid' } } },
+      }),
       subscribe: (next) => { listener = next; return () => { listener = undefined } },
     },
     binding: () => undefined,
   }
   const directories = {
     directoryFor: () => ({
-      store: { getSnapshot: () => ({ current: { provider: 'aaid-claude', model: 'opus' } }) },
+      store: { getSnapshot: () => ({ current: null }) },
       select: async (choice) => { selected.push(choice) },
     }),
   }
-  const stop = watchInheritance({ sessions, directories, storage })
+  watchInheritance({ sessions, directories, storage })
   await Promise.resolve()
-  // Not blank, so nothing is selected; the observed pair is remembered for later.
-  assert.deepEqual(selected, [])
-  assert.deepEqual(readRemembered(storage), { provider: 'aaid-claude', model: 'opus' })
-  assert.equal(typeof listener, 'function')
-  stop()
-  assert.equal(listener, undefined)
+  assert.deepEqual(selected, [{ provider: 'aaid-claude', model: 'opus' }])
+  // A late list change (the first prompt landed) must not select again.
+  blank = false
+  listener()
+  await Promise.resolve()
+  assert.equal(selected.length, 1)
 })
 
 test('a Session without a scope is retried on the next list change', async () => {
@@ -164,5 +204,5 @@ test('a Session without a scope is retried on the next list change', async () =>
   listener()
   await Promise.resolve()
   assert.deepEqual(selected, [{ provider: 'aaid-echo', model: 'echo' }])
-  assert.equal(calls.length, 2)
+  assert.ok(calls.length >= 2)
 })

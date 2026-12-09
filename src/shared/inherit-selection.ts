@@ -182,31 +182,55 @@ export interface InheritanceDeps {
 /**
  * Apply the inheritance rule whenever the Session list changes.
  *
+ * Two directions, deliberately asymmetric:
+ *
+ * * **learn** from the most recent conversation that already runs on an external
+ *   agent. The list is in Host order (newest activity first), so the first row that
+ *   carries an AAID route is "the agent the person is working with" — taking the pair
+ *   from *any* row instead lets a stale conversation overwrite what a fresh one just
+ *   taught the plugin (which is exactly how a codex-first acceptance run remembered
+ *   claude).
+ * * **teach** only a blank Session whose preset is AAID and whose selection is not
+ *   already an external-agent route, once.
+ *
  * @param deps - services and storage.
  * @returns an unsubscribe function.
  */
 export function watchInheritance(deps: InheritanceDeps): () => void {
   const attempted = new Set<string>()
 
-  const attempt = (row: SessionRowView): void => {
-    if (attempted.has(row.id)) return
-    let directory: DirectoryLike
+  const directoryOf = (id: string): DirectoryLike | undefined => {
     try {
-      directory = deps.directories.directoryFor(row.id)
+      return deps.directories.directoryFor(id)
     } catch {
       // The directory resolves through the Session scope; a row that has no scope
-      // yet will be retried on its next list change.
+      // yet is retried on its next list change.
+      return undefined
+    }
+  }
+
+  const learn = (ids: readonly string[]): void => {
+    for (const id of ids) {
+      const directory = directoryOf(id)
+      if (directory === undefined) continue
+      const current = directory.store.getSnapshot().current
+      if (current === null || agentKindOf(current.provider) === undefined) continue
+      const remembered = readRemembered(deps.storage)
+      if (remembered?.provider === current.provider && remembered.model === current.model) return
+      writeRemembered(deps.storage, current)
       return
     }
-    const current = directory.store.getSnapshot().current
-    if (current !== null && agentKindOf(current.provider) !== undefined) {
-      writeRemembered(deps.storage, current)
-    }
+  }
+
+  const teach = (row: SessionRowView): void => {
+    if (attempted.has(row.id) || !isInheritable(row)) return
+    const directory = directoryOf(row.id)
+    if (directory === undefined) return
     const choice = pickInheritedSelection({
-      current,
+      current: directory.store.getSnapshot().current,
       remembered: readRemembered(deps.storage),
       attempted: attempted.has(row.id),
-      inheritable: isInheritable(row),
+      inheritable: true,
     })
     if (choice === undefined) return
     attempted.add(row.id)
@@ -217,11 +241,12 @@ export function watchInheritance(deps: InheritanceDeps): () => void {
 
   const evaluate = (): void => {
     const list = deps.sessions.list.getSnapshot()
-    for (const id of list.ids) {
+    const rows = list.ids.flatMap((id) => {
       const row = list.byId[id]
-      if (row === undefined) continue
-      attempt(row)
-    }
+      return row === undefined ? [] : [row]
+    })
+    learn(list.ids)
+    for (const row of rows) teach(row)
   }
 
   evaluate()

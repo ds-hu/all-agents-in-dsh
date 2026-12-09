@@ -482,6 +482,11 @@ export class ExternalSession {
     try {
       while (true) {
         if (isAborted(signal)) {
+          // Close the in-flight block BEFORE the aborted finish: the harness keeps
+          // what a block-end carried, so a stop that arrives mid-sentence keeps the
+          // text the person already saw (and the driver's `partial text retained`
+          // assertion). A dangling block-start is what DSH drops.
+          if (openBlock !== undefined) yield* closeBlock(openBlock)
           yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
           await this.cancelExternal('canceled by the user')
           return
@@ -489,10 +494,18 @@ export class ExternalSession {
         const item = await this.queue.next(signal, idleTimeoutMs)
         switch (item.kind) {
           case 'closed': {
+            // `closed` is also how the queue reports a step abort, so this path has
+            // to cancel the external turn as well: a stop that only closed the local
+            // queue left the daemon's turn running, which the badge then showed as
+            // "still running after the stop control was used".
+            const aborted = isAborted(signal)
             if (openBlock !== undefined) yield* closeBlock(openBlock)
-            yield finishWith(isAborted(signal)
-              ? { kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } }
-              : { kind: 'stop' })
+            if (aborted) {
+              yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
+              await this.cancelExternal('canceled by the user')
+              return
+            }
+            yield finishWith({ kind: 'stop' })
             return
           }
           case 'text':
@@ -776,6 +789,10 @@ export class ExternalSession {
       case 'permission_requested': {
         const request = event.request
         if (request === undefined) return
+        this.env.log.add(
+          'info',
+          `aaid: permission requested ${request.id} (${request.kind ?? 'other'}: ${request.name ?? request.title ?? 'untitled'}) for ${this.sessionId}`,
+        )
         this.permissions.set(request.id, { request, asked: false })
         this.env.sink.sessionChanged(this.sessionId)
         void this.askPermission(request)
@@ -908,8 +925,16 @@ export class ExternalSession {
 
   /** Publish one plan snapshot when the deployment wants plan rows. */
   private publishPlan(items: readonly AaidPlanItem[]): void {
-    if (!this.env.settings().showPlan) return
+    if (!this.env.settings().showPlan) {
+      this.env.log.add('debug', `aaid: plan row suppressed for ${this.sessionId} (showPlan=false)`)
+      return
+    }
+    if (items.length === 0) {
+      this.env.log.add('debug', `aaid: plan event carried no rows for ${this.sessionId}`)
+      return
+    }
     this.env.sink.publishPlan(this.sessionId, items, this.binding.paseoAgentId)
+    this.env.log.add('info', `aaid: published ${items.length} plan row(s) for ${this.sessionId}`)
   }
 
   /** Publish one notice when the deployment wants notice rows. */

@@ -150,6 +150,8 @@ export default class AaidHost extends Service {
           logger?.info?.(message)
       }
     })
+    const logFile = process.env['AAID_LOG_FILE']
+    if (logFile !== undefined && logFile.length > 0) this.log.attachFile(logFile)
     const state = await readState(this.log)
     this.sink.replaceState(state)
     await this.catalog.load()

@@ -9,12 +9,17 @@
  * @module all-agents-in-dsh/host/log
  */
 
+import { appendFileSync } from 'node:fs'
+
 /** One bounded diagnostic ring shared by the Host and the settings page. */
 export class DiagnosticLog {
   private readonly entries: string[] = []
   private sequence = 0
 
   private sink: ((level: 'debug' | 'info' | 'warn' | 'error', message: string) => void) | undefined
+
+  /** Optional append-only mirror; the CI lane points it at an uploaded artifact. */
+  private file: string | undefined
 
   /**
    * @param capacity - number of retained lines.
@@ -33,11 +38,40 @@ export class DiagnosticLog {
     this.sink = sink
   }
 
+  /**
+   * Mirror every later line to an append-only file.
+   *
+   * Why a file: the cordis logger in a `dsh web` profile is buffered and never
+   * printed, so a CI run has no Host-side record at all unless the plugin writes
+   * one. `AAID_LOG_FILE` is a deployment/CI fact like `AAID_PASEO_URL`, not user
+   * state, which is why it is read from the environment rather than configured in
+   * the profile (ADR-010). Any failure disables the mirror instead of breaking the
+   * plugin: diagnostics must never be able to take the conversation down.
+   *
+   * @param file - absolute path to append to.
+   */
+  attachFile(file: string): void {
+    this.file = file
+    try {
+      appendFileSync(file, `# all-agents-in-dsh diagnostics ${new Date().toISOString()}\n`)
+    } catch {
+      this.file = undefined
+    }
+  }
+
   /** Append one line and mirror it to the Host logger. */
   add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void {
-    this.entries.push(`${new Date().toISOString()} ${level} ${message}`)
+    const line = `${new Date().toISOString()} ${level} ${message}`
+    this.entries.push(line)
     if (this.entries.length > this.capacity) this.entries.splice(0, this.entries.length - this.capacity)
     this.sequence += 1
+    if (this.file !== undefined) {
+      try {
+        appendFileSync(this.file, `${line}\n`)
+      } catch {
+        this.file = undefined
+      }
+    }
     this.sink?.(level, message)
   }
 
