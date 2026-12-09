@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.select--claude.png",
-  "runId": "48313098003",
+  "runId": "48320950092",
   "runAttempt": "1",
-  "headSha": "c9aed534b52a82a414c60e220643637224065229",
+  "headSha": "34e078f6e3cc0476f5a95558d90b680ace0bcb9b",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T13:38:33.314Z",
-  "durationMs": 472,
+  "capturedAt": "2026-12-09T14:19:49.622Z",
+  "durationMs": 467,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34249/?token=***",
+  "url": "http://127.0.0.1:36501/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -35,5 +35,5 @@
   "turn": null,
   "ok": false,
   "skipped": null,
-  "error": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
+  "error": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" trigger=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-focus=\"\"><span class=\"aaid-seat-chip-icon\" aria-hidden=\"true\"><svg width=\"16\" height=\"16\" data-icon=\"dsw-icon-data-outline-regular\" aria-hidden=\"true\"><use href=\"#dsw-icon-data-outline-regular\"></use></svg></span><span class=\"aaid-seat-chip-label\">deepseek-flash</span><span class=\"aaid-seat-chip-chevr slot=[{\"tag\":\"span\",\"role\":null,\"aria\":null,\"aaid\":[],\"text\":\"deepseek-flash\"},{\"tag\":\"button\",\"role\":null,\"aria\":\"模型：deepseek-flash\",\"aaid\":[\"data-aaid-native-seat\"],\"text\":\"deepseek-flash\"},{\"tag\":\"span\",\"role\":null,\"aria\":null,\"aaid\":[],\"text\":\"\"},{\"tag\":\"span\",\"role\":null,\"aria\":null,\"aaid\":[],\"text\":\"deepseek-flash\"},{\"tag\":\"span\",\"role\":null,\"aria\":null,\"aaid\":[],\"text\":\"\"}] dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
 }
