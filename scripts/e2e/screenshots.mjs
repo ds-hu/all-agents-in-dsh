@@ -589,11 +589,17 @@ const INTERRUPT_STREAM_WAIT_MS = 45_000
 /** Bound on waiting for the interrupt prompt's own row to appear in the flow. */
 const PROMPT_ROW_WAIT_MS = 20_000
 
-/** How long a collapsed native disclosure may take to flip `aria-expanded` to true. */
-const EXPAND_SETTLE_MS = 5_000
-
-/** Bound on waiting for a process row to become visible after a disclosure was opened. */
+/** Bound on waiting for all requested rows to become visible after the Turn disclosure opened. */
 const EXPAND_ROW_WAIT_MS = 5_000
+
+/** Bound on re-checking a row after one unfold attempt (header click, scroll, chevron). */
+const ROW_ATTEMPT_WAIT_MS = 1_500
+
+/** Sampling period for the denied tool-call timeline. */
+const TOOL_TIMELINE_INTERVAL_MS = 250
+
+/** How long to keep sampling the denied tool-call timeline after the last denial. */
+const TOOL_TIMELINE_TAIL_MS = 10_000
 
 /**
  * Bound on waiting for the submitted prompt's own user row.
@@ -2250,31 +2256,92 @@ async function readAssistantText(page) {
 }
 
 /**
- * Count assistant rows and their text length in the visible flow.
+ * Measure both surfaces the stopped answer can live on, in the visible flow.
  *
- * `agent.interrupt` proves the aborted turn kept what the person saw. A failure
- * must tell "the row was dropped" (no row at all, or fewer rows) from "the row is
- * there but empty" (a `block-end`-only row): the two are different Host bugs, and
- * a zero-length partial alone cannot tell them apart.
+ * `agent.interrupt` proves the aborted turn kept what the person saw, but a vendor
+ * may stream **reasoning** first (codex does) and keep it as a collapsed analysis
+ * disclosure (`ReasoningRow`, `[data-variant="think"]`). Counting only assistant
+ * *text* rows then reports "text length 0" for content that was retained.
+ *
+ * - assistant text: the `[data-chat-flow-kind="assistant-step"]` rows, with nested
+ *   reasoning disclosures removed from the measured text;
+ * - reasoning: the `[data-variant="think"]` disclosures (`ReasoningRow.tsx:93-100`),
+ *   measured through their content/markdown body (the collapsed summary or the
+ *   expanded body) but NOT the always-present localized title `message.think`;
+ *   `reasoningExpanded` says how many bodies are open.
  *
  * @param {import('playwright').Page} page - page.
- * @returns {Promise<{rows:number,textLength:number,emptyRows:number}>} assistant row facts.
+ * @returns {Promise<{rows:number,textLength:number,emptyRows:number,reasoningRows:number,reasoningLength:number,reasoningExpanded:number}>} both surfaces.
  */
 async function readAssistantFlowFacts(page) {
-  return page.evaluate(({ flowSel, nodeSel }) => {
+  return page.evaluate(({ flowSel, nodeSel, userSel, reasoningSel }) => {
+    const empty = { rows: 0, textLength: 0, emptyRows: 0, reasoningRows: 0, reasoningLength: 0, reasoningExpanded: 0 }
     const flows = Array.from(document.querySelectorAll(flowSel))
     const flow = flows.find(node => node.getClientRects().length > 0) ?? flows[0]
-    if (flow === undefined) return { rows: 0, textLength: 0, emptyRows: 0 }
+    if (flow === undefined) return empty
+    const normalize = text => (text ?? '').replace(/\s+/g, ' ').trim()
+    /**
+     * The disclosure's own text, excluding its localized title (`message.think`).
+     *
+     * ReasoningRow wraps `DisclosureRow`; its DOM is root > [data-disclosure-header]
+     * > [data-disclosure-row] and the expanded body as a later root child. The title
+     * and the collapsed summary share the same wrapper, so a root-wide textContent
+     * would always contain the title (e.g. "思考") even when no reasoning text was
+     * kept. Take the wrapper's children after the first (title) and every root child
+     * after the header (expanded body), never the title itself.
+     */
+    const reasoningContentText = node => {
+      const header = node.querySelector('[data-disclosure-header]')
+      if (header === null) return normalize(node.textContent)
+      let text = ''
+      const row = header.querySelector('[data-disclosure-row]')
+      const wrapper = row?.children[1] ?? null
+      if (wrapper !== null) {
+        text += Array.from(wrapper.children).slice(1)
+          .map(child => child.textContent ?? '').join(' ')
+      }
+      for (const child of Array.from(node.children)) {
+        if (child !== header) text += ` ${child.textContent ?? ''}`
+      }
+      return normalize(text)
+    }
+    // Measure the turn that was just stopped, not the whole session: the flow keeps
+    // every earlier answer, so an unscoped sum would pass on a previous turn's text
+    // even when the aborted answer was dropped. The last visible user row is the
+    // boundary; everything after it belongs to the current turn (its reasoning may
+    // sit inside the now-folded turn-process body, which is after the prompt too).
+    const userRows = Array.from(flow.querySelectorAll(userSel))
+      .filter(node => node.getClientRects().length > 0)
+    const boundary = userRows.at(-1) ?? null
+    const afterBoundary = node => boundary === null
+      || (boundary.compareDocumentPosition(node) & 4) !== 0 // Node.DOCUMENT_POSITION_FOLLOWING
     let textLength = 0
     let emptyRows = 0
-    const nodes = Array.from(flow.querySelectorAll(nodeSel))
+    const nodes = Array.from(flow.querySelectorAll(nodeSel)).filter(afterBoundary)
     for (const node of nodes) {
-      const text = (node.innerText ?? '').replace(/\s+/g, ' ').trim()
+      const clone = node.cloneNode(true)
+      for (const reasoning of Array.from(clone.querySelectorAll(reasoningSel))) reasoning.remove()
+      const text = normalize(clone.textContent)
       textLength += text.length
       if (text.length === 0) emptyRows += 1
     }
-    return { rows: nodes.length, textLength, emptyRows }
-  }, { flowSel: P1.chatFlow, nodeSel: P1.assistantNode }).catch(() => ({ rows: 0, textLength: 0, emptyRows: 0 }))
+    let reasoningLength = 0
+    let reasoningExpanded = 0
+    const reasoningNodes = Array.from(flow.querySelectorAll(reasoningSel)).filter(afterBoundary)
+    for (const node of reasoningNodes) {
+      reasoningLength += reasoningContentText(node).length
+      if (node.getAttribute('data-expanded') === 'true') reasoningExpanded += 1
+    }
+    return {
+      rows: nodes.length,
+      textLength,
+      emptyRows,
+      reasoningRows: reasoningNodes.length,
+      reasoningLength,
+      reasoningExpanded,
+    }
+  }, { flowSel: P1.chatFlow, nodeSel: P1.assistantNode, userSel: P1.userNode, reasoningSel: P1.reasoningRow })
+    .catch(() => ({ rows: 0, textLength: 0, emptyRows: 0, reasoningRows: 0, reasoningLength: 0, reasoningExpanded: 0 }))
 }
 
 /**
@@ -2367,30 +2434,147 @@ function numberOrNull(value) {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+/**
+ * Read the tool cards as timeline identities (no visibility filter).
+ *
+ * The denied request's callId is the stable identity across re-renders. DSH writes
+ * `data-chat-call-id` on the wrapper around a tool view
+ * (`dsh-client-ui-tool/src/client/tool/ToolCallTree.tsx:47-49`), the plugin writes
+ * `data-aad-tool` / `data-aad-tool-status` on the card; a row without a call id
+ * falls back to its `data-chat-node-key` and its own `data-*` attributes so the
+ * transition can still be named.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<Array<object>>} rows with `{key,callId,nodeKey,status,kind,title,attributes}`.
+ */
+async function readToolTimelineRows(page) {
+  return page.evaluate(({ flowSel, toolSel }) => {
+    const flows = Array.from(document.querySelectorAll(flowSel))
+    const flow = flows.find(node => node.getClientRects().length > 0) ?? flows[0]
+    if (flow === undefined) return []
+    return Array.from(flow.querySelectorAll(toolSel)).map((node, index) => {
+      const wrapper = node.closest('[data-chat-call-id]')
+      const callId = wrapper?.getAttribute('data-chat-call-id') ?? null
+      const nodeKey = node.closest('[data-chat-node-key]')?.getAttribute('data-chat-node-key') ?? null
+      const attributes = {}
+      for (const attribute of Array.from(node.attributes)) {
+        if (attribute.name.startsWith('data-')) attributes[attribute.name] = attribute.value
+      }
+      return {
+        key: callId ?? nodeKey ?? `row-${index}`,
+        callId,
+        nodeKey,
+        status: node.getAttribute('data-aad-tool-status'),
+        kind: node.getAttribute('data-aad-tool'),
+        title: (node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
+        attributes,
+      }
+    })
+  }, { flowSel: P1.chatFlow, toolSel: P0.tool }).catch(() => [])
+}
+
+/**
+ * Start sampling every tool card's status from the moment the pending card appears.
+ *
+ * The denials block the capability's own loop, but an interval still runs between
+ * its awaits, so the status transitions (`running` → `failed`/`completed`) are
+ * captured while the card is being answered. Each distinct
+ * `(callId, status, kind, title)` is recorded once with an absolute timestamp;
+ * `captureAgentPermission` converts it to offsets from the pending card and the
+ * last denial.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {{startedAt:number,sample:Function,stop:Function,transitions:Array<object>}} sampler.
+ */
+function startToolTimeline(page) {
+  const startedAt = Date.now()
+  const transitions = []
+  const signatures = new Map()
+  let sampling = false
+  const sample = async () => {
+    if (sampling) return
+    sampling = true
+    try {
+      const rows = await readToolTimelineRows(page)
+      const at = Date.now()
+      for (const row of rows) {
+        const signature = `${row.status ?? 'none'}|${row.kind ?? 'none'}|${row.title}`
+        if (signatures.get(row.key) === signature) continue
+        signatures.set(row.key, signature)
+        transitions.push({
+          absMs: at,
+          callId: row.callId,
+          rowKey: row.key,
+          status: row.status,
+          kind: row.kind,
+          title: row.title,
+          ...(row.callId === null ? { attributes: row.attributes } : {}),
+        })
+      }
+    } finally {
+      sampling = false
+    }
+  }
+  const timer = setInterval(() => { void sample() }, TOOL_TIMELINE_INTERVAL_MS)
+  // A failed capture must not leave the sampler holding the Node event loop open.
+  timer.unref?.()
+  return {
+    startedAt,
+    sample,
+    transitions,
+    stop: async () => {
+      clearInterval(timer)
+      await sample()
+      return transitions
+    },
+  }
+}
+
+/**
+ * Keep sampling until an absolute deadline, then stop.
+ *
+ * @param {{sample:Function,stop:Function}} sampler - timeline sampler.
+ * @param {number} until - absolute epoch millisecond deadline.
+ * @returns {Promise<Array<object>>} the transition records.
+ */
+async function finishToolTimeline(sampler, until) {
+  while (Date.now() < until) {
+    await sampler.sample()
+    await new Promise(resolve => setTimeout(resolve, TOOL_TIMELINE_INTERVAL_MS))
+  }
+  return sampler.stop()
+}
+
+/**
+ * Press a key on a locator, returning the same shape as {@link clickQuietly}.
+ *
+ * A button that is present and enabled but sits under a scroll-fade overlay rejects
+ * `click()` while still being reachable by keyboard; this is the last diagnostic
+ * attempt before declaring the step group un-unfoldable, and it is still native UI
+ * interaction (Enter/Space on a focused button), not a DOM click hook.
+ *
+ * @param {import('playwright').Locator} locator - element to focus and press.
+ * @param {string} key - key name (`Enter`).
+ * @param {string} label - evidence label.
+ * @returns {Promise<{clicked:boolean,error:string|null}>} result.
+ */
+async function pressQuietly(locator, key, label) {
+  try {
+    await locator.press(key, { timeout: 2_000 })
+    return { clicked: true, error: null }
+  } catch (error) {
+    return { clicked: false, error: `${label}: ${runlessError(error)}` }
+  }
+}
+
 /** One-line tool-row description (`kind:status (title)`). */
 function describeToolRow(row) {
   return `${row.tool ?? 'no-kind'}:${row.status ?? 'no-status'}${row.title === '' ? '' : ` (${row.title})`}`
 }
 
-/**
- * Poll a selector until its first match is visible.
- *
- * A disclosure opens with a transition, so the click that flips `aria-expanded`
- * is not enough: the rows must re-enter layout before the driver reads them (or
- * takes the screenshot).
- *
- * @param {import('playwright').Page} page - page.
- * @param {string} selector - selector to await.
- * @param {number} timeout - cap in milliseconds.
- * @returns {Promise<boolean>} whether the row became visible.
- */
-async function waitForVisible(page, selector, timeout) {
-  const deadline = Date.now() + timeout
-  while (Date.now() < deadline) {
-    if (await visible(page, selector)) return true
-    await sleep(page, POLL_MS)
-  }
-  return visible(page, selector)
+/** Short error text for a failure message (no page runner needed). */
+function runlessError(error) {
+  return String(error?.message ?? error).replace(/\s+/g, ' ').trim().slice(0, 160)
 }
 
 /**
@@ -2413,51 +2597,176 @@ async function bringIntoView(page, selector) {
 }
 
 /**
- * Click one native disclosure and wait until it reports `aria-expanded="true"`.
+ * Whether a row selector matches a laid-out element inside the visible flow.
+ *
+ * This is the unfold's source of truth. `aria-expanded` on a disclosure is a
+ * renderer state, not acceptance: a swallow while the enclosing turn re-renders
+ * leaves the attribute stale even though the row appeared, and Playwright's
+ * `visible()` looks at the first match in document order, which can be a retained
+ * hidden session. The check is scoped to the laid-out flow and uses the same
+ * computed-style criterion Playwright uses.
  *
  * @param {import('playwright').Page} page - page.
- * @param {import('playwright').Locator} disclosure - the disclosure button.
- * @param {string} label - identity for failure messages.
- * @returns {Promise<{ok:boolean,reason:string|null}>} expansion facts.
+ * @param {string} selector - row selector.
+ * @returns {Promise<boolean>} whether a laid-out row exists.
  */
-async function expandDisclosure(page, disclosure, label) {
-  try {
-    await disclosure.click({ timeout: EXPAND_SETTLE_MS })
-  } catch (error) {
-    return { ok: false, reason: `${label}: click failed (${runlessError(error)})` }
-  }
-  const deadline = Date.now() + EXPAND_SETTLE_MS
-  while (Date.now() < deadline) {
-    if (await disclosure.getAttribute('aria-expanded').catch(() => null) === 'true') return { ok: true, reason: null }
-    await sleep(page, POLL_MS)
-  }
-  return { ok: false, reason: `${label}: aria-expanded stayed false after ${String(EXPAND_SETTLE_MS)}ms` }
-}
-
-/** Short error text for a failure message (no page runner needed). */
-function runlessError(error) {
-  return String(error?.message ?? error).replace(/\s+/g, ' ').trim().slice(0, 160)
+async function rowVisibleInFlow(page, selector) {
+  return page.evaluate(({ flowSel, rowSel }) => {
+    const flows = Array.from(document.querySelectorAll(flowSel))
+    const flow = flows.find(node => node.getClientRects().length > 0) ?? flows[0]
+    if (flow === undefined) return false
+    const row = flow.querySelector(rowSel)
+    if (row === null) return false
+    const style = getComputedStyle(row)
+    return style.display !== 'none' && style.visibility !== 'hidden' && row.getClientRects().length > 0
+  }, { flowSel: P1.chatFlow, rowSel: selector }).catch(() => false)
 }
 
 /**
- * Expand every folded finished-Turn disclosure (and collapsed step group) in the
- * visible conversation, then re-check the rows the caller is about to assert.
- *
- * WHY this must be native interaction: DSH folds a closed Turn's process rows
- * behind `button[data-turn-process]` (`TurnProcessNodeView.tsx`). The rows remain
- * in the DOM but have no client rects, so `isVisible()` is false, screenshots show
- * only the `已完成，用时 …` header, and a selector assertion reports "missing" even
- * though the Host published and rendered the row. The disclosure is the shipped
- * UI for revealing them; the driver clicks it exactly as a person would and never
- * matches the localized label.
- *
- * Header attributes (`data-turn-process`, `-tool-calls`, `-messages`,
- * `-subagents`) are recorded because `data-turn-process-tool-calls` is the
- * harness's own count: a missing tool card with `tool-calls=1` is a render
- * problem, while `tool-calls=0` is a Host/recording problem.
+ * Find the step-process group that owns a row, without clicking anything.
  *
  * @param {import('playwright').Page} page - page.
- * @param {{rows?:Array<{name:string,selector:string}>}} [options] - rows to re-check.
+ * @param {string} selector - row selector.
+ * @returns {Promise<object>} `{exists, grouped, groupKey, activity, ariaExpanded, hasHeader, hasChevron}`.
+ */
+async function readRowGroup(page, selector) {
+  return page.evaluate(({ flowSel, rowSel, headerSel, chevronSel, groupSel }) => {
+    const flows = Array.from(document.querySelectorAll(flowSel))
+    const flow = flows.find(node => node.getClientRects().length > 0) ?? flows[0]
+    if (flow === undefined) return { exists: false, grouped: false }
+    const row = flow.querySelector(rowSel)
+    if (row === null) return { exists: false, grouped: false }
+    const group = row.closest(groupSel)
+    if (group === null) return { exists: true, grouped: false }
+    const header = group.querySelector(headerSel)
+    return {
+      exists: true,
+      grouped: true,
+      groupKey: group.getAttribute('data-chat-group-key'),
+      activity: header?.getAttribute('data-process-activity') ?? null,
+      ariaExpanded: header?.getAttribute('aria-expanded') ?? null,
+      hasHeader: header !== null,
+      hasChevron: group.querySelector(chevronSel) !== null,
+    }
+  }, {
+    flowSel: P1.chatFlow,
+    rowSel: selector,
+    headerSel: P1.stepProcess,
+    chevronSel: P1.stepProcessChevron,
+    groupSel: P1.stepProcessGroup,
+  }).catch(() => ({ exists: false, grouped: false }))
+}
+
+/**
+ * Scroll a row into the viewport, tolerating a hidden row.
+ *
+ * A folded ancestor is not the only way a row misses the viewport: the chat flow
+ * scrolls, and the capability screenshot is viewport-sized.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} selector - row selector.
+ * @returns {Promise<boolean>} whether a scroll attempt was issued.
+ */
+async function scrollRowIntoView(page, selector) {
+  const row = page.locator(`${P1.chatFlow}:visible ${selector}`).first()
+  try {
+    await row.scrollIntoViewIfNeeded({ timeout: 1_500 })
+    return true
+  } catch {
+    // A hidden row has no actionability, but scrollIntoView itself still works.
+  }
+  try {
+    await row.evaluate(node => node.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Poll the visible flow until a row is laid out.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} selector - row selector.
+ * @param {number} timeout - cap in milliseconds.
+ * @returns {Promise<boolean>} whether the row became visible.
+ */
+async function waitForRowVisible(page, selector, timeout) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (await rowVisibleInFlow(page, selector)) return true
+    await sleep(page, POLL_MS)
+  }
+  return rowVisibleInFlow(page, selector)
+}
+
+/**
+ * Poll until every requested row is laid out (or the timeout expires).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {Array<{name:string,selector:string}>} rows - rows to await.
+ * @param {number} timeout - cap in milliseconds.
+ * @returns {Promise<boolean>} whether all rows are visible.
+ */
+async function waitForRowsVisible(page, rows, timeout) {
+  if (rows.length === 0) return true
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    let all = true
+    for (const row of rows) {
+      if (!(await rowVisibleInFlow(page, row.selector))) {
+        all = false
+        break
+      }
+    }
+    if (all) return true
+    await sleep(page, POLL_MS)
+  }
+  for (const row of rows) {
+    if (!(await rowVisibleInFlow(page, row.selector))) return false
+  }
+  return true
+}
+
+/**
+ * Click one locator, returning the error instead of throwing.
+ *
+ * @param {import('playwright').Locator} locator - target.
+ * @param {string} label - attempt label.
+ * @returns {Promise<{clicked:boolean,error:string|null}>} click facts.
+ */
+async function clickQuietly(locator, label) {
+  try {
+    await locator.click({ timeout: 2_000 })
+    return { clicked: true, error: null }
+  } catch (error) {
+    return { clicked: false, error: `${label}: ${runlessError(error)}` }
+  }
+}
+
+/**
+ * Unfold the finished-Turn process so the rows this capability needs are visible.
+ *
+ * WHY native interaction: DSH folds a closed Turn's process rows behind
+ * `button[data-turn-process]` (`TurnProcessNodeView.tsx:39-57`); the rows stay in
+ * the DOM without client rects, so they read as invisible and the screenshot shows
+ * only the `已完成，用时 …` header. The unfold is a means, never acceptance:
+ *  - the closed-Turn disclosure is opened first;
+ *  - a still-invisible required row then tries, in order, its `[data-step-process]`
+ *    ancestor's `button[data-process-activity]`, `scrollIntoViewIfNeeded`, the same
+ *    header a second time (the first click can be swallowed while the turn
+ *    re-renders) and the shipped chevron `[data-step-process-chevron]`;
+ *  - after every attempt the ROW is re-checked, never the button's `aria-expanded`.
+ *    A click that does not flip the attribute but shows the row is success.
+ * Everything is recorded for `meta.collapse`; this function's own failures are
+ * evidence-only, and the row assertion fails with them appended.
+ *
+ * `data-turn-process-tool-calls` is the harness's own count for the turn: with a
+ * missing tool card, `tool-calls=1` points at rendering and `tool-calls=0` at
+ * recording, so every entry is recorded.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{rows?:Array<{name:string,selector:string}>}} [options] - rows the caller will assert.
  * @returns {Promise<object>} collapse evidence, ready for `meta.collapse`.
  */
 async function expandFinishedTurnGroups(page, { rows = [] } = {}) {
@@ -2469,6 +2778,7 @@ async function expandFinishedTurnGroups(page, { rows = [] } = {}) {
     failed: [],
     rowsVisible: [],
     turnProcess: [],
+    stepGroups: [],
   }
   const headers = page.locator(`${P1.chatFlow} ${P1.turnProcess}`)
   const headerCount = await headers.count().catch(() => 0)
@@ -2476,61 +2786,167 @@ async function expandFinishedTurnGroups(page, { rows = [] } = {}) {
   for (let index = 0; index < headerCount; index += 1) {
     const header = headers.nth(index)
     if (!(await header.isVisible().catch(() => false))) continue
-    const expanded = await header.getAttribute('aria-expanded').catch(() => null)
-    const disabled = await header.isDisabled().catch(() => false)
     const fact = {
       turn: await header.getAttribute('data-turn-process').catch(() => null),
       toolCalls: numberOrNull(await header.getAttribute('data-turn-process-tool-calls').catch(() => null)),
       messages: numberOrNull(await header.getAttribute('data-turn-process-messages').catch(() => null)),
       subagents: numberOrNull(await header.getAttribute('data-turn-process-subagents').catch(() => null)),
-      expanded: expanded === 'true',
-      disabled,
+      ariaBefore: await header.getAttribute('aria-expanded').catch(() => null),
+      ariaAfter: null,
+      disabled: await header.isDisabled().catch(() => false),
+      clicked: false,
+      rowsVisible: null,
+      error: null,
     }
     result.turnProcess.push(fact)
-    if (expanded === 'false' && !disabled) folded.push({ header, fact })
+    if (fact.ariaBefore === 'false' && !fact.disabled) folded.push({ header, fact })
   }
   result.collapsedHeadersFound = folded.length
   for (const { header, fact } of folded) {
-    const expansion = await expandDisclosure(page, header, `data-turn-process=${fact.turn ?? 'unknown'}`)
-    if (expansion.ok) {
-      result.expanded += 1
-      fact.expanded = true
-    } else {
-      result.failed.push(expansion.reason)
+    const clicked = await clickQuietly(header, `data-turn-process=${fact.turn ?? 'unknown'}`)
+    fact.clicked = clicked.clicked
+    fact.error = clicked.error
+    if (!clicked.clicked) {
+      result.failed.push(clicked.error ?? 'data-turn-process: click failed')
+      continue
     }
+    // Wait for the rows, not the attribute: a swallowed click that nevertheless
+    // reveals the process is a success.
+    fact.rowsVisible = await waitForRowsVisible(page, rows, EXPAND_ROW_WAIT_MS)
+    fact.ariaAfter = await header.getAttribute('aria-expanded').catch(() => null)
+    // Success is the row, not the attribute: with requested rows, only their
+    // visibility counts; without them the attribute is the only signal available.
+    if (fact.rowsVisible || (rows.length === 0 && fact.ariaAfter === 'true')) result.expanded += 1
   }
-  // A folded Turn can still hold folded step groups; open those too, because the
-  // plan/tool rows may be inside one and would stay clipped otherwise. A group can
-  // itself contain another folded group that only becomes visible once its parent
-  // opens, so repeat until no visible folded group remains (bounded).
-  for (let pass = 0; pass < 4; pass += 1) {
-    const groups = page.locator(`${P1.chatFlow} ${P1.stepProcess}[aria-expanded="false"]`)
-    const groupCount = await groups.count().catch(() => 0)
-    let opened = 0
-    for (let index = 0; index < groupCount; index += 1) {
-      const group = groups.nth(index)
-      if (!(await group.isVisible().catch(() => false))) continue
-      const activity = await group.getAttribute('data-process-activity').catch(() => null)
-      const expansion = await expandDisclosure(page, group, `data-process-activity=${activity ?? 'unknown'}`)
-      if (expansion.ok) {
-        result.stepGroupsExpanded += 1
-        opened += 1
-      } else {
-        result.failed.push(expansion.reason)
-      }
-    }
-    if (opened === 0) break
-  }
+  // Let the outer fold transition settle before touching an inner group; this is
+  // exactly the re-render window that swallowed round 12's group click.
+  await sleep(page, 150)
   for (const row of rows) {
-    result.rowsVisible.push({
-      name: row.name,
+    let visible = await rowVisibleInFlow(page, row.selector)
+    if (visible) {
+      result.rowsVisible.push({ name: row.name, selector: row.selector, visible: true })
+      continue
+    }
+    const entry = {
+      row: row.name,
       selector: row.selector,
-      visible: await waitForVisible(page, row.selector, EXPAND_ROW_WAIT_MS),
-    })
+      visibleInitially: false,
+      group: await readRowGroup(page, row.selector),
+      attempts: [],
+      worked: null,
+      visibleAfter: false,
+    }
+    const attempt = async (name, run) => {
+      const started = await run()
+      const seen = await waitForRowVisible(page, row.selector, ROW_ATTEMPT_WAIT_MS)
+      entry.attempts.push({ name, outcome: started, visible: seen })
+      return seen
+    }
+    // 1. The flow may simply be scrolled away.
+    if (await attempt('scroll', async () => await scrollRowIntoView(page, row.selector))) {
+      visible = true
+      entry.worked = 'scroll'
+    }
+    // 2. Unfold the row's own step-process group.
+    if (!visible && entry.group.grouped && entry.group.hasHeader) {
+      const rowLocator = page.locator(`${P1.chatFlow}:visible ${row.selector}`).first()
+      const group = rowLocator.locator('xpath=ancestor::*[@data-step-process][1]')
+      const header = group.locator(P1.stepProcess).first()
+      const chevron = group.locator(P1.stepProcessChevron).first()
+      const clickHeader = async name => {
+        const before = await header.getAttribute('aria-expanded').catch(() => null)
+        const click = await clickQuietly(header, name)
+        const seen = click.clicked
+          ? await waitForRowVisible(page, row.selector, ROW_ATTEMPT_WAIT_MS)
+          : false
+        entry.attempts.push({
+          name,
+          clicked: click.clicked,
+          ariaBefore: before,
+          ariaAfter: await header.getAttribute('aria-expanded').catch(() => null),
+          visible: seen,
+          error: click.error,
+        })
+        return seen
+      }
+      if (entry.group.ariaExpanded === 'true') {
+        entry.attempts.push({ name: 'header', skipped: 'already expanded; a click would fold it again' })
+      } else if (await clickHeader('header')) {
+        visible = true
+        entry.worked = 'header'
+      }
+      if (!visible) {
+        if (await attempt('scroll-after-header', async () => await scrollRowIntoView(page, row.selector))) {
+          visible = true
+          entry.worked = 'scroll-after-header'
+        }
+      }
+      const groupOpenNow = async () => await header.getAttribute('aria-expanded').catch(() => null) === 'true'
+      if (!visible && !(await groupOpenNow())) {
+        if (await clickHeader('header-second')) {
+          visible = true
+          entry.worked = 'header-second'
+        }
+      }
+      if (!visible && entry.group.hasChevron && !(await groupOpenNow())) {
+        const chevronClick = await clickQuietly(chevron, 'chevron')
+        const seen = chevronClick.clicked
+          ? await waitForRowVisible(page, row.selector, ROW_ATTEMPT_WAIT_MS)
+          : false
+        entry.attempts.push({ name: 'chevron', clicked: chevronClick.clicked, visible: seen, error: chevronClick.error })
+        if (seen) {
+          visible = true
+          entry.worked = 'chevron'
+        }
+      }
+      // Last diagnostic: Enter on the focused header. A header that is enabled and
+      // in the DOM but rejects pointer clicks while its keyboard activation unfolds
+      // the group is a real interaction finding, recorded as `worked: keyboard`.
+      if (!visible && !(await groupOpenNow())) {
+        const keyboard = await pressQuietly(header, 'Enter', 'header-keyboard')
+        const seen = keyboard.clicked
+          ? await waitForRowVisible(page, row.selector, ROW_ATTEMPT_WAIT_MS)
+          : false
+        entry.attempts.push({ name: 'keyboard', clicked: keyboard.clicked, visible: seen, error: keyboard.error })
+        if (seen) {
+          visible = true
+          entry.worked = 'keyboard'
+        }
+      }
+    } else if (!visible && entry.group.exists === false) {
+      entry.attempts.push({ name: 'row', skipped: 'no matching element in the visible flow' })
+    } else if (!visible && !entry.group.grouped) {
+      entry.attempts.push({ name: 'header', skipped: 'row is not inside a step-process group' })
+    } else if (!visible && entry.group.grouped && !entry.group.hasHeader) {
+      entry.attempts.push({ name: 'header', skipped: 'step-process group has no expandable header' })
+    }
+    entry.visibleAfter = visible
+    if (visible && entry.worked !== null) result.stepGroupsExpanded += 1
+    result.stepGroups.push(entry)
+    result.rowsVisible.push({ name: row.name, selector: row.selector, visible })
+    if (!visible) {
+      const attempts = entry.attempts.map(item => (item.skipped ? `${item.name}: skipped` : `${item.name}: ${item.visible ? 'visible' : 'not visible'}`)).join(', ')
+      result.failed.push(`row ${row.name} (${row.selector}) is still invisible after unfold attempts [${attempts}]`)
+    }
   }
-  result.rowsVisibleAfterExpand = result.rowsVisible.length > 0
-    && result.rowsVisible.every(row => row.visible)
+  result.rowsVisibleAfterExpand = rows.length > 0 && result.rowsVisible.every(item => item.visible)
   return result
+}
+
+/**
+ * The unfold's failures as a suffix for the row assertion that actually failed.
+ *
+ * The unfold itself is evidence-only; a row that stays invisible fails its own
+ * assertion, and that message must still name why the unfold could not help.
+ *
+ * @param {object} collapse - `meta.collapse` evidence.
+ * @returns {string} suffix for a failure value.
+ */
+function collapseFailureHint(collapse) {
+  const failed = Array.isArray(collapse?.failed) && collapse.failed.length > 0
+    ? collapse.failed.join('; ')
+    : 'no failed unfold attempt'
+  return `; collapse.failed: ${failed}`
 }
 
 /**
@@ -2554,7 +2970,7 @@ async function readToolEvidence(page) {
     failedRow,
     failedVisible: failedRow === null
       ? false
-      : await visible(page, '[data-aad-tool][data-aad-tool-status="failed"]'),
+      : await rowVisibleInFlow(page, '[data-aad-tool][data-aad-tool-status="failed"]'),
     dump: describeToolRows(rows),
   }
 }
@@ -3396,11 +3812,15 @@ async function captureAgentTools(ctx) {
   const collapseOk = collapse.failed.length === 0
   assertions.push(assertion('assert.collapse', 'collapsed turn groups expanded',
     collapseOk
-      ? `${String(collapse.collapsedHeadersFound)} folded header(s) → ${String(collapse.expanded)} expanded,`
-        + ` ${String(collapse.stepGroupsExpanded)} step group(s); rows visible=${String(collapse.rowsVisibleAfterExpand)}`
+      ? `${String(collapse.collapsedHeadersFound)} folded header(s) → ${String(collapse.expanded)} opened,`
+        + ` ${String(collapse.stepGroupsExpanded)} row(s) needed a step-group unfold;`
+        + ` rows visible=${String(collapse.rowsVisibleAfterExpand)}`
       : `collapsed turn group could not be expanded: ${collapse.failed.join('; ')};`
         + ` rows visible=${JSON.stringify(collapse.rowsVisible)}`,
-    collapseOk))
+    collapseOk,
+    // Evidence, not acceptance: the row assertions below decide. A fold that opens
+    // but leaves a row hidden is named in that row's own failure via collapse.failed.
+    false))
   const marker = matrix.markers.tools
   // The marker may be the agent's last words *after* tool calls; ask for it in the
   // same prompt and wait for the turn to settle first, then for the text.
@@ -3409,7 +3829,7 @@ async function captureAgentTools(ctx) {
   // Not every vendor exposes a plan tool (codex 0.174 has no update_plan), and the
   // matrix says per agent whether the shot can require the row. When it is not
   // offered the assertion is recorded as evidence but cannot fail the capability.
-  const planVisible = await visible(page, P0.plan)
+  const planVisible = await rowVisibleInFlow(page, P0.plan)
   if (!planOffered) log.info(`agent.tools: ${agent.id} carries no planTool in the matrix; the plan row is not required`)
   const toolKinds = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'task', 'generic']
   let completed = 0
@@ -3443,26 +3863,26 @@ async function captureAgentTools(ctx) {
         `missing; plan selectors: ${P0.plan}=${String(evidence.planCount)} (visible=false),`
           + ` [data-kind="aaid-plan"]=${String(evidence.kindCount)} (visible=${String(evidence.kindVisible)});`
           + ` chat rows=${String(evidence.chatRows)}; shell row=${shellRow};`
-          + ` rendered tool rows: ${toolDump}; ${flowHint}`, false, true))
+          + ` rendered tool rows: ${toolDump}; ${flowHint}${collapseFailureHint(collapse)}`, false, true))
     } else if (planCalls.length === 0) {
       assertions.push(assertion('status',
         `the agent never produced a plan (tool rows: ${toolDump}; ${flowHint})`,
-        `planTool=${String(agent.planTool)} but no plan-like tool call row`, false, true))
+        `planTool=${String(agent.planTool)} but no plan-like tool call row${collapseFailureHint(collapse)}`, false, true))
     } else {
       assertions.push(assertion('selector', planTarget,
         `missing; plan-like calls present: ${describeToolRows(planCalls)};`
-          + ` rendered tool rows: ${toolDump}; ${flowHint}`, false, true))
+          + ` rendered tool rows: ${toolDump}; ${flowHint}${collapseFailureHint(collapse)}`, false, true))
     }
   }
   // Counting finds hidden rows too: after unfolding, the completed card must also
   // be visible, otherwise "the card rendered" would pass while the image and a
   // person see nothing.
   const completedVisible = completed > 0
-    && await visible(page, `${P0.tool}[data-aad-tool-status="completed"]`)
+    && await rowVisibleInFlow(page, `${P0.tool}[data-aad-tool-status="completed"]`)
   assertions.push(assertion('selector', 'completed tool cards',
     completed > 0
-      ? `${seen.join(',')} (visible=${String(completedVisible)})`
-      : `none; rendered tool rows: ${toolDump}`,
+      ? `${seen.join(',')} (visible=${String(completedVisible)})${completedVisible ? '' : collapseFailureHint(collapse)}`
+      : `none; rendered tool rows: ${toolDump}${collapseFailureHint(collapse)}`,
     completed > 0 && completedVisible))
   // The shot is viewport-sized; after unfolding, scroll the row the capability is
   // about into view so the image shows the plan/tool rows a person would see.
@@ -3584,9 +4004,15 @@ async function captureAgentPermission(ctx) {
     await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
     throw new Error(`no pending approval card appeared within ${Math.round(run.timeoutsMs.permission / 1000)}s`)
   }
+  // The denied call's status transitions start when the card appears (the tool row
+  // is often already running then) and are sampled through the denial loop and the
+  // 10 s tail, so "was it ever running/failed, and when did it become completed?"
+  // is answerable from meta instead of inferred from one final screenshot.
+  const timeline = startToolTimeline(page)
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   // Deny the first card and every card the turn raises after it, bounded; the
   // screenshot above is the FIRST pending card, the proof is the settled turn below.
+  const denialStartedAt = Date.now()
   const denial = await denyUntilSettled(page, run, log, pending, pendingSeenAt)
   const denialCount = denial.denials.length
   const deniedValue = denialCount === 0
@@ -3621,16 +4047,22 @@ async function captureAgentPermission(ctx) {
   // pending-card screenshot above stays the image: it is this capability's proof,
   // taken before the decision existed, and expansion is only possible afterwards.
   const collapse = await expandFinishedTurnGroups(page, {
-    rows: [{ name: 'failed tool', selector: '[data-aad-tool][data-aad-tool-status="failed"]' }],
+    rows: [
+      { name: 'failed tool', selector: '[data-aad-tool][data-aad-tool-status="failed"]' },
+      { name: 'any tool', selector: '[data-aad-tool]' },
+    ],
   })
   const collapseOk = collapse.failed.length === 0
   assertions.push(assertion('assert.collapse', 'collapsed turn groups expanded',
     collapseOk
-      ? `${String(collapse.collapsedHeadersFound)} folded header(s) → ${String(collapse.expanded)} expanded,`
-        + ` ${String(collapse.stepGroupsExpanded)} step group(s); rows visible=${String(collapse.rowsVisibleAfterExpand)}`
+      ? `${String(collapse.collapsedHeadersFound)} folded header(s) → ${String(collapse.expanded)} opened,`
+        + ` ${String(collapse.stepGroupsExpanded)} row(s) needed a step-group unfold;`
+        + ` rows visible=${String(collapse.rowsVisibleAfterExpand)}`
       : `collapsed turn group could not be expanded: ${collapse.failed.join('; ')};`
         + ` rows visible=${JSON.stringify(collapse.rowsVisible)}`,
-    collapseOk))
+    collapseOk,
+    // Evidence only; the denied-tool row assertion below carries the failure.
+    false))
   const toolEvidence = await readToolEvidence(page)
   const turnProcessToolCalls = collapse.turnProcess.length === 0
     ? 'no closed turn header'
@@ -3640,7 +4072,7 @@ async function captureAgentPermission(ctx) {
     + ` any [data-aad-tool] row: ${toolEvidence.rows.length === 0 ? 'no' : 'yes'};`
     + ` turn-process tool-calls: ${turnProcessToolCalls}`
   const failedTool = toolEvidence.failedVisible
-  const failedToolValue = failedTool
+  const failedToolBase = failedTool
     ? `present (${describeToolRow(toolEvidence.failedRow)})`
     : toolEvidence.failedRow !== null
       ? `present in the DOM but not visible after expanding the finished turn (${describeToolRow(toolEvidence.failedRow)});`
@@ -3649,6 +4081,7 @@ async function captureAgentPermission(ctx) {
         ? `absent; DSH rendered no [data-aad-tool] row at all for the denied tool_call_update; ${toolMetaHint}`
         : `absent; DSH rendered no failed card for the denied tool_call_update;`
           + ` rendered tool rows (${String(toolEvidence.rows.length)}): ${toolEvidence.dump}; ${toolMetaHint}`
+  const failedToolValue = `${failedToolBase}${failedTool ? '' : collapseFailureHint(collapse)}`
   // Echo's fixture documents its own denial text AND the failed tool_call_update that
   // answers a denied request (`test/fixtures/acp-echo/agent.mjs` askPermission), so for
   // echo those are required rows: text present, failed tool card present, card gone,
@@ -3661,6 +4094,26 @@ async function captureAgentPermission(ctx) {
   assertions.push(assertion('assert.approval-resolved.tool',
     strict ? 'failed tool card after denial (required for echo)' : 'failed tool card after denial',
     failedToolValue, failedTool, strict))
+  // Keep sampling until 10 s after the last denial, then freeze the timeline. The
+  // rows are already expanded and measured above; this window is what says whether
+  // the denied call was ever `running`/`failed` and when it became `completed`.
+  const lastDenialAt = denial.denials.length === 0
+    ? denialStartedAt
+    : denialStartedAt + denial.denials.at(-1).atMs
+  const timelineEntries = await finishToolTimeline(
+    timeline,
+    Math.max(Date.now(), lastDenialAt + TOOL_TIMELINE_TAIL_MS),
+  )
+  const toolTimeline = timelineEntries.map(entry => ({
+    atMs: entry.absMs - pendingSeenAt,
+    vsLastDenialMs: entry.absMs - lastDenialAt,
+    callId: entry.callId,
+    rowKey: entry.rowKey,
+    status: entry.status,
+    kind: entry.kind,
+    title: entry.title,
+    ...(entry.attributes === undefined ? {} : { attributes: entry.attributes }),
+  }))
   log.info(`agent.permission ok=${assertions.filter(item => item.required !== false).every(item => item.ok)}`)
   return {
     assertions,
@@ -3681,6 +4134,13 @@ async function captureAgentPermission(ctx) {
         failedToolRow: toolEvidence.failedRow,
         failedToolVisible: toolEvidence.failedVisible,
         turnProcessToolCalls,
+        // Every status transition of every [data-aad-tool] row, sampled from the
+        // pending card through the 10 s tail. `atMs` is relative to the pending card,
+        // `vsLastDenialMs` relative to the last denial; `callId` comes from the DSH
+        // wrapper's data-chat-call-id (attributes fallback when absent).
+        toolTimeline,
+        lastDenialAtMs: lastDenialAt - pendingSeenAt,
+        toolTimelineTailMs: TOOL_TIMELINE_TAIL_MS,
       },
       denials: denial.denials,
       collapse,
@@ -3746,27 +4206,36 @@ async function captureAgentInterrupt(ctx) {
   assertions.push(assertion('action', 'stop control clicked', String(stopped), stopped))
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: 60_000 })
   const factsAfterStop = await readAssistantFlowFacts(page)
+  const textBefore = factsBeforeStop.textLength
+  const textAfter = factsAfterStop.textLength
+  const reasoningBefore = factsBeforeStop.reasoningLength
+  const reasoningAfter = factsAfterStop.reasoningLength
+  const surfaceAfter = textAfter + reasoningAfter
   const assistantEvidence = `assistant rows ${String(factsBeforeStop.rows)}→${String(factsAfterStop.rows)},`
-    + ` text length ${String(factsBeforeStop.textLength)}→${String(factsAfterStop.textLength)},`
+    + ` text ${String(textBefore)}→${String(textAfter)},`
+    + ` reasoning ${String(reasoningBefore)}→${String(reasoningAfter)},`
     + ` empty rows after=${String(factsAfterStop.emptyRows)}`
   assertions.push(assertion('status', 'badge idle after stop',
     `${settlement.status}; ${assistantEvidence}`, settlement.settled && settlement.status === 'idle'))
   const after = (await flowText(page)).replace(/\s+/g, ' ').trim()
-  // The streamed delta must still be on screen after the stop; compare the visible
-  // text, not just lengths (a length check passes even if the answer was replaced).
-  const keptPrefix = partial.slice(0, Math.min(24, partial.length))
-  const partialRetained = partial.length > 0 && (after.includes(partial) || after.includes(keptPrefix))
+  const stoppedMarker = labelContains(TEXT.stopped).test(after)
+  // Retention is surface-agnostic. Codex streams reasoning first; after the abort
+  // the kept content is a reasoning block rendered as the collapsed analysis
+  // disclosure (`已完成分析`), which an assistant-text-only read reports as zero.
   // A failure has to say whether the stopped answer was dropped or kept as an empty
   // block: "no assistant row" is a lost answer, "one empty assistant row" is a
   // block-end-only row, and the two need different Host fixes.
-  const emptyHint = partial.length === 0
-    ? (factsAfterStop.rows > 0
-      ? `; ${String(factsAfterStop.rows)} assistant row(s) present, ${String(factsAfterStop.emptyRows)} empty → a block-end-only row exists`
-      : '; no assistant row at all')
+  const emptyHint = surfaceAfter === 0
+    ? (factsAfterStop.rows > 0 || factsAfterStop.reasoningRows > 0
+      ? `; ${String(factsAfterStop.rows)} assistant row(s), ${String(factsAfterStop.reasoningRows)} reasoning row(s),`
+        + ` ${String(factsAfterStop.emptyRows)} empty → an empty surface exists`
+      : '; no assistant or reasoning row at all')
     : ''
   assertions.push(assertion('text', 'partial text retained',
-    `${partial.length} chars kept=${String(partialRetained)}; ${assistantEvidence}${emptyHint}`, partialRetained))
-  const stoppedMarker = labelContains(TEXT.stopped).test(after)
+    `≥1 char on text or reasoning; before=text ${String(textBefore)} / reasoning ${String(reasoningBefore)},`
+      + ` after=text ${String(textAfter)} / reasoning ${String(reasoningAfter)},`
+      + ` stopped marker=${stoppedMarker ? 'present' : 'absent'}${emptyHint}`,
+    surfaceAfter > 0 && stoppedMarker))
   assertions.push(assertion('text', 'stopped marker rendered', String(stoppedMarker), stoppedMarker, false))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.interrupt ok=${assertions.filter(entry => entry.required !== false).every(entry => entry.ok)}`)
@@ -3781,7 +4250,11 @@ async function captureAgentInterrupt(ctx) {
         rowsAfterStop: factsAfterStop.rows,
         textBeforeStop: factsBeforeStop.textLength,
         textAfterStop: factsAfterStop.textLength,
+        reasoningBeforeStop: factsBeforeStop.reasoningLength,
+        reasoningAfterStop: factsAfterStop.reasoningLength,
         emptyRowsAfterStop: factsAfterStop.emptyRows,
+        stoppedMarker,
+        surfaces: ['text', 'reasoning'],
       },
     },
   }

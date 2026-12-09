@@ -162,6 +162,17 @@ export const P1 = {
    * `data-process-activity` names the dominant activity, `aria-expanded` the state.
    */
   stepProcess: 'button[data-process-activity]',
+  /** The group root that owns a step disclosure and its body (`ChatGroupSeat.tsx:189-200`). */
+  stepProcessGroup: '[data-step-process]',
+  /** The shipped chevron inside the step disclosure (`ChatGroupSeat.tsx:123-125`). */
+  stepProcessChevron: '[data-step-process-chevron]',
+  /**
+   * One assistant reasoning disclosure (`ReasoningRow.tsx:93-100`): `data-variant="think"`
+   * is the stable structural marker; `data-state` is `running`/`ok`, `data-expanded`
+   * marks an opened body. Its innerText is the reasoning block (collapsed summary or
+   * expanded body), the reasoning counterpart of `assistantNode`.
+   */
+  reasoningRow: '[data-variant="think"]',
   /** Plugins panel page root (`dsh-client-ui-plugin-manager`). */
   pluginPanel: '[data-plugin-panel]',
   /**
@@ -386,11 +397,14 @@ export const NOTES = {
     'A closed Turn folds its process rows into a native disclosure — button[data-turn-process] with '
     + 'aria-expanded="false" (TurnProcessNodeView.tsx:39-57; data-turn-process-tool-calls carries the '
     + 'harness tool-call count). Its body may also contain step-process group headers '
-    + '(button[data-process-activity]). Rows inside a folded Turn are still in the DOM but have no client '
-    + 'rects, so visible() is false and a screenshot shows only the header. The driver expands every '
-    + 'collapsed, non-disabled disclosure after the turn settles, then re-checks the rows it is about to '
-    + 'assert; expanding is native UI interaction, not a test hook. Never match the localized '
-    + '已完成，用时 sentence or click a disabled header.',
+    + '(button[data-process-activity], group root [data-step-process], chevron [data-step-process-chevron]). '
+    + 'Rows inside a folded Turn are still in the DOM but have no client rects, so visible() is false and a '
+    + 'screenshot shows only the header. Row visibility is the acceptance source of truth: the driver opens '
+    + 'the closed-Turn disclosure, then only for a still-invisible required row tries its group header, '
+    + 'scrollIntoViewIfNeeded, a second header click, the chevron and finally Enter on the focused header, re-checking the row after every '
+    + 'step instead of the button attribute. The unfold is evidence-only (meta.collapse); a row that stays '
+    + 'invisible fails its own assertion. Never match the localized 已完成，用时 sentence or click a disabled '
+    + 'header.',
   inheritance:
     'A blank Session whose preset is aaid inherits the last AAID provider/model pair from '
     + 'localStorage[all-agents-in-dsh:last-selection] ({provider, model}); the browser half writes it from '
@@ -407,10 +421,14 @@ export const NOTES = {
     + 'for a plan-like tool row first: no plan-like tool row means the agent never called its plan tool, while a '
     + 'plan-like tool row with no plan row means the Host/renderer dropped a plan the agent produced.',
   interruptRows:
-    'The assistant rows are [data-chat-flow-kind="assistant-step"] under the chat flow (ChatNodeSeat.tsx:161). '
-    + 'After an interrupt the driver compares their count and summed innerText length before and after the stop: '
-    + 'an added row with no text is a block-end-only row (the aborted finish kept an empty block), while no row '
-    + 'at all means the open block was dropped. A zero-length stream delta alone cannot tell those apart.',
+    'The stopped answer is measured on two surfaces before and after the stop: assistant text rows '
+    + '[data-chat-flow-kind="assistant-step"] under the chat flow (ChatNodeSeat.tsx:161), with their text '
+    + 'excluding nested reasoning disclosures, and reasoning disclosures [data-variant="think"] '
+    + '(ReasoningRow.tsx:93-100). Retention passes when either surface still holds text after the stop, the '
+    + 'stopped marker is present (message.stopped rendered by TurnProcessNodeView.tsx:31-33) and the badge is '
+    + 'idle. An added assistant row with no text is a block-end-only row; no assistant or reasoning row means '
+    + 'the open block was dropped. A codex-style reasoning stream is retained as a collapsed 已完成分析 group, '
+    + 'so a text-only read wrongly reports zero.',
   providerIds:
     'Paseo provider ids stay codex/claude/echo. providerRouteFor() derives "aaid-<kind>"; writing aaid-* '
     + 'into agents.providers would produce aaid-aaid-codex and break enabledAgents + the docs.',
