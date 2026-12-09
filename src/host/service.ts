@@ -80,7 +80,7 @@ export default class AaidHost extends Service {
    */
   // `sessions` is what tells a blank Session's preset (the pre-start projection);
   // every listed name is also a Cordis requirement the profile must provide.
-  static inject = ['llm', 'tools', 'agents', 'userQuestions', 'sessions']
+  static inject = ['llm', 'tools', 'agents', 'userQuestions', 'sessions', 'agentPresets']
 
   /**
    * Diagnostics shared by the settings page, `/aaid/status` and the Host log.
@@ -370,7 +370,15 @@ export default class AaidHost extends Service {
     const session = this.ctx.sessions.get(sessionId as never) as {
       readonly header?: { readonly agentPreset?: string }
     } | undefined
-    const preset = session?.header?.agentPreset
+    // The header records the preset a Session STARTED with; a blank Session may
+    // still be re-composed (the picker writes `agent-preset/selected`), and that is
+    // the composition the first turn will run — so the live Agent's composed preset
+    // is the authority, with the header as the fallback for a cold Session.
+    const registry = this.ctx.get('agentPresets') as unknown as {
+      readonly composedPreset?: (agent: unknown) => string | undefined
+    } | undefined
+    const composed = agent === undefined ? undefined : registry?.composedPreset?.(agent)
+    const preset = composed ?? session?.header?.agentPreset
     const agent = this.agentOf(sessionId) as {
       readonly model?: { readonly current?: () => Readonly<{ provider: string; model: string }> | undefined }
     } | undefined
