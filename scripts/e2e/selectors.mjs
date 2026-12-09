@@ -131,6 +131,15 @@ export const A = {
    * also the honest way to ask "is this session driven by an external agent".
    */
   modelSeat: '[data-aaid-model-seat]',
+  /**
+   * This plugin's own decision card (`src/client/approval/card.tsx:98`). v0.2.0 draws
+   * the agent's request itself instead of borrowing DSH's question card, and it carries
+   * one verb button per provider tone, so the lane answers it by meaning rather than by
+   * a localized label.
+   */
+  approval: '[data-aaid-approval]',
+  /** One verb button of that card (`src/client/approval/card.tsx:224`). */
+  approvalVerb: (verb) => `[data-aaid-approval-verb="${attrValue(verb)}"]`,
   /** The same chip on a native (non-AAID) branch (`model-seat.tsx:219`). */
   nativeSeat: '[data-aaid-native-seat]',
   /**

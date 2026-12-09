@@ -3252,8 +3252,16 @@ async function waitForDetached(page, selector, timeout) {
  * @returns {Promise<{surface:'question'|'approval',selector:string,identity:string}|null>} the surface, or null.
  */
 async function findPendingApproval(page) {
-  // The approval chain is checked first: when it is used, the card is the
-  // rendered decision surface and its detail is a child slot of the same card.
+  // This plugin's own card first: v0.2.0 draws the request itself (it is the slot
+  // owner of the model/mode seats too), so the shipped approval chain never runs and a
+  // lane that only knows the shipped surface sees no card at all while the agent blocks.
+  const own = page.locator(A.approval).first()
+  if (await own.isVisible().catch(() => false)) {
+    const request = await own.getAttribute('data-aaid-approval-request').catch(() => null)
+    return { surface: 'approval', selector: A.approval, identity: `approval:${request ?? 'unknown'}` }
+  }
+  // The shipped approval chain next: when it is used, the card is the rendered
+  // decision surface and its detail is a child slot of the same card.
   const approval = page.locator(P1.approvalCard).first()
   if (await approval.isVisible().catch(() => false)) {
     const body = await page.locator(P1.approvalCardBody).first().isVisible().catch(() => false)
@@ -3272,6 +3280,33 @@ async function findPendingApproval(page) {
     return { surface: 'question', selector: P1.questionCard, identity: `question:${key ?? 'unknown'}` }
   }
   return null
+}
+
+/**
+ * Answer this plugin's own decision card.
+ *
+ * The card renders one button per provider tone (`allow`, `always`, `reject`) and needs
+ * no separate submit step, so the answer is the button press itself. Presence of the
+ * button is the answer's precondition: a card whose provider offered no such tone must
+ * be answered through its option rows instead, which this helper reports rather than
+ * guessing.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{allow:boolean}} choice - which verb to press.
+ * @returns {Promise<{answered:boolean, option:string|null}>} what was pressed.
+ */
+async function answerOwnApproval(page, { allow }) {
+  const card = page.locator(A.approval).first()
+  if (!(await card.isVisible().catch(() => false))) return { answered: false, option: null }
+  const verbs = allow ? ['allow', 'always'] : ['reject']
+  for (const verb of verbs) {
+    const button = card.locator(A.approvalVerb(verb)).first()
+    if (!(await button.isVisible().catch(() => false))) continue
+    await button.click({ timeout: 10_000 })
+    const gone = await waitForDetached(page, A.approval, CARD_DISMISS_MS)
+    return { answered: true, option: verb, closed: gone }
+  }
+  return { answered: false, option: null }
 }
 
 /**
@@ -3295,7 +3330,10 @@ async function denyPendingApproval(page, pending, run) {
     // The approval card answers with one of its own buttons (拒绝 / 允许一次 /
     // 始终允许); there is no separate submit step.
     const card = page.locator(pending.selector).first()
-    const reject = card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
+    const verb = card.locator(A.approvalVerb('reject')).first()
+    const reject = (await verb.count()) > 0
+      ? verb
+      : card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
     if (!(await reject.isVisible().catch(() => false))) {
       return { clicked: false, action: 'none', option: null, error: 'the approval card had no reject button' }
     }
@@ -4145,6 +4183,14 @@ async function answerToolApprovals(page, run, log) {
   let quiet = 0
   let sawTurn = false
   while (Date.now() < deadline) {
+    if (await visible(page, A.approval)) {
+      const allowed = await answerOwnApproval(page, { allow: true })
+      if (allowed.answered) options.push(allowed.option ?? 'allow')
+      quiet = 0
+      sawTurn = true
+      log.info(`agent.tools: answered a tool approval with "${allowed.option ?? 'allow'}"`)
+      continue
+    }
     if (await visible(page, P1.questionCard)) {
       const result = await answerQuestionCard(page, run, { allow: true })
       if (result.answered && result.option !== null) options.push(result.option)
