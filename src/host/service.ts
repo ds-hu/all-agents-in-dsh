@@ -78,7 +78,9 @@ export default class AaidHost extends Service {
    * inside turn and tool handling, so the platform must hold those services
    * before this one starts rather than discovering them at the first turn.
    */
-  static inject = ['llm', 'tools', 'agents', 'userQuestions']
+  // `sessions` is what tells a blank Session's preset (the pre-start projection);
+  // every listed name is also a Cordis requirement the profile must provide.
+  static inject = ['llm', 'tools', 'agents', 'userQuestions', 'sessions']
 
   /**
    * Diagnostics shared by the settings page, `/aaid/status` and the Host log.
