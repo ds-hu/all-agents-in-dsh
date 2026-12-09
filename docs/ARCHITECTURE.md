@@ -73,6 +73,7 @@ DSH 原生聊天面因此直接可用：composer、流式 markdown、思考折�
 
 **后果**：
 - 适配器必须实现"DSH step ↔ Paseo 回合片段"的状态机：每个 DSH step 消费到下一个工具调用为止；工具执行完后由下一步继续消费（细节见 ADR-005）。
+- **失败判定由本插件提升到结果层**：DSH 的 `isError` 只来自派发结果，工具返回值里写 `isError: true` 会被记成**成功**调用（首轮验收里被拒绝的 edit 因此显示为 completed 卡片）。抛异常或在 `tools/post-execute` 里 block 都能改对 `isError`，但两者都会丢掉卡片赖以渲染的 `meta`。因此用 `tools/execute` 环绕监听器把值层的结论提升为结果层——pipeline 会归一化监听器返回的结果并保留 `meta`（`normalizeDispatchResult`），这是唯一"判对状态又不丢展示数据"的接缝（`D:src/host/executor.ts` 的 `promoteFailedValues` / `promoteFailedResult`，单测 `test/promote-failure.test.mjs`）。
 - 参数必须是原始 JSON 字符串；合成定义使用宽松 JSON schema，避免参数校验拒绝外部参数形状。
 - 不允许外部工具名与 DSH 真实工具名冲突造成误执行：合成定义只存在于 AAID preset 作用域，且 `execute` 只读缓存结果。
 
