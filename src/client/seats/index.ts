@@ -9,9 +9,7 @@
  * the shipped rank and replaces both. One consequence drives the whole design:
  * **a single slot is replaced globally**. Every conversation without an AAID
  * preset mounts these components too, so each seat keeps an equivalent native
- * branch that reads the same services the shipped entry reads, and the model
- * seat re-declares (and renders) the `conversation.input.model.options` child
- * slot other plugins put controls into.
+ * branch that reads the same services the shipped entry reads.
  *
  * Ownership: the entry (`client/index.tsx`) calls {@link registerSeats} once and
  * owns the store; this module owns the registrations, their locale namespace and

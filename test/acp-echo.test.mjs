@@ -113,6 +113,18 @@ test('the fixture completes the ACP handshake and creates a session', async () =
     const session = await request('session/new', { cwd: ROOT, mcpServers: [] })
     assert.match(session.result.sessionId, /^echo-\d+$/)
     assert.equal(session.result.modes.currentModeId, 'default')
+
+    // The mode seat renders every published mode, its name and its description, so
+    // the fixture has to publish both modes with both fields: an id-only list would
+    // let a seat that fabricates labels pass the acceptance shot.
+    const modes = session.result.modes.availableModes
+    assert.deepEqual(modes.map(mode => mode.id), ['default', 'read-only'])
+    for (const mode of modes) {
+      assert.equal(typeof mode.name, 'string')
+      assert.ok(mode.name.length > 0)
+      assert.equal(typeof mode.description, 'string')
+      assert.ok(mode.description.length > 0)
+    }
   })
 })
 
@@ -317,6 +329,18 @@ test('a prompt containing "usage" reports a context window and turn tokens', asy
       outputTokens: 37,
       cachedReadTokens: 400,
     })
+    // The acceptance shot compares the turn footer's text with these numbers, and the
+    // client compacts anything at or above 1 000 ("1.2k", `src/client/turn/
+    // turn-metrics.tsx:63-69`). A compacted count cannot be compared, so the fixture's
+    // contract is that every count stays below the compaction threshold; raising one
+    // silently turns `assert.turn-usage` into "some number appeared".
+    const usage = answered.result.usage
+    for (const [field, value] of Object.entries(usage)) {
+      assert.ok(value < 1_000, `${field} must stay below 1 000 to keep the footer text exact`)
+    }
+    // The cached split is a part of the input, so the footer cannot read as more
+    // input than the agent reported.
+    assert.ok(usage.cachedReadTokens <= usage.inputTokens)
   })
 })
 

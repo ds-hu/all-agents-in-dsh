@@ -29,7 +29,7 @@ import type { AaidAgentView } from '../../shared/api.js'
 import { Glyph } from '../icons.js'
 import type { AaidClientStore } from '../store.js'
 import { seatStateOf, thinkingOptionsOf } from './aaid-state.js'
-import type { InputActionsLike, RenderSlotLike } from './contracts.js'
+import type { InputActionsLike, ModelOptionsOwnerProps, RenderSlotLike } from './contracts.js'
 import { SeatGlyph } from './glyphs.js'
 import { useAaidSession, useNativeDirectory } from './hooks.js'
 import type { SeatTranslate } from './locales.js'
@@ -193,13 +193,14 @@ export function ModelSeat(props: ModelSeatProps) {
   // entry declared — see the registration comment in `index.ts`. The guard keeps
   // the seat honest in both worlds: with a declaration the child appears in the
   // menu footer, without one the seat renders exactly as if the slot were empty.
+  const optionsOwner: ModelOptionsOwnerProps = {
+    locked: locked || pending,
+    dismiss: close,
+    reportFailure: (message: string) => { setFailure(message) },
+  }
   const optionsSlot = renderSlot === undefined
     ? null
-    : renderSlot('conversation.input.model.options', {
-      locked: locked || pending,
-      dismiss: close,
-      reportFailure: (message: string) => { setFailure(message) },
-    })
+    : renderSlot('conversation.input.model.options', optionsOwner)
 
   const toggle = (): void => {
     if (open) {

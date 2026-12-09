@@ -3,9 +3,9 @@
  *
  * Why this exists next to `client/icons.tsx`: the shared `GLYPHS` table belongs
  * to another area (chat rows and tool cards) and states that area's vocabulary.
- * The composer seats need four glyphs that table does not carry — the model-data
- * glyph, the menu check, the drill chevron and the four permission-preset
- * glyphs — and adding them to the shared table would couple two areas through a
+ * The composer seats need three kinds of glyph that table does not carry — the
+ * model-data glyph, the drill chevron and the four permission-preset glyphs — and
+ * adding them to the shared table would couple two areas through a
  * single enum. The probe itself is the same idea: the installed design system
  * exposes the same artwork under two naming generations (`…OutlineRegular` on
  * the current line, `…Outline14/16` before it), and importing either name
@@ -52,14 +52,13 @@ function resolveGlyph(names: readonly string[]): GlyphComponent | undefined {
  * Candidate export names per seat glyph, newest generation first.
  *
  * `data` marks the model seat's compact presentation (the composer row can hide
- * the text and leave the chip as an icon); `check`/`chevronRight` draw the
- * selected row and the drill affordance of the seats' own popover, which this
- * area renders itself; the four permission glyphs tint the native permission
- * chip's trigger and rows the way the shipped entry does.
+ * the text and leave the chip as an icon); `chevronRight` draws the drill
+ * affordance of the seats' own menus; the four permission glyphs tint the native
+ * permission chip's trigger and rows the way the shipped entry does. The
+ * selected row needs no glyph of its own — the menu primitive marks it.
  */
 const SEAT_GLYPHS = {
   data: ['IconDataOutlineRegular', 'IconDataOutline16'],
-  check: ['IconCheckOutlineRegular', 'IconCheckOutline16', 'IconCheckOutline14'],
   chevronRight: ['IconChevronRightOutlineRegular', 'IconChevronRightOutline14'],
   permissionReadOnly: ['PermissionIconReadOnlyRegular'],
   permissionWorkspaceWrite: ['PermissionIconWorkspaceWriteRegular'],

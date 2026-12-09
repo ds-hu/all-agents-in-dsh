@@ -69,7 +69,13 @@ export interface Config {
   pendingAnswerTimeoutMs: number
   /** Maximum parallel synthetic tool executions DSH may schedule for one batch. */
   maxParallelToolCalls: number
-  /** Attach the external agent's plan (todo list) as a durable `aaid/plan` Session event. */
+  /**
+   * Project the external agent's plan (todo list) into DSH's own checklist.
+   *
+   * Writing `todo/write` makes the shipped composer dock the live list, which is
+   * also the only form that survives a reload; turning this off stops the
+   * projection instead of drawing a second, private list.
+   */
   showPlan: boolean
   /** Attach connection, mode and notice rows as durable `aaid/notice` Session events. */
   showNotices: boolean

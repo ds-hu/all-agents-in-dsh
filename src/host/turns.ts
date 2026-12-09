@@ -950,11 +950,16 @@ export class ExternalSession {
           'info',
           `aaid: todo timeline item for ${this.sessionId} (${Array.isArray(item.items) ? item.items.length : 'no'} raw item(s) → ${items.length} row(s))`,
         )
-        this.publishPlan(items)
-        // Two projections from one provider fact: the plugin's own plan row (which
-        // the AAID card renders) and DSH's native checklist (which the harness
-        // renders). Writing both is what makes the plan look native instead of
-        // like something only this plugin can show.
+        // One provider fact, one visible list. The native checklist (`todo/write`)
+        // is what the composer dock renders and it survives a reload, so it owns
+        // the live list; the plugin's own `aaid/plan` row is no longer published
+        // (two expanded lists of the same items was the v0.1.0 shape). `showPlan`
+        // now decides whether the checklist is projected at all, so a deployment
+        // that does not want plan UI still has one switch to turn off.
+        if (!this.env.settings().showPlan) {
+          this.env.log.add('debug', `aaid: todo projection suppressed for ${this.sessionId} (showPlan=false)`)
+          return
+        }
         this.env.structures.publishTodos(this.sessionId, item.items)
         return
       }
@@ -1031,20 +1036,6 @@ export class ExternalSession {
       this.env.log.add('warn', `aaid: permission reply failed: ${String(error)}`)
     }
     this.env.sink.sessionChanged(this.sessionId)
-  }
-
-  /** Publish one plan snapshot when the deployment wants plan rows. */
-  private publishPlan(items: readonly AaidPlanItem[]): void {
-    if (!this.env.settings().showPlan) {
-      this.env.log.add('debug', `aaid: plan row suppressed for ${this.sessionId} (showPlan=false)`)
-      return
-    }
-    if (items.length === 0) {
-      this.env.log.add('debug', `aaid: plan event carried no rows for ${this.sessionId}`)
-      return
-    }
-    this.env.sink.publishPlan(this.sessionId, items, this.binding.paseoAgentId)
-    this.env.log.add('info', `aaid: published ${items.length} plan row(s) for ${this.sessionId}`)
   }
 
   /** Publish one notice when the deployment wants notice rows. */

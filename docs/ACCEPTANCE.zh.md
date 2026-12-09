@@ -356,7 +356,22 @@ P1（DSH 自己的，本版本已核实存在的键名，只列这些）：`conv
 
 > 注（与给到的契约的一处实测差异）：`conversation.approval.detail` 确实存在，但它是 `conversation.approval.card` 的子 slot（`DSH:dsh-client-ui-approval/src/client/index.ts:94-95`）；`settings.plugins.tab` 在 DSH 0.2.2-rc.5 里不存在，实际的 slot key 是 `plugins.tab`（`scope: root`，`DSH:dsh-client-ui-plugin-manager/src/client/slot-contract.ts:141`）。本文件与工作流按 `plugins.tab` 写。
 
-**v0.2.0 新增选择器**：新镜头拍的是 DSH 原生面板，因此**没有新增任何 P0 钩子**——下面每个锚点都属于 DSH 自己，且都在装好的 `0.2.2-rc.5` 源码里核过，逐条理由记在 `scripts/e2e/selectors.mjs`（`P2` 与 `NOTES` 的 `todo`/`usage`/`commands`/`attachments` 四项）：
+**v0.2.0 新增选择器**：v0.2.0 的控制面**就是本插件自己的 UI**，所以新锚点大多是它自己发出的 P0 钩子。它们单列在 `scripts/e2e/selectors.mjs` 的第二张表（`A`，与 v0.1.0 的 `P0` 并列），这样「这些座承诺了什么」一处可读；每条都带上被读取的 file:line，对应的 `NOTES` 条目说明该钩子能证明什么、不能证明什么。
+
+| 锚点（P0，v0.2.0） | 面板 | 出处 |
+| --- | --- | --- |
+| `[data-aaid-model-seat]`、`[data-aaid-native-seat]` | 模型座芯片：AAID 分支上是已提交的模型 id，其它分支上是原生座（因此同一张截图也能证明非 AAID 会话未被动过） | `D:src/client/seats/model-seat.tsx:218-219` |
+| `[data-aaid-model-agent]`、`[data-aaid-model-row="<kind>\|<modelId>"]`、`[data-aaid-model-row="thinking\|<level>"]` | 座的 agent 面板、模型行与思考档位——一个行属性服务三个面板 | `D:src/client/seats/model-menu.tsx:326`、`:444`、`:486` |
+| `[data-aaid-mode-seat]`、`[data-aaid-mode-row="<modeId>"]` | 模式座芯片（当前模式 id）与其行（agent 公布的模式） | `D:src/client/seats/mode-seat.tsx:339`、`:259`、`:285` |
+| `[data-aaid-feature]`、`[data-aaid-feature-option]` | provider 特性控件：按 agent 自己的特性 id 键控的开关标签或选择芯片，以及选择项。不公布特性的 agent 什么都不渲染——这正是 ACP 的诚实空态 | `D:src/client/seats/feature-controls.tsx:95`、`:118`、`:146` |
+| `[data-aaid-command-list="<sessionId>"]`、`[data-aaid-command-row]`、`[data-aaid-command-kind]`、`[data-aaid-command-name]` | `+` 入口打开的 agent 命令面板；主体携带会话 id，截图不可能读到别的会话的清单 | `D:src/client/intake/panel.tsx:121`、`:156-158` |
+| `[data-aaid-plus-agent-command]` | `+` 菜单里本包那一行（贡献提供的图标——客户端命令贡献唯一能提供的元素） | `D:src/client/intake/glyphs.tsx:97` |
+| `[data-aaid-metrics]`（+ `data-tone`） | 轮尾的单轮指标行 | `D:src/client/turn/turn-metrics.tsx:112` |
+| `[data-aaid-queue]`、行 `li`、动作按钮（顺序：立即发送、引导、撤回） | 队列轨道及其逐行动作 | `D:src/client/turn/queue-track.tsx:162`、`:101-133` |
+| `[data-aaid-rewind]`、`[data-unavailable]` | 轮尾的回溯/分叉动作，以及「惰性但带原因」的形态 | `D:src/client/turn/rewind-fork.tsx:143` |
+| `[data-aaid-subagents]` | provider 子 agent 脚注。**目前 CI 无法观测**：ACP 没有「我起了子 agent」事件，任何确定性 agent 都造不出这一行 | `D:src/client/turn/subagent-footer.tsx:96` |
+
+其余新锚点属于 DSH 自己（它们是这些能力中「原生那一半」的拍摄对象），已在装好的 `0.2.2-rc.5` 源码里核过，记在 `scripts/e2e/selectors.mjs`（`P2` 与 `NOTES` 的 `todo`/`metrics`/`commands`/`queue`/`subagents`/`attachments` 六项）：
 
 | 锚点 | 面板 | 出处 |
 | --- | --- | --- |
@@ -402,8 +417,12 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 | `assert.sse-reconnect` | 断开/恢复时 `/aaid/events` 重连并给出连接类 notice | `D:src/host/service.ts:373-402` |
 | `assert.generic-card` | `plain_text` / 未知 detail 落到 `data-aad-tool="generic"` 卡 | `D:src/host/translate.ts:249-253` |
 | `assert.todo-dock` | 原生坞 `[data-testid="todo-panel"]` 由 agent 的计划挂出，`li[data-status]` 等于 agent 的三行且是**推进后的快照**（`completed,pending,pending`——ACP 计划表达不了 `in_progress`，见 §3.1 的 `agent.todo` 行），并且在第二条普通提示之后仍是同样三行——即 Host 在 `turn/start` 重新写入过 `todo/write` | `D:src/host/session-structures.ts:67-98`、`D:src/host/native-events.ts:67`、`DSH:dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx:70-101` |
-| `assert.turn-usage` | 打开的原生脚注显示 agent 自己的计数（input `1200`、cached `900`、output `137`）与合计（`1337`），而不是「有某个用量」 | `D:src/host/turns.ts:605`、`:1060`、`DSH:dsh-client-ui-chat/src/client/chat/TurnUsagePanel.tsx:53-118` |
-| `assert.command-rows` | `/` 选择器里含 agent 广播的每一条命令（`review`、`test`、`skill:release-notes`），并把完整行清单记进元数据；证据是行文本而不是包装器 | `DSH:dsh-client-ui-commands/src/client/PopupSelectView.tsx:139-141`、`:187` |
+| `assert.turn-usage` | 插件的 `[data-aaid-metrics]` 行显示 agent 自己的计数（input `800`、cached `400`、output `37`）且带 `data-tone`；DSH 原生脚注的合计（`1237`）只作补充、不参与判定记录。夹具上报 1 000 以下计数，因为该行会压缩千位 | `D:src/client/turn/turn-metrics.tsx:63-69`、`:112`、`D:src/host/turns.ts:605`、`:1060` |
+| `assert.command-rows` | agent 命令面板列出 agent 广播的每一条命令（`data-aaid-command-name` = `review`、`test`、`skill:release-notes`），每行 kind 都是 `command`（ACP 不承载技能标志），`+` 菜单里带 `[data-aaid-plus-agent-command]`，并把 `/` 选择器的行作为第二种视图记录 | `D:src/client/intake/panel.tsx:121`、`:156-158`、`D:src/client/intake/glyphs.tsx:97` |
+| `assert.model-seat` | `[data-aaid-model-seat]` 等于已提交的模型 id；打开的菜单列出全部已启用 agent（`[data-aaid-model-agent]`），且本 agent 的模型行（`[data-aaid-model-row="<kind>\|<modelId>"]`）含已提交的那一个 | `D:src/client/seats/model-seat.tsx:218`、`D:src/client/seats/model-menu.tsx:326`、`:444` |
+| `assert.mode-seat` | 选完之后 `[data-aaid-mode-seat]` 读到刚选的模式 id，**且** agent 下一句回答含 `mode: <modeId>`——芯片的值加 agent 自己对 `session/set_mode` 的回执 | `D:src/client/seats/mode-seat.tsx:339`、`test/fixtures/acp-echo/agent.mjs`（`set_mode` / 提示 `mode`） |
+| `assert.queue-withdraw` | `[data-aaid-queue]` 里有排队提示的文本，点该行的撤回动作后该行消失（动作顺序即契约；按钮本身没有 data 钩子） | `D:src/client/turn/queue-track.tsx:101-133`、`:162` |
+| `assert.rewind-tail` | `[data-aaid-rewind]` 挂在已结束的轮上、至少有一个按钮，且点击能打开菜单——控件是接通的，不只是画出来的 | `D:src/client/turn/rewind-fork.tsx:143` |
 | `assert.attachment-received` | agent 报出附件的字节数且等于驱动器上传的那张图（`saw image image/png <bytes> bytes`），并计到 1 个附件——证据是 agent 的回执，不是输入区的药丸 | `test/fixtures/acp-echo/agent.mjs`（`describeAttachments`）、`test/acp-echo.test.mjs` |
 
 ### 3.5 图片（acceptance 工作流跑完后渲染出的样子）
@@ -437,6 +456,10 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 ![echo 夹具的原生单轮用量脚注](acceptance/images/agent.usage--echo.png)
 ![echo 夹具的命令进入斜杠菜单](acceptance/images/agent.commands--echo.png)
 ![echo 夹具的附件回执](acceptance/images/agent.attachments--echo.png)
+![echo 夹具的模型座与 agent 面板](acceptance/images/agent.model-seat--echo.png)
+![echo 夹具的模式座与其行](acceptance/images/agent.mode-seat--echo.png)
+![echo 夹具带排队提示的队列轨道](acceptance/images/agent.queue--echo.png)
+![echo 夹具的轮尾回溯/分叉动作](acceptance/images/agent.rewind--echo.png)
 
 **页面级（5）**
 
@@ -455,7 +478,7 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 | --- | --- | --- | --- | --- |
 | `codex` | 真实 Codex CLI（Paseo `CodexAppServerAgentClient`，spawn `codex app-server`） | `AAID_CODEX_VERSION=0.174.0` | Paseo `agents.providers.codex.env`：`OPENAI_BASE_URL=https://ai.cgxyserver.xyz`、`OPENAI_API_KEY=${{ secrets.AAID_LLM_API_KEY }}`、显式 `models: [DeepSeek-V4.1-Flash]` | `agent.select`、`agent.stream`、`agent.tools`、`agent.permission`、`agent.interrupt`、`agent.error` |
 | `claude` | 真实 Claude Code CLI（Paseo `ClaudeAgentClient`，SDK spawn `claude`） | `AAID_CLAUDE_CODE_VERSION=2.1.337` | Paseo `agents.providers.claude.env`：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL=DeepSeek-V4.1-Flash`；`disallowedTools:["WebSearch"]` | 同上 |
-| `echo` | 仓库自带 **ACP echo 夹具**（`test/fixtures/acp-echo/agent.mjs`，NDJSON JSON-RPC 的 ACP agent） | 仓库内固定，无版本漂移 | 不调用模型；提示词文本决定行为（完整触发表见 `test/fixtures/acp-echo/README.md`）：默认文本回显 + 一条 `execute` 工具调用（`shell`）+ 2 步计划（`plan`）+ 同一份三行的两次计划快照（`todo`）+ 一次 `session/request_permission`（`write`/`permission`）+ 一次提问与一次模式请求（`question`、`switch mode`）+ 一份命令清单（`commands`）+ 一次上下文/用量上报（`usage`）+ 一份附件回执（`image`/`file`/`attach`）+ 一条长时间不结束的轮（`slow`）；不发思考块 | 除 v0.1.0 的 6 类 agent 级能力外，再加 v0.2.0 的 4 张夹具能力（`agent.todo`、`agent.usage`、`agent.commands`、`agent.attachments`）；确定性基线 |
+| `echo` | 仓库自带 **ACP echo 夹具**（`test/fixtures/acp-echo/agent.mjs`，NDJSON JSON-RPC 的 ACP agent） | 仓库内固定，无版本漂移 | 不调用模型；提示词文本决定行为（完整触发表见 `test/fixtures/acp-echo/README.md`）：默认文本回显 + 一条 `execute` 工具调用（`shell`）+ 2 步计划（`plan`）+ 同一份三行的两次计划快照（`todo`）+ 一次 `session/request_permission`（`write`/`permission`）+ 一次提问与一次模式请求（`question`、`switch mode`）+ 一份命令清单（`commands`）+ 一次上下文/用量上报（`usage`）+ 一份附件回执（`image`/`file`/`attach`）+ 一条长时间不结束的轮（`slow`），以及给座/队列镜头用的 agent 自报模式回执（`mode`）；不发思考块 | 除 v0.1.0 的 6 类 agent 级能力外，再加 v0.2.0 的 8 张夹具能力（`agent.model-seat`、`agent.mode-seat`、`agent.todo`、`agent.usage`、`agent.commands`、`agent.attachments`、`agent.queue`、`agent.rewind`）；确定性基线 |
 
 三个实例都跑在**同一个** `dsh --profile web` 实例上（隔离 `DSH_HOME`）与**同一个**真实 Paseo daemon（隔离 `PASEO_HOME`，`127.0.0.1:6867`）上。
 

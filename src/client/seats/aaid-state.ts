@@ -73,7 +73,7 @@ export function seatStateOf(input: {
   // `control.started` is the Host's own marker; the persisted agent id is the
   // same fact and is available one projection frame earlier, so a reload does
   // not flash the pre-start menu over a conversation that already started.
-  const started = control?.started ?? binding?.paseoAgentId !== undefined
+  const started = control?.started ?? (binding?.paseoAgentId !== undefined)
   const route = native?.current ?? null
   const routeKind = route === null ? undefined : agentKindOf(route.provider)
   // Pre-start the route is authoritative (it is what the next step will open);

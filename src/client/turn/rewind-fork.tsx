@@ -26,7 +26,7 @@
  * @module all-agents-in-dsh/client/turn/rewind-fork
  */
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { IconBranchOutlineRegular, IconChevronLeftOutlineRegular, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AaidClientStore } from '../store.js'
@@ -89,6 +89,7 @@ export function RewindFork({ sessionId, turn, aaid, derive, t }: RewindForkProps
   // A Host that predates these two actions answers UNKNOWN_ACTION. The affordance
   // then removes itself instead of leaving a button that can never work.
   const [unsupported, setUnsupported] = useState(false)
+  const reasonId = useId()
   if (control === undefined || unsupported || !isFinishedTurn(turn)) return null
   if (!control.canRewind && !control.canFork) return null
   // The daemon takes its own message id. Without one, rewinding would cut at a
@@ -184,6 +185,7 @@ export function RewindFork({ sessionId, turn, aaid, derive, t }: RewindForkProps
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               data-unavailable={available ? undefined : true}
+              aria-describedby={available ? undefined : reasonId}
               disabled={rewinding}
               onClick={() => { setMenuOpen(current => !current) }}
             >
@@ -208,6 +210,11 @@ export function RewindFork({ sessionId, turn, aaid, derive, t }: RewindForkProps
         </Tooltip>
       )}
       {forking && <span className="aaid-tailact-busy">{t('fork.busy')}</span>}
+      {/* The trigger stays clickable (its menu lists the modes and the reason); the
+          explanation rides along as its description for anyone who never opens it. */}
+      {control.canRewind && !available && (
+        <span id={reasonId} className="aaid-turn-visually-hidden">{t('rewind.unavailable')}</span>
+      )}
       {failure !== undefined && <p className="aaid-turn-error">{failure}</p>}
     </div>
   )

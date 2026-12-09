@@ -17,12 +17,12 @@ import type { ReactNode } from 'react'
 /**
  * Render one declared child slot.
  *
- * The model seat declares `conversation.input.model.options` (the Agent Teams
- * toggle lives there) and must render it, or shadowing the shipped entry would
- * silently delete a shipped control from every conversation. The owner share is
- * `object` because the registry types it from the child slot's own declaration,
- * which lives in a feature package this bundle may not import; each seat states
- * its share as an annotated literal instead, so the shape is still checked.
+ * The seat forwards `conversation.input.model.options` when the renderer hands it
+ * this prop — which happens only for an entry that declared the child itself, and
+ * a shadowing entry cannot (see `index.ts`). The owner share is `object` because
+ * the registry types it from the child slot's own declaration, which lives in a
+ * feature package this bundle may not import; each seat states its share as an
+ * annotated literal instead, so the shape is still checked.
  */
 export type RenderSlotLike = (name: string, owner: object) => ReactNode
 

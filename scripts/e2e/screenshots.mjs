@@ -141,11 +141,18 @@ const DEFAULT_TIMEOUTS = {
 /**
  * Capability ids in capture order. `agent.error` is deferred to the end by name.
  *
- * The last four are **fixture capabilities**: their subject is a deterministic
- * prompt the echo fixture answers (a plan snapshot, a usage report, a command list,
- * an attachment receipt), so they run for the matrix's `fixtureAgent` only. A
- * vendor agent cannot be asked to produce the same four rows on demand, and making
- * the lane depend on one would trade this evidence for a model's mood.
+ * The last eight are **fixture capabilities**: their subject is either a
+ * deterministic prompt the echo fixture answers (a plan snapshot, a usage report, a
+ * command list, an attachment receipt, a held-open turn for the queue) or a surface
+ * only a prepared session can show (both seats, the rewind tail), so they run for
+ * the matrix's `fixtureAgent` only. A vendor agent cannot be asked to produce the
+ * same rows on demand, and making the lane depend on one would trade this evidence
+ * for a model's mood.
+ *
+ * Every one of them is captured through the *v0.2.0* surfaces the product owns
+ * (`data-aaid-*`), with the native DSH surface asserted beside it where the two
+ * coexist: an older build that has not taken a slot over still photographs, and the
+ * matrix's `capabilityStatus` decides whether that run's gap gates or not.
  */
 const AGENT_CAPABILITIES = [
   'agent.select', 'agent.stream', 'agent.tools', 'agent.permission', 'agent.interrupt',
@@ -4341,6 +4348,14 @@ async function captureAgentModeSeat(ctx) {
     throw new SkippedCapability('product-gap',
       `agent.mode-seat: the mode seat (${A.modeSeat} inside ${P1.inputPermission}) is not mounted`)
   }
+  // A mode is applied to a live agent process, so the seat refuses a pick before the
+  // first prompt (`state.started` in `mode-seat.tsx:275`). One ordinary turn is what
+  // makes the rows selectable — and a shot taken before it would photograph a chip
+  // that can never move.
+  await sendPrompt(page, typeof agent.promptStream === 'string' ? agent.promptStream : 'Reply with exactly: AAID_STREAM_OK.', run)
+  const warm = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'badge idle after the session-starting turn',
+    warm.status, warm.settled && warm.status === 'idle'))
   facts.before = await chip.getAttribute('data-aaid-mode-seat').catch(() => null)
   await chip.click({ timeout: 10_000 }).catch(() => undefined)
   const rowsVisible = await appearsVisible(page, A.modeRow(facts.targetMode), 15_000)

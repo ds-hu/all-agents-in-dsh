@@ -267,7 +267,8 @@ export function sessionsOf(ctx: Context): SessionsFace | undefined {
  */
 export function permissionRemoteOf(ctx: Context): PermissionPresetsRemote | undefined {
   const remote = ctx.get('remote') as { readonly permissionPresets?: unknown } | undefined
-  const namespace = remote?.permissionPresets
+  if (remote === undefined || remote === null) return undefined
+  const namespace = remote.permissionPresets
   if (namespace === undefined || namespace === null) return undefined
   if (typeof (namespace as { catalog?: unknown }).catalog !== 'function') return undefined
   return remote as PermissionPresetsRemote

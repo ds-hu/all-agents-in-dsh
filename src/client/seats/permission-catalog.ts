@@ -82,7 +82,12 @@ export class PresetCatalog {
       this.publish({ value: this.current.value, status: 'error', error: 'the permission catalog remote is unavailable' })
       return
     }
-    this.publish({ value: this.current.value, status: 'loading', error: null })
+    // One read at a time: a second caller joins the in-flight operation instead
+    // of racing it, which is why the settle step may clear the slot
+    // unconditionally (nobody else can have replaced it meanwhile). The slot is
+    // filled before the loading state is published, so a listener that reacts to
+    // it (a mounted seat calling `start()`) joins this read rather than starting
+    // another.
     const operation = remote.permissionPresets.catalog()
       .then((result) => {
         if (this.disposed) return
@@ -96,11 +101,10 @@ export class PresetCatalog {
         if (this.disposed) return
         this.publish({ value: this.current.value, status: 'error', error: error instanceof Error ? error.message : String(error) })
       })
-      .finally(() => {
-        if (this.inflight === operation) this.inflight = undefined
-      })
-    this.inflight = operation
-    return operation
+    const settled = operation.finally(() => { this.inflight = undefined })
+    this.inflight = settled
+    this.publish({ value: this.current.value, status: 'loading', error: null })
+    return settled
   }
 
   /** Drop listeners and the invalidation subscription. */
