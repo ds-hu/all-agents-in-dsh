@@ -147,6 +147,21 @@ export const P1 = {
   approvalDetail: '[data-slot="conversation.approval.detail"]',
   /** DSH question-flow card root (`dsh-client-ui-user-questions`). */
   questionCard: '[data-question-key]',
+  /**
+   * The native finished-turn disclosure button (`TurnProcessNodeView.tsx:39-57`):
+   * `data-turn-process` is the Turn id, `aria-expanded` says whether the process is
+   * shown, `data-turn-process-tool-calls` / `-messages` / `-subagents` carry the
+   * harness's own counts for that Turn, and `disabled` means the Turn can never be
+   * collapsed (`turnProcessAlwaysOpen`: open/aborted/interrupted/error). It is
+   * rendered only for a closed Turn. Click it to reveal the process rows; never
+   * match the localized label.
+   */
+  turnProcess: 'button[data-turn-process]',
+  /**
+   * A step-process group disclosure inside the Turn body (`ChatGroupSeat.tsx:116-118`):
+   * `data-process-activity` names the dominant activity, `aria-expanded` the state.
+   */
+  stepProcess: 'button[data-process-activity]',
   /** Plugins panel page root (`dsh-client-ui-plugin-manager`). */
   pluginPanel: '[data-plugin-panel]',
   /**
@@ -367,6 +382,15 @@ export const NOTES = {
     + 'once a step has published the binding. A blank prepared session therefore has no badge; the driver '
     + 'records header=absent instead of treating the chip as agent evidence. Route identity before that '
     + 'step is the model picker\'s data-provider-id (aaid-<kind>).',
+  collapse:
+    'A closed Turn folds its process rows into a native disclosure — button[data-turn-process] with '
+    + 'aria-expanded="false" (TurnProcessNodeView.tsx:39-57; data-turn-process-tool-calls carries the '
+    + 'harness tool-call count). Its body may also contain step-process group headers '
+    + '(button[data-process-activity]). Rows inside a folded Turn are still in the DOM but have no client '
+    + 'rects, so visible() is false and a screenshot shows only the header. The driver expands every '
+    + 'collapsed, non-disabled disclosure after the turn settles, then re-checks the rows it is about to '
+    + 'assert; expanding is native UI interaction, not a test hook. Never match the localized '
+    + '已完成，用时 sentence or click a disabled header.',
   inheritance:
     'A blank Session whose preset is aaid inherits the last AAID provider/model pair from '
     + 'localStorage[all-agents-in-dsh:last-selection] ({provider, model}); the browser half writes it from '
@@ -376,7 +400,9 @@ export const NOTES = {
     + 'count the enabled routes (inheritance is a default, not a lock).',
   planRow:
     'A plan row is [data-aad-plan] and the same node carries [data-kind="aaid-plan"] (src/client/plan-row.tsx:70). '
-    + 'A vendor plan may arrive as a tool call (claude TodoWrite, mapped through the Host todo translation) or as '
+    + 'A vendor plan may arrive as a tool call (claude TaskCreate/TaskUpdate in 2.1 — TodoWrite is gone; Paseo '
+    + 'maps these through providers/claude/task-state.js isTaskToolName to a todo snapshot; the echo fixture '
+    + 'emits a plan update) or as '
     + 'an out-of-band plan update (the echo fixture emits one for any prompt containing "plan"). The driver looks '
     + 'for a plan-like tool row first: no plan-like tool row means the agent never called its plan tool, while a '
     + 'plan-like tool row with no plan row means the Host/renderer dropped a plan the agent produced.',

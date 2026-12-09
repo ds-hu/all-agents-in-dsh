@@ -589,6 +589,12 @@ const INTERRUPT_STREAM_WAIT_MS = 45_000
 /** Bound on waiting for the interrupt prompt's own row to appear in the flow. */
 const PROMPT_ROW_WAIT_MS = 20_000
 
+/** How long a collapsed native disclosure may take to flip `aria-expanded` to true. */
+const EXPAND_SETTLE_MS = 5_000
+
+/** Bound on waiting for a process row to become visible after a disclosure was opened. */
+const EXPAND_ROW_WAIT_MS = 5_000
+
 /**
  * Bound on waiting for the submitted prompt's own user row.
  *
@@ -2321,7 +2327,11 @@ function describeToolRows(rows) {
  * @returns {Array<object>} the plan-like rows.
  */
 function planLikeToolRows(rows) {
-  return rows.filter(row => /plan|todo/i.test(`${row.tool ?? ''} ${row.title ?? ''}`))
+  // Claude Code 2.1 replaced TodoWrite with TaskCreate/TaskUpdate (Paseo maps them
+  // through providers/claude/task-state.js isTaskToolName to a todo snapshot), so
+  // all four names are plan-like tool calls; the echo fixture emits a plan update
+  // without any tool call and is handled separately.
+  return rows.filter(row => /plan|todo|taskcreate|taskupdate/i.test(`${row.tool ?? ''} ${row.title ?? ''}`))
 }
 
 /**
@@ -2342,6 +2352,210 @@ async function readPlanEvidence(page) {
     kindVisible: await visible(page, '[data-kind="aaid-plan"]'),
     chatRows: await visibleFlowRowCount(page),
     flowHead: collapseText(await flowText(page)).slice(0, 200),
+  }
+}
+
+/**
+ * Parse a numeric DOM attribute.
+ *
+ * @param {string|null} value - attribute value.
+ * @returns {number|null} the number, or null when absent/not numeric.
+ */
+function numberOrNull(value) {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+/** One-line tool-row description (`kind:status (title)`). */
+function describeToolRow(row) {
+  return `${row.tool ?? 'no-kind'}:${row.status ?? 'no-status'}${row.title === '' ? '' : ` (${row.title})`}`
+}
+
+/**
+ * Poll a selector until its first match is visible.
+ *
+ * A disclosure opens with a transition, so the click that flips `aria-expanded`
+ * is not enough: the rows must re-enter layout before the driver reads them (or
+ * takes the screenshot).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} selector - selector to await.
+ * @param {number} timeout - cap in milliseconds.
+ * @returns {Promise<boolean>} whether the row became visible.
+ */
+async function waitForVisible(page, selector, timeout) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (await visible(page, selector)) return true
+    await sleep(page, POLL_MS)
+  }
+  return visible(page, selector)
+}
+
+/**
+ * Bring the first match of a selector into the viewport (guarded).
+ *
+ * The capability screenshot is a viewport shot: after a folded Turn is opened the
+ * row a person came to see can sit below the fold, so scroll it into view before
+ * the shot.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} selector - row selector.
+ * @returns {Promise<void>} resolves after scrolling or when it was impossible.
+ */
+async function bringIntoView(page, selector) {
+  try {
+    await page.locator(selector).first().scrollIntoViewIfNeeded()
+  } catch {
+    // Evidence framing only: a page without the row (or a fake page) is not an error.
+  }
+}
+
+/**
+ * Click one native disclosure and wait until it reports `aria-expanded="true"`.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {import('playwright').Locator} disclosure - the disclosure button.
+ * @param {string} label - identity for failure messages.
+ * @returns {Promise<{ok:boolean,reason:string|null}>} expansion facts.
+ */
+async function expandDisclosure(page, disclosure, label) {
+  try {
+    await disclosure.click({ timeout: EXPAND_SETTLE_MS })
+  } catch (error) {
+    return { ok: false, reason: `${label}: click failed (${runlessError(error)})` }
+  }
+  const deadline = Date.now() + EXPAND_SETTLE_MS
+  while (Date.now() < deadline) {
+    if (await disclosure.getAttribute('aria-expanded').catch(() => null) === 'true') return { ok: true, reason: null }
+    await sleep(page, POLL_MS)
+  }
+  return { ok: false, reason: `${label}: aria-expanded stayed false after ${String(EXPAND_SETTLE_MS)}ms` }
+}
+
+/** Short error text for a failure message (no page runner needed). */
+function runlessError(error) {
+  return String(error?.message ?? error).replace(/\s+/g, ' ').trim().slice(0, 160)
+}
+
+/**
+ * Expand every folded finished-Turn disclosure (and collapsed step group) in the
+ * visible conversation, then re-check the rows the caller is about to assert.
+ *
+ * WHY this must be native interaction: DSH folds a closed Turn's process rows
+ * behind `button[data-turn-process]` (`TurnProcessNodeView.tsx`). The rows remain
+ * in the DOM but have no client rects, so `isVisible()` is false, screenshots show
+ * only the `已完成，用时 …` header, and a selector assertion reports "missing" even
+ * though the Host published and rendered the row. The disclosure is the shipped
+ * UI for revealing them; the driver clicks it exactly as a person would and never
+ * matches the localized label.
+ *
+ * Header attributes (`data-turn-process`, `-tool-calls`, `-messages`,
+ * `-subagents`) are recorded because `data-turn-process-tool-calls` is the
+ * harness's own count: a missing tool card with `tool-calls=1` is a render
+ * problem, while `tool-calls=0` is a Host/recording problem.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {{rows?:Array<{name:string,selector:string}>}} [options] - rows to re-check.
+ * @returns {Promise<object>} collapse evidence, ready for `meta.collapse`.
+ */
+async function expandFinishedTurnGroups(page, { rows = [] } = {}) {
+  const result = {
+    collapsedHeadersFound: 0,
+    expanded: 0,
+    rowsVisibleAfterExpand: false,
+    stepGroupsExpanded: 0,
+    failed: [],
+    rowsVisible: [],
+    turnProcess: [],
+  }
+  const headers = page.locator(`${P1.chatFlow} ${P1.turnProcess}`)
+  const headerCount = await headers.count().catch(() => 0)
+  const folded = []
+  for (let index = 0; index < headerCount; index += 1) {
+    const header = headers.nth(index)
+    if (!(await header.isVisible().catch(() => false))) continue
+    const expanded = await header.getAttribute('aria-expanded').catch(() => null)
+    const disabled = await header.isDisabled().catch(() => false)
+    const fact = {
+      turn: await header.getAttribute('data-turn-process').catch(() => null),
+      toolCalls: numberOrNull(await header.getAttribute('data-turn-process-tool-calls').catch(() => null)),
+      messages: numberOrNull(await header.getAttribute('data-turn-process-messages').catch(() => null)),
+      subagents: numberOrNull(await header.getAttribute('data-turn-process-subagents').catch(() => null)),
+      expanded: expanded === 'true',
+      disabled,
+    }
+    result.turnProcess.push(fact)
+    if (expanded === 'false' && !disabled) folded.push({ header, fact })
+  }
+  result.collapsedHeadersFound = folded.length
+  for (const { header, fact } of folded) {
+    const expansion = await expandDisclosure(page, header, `data-turn-process=${fact.turn ?? 'unknown'}`)
+    if (expansion.ok) {
+      result.expanded += 1
+      fact.expanded = true
+    } else {
+      result.failed.push(expansion.reason)
+    }
+  }
+  // A folded Turn can still hold folded step groups; open those too, because the
+  // plan/tool rows may be inside one and would stay clipped otherwise. A group can
+  // itself contain another folded group that only becomes visible once its parent
+  // opens, so repeat until no visible folded group remains (bounded).
+  for (let pass = 0; pass < 4; pass += 1) {
+    const groups = page.locator(`${P1.chatFlow} ${P1.stepProcess}[aria-expanded="false"]`)
+    const groupCount = await groups.count().catch(() => 0)
+    let opened = 0
+    for (let index = 0; index < groupCount; index += 1) {
+      const group = groups.nth(index)
+      if (!(await group.isVisible().catch(() => false))) continue
+      const activity = await group.getAttribute('data-process-activity').catch(() => null)
+      const expansion = await expandDisclosure(page, group, `data-process-activity=${activity ?? 'unknown'}`)
+      if (expansion.ok) {
+        result.stepGroupsExpanded += 1
+        opened += 1
+      } else {
+        result.failed.push(expansion.reason)
+      }
+    }
+    if (opened === 0) break
+  }
+  for (const row of rows) {
+    result.rowsVisible.push({
+      name: row.name,
+      selector: row.selector,
+      visible: await waitForVisible(page, row.selector, EXPAND_ROW_WAIT_MS),
+    })
+  }
+  result.rowsVisibleAfterExpand = result.rowsVisible.length > 0
+    && result.rowsVisible.every(row => row.visible)
+  return result
+}
+
+/**
+ * Read the rendered tool rows and their statuses as denial evidence.
+ *
+ * The denied request is documented to leave a `failed` tool card. Reading the DOM
+ * rows distinguishes three product states that a bare boolean cannot: no tool row
+ * at all (the Host never rendered the call), rows but none failed (the update was
+ * lost or rendered as another status), and a failed row that is in the DOM but not
+ * visible after expansion (still folded).
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{rows:Array<object>,statuses:string[],failedRow:object|null,failedVisible:boolean,dump:string}>} tool evidence.
+ */
+async function readToolEvidence(page) {
+  const rows = await readToolRows(page)
+  const failedRow = rows.find(row => row.status === 'failed') ?? null
+  return {
+    rows,
+    statuses: [...new Set(rows.map(row => row.status ?? 'no-status'))],
+    failedRow,
+    failedVisible: failedRow === null
+      ? false
+      : await visible(page, '[data-aad-tool][data-aad-tool-status="failed"]'),
+    dump: describeToolRows(rows),
   }
 }
 
@@ -3168,6 +3382,25 @@ async function captureAgentTools(ctx) {
   assertions.push(assertion('status', 'badge idle after tools turn', settlement.status, settlement.settled && settlement.status === 'idle'))
   assertions.push(assertion('status', 'tool approval answered',
     approvals.answered === 0 ? 'none needed' : approvals.options.join(', '), true, false))
+  // A closed Turn folds its process rows behind the native `data-turn-process`
+  // disclosure: the rows stay in the DOM without client rects, so visible() is
+  // false, the screenshot shows `已完成，用时 …`, and a naive read calls them
+  // missing. Expand before deciding anything about the plan/tool rows (and before
+  // the screenshot), exactly as a reader would.
+  const planOffered = agent.planTool !== null && agent.planTool !== undefined
+  const collapse = await expandFinishedTurnGroups(page, {
+    rows: planOffered
+      ? [{ name: 'plan', selector: P0.plan }, { name: 'tools', selector: P0.tool }]
+      : [{ name: 'tools', selector: P0.tool }],
+  })
+  const collapseOk = collapse.failed.length === 0
+  assertions.push(assertion('assert.collapse', 'collapsed turn groups expanded',
+    collapseOk
+      ? `${String(collapse.collapsedHeadersFound)} folded header(s) → ${String(collapse.expanded)} expanded,`
+        + ` ${String(collapse.stepGroupsExpanded)} step group(s); rows visible=${String(collapse.rowsVisibleAfterExpand)}`
+      : `collapsed turn group could not be expanded: ${collapse.failed.join('; ')};`
+        + ` rows visible=${JSON.stringify(collapse.rowsVisible)}`,
+    collapseOk))
   const marker = matrix.markers.tools
   // The marker may be the agent's last words *after* tool calls; ask for it in the
   // same prompt and wait for the turn to settle first, then for the text.
@@ -3176,7 +3409,6 @@ async function captureAgentTools(ctx) {
   // Not every vendor exposes a plan tool (codex 0.174 has no update_plan), and the
   // matrix says per agent whether the shot can require the row. When it is not
   // offered the assertion is recorded as evidence but cannot fail the capability.
-  const planOffered = agent.planTool !== null && agent.planTool !== undefined
   const planVisible = await visible(page, P0.plan)
   if (!planOffered) log.info(`agent.tools: ${agent.id} carries no planTool in the matrix; the plan row is not required`)
   const toolKinds = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'task', 'generic']
@@ -3198,10 +3430,10 @@ async function captureAgentTools(ctx) {
     assertions.push(assertion('selector', planTarget, `missing (not offered: ${agent.planToolNote ?? 'no planTool in the matrix'})`, false, false))
   } else {
     // Two independent causes, two different messages. A vendor whose plan is an
-    // actual tool call (claude's TodoWrite) must show a plan-like tool row before a
-    // missing plan row can be blamed on rendering. The echo fixture instead emits a
-    // `plan` session update with no tool call, so there the message must carry the
-    // plan row's own selectors to separate "no record" from "no render".
+    // actual tool call (claude's TaskCreate/TaskUpdate) must show a plan-like tool
+    // row before a missing plan row can be blamed on rendering. The echo fixture
+    // instead emits a `plan` session update with no tool call, so there the message
+    // must carry the plan row's own selectors to separate "no record" from "no render".
     const planCalls = planLikeToolRows(toolRows)
     const evidence = await readPlanEvidence(page)
     const flowHint = `flow text head: "${evidence.flowHead}"`
@@ -3222,8 +3454,19 @@ async function captureAgentTools(ctx) {
           + ` rendered tool rows: ${toolDump}; ${flowHint}`, false, true))
     }
   }
+  // Counting finds hidden rows too: after unfolding, the completed card must also
+  // be visible, otherwise "the card rendered" would pass while the image and a
+  // person see nothing.
+  const completedVisible = completed > 0
+    && await visible(page, `${P0.tool}[data-aad-tool-status="completed"]`)
   assertions.push(assertion('selector', 'completed tool cards',
-    completed > 0 ? seen.join(',') : `none; rendered tool rows: ${toolDump}`, completed > 0))
+    completed > 0
+      ? `${seen.join(',')} (visible=${String(completedVisible)})`
+      : `none; rendered tool rows: ${toolDump}`,
+    completed > 0 && completedVisible))
+  // The shot is viewport-sized; after unfolding, scroll the row the capability is
+  // about into view so the image shows the plan/tool rows a person would see.
+  await bringIntoView(page, planVisible ? P0.plan : P0.tool)
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.tools ok=${assertions.filter(entry => entry.required !== false).every(entry => entry.ok)}`)
   return {
@@ -3233,6 +3476,9 @@ async function captureAgentTools(ctx) {
       // `missing` means the row was offered by the matrix and did not render; the
       // assertion that failed carries the reason (no plan call vs no row).
       plan: !planOffered ? `not offered by ${agent.id}` : (planVisible ? 'asserted' : 'missing'),
+      // The native fold evidence: which finished-turn header was opened, its own
+      // `data-turn-process-tool-calls` count, and whether the rows are visible now.
+      collapse,
       // Capped so a runaway tool-heavy turn cannot make the meta unbounded; the
       // assertion value names the total when it truncates.
       tools: toolRows.slice(0, 40),
@@ -3370,20 +3616,51 @@ async function captureAgentPermission(ctx) {
   })
   assertions.push(assertion('status', 'badge idle after denial', settlement.status, settlement.settled && settlement.status === 'idle'))
   if (!settlement.settled) await clickStop(page)
+  // The finished Turn folds its process rows (including the denied tool card)
+  // behind the native disclosure; expand it before measuring what rendered. The
+  // pending-card screenshot above stays the image: it is this capability's proof,
+  // taken before the decision existed, and expansion is only possible afterwards.
+  const collapse = await expandFinishedTurnGroups(page, {
+    rows: [{ name: 'failed tool', selector: '[data-aad-tool][data-aad-tool-status="failed"]' }],
+  })
+  const collapseOk = collapse.failed.length === 0
+  assertions.push(assertion('assert.collapse', 'collapsed turn groups expanded',
+    collapseOk
+      ? `${String(collapse.collapsedHeadersFound)} folded header(s) → ${String(collapse.expanded)} expanded,`
+        + ` ${String(collapse.stepGroupsExpanded)} step group(s); rows visible=${String(collapse.rowsVisibleAfterExpand)}`
+      : `collapsed turn group could not be expanded: ${collapse.failed.join('; ')};`
+        + ` rows visible=${JSON.stringify(collapse.rowsVisible)}`,
+    collapseOk))
+  const toolEvidence = await readToolEvidence(page)
+  const turnProcessToolCalls = collapse.turnProcess.length === 0
+    ? 'no closed turn header'
+    : collapse.turnProcess.map(entry => `${entry.turn ?? 'unknown'}=${entry.toolCalls ?? 'no-attr'}`).join(', ')
+  const toolMetaHint = `data-aad-tool-status values present:`
+    + ` ${toolEvidence.statuses.length === 0 ? 'none' : toolEvidence.statuses.join(', ')};`
+    + ` any [data-aad-tool] row: ${toolEvidence.rows.length === 0 ? 'no' : 'yes'};`
+    + ` turn-process tool-calls: ${turnProcessToolCalls}`
+  const failedTool = toolEvidence.failedVisible
+  const failedToolValue = failedTool
+    ? `present (${describeToolRow(toolEvidence.failedRow)})`
+    : toolEvidence.failedRow !== null
+      ? `present in the DOM but not visible after expanding the finished turn (${describeToolRow(toolEvidence.failedRow)});`
+        + ` rendered tool rows: ${toolEvidence.dump}; ${toolMetaHint}`
+      : toolEvidence.rows.length === 0
+        ? `absent; DSH rendered no [data-aad-tool] row at all for the denied tool_call_update; ${toolMetaHint}`
+        : `absent; DSH rendered no failed card for the denied tool_call_update;`
+          + ` rendered tool rows (${String(toolEvidence.rows.length)}): ${toolEvidence.dump}; ${toolMetaHint}`
   // Echo's fixture documents its own denial text AND the failed tool_call_update that
   // answers a denied request (`test/fixtures/acp-echo/agent.mjs` askPermission), so for
   // echo those are required rows: text present, failed tool card present, card gone,
   // turn idle. For the vendor CLIs the wording/status is evidence only.
   const denialText = (await flowText(page)).includes(matrix.markers.permissionDenied)
-  const failedTool = await countOf(page, '[data-aad-tool][data-aad-tool-status="failed"]') > 0
   const strict = agent.id === 'echo'
   assertions.push(assertion('assert.approval-resolved.text', matrix.markers.permissionDenied,
     denialText ? 'present' : `absent (the echo fixture answers a denial with "${matrix.markers.permissionDenied}")`,
     denialText, strict))
   assertions.push(assertion('assert.approval-resolved.tool',
     strict ? 'failed tool card after denial (required for echo)' : 'failed tool card after denial',
-    failedTool ? 'present' : 'absent (the echo fixture marks the denied tool_call_update as failed)',
-    failedTool, strict))
+    failedToolValue, failedTool, strict))
   log.info(`agent.permission ok=${assertions.filter(item => item.required !== false).every(item => item.ok)}`)
   return {
     assertions,
@@ -3396,8 +3673,17 @@ async function captureAgentPermission(ctx) {
         exhausted: denial.exhausted,
         status: denial.status,
         lastCard: denial.lastCard,
+        // What DSH actually rendered for the denied call, after unfolding: the row
+        // list, every raw data-aad-tool-status value, and the harness's own count.
+        toolRows: toolEvidence.rows.slice(0, 40),
+        toolStatuses: toolEvidence.statuses,
+        toolRowCount: toolEvidence.rows.length,
+        failedToolRow: toolEvidence.failedRow,
+        failedToolVisible: toolEvidence.failedVisible,
+        turnProcessToolCalls,
       },
       denials: denial.denials,
+      collapse,
     },
   }
 }
@@ -4414,6 +4700,12 @@ async function writeMeta(run, entry, extra) {
     // re-asks yields several entries, each with the option, when it was answered and
     // how long that card was visible.
     ...(Array.isArray(extra.denials) ? { denials: extra.denials } : {}),
+    // Native finished-turn fold evidence (`agent.tools` / `agent.permission`): how
+    // many folded headers were opened, their `data-turn-process-tool-calls` counts
+    // and whether the asserted rows were visible afterwards.
+    ...(extra.collapse !== null && extra.collapse !== undefined && typeof extra.collapse === 'object'
+      ? { collapse: extra.collapse }
+      : {}),
     ...(extra.interrupt !== null && extra.interrupt !== undefined && typeof extra.interrupt === 'object'
       ? { interrupt: extra.interrupt }
       : {}),
