@@ -377,11 +377,11 @@ export default class AaidHost extends Service {
     const registry = this.ctx.get('agentPresets') as unknown as {
       readonly composedPreset?: (agent: unknown) => string | undefined
     } | undefined
-    const composed = agent === undefined ? undefined : registry?.composedPreset?.(agent)
-    const preset = composed ?? session?.header?.agentPreset
     const agent = this.agentOf(sessionId) as {
       readonly model?: { readonly current?: () => Readonly<{ provider: string; model: string }> | undefined }
     } | undefined
+    const composed = agent === undefined ? undefined : registry?.composedPreset?.(agent)
+    const preset = composed ?? session?.header?.agentPreset
     const selection = agent?.model?.current?.()
     const agentKind = selection === undefined ? undefined : agentKindOf(selection.provider)
     if (agentKind === undefined && preset !== PRESET_ID) {
