@@ -1773,6 +1773,18 @@ async function pickAgentRouteRow(page, run, kind) {
     const trigger = await page.locator(`${P2.modelTrigger}:visible`).first().evaluate(
       node => node.outerHTML.slice(0, 500),
     ).catch(() => '(no trigger)')
+    const slot = await page.evaluate(() => {
+      const root = document.querySelector('[data-slot="conversation.input.model"]')
+      if (root === null) return '(no slot element)'
+      const nodes = [...root.querySelectorAll('button, [role], span')].slice(0, 10).map(node => ({
+        tag: node.tagName.toLowerCase(),
+        role: node.getAttribute('role'),
+        aria: node.getAttribute('aria-label')?.slice(0, 24) ?? null,
+        aaid: [...node.attributes].filter(attribute => attribute.name.startsWith('data-aaid')).map(attribute => attribute.name),
+        text: (node.textContent ?? '').trim().slice(0, 24),
+      }))
+      return JSON.stringify(nodes)
+    }).catch(() => '(slot probe failed)')
     const counts = await page.evaluate(() => ({
       seat: document.querySelectorAll('[data-aaid-model-seat]').length,
       nativeSeat: document.querySelectorAll('[data-aaid-native-seat]').length,
@@ -1781,7 +1793,7 @@ async function pickAgentRouteRow(page, run, kind) {
       radioRows: document.querySelectorAll('[role="menuitemradio"]').length,
       providerIds: [...document.querySelectorAll('[data-provider-id]')].slice(0, 8).map(node => node.getAttribute('data-provider-id')),
     })).catch(() => null)
-    return `menu text="${text.slice(0, 300)}" trigger=${trigger} dom=${JSON.stringify(counts)}`
+    return `menu text="${text.slice(0, 300)}" trigger=${trigger} slot=${slot} dom=${JSON.stringify(counts)}`
   }
   const hasRouteRows = await routeRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
   const useSeat = hasRouteRows
