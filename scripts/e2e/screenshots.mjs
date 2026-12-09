@@ -10,7 +10,7 @@
  * hide the other eight. Hence: every capability is its own try/catch, every wait
  * is bounded, and the browser is always released.
  *
- * CONTRACT (docs/ACCEPTANCE.md §3, research/ci-harness.md §7.4/§8.8):
+ * CONTRACT (docs/ACCEPTANCE.md §3, docs/research/ci-harness.md §7.4/§8.8):
  *   node scripts/e2e/screenshots.mjs --url <url> --out <dir> --matrix <file>
  *        [--only cap,cap] [--keep-open] [--agents id,id]
  *

@@ -1,7 +1,7 @@
 # third-party reference checkouts (never published)
 /ref/
 
-# internal research notes (kept locally, not part of the package)
+# local scratch notes; the published source study lives in docs/research/
 /research/
 
 # build output

@@ -96,6 +96,7 @@ All settings live in the plugin's config row and are editable on its settings pa
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The decisions behind the design (ADR-001 … ADR-011) |
 | [docs/DETAIL.md](docs/DETAIL.md) · [中文](docs/DETAIL.zh.md) | The plugin detail page: surfaces, events, presets |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) · [中文](docs/ACCEPTANCE.zh.md) | How "it works" is proven: real instances, screenshots of DSH's native UI, and what counts as unverified |
+| [docs/research/](docs/research/README.md) | The source study the acceptance document cites: Paseo capability inventory, vendor CLI facts, DSH surfaces and packaging, the CI harness |
 
 ## How this is verified
 

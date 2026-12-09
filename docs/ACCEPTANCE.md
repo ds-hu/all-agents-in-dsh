@@ -15,10 +15,10 @@
 | Plugin version | `0.1.0` (`package.json:2`) | `package.json` |
 | DSH baseline | `0.2.2-rc.5` | `package.json:41` (`engines.dsh`) |
 | Paseo baseline | `0.20.2` (`@getpaseo/client` / `@getpaseo/protocol`) | `package.json:52-53` |
-| Acceptance scope | "conversation-essential" capabilities plus display surfaces **carried by native components** (tool cards, plan rows, notice rows) | `research/paseo-capabilities.md` §5.2 |
+| Acceptance scope | "conversation-essential" capabilities plus display surfaces **carried by native components** (tool cards, plan rows, notice rows) | `docs/research/paseo-capabilities.md` §5.2 |
 | Explicitly excluded | MCP injection, extra system prompts, the Paseo-style workbench (side-by-side agents, terminals, queues, worktrees, archiving, orchestration) | `docs/ARCHITECTURE.md` ADR-009 |
 | Evidence form | `docs/acceptance/images/<capability-id>--<agent>.png`, produced on real instances by `.github/workflows/acceptance.yml`; branch runs commit them back | §3, §6 |
-| Capability entries | 110 (`C.1.1` … `C.8.15`), each landing in the capability table in §2 | `research/paseo-capabilities.md` §1 |
+| Capability entries | 110 (`C.1.1` … `C.8.15`), each landing in the capability table in §2 | `docs/research/paseo-capabilities.md` §1 |
 
 **About the images (important)**: the images in §3.5 are produced by `acceptance.yml` on real instances and, on **branch runs**, committed and pushed back to the current branch with `[skip ci]` in the message, so they render on GitHub. **Until the first successful branch run these images do not exist and their links render broken — which is exactly the statement "this capability is not verified yet".** Never substitute placeholder art, diagrams or tool-composited images for a real screenshot; a fake image with the right caption is worse than a missing one.
 
@@ -35,7 +35,7 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 5. **Every screenshot is traceable to an agent and an artifact.** `docs/acceptance/images/index.json` and the per-image `.meta/<capability>--<agent>.json` record `capability`, `agent`, `runId`, `headSha`, `versions`, `gateway`, `viewport`, `assertions` (§3.2). An image without that metadata is not evidence.
 6. **Screenshot and assertion hold together.** The screenshot proves "the user can see it"; `assert.*` (§3.4) proves "the semantics are right". A row with only one of the two is recorded as `截图验证` (screenshot-verified) or `断言验证` (assertion-verified) per its status column; a row with neither is unverified.
 7. **Verdicts come from server-side facts, not wishes.** A tool card in the screenshot must come from `tool/call` + `tool/result` events really committed to the DSH session log (ADR-004), and a plan row from a real `aaid/plan` record (ADR-007); the client may never synthesize a row just for the screenshot.
-8. **Skipped means unverified.** With no secret, an unhealthy gateway, or an agent not selected, the affected rows are `UNVERIFIED` and the Job Summary marks them ⚠️; they are never shown as passing (`research/ci-harness.md` §9.5).
+8. **Skipped means unverified.** With no secret, an unhealthy gateway, or an agent not selected, the affected rows are `UNVERIFIED` and the Job Summary marks them ⚠️; they are never shown as passing (`docs/research/ci-harness.md` §9.5).
 
 ---
 
@@ -45,10 +45,10 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 
 | Status | Meaning |
 | --- | --- |
-| `必测(v0.1.0)` | Must pass in v0.1.0; without it the conversation loop does not close (`research/paseo-capabilities.md` §5.2 "conversation-essential" plus first-message forwarding). |
+| `必测(v0.1.0)` | Must pass in v0.1.0; without it the conversation loop does not close (`docs/research/paseo-capabilities.md` §5.2 "conversation-essential" plus first-message forwarding). |
 | `截图验证` | Implemented in v0.1.0 and proven directly by a §3 screenshot, but not required for the loop. |
 | `断言验证` | Implemented in v0.1.0 and proven by `assert.*` (§3.3) or unit tests; no dedicated screenshot. |
-| `延后(v0.2+)` | Not implemented in this version, deferred by `research/paseo-capabilities.md` §5.3; outside this version's verdict. |
+| `延后(v0.2+)` | Not implemented in this version, deferred by `docs/research/paseo-capabilities.md` §5.3; outside this version's verdict. |
 | `不做(设计决定)` | Decided against by an ADR, or not applicable to a DSH client; outside this version's verdict. |
 
 ### 2.2 Evidence abbreviations
@@ -60,9 +60,10 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 | `server:` | `ref/paseo/packages/server/src/server/` |
 | `D:` | This repository's source, relative to the repo root |
 | `DSH:` | Source inside the installed DSH `0.2.2-rc.5` package (`@deepseek-ai/<pkg>/src/…`) |
-| `S§` | `research/dsh-native-surfaces.md` section |
-| `K§` | `research/dsh-packaging.md` section |
-| `H§` | `research/ci-harness.md` section |
+| `ref/paseo/…` | The **upstream** Paseo checkout of version `0.20.2` (<https://github.com/getpaseo/paseo>); it is not vendored here, so `ref/paseo/packages/x.ts:12` means "that file, line 12, in the 0.20.2 tag" |
+| `S§` | `docs/research/dsh-native-surfaces.md` section |
+| `K§` | `docs/research/dsh-packaging.md` section |
+| `H§` | `docs/research/ci-harness.md` section |
 
 ### 2.3 Session creation
 
@@ -225,7 +226,7 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 | `不做(设计决定)` | 22 | C.1.1, C.1.9, C.3.9, C.3.13, C.3.14, C.4.9, C.4.10, C.5.4, C.5.9, C.6.7, C.6.14, C.6.15, C.6.16, C.6.17, C.7.7, C.8.1, C.8.2, C.8.6, C.8.7, C.8.9, C.8.10, C.8.12 |
 | **Total** | **109** | — |
 
-> Reconciliation: any change to the capability list must update both these counts and the entries in `research/paseo-capabilities.md`, otherwise it is documentation drift (§5, mitigation ②).
+> Reconciliation: any change to the capability list must update both these counts and the entries in `docs/research/paseo-capabilities.md`, otherwise it is documentation drift (§5, mitigation ②).
 
 ---
 
@@ -438,7 +439,7 @@ All three run against **one** `dsh --profile web` instance (isolated `DSH_HOME`)
 
 ## 5. The three most fragile links and their mitigations
 
-Adapted from `research/ci-harness.md` §12.2 and narrowed to this repository's wiring.
+Adapted from `docs/research/ci-harness.md` §12.2 and narrowed to this repository's wiring.
 
 ### ① Gateway semantic compatibility (codex `/v1/responses`, claude `/v1/messages`, streaming + tool events)
 
@@ -509,7 +510,7 @@ Already landed (verified while writing this, with implementation locations): the
 | No MCP injection into external agents (ADR-009) | C.3.14, C.6.9 and C.3.13 are all `不做(设计决定)`; the capability table contains no "MCP tool card" acceptance item | No screenshot or assertion depends on MCP injection; neither the fixture nor the real agents need MCP |
 | No extra system prompts/persona (ADR-009) | The AAID preset's persona is a `complete:true` **replacement**, not an addition (`presets/aaid.patch.yml:58-67`); §2 has no capability row for it | No DSH system-prompt or tool advertisement is visible in the screenshots; `agent.stream--*` is the evidence |
 | No Paseo-style workbench (ADR-009) | Terminals, queues, worktrees, sub-agents, archiving, slash/skills/schedules, attachments, diff panel are all `延后` or `不做`, each citing its ADR | All 44 + 22 rows in §2.11 are outside the v0.1.0 verdict |
-| Non-conversation capabilities never pass | `必测` contains only the §5.2 conversation-essential items (18 rows including first-message forwarding) | Any new "required" item must first enter `research/paseo-capabilities.md` §5.2, then this document |
+| Non-conversation capabilities never pass | `必测` contains only the §5.2 conversation-essential items (18 rows including first-message forwarding) | Any new "required" item must first enter `docs/research/paseo-capabilities.md` §5.2, then this document |
 | Model/agent selection does not use Paseo's two-stage picker (ADR-008) | C.1.3/C.1.4 are carried by the native model picker; C.5.4/C.5.5 are not done | The `composer.agent-model--all` screenshot proves provider grouping and default inheritance both come from DSH |
 | Plugin-owned events are log-only (ADR-007) | Plan/notice rows are carried by `plugin:all-agents-in-dsh/*` records that never enter the model context | No "model-visible" assertion exists; `assert.plan-row` only reads the UI |
 
@@ -519,9 +520,9 @@ Already landed (verified while writing this, with implementation locations): the
 
 | Document | Relationship |
 | --- | --- |
-| `research/paseo-capabilities.md` | Authoritative source for the capability inventory and Paseo-side evidence; §2 cites it row by row |
-| `research/dsh-native-surfaces.md` | Source for the DSH-side slots/primitives/selectors; the P1 list in §3.3 comes from it plus the installed source |
-| `research/ci-harness.md` | Source for the workflows, startup sequence, screenshot matrix and stability design (§3–§9, §12) |
+| `docs/research/paseo-capabilities.md` | Authoritative source for the capability inventory and Paseo-side evidence; §2 cites it row by row |
+| `docs/research/dsh-native-surfaces.md` | Source for the DSH-side slots/primitives/selectors; the P1 list in §3.3 comes from it plus the installed source |
+| `docs/research/ci-harness.md` | Source for the workflows, startup sequence, screenshot matrix and stability design (§3–§9, §12) |
 | `docs/ARCHITECTURE.md` | Authoritative ADRs; every `不做` in §2 points at one |
 | `.github/workflows/acceptance.yml` | The executor of this spec: produces the §3 screenshots and the §3.4 assertion results, and commits the images back on branch runs |
 | `.github/workflows/ci.yml` | The main-line quality gate (build/typecheck/unit/tarball); produces no screenshots and is not the verdict basis here |
@@ -533,4 +534,4 @@ Already landed (verified while writing this, with implementation locations): the
 3. Whether the real models actually invoke plan/fetch tools when prompted (fixture is the baseline; real images are extra evidence).
 4. The real DOM nesting of the §3.3 P1 slots, and whether `data-aad-*` shows up inside DSH's virtualized/lazily mounted containers (the P1 list comes from DSH 0.2.2-rc.5 source, not yet confirmed on a live page).
 5. The write order of `paseo daemon config set daemon.listen` versus hand-written `agents.providers` (this spec writes providers first, then `config set`, then `daemon run`; if `config set` clobbers providers, the order must be reversed).
-6. Whether the token/time budget for 23 screenshots plus two driver processes fits inside the 60-minute job timeout (`research/ci-harness.md` §9.4 estimates 15–25 minutes for 3 agents).
+6. Whether the token/time budget for 23 screenshots plus two driver processes fits inside the 60-minute job timeout (`docs/research/ci-harness.md` §9.4 estimates 15–25 minutes for 3 agents).

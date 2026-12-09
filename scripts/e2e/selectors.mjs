@@ -5,7 +5,7 @@
  * its capabilities is unmaintainable: when the DOM contract moves, the failure is
  * spread across a 1 000-line driver, and nobody can tell a plugin-hook regression
  * from a driver typo. Every selector the driver uses is named here, graded by the
- * stability class from research/ci-harness.md §8.2:
+ * stability class from docs/research/ci-harness.md §8.2:
  *
  * | Class | Meaning                                                        |
  * |-------|----------------------------------------------------------------|

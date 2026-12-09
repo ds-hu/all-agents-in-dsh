@@ -15,10 +15,10 @@
 | 插件版本 | `0.1.0`（`package.json:2`） | `package.json` |
 | DSH 基线 | `0.2.2-rc.5` | `package.json:41`（`engines.dsh`） |
 | Paseo 基线 | `0.20.2`（`@getpaseo/client` / `@getpaseo/protocol`） | `package.json:52-53` |
-| 验收范围 | 「对话必需」能力 + 工具卡 / 计划行 / 通知行等**由原生组件承载**的展示面 | `research/paseo-capabilities.md` §5.2 |
+| 验收范围 | 「对话必需」能力 + 工具卡 / 计划行 / 通知行等**由原生组件承载**的展示面 | `docs/research/paseo-capabilities.md` §5.2 |
 | 明确排除 | MCP 注入、额外系统提示词、Paseo 式工作台（多 agent 并排、终端、队列、worktree、归档、编排） | `docs/ARCHITECTURE.md` ADR-009 |
 | 证据形态 | `docs/acceptance/images/<capability-id>--<agent>.png`，由 `.github/workflows/acceptance.yml` 在真实实例上产出；分支运行会把它提交回仓库 | §3、§6 |
-| 能力条目总数 | 110 条（`C.1.1` … `C.8.15`），逐条落在 §2 的能力总表 | `research/paseo-capabilities.md` §1 |
+| 能力条目总数 | 110 条（`C.1.1` … `C.8.15`），逐条落在 §2 的能力总表 | `docs/research/paseo-capabilities.md` §1 |
 
 **图片说明（重要）**：§3.5 的图片由 `acceptance.yml` 在真实实例上产出，并在**分支运行**时自动提交回当前分支（提交信息带 `[skip ci]`），因此它们能在 GitHub 上直接渲染。**在本仓库第一次分支运行成功之前，这些图片不存在，链接显示为破图——这正表示对应能力尚未验收。** 严禁用占位图、示意图或截图工具合成的图代替真实截图；一张图配上假内容比缺图更糟。
 
@@ -35,7 +35,7 @@
 5. **每张截图可追溯到具体 agent 与产物。** `docs/acceptance/images/index.json` 与每张图旁的 `.meta/<capability>--<agent>.json` 记录 `capability`、`agent`、`runId`、`headSha`、`versions`、`gateway`、`viewport`、`assertions`（§3.2）；没有这些元数据的图不算证据。
 6. **断言与截图同时成立。** 截图证明「用户看得见」，`assert.*`（§3.4）证明「语义对」。只有图没有断言、或只有断言没有图的条目，按 §2 的状态列分别记为「截图验证」「断言验证」；两者都缺就是未验收。
 7. **判定只看服务端事实，不看愿望。** 截图里的工具卡必须是 DSH 会话日志里真实提交的 `tool/call` + `tool/result` 事件（ADR-004），计划行必须是真实 `aaid/plan` 记录（ADR-007）——不允许客户端为了截图临时拼一条。
-8. **跳过等于未验收。** 没有 secret、网关不健康、某个 agent 未被选中时，对应条目记 `UNVERIFIED` 并在 Job Summary 里用 ⚠️ 标明，绝不显示为通过（`research/ci-harness.md` §9.5）。
+8. **跳过等于未验收。** 没有 secret、网关不健康、某个 agent 未被选中时，对应条目记 `UNVERIFIED` 并在 Job Summary 里用 ⚠️ 标明，绝不显示为通过（`docs/research/ci-harness.md` §9.5）。
 
 ---
 
@@ -45,10 +45,10 @@
 
 | 状态 | 含义 |
 | --- | --- |
-| `必测(v0.1.0)` | v0.1.0 必须通过；缺了会话闭环就不成立（`research/paseo-capabilities.md` §5.2 的「对话必需」+ 首条消息转发）。 |
+| `必测(v0.1.0)` | v0.1.0 必须通过；缺了会话闭环就不成立（`docs/research/paseo-capabilities.md` §5.2 的「对话必需」+ 首条消息转发）。 |
 | `截图验证` | v0.1.0 已实现并由 §3 的截图直接证明，但不属于闭环必需。 |
 | `断言验证` | v0.1.0 已实现，由 `assert.*`（§3.3）或单元测试证明；不需要单独截一张图。 |
-| `延后(v0.2+)` | 本版不实现，`research/paseo-capabilities.md` §5.3 定为后续版本；不参与本版判定。 |
+| `延后(v0.2+)` | 本版不实现，`docs/research/paseo-capabilities.md` §5.3 定为后续版本；不参与本版判定。 |
 | `不做(设计决定)` | 按 ADR 明确不做或对 DSH Client 形态不适用；不参与本版判定。 |
 
 ### 2.2 证据简写
@@ -60,9 +60,10 @@
 | `server:` | `ref/paseo/packages/server/src/server/` |
 | `D:` | 本仓库源码（相对仓库根） |
 | `DSH:` | 本机安装的 DSH `0.2.2-rc.5` 包内源码（`@deepseek-ai/<pkg>/src/…`） |
-| `S§` | `research/dsh-native-surfaces.md` 章节 |
-| `K§` | `research/dsh-packaging.md` 章节 |
-| `H§` | `research/ci-harness.md` 章节 |
+| `ref/paseo/…` | **上游** Paseo `0.20.2` 检出（<https://github.com/getpaseo/paseo>）；本仓库不 vendored 第三方源码，`ref/paseo/packages/x.ts:12` 指"该版本 tag 里那个文件的第 12 行" |
+| `S§` | `docs/research/dsh-native-surfaces.md` 章节 |
+| `K§` | `docs/research/dsh-packaging.md` 章节 |
+| `H§` | `docs/research/ci-harness.md` 章节 |
 
 ### 2.3 会话创建类
 
@@ -225,7 +226,7 @@
 | `不做(设计决定)` | 22 | C.1.1、C.1.9、C.3.9、C.3.13、C.3.14、C.4.9、C.4.10、C.5.4、C.5.9、C.6.7、C.6.14、C.6.15、C.6.16、C.6.17、C.7.7、C.8.1、C.8.2、C.8.6、C.8.7、C.8.9、C.8.10、C.8.12 |
 | **合计** | **109** | — |
 
-> 对账方式：任何对能力清单的改动，必须同时改这一节的计数与 `research/paseo-capabilities.md` 的条目，否则视为文档漂移（§5 缓解措施③）。
+> 对账方式：任何对能力清单的改动，必须同时改这一节的计数与 `docs/research/paseo-capabilities.md` 的条目，否则视为文档漂移（§5 缓解措施③）。
 
 ---
 
@@ -438,7 +439,7 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 
 ## 5. 三个最脆弱环节与缓解
 
-取自 `research/ci-harness.md` §12.2，并按本仓库的接线收敛。
+取自 `docs/research/ci-harness.md` §12.2，并按本仓库的接线收敛。
 
 ### ① 网关语义兼容性（codex `/v1/responses`、claude `/v1/messages` 的流式 + 工具事件）
 
@@ -509,9 +510,9 @@ gh run watch <run-id>
 | 不向外部 agent 注入 MCP 工具（ADR-009） | C.3.14、C.6.9、C.3.13 均为 `不做(设计决定)`；能力表里没有任何「MCP 工具卡」的验收项 | 没有截图或断言依赖 MCP 注入；夹具与真实 agent 都不需 MCP |
 | 不注入额外系统提示词/persona（ADR-009） | AAID preset 的 persona 是 `complete:true` 的**替代**，不是追加（`presets/aaid.patch.yml:58-67`）；§2 无对应能力行 | 截图看不到 DSH 自己的系统提示/工具广告；`agent.stream--*` 就是证据 |
 | 不做 Paseo 式工作台（ADR-009） | 终端、队列、worktree、子代理、归档、slash/skills/schedules、附件、diff 面板全部 `延后` 或 `不做`，且每条都写明 ADR | §2.11 的 44 + 22 条全部不参与 v0.1.0 判定 |
-| 非对话能力不算通过 | `必测` 只包含 §5.2 的对话必需项（18 条含首条消息） | 任何新增「必需项」必须先进 `research/paseo-capabilities.md` §5.2 再改本文件 |
+| 非对话能力不算通过 | `必测` 只包含 §5.2 的对话必需项（18 条含首条消息） | 任何新增「必需项」必须先进 `docs/research/paseo-capabilities.md` §5.2 再改本文件 |
 | 模型/agent 选择不走 Paseo 两段式（ADR-008） | C.1.3/C.1.4 的承载是 DSH 原生模型选择器；C.5.4/C.5.5 不做 | `composer.agent-model--all` 截图证明 provider 分组 + 默认继承都来自 DSH |
-| 插件自有事件是 log-only（ADR-007） | 计划/通知行的承载是 `plugin:all-agents-in-dsh/*` 记录，不进入模型上下文 | `research/…` 无对应「模型可见」断言；`assert.plan-row` 只读 UI |
+| 插件自有事件是 log-only（ADR-007） | 计划/通知行的承载是 `plugin:all-agents-in-dsh/*` 记录，不进入模型上下文 | `docs/research/…` 无对应「模型可见」断言；`assert.plan-row` 只读 UI |
 
 ---
 
@@ -519,9 +520,9 @@ gh run watch <run-id>
 
 | 文档 | 关系 |
 | --- | --- |
-| `research/paseo-capabilities.md` | 能力全集与 Paseo 侧证据的权威来源；本文件 §2 逐条引用 |
-| `research/dsh-native-surfaces.md` | DSH 侧 slot/原语/选择器依据；本文件 §3.3 的 P1 名单来自它 + 实测源码 |
-| `research/ci-harness.md` | workflow 与启动序列、截图矩阵、稳定性设计的来源（§3–§9、§12） |
+| `docs/research/paseo-capabilities.md` | 能力全集与 Paseo 侧证据的权威来源；本文件 §2 逐条引用 |
+| `docs/research/dsh-native-surfaces.md` | DSH 侧 slot/原语/选择器依据；本文件 §3.3 的 P1 名单来自它 + 实测源码 |
+| `docs/research/ci-harness.md` | workflow 与启动序列、截图矩阵、稳定性设计的来源（§3–§9、§12） |
 | `docs/ARCHITECTURE.md` | ADR 权威来源；§2 状态列里每个 `不做` 都能指到一条 ADR |
 | `.github/workflows/acceptance.yml` | 本规格的执行器：产出 §3 的截图与 §3.4 的断言结果，并在分支运行后回写图片 |
 | `.github/workflows/ci.yml` | 主线质量门（构建/类型/单测/打包），不产出截图，不是本规格的判定依据 |
@@ -533,4 +534,4 @@ gh run watch <run-id>
 3. 真实模型是否会按提示调用 plan/fetch 工具（同样以夹具为基线，真实图是加分证据）。
 4. §3.3 的 P1 slot 在实际渲染中的 DOM 层级，以及 `data-aad-*` 是否会出现在 DSH 的虚拟化/懒挂载容器里（P1 列表来自 DSH 0.2.2-rc.5 源码，尚未在真实页面核实）。
 5. `paseo daemon config set daemon.listen` 与手写 `agents.providers` 的写入顺序（本规格要求先写 providers、再 `config set`、再 `daemon run`；若 `config set` 覆盖了 providers，需要改成先 `config set` 再写 providers）。
-6. 24 张截图 + 两次驱动器进程的时间预算是否落在 60 分钟 job 超时内（`research/ci-harness.md` §9.4 估 15–25 分钟/3 agents）。
+6. 24 张截图 + 两次驱动器进程的时间预算是否落在 60 分钟 job 超时内（`docs/research/ci-harness.md` §9.4 估 15–25 分钟/3 agents）。
