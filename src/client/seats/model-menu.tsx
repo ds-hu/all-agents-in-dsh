@@ -28,7 +28,6 @@ import type { ReactNode } from 'react'
 import type { MenuEntry, MenuItem, MenuLabel } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AaidAgentView, AaidThinkingOptionView } from '../../shared/api.js'
-import { Glyph } from '../icons.js'
 import type { AaidSeatState } from './aaid-state.js'
 import { SeatGlyph } from './glyphs.js'
 import type { SeatTranslate } from './locales.js'
@@ -37,7 +36,6 @@ import type { NativeCatalogModel, NativeDirectoryState, NativeSelection } from '
 /** Which level of the menu is showing. */
 export type ModelPane =
   | { readonly kind: 'root' }
-  | { readonly kind: 'agent'; readonly agentKind: string }
   | { readonly kind: 'thinking' }
   | { readonly kind: 'efforts'; readonly provider: string; readonly modelId: string; readonly modelName: string }
 
@@ -98,16 +96,6 @@ function contentRow(id: string, content: ReactNode): MenuLabel {
 export function optionsFooter(optionsRow: ReactNode): readonly MenuEntry[] {
   if (optionsRow === null || optionsRow === undefined) return []
   return [contentRow('options', optionsRow)]
-}
-
-/**
- * Row id of one agent.
- *
- * @param agentKind - Paseo provider id.
- * @returns the row id.
- */
-function agentRowId(agentKind: string): string {
-  return `agent|${agentKind}`
 }
 
 /**
@@ -221,7 +209,6 @@ export interface AaidModelMenuInput {
   /** Last failure to render inside the menu. */
   readonly failure: string | null
   /** Drill into one agent's model list. */
-  readonly onDrillAgent: (agentKind: string) => void
   /** Drill into the thinking levels. */
   readonly onDrillThinking: () => void
   /** Go back to the root pane. */
@@ -247,38 +234,7 @@ export function buildAaidModelMenu(input: AaidModelMenuInput): ModelMenuView {
   }
 
   let selectedId: string | undefined
-  if (pane.kind === 'agent') {
-    const agent = agents.find(candidate => candidate.kind === pane.agentKind)
-    if (pane.agentKind === state.agentKind && state.modelId !== undefined) {
-      selectedId = modelRowId(pane.agentKind, state.modelId)
-    }
-    actions.set('back', input.onBack)
-    items.push(backRow('back', t))
-    items.push({ type: 'label', id: 'agent-heading', text: agent?.label ?? pane.agentKind })
-    if (agent === undefined || agent.models.length === 0) {
-      items.push(contentRow('empty', <span className="aaid-seat-menu-hint">{t('model.state.empty')}</span>))
-    } else {
-      for (const model of agent.models) {
-        const id = modelRowId(pane.agentKind, model.id)
-        if (!busy) actions.set(id, () => { input.onPickModel(pane.agentKind, model.id) })
-        items.push({
-          id,
-          disabled: busy,
-          label: (
-            <span className="aaid-seat-menu-row" data-aaid-model-row={`${pane.agentKind}|${model.id}`}>
-              <span className="aaid-seat-menu-line">
-                <span className="aaid-seat-menu-name">{model.name}</span>
-                {model.legacy === true && <Tag tone="neutral" className="aaid-seat-menu-badge">{t('model.hint.legacy')}</Tag>}
-              </span>
-              {model.description === undefined
-                ? null
-                : <span className="aaid-seat-menu-hint">{model.description}</span>}
-            </span>
-          ),
-        })
-      }
-    }
-  } else if (pane.kind === 'thinking') {
+  if (pane.kind === 'thinking') {
     actions.set('back', input.onBack)
     items.push(backRow('back', t))
     items.push({ type: 'label', id: 'thinking-heading', text: t('model.section.thinking') })
@@ -309,31 +265,50 @@ export function buildAaidModelMenu(input: AaidModelMenuInput): ModelMenuView {
   } else {
     if (agents.length === 0) {
       items.push(contentRow('loading', <span className="aaid-seat-menu-hint">{t('model.state.loading')}</span>))
-    } else {
-      items.push({ type: 'label', id: 'agents-heading', text: t('model.section.agent') })
     }
-    if (state.agentKind !== undefined) selectedId = agentRowId(state.agentKind)
+    // One flat list: every enabled agent's own models under a heading row, the
+    // current selection marked, and picking a row commits agent AND model in one
+    // step. This is the shape the shipped chip has (provider heading, model
+    // rows), and it is the honest one here too: before the first prompt the
+    // agent is part of the model decision, so a two-level menu would ask the same
+    // question twice. After the first prompt the list holds ONE agent — the bound
+    // one — because a conversation cannot change agents.
     for (const agent of agents) {
-      const id = agentRowId(agent.kind)
       const hint = agentHint(agent, state, t)
-      const usable = hint === undefined
-      if (usable && !busy) actions.set(id, () => { input.onDrillAgent(agent.kind) })
+      const selected = agent.kind === state.agentKind
       items.push({
-        id,
-        icon: <Glyph slot="agent" size={16} />,
-        disabled: !usable || busy,
-        label: (
-          <span className="aaid-seat-menu-row" data-aaid-model-agent={agent.kind}>
-            <span className="aaid-seat-menu-line">
-              <span className="aaid-seat-menu-name">{agent.label}</span>
-              {hint === undefined ? null : <span className="aaid-seat-menu-badge-text">{hint}</span>}
-              {usable
-                ? <span className="aaid-seat-menu-chevron" aria-hidden><SeatGlyph slot="chevronRight" size={12} /></span>
-                : null}
-            </span>
-          </span>
-        ),
+        type: 'label',
+        id: `agent-heading:${agent.kind}`,
+        text: hint === undefined ? agent.label : `${agent.label} · ${hint}`,
       })
+      if (hint !== undefined || agent.models.length === 0) {
+        items.push(contentRow(`agent-empty:${agent.kind}`, (
+          <span className="aaid-seat-menu-hint" data-aaid-model-agent={agent.kind}>
+            {hint ?? t('model.state.empty')}
+          </span>
+        )))
+        continue
+      }
+      for (const model of agent.models) {
+        const id = modelRowId(agent.kind, model.id)
+        if (!busy) actions.set(id, () => { input.onPickModel(agent.kind, model.id) })
+        if (selected && model.id === state.modelId) selectedId = id
+        items.push({
+          id,
+          disabled: busy,
+          label: (
+            <span className="aaid-seat-menu-row" data-aaid-model-row={`${agent.kind}|${model.id}`} data-aaid-model-agent={agent.kind}>
+              <span className="aaid-seat-menu-line">
+                <span className="aaid-seat-menu-name">{model.name}</span>
+                {model.legacy === true && <Tag tone="neutral" className="aaid-seat-menu-badge">{t('model.hint.legacy')}</Tag>}
+              </span>
+              {model.description === undefined
+                ? null
+                : <span className="aaid-seat-menu-hint">{model.description}</span>}
+            </span>
+          ),
+        })
+      }
     }
     if (thinking.length > 0) {
       const id = 'thinking-cell'
@@ -354,11 +329,16 @@ export function buildAaidModelMenu(input: AaidModelMenuInput): ModelMenuView {
     }
   }
 
+  // Before the first prompt the Session's route is still the deployment default,
+  // so the chip must invite the pick rather than name a model this conversation
+  // will not use. Once an agent is chosen, agent and model are both named.
   const agentLabel = state.agent?.label ?? state.agentKind ?? t('model.unknownAgent')
   const modelLabel = state.model?.name ?? state.modelId
-  const triggerLabel = modelLabel === undefined
-    ? `${agentLabel} · ${t('model.state.loading')}`
-    : `${agentLabel} · ${modelLabel}`
+  const triggerLabel = state.agentKind === undefined
+    ? t('model.chip.pickAgent', { count: agents.length })
+    : modelLabel === undefined
+      ? `${agentLabel} · ${t('model.state.loading')}`
+      : `${agentLabel} · ${modelLabel}`
   const triggerEffort = thinking.length === 0
     ? undefined
     : levelName(thinking, input.thinkingOptionId, t)

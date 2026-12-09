@@ -1028,7 +1028,7 @@ jobs:
             ...rows,
           ]
           if (pending.length > 0) {
-            lines.push('', `**Pending (declared product gaps, ${pending.length})** — captured but not gating; \`acceptance/matrix.json` \`capabilityStatus\` owns the switch:`,
+            lines.push('', `**Pending (declared product gaps, ${pending.length})** — captured but not gating; \`acceptance/matrix.json\` \`capabilityStatus\` owns the switch:`,
               ...pending.map((entry) => `- ${entry}`))
           }
           if (missing.length > 0) lines.push('', `**Missing**: ${missing.map((entry) => `\`${entry}\``).join(', ')}`)

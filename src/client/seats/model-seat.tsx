@@ -167,7 +167,6 @@ export function ModelSeat(props: ModelSeatProps) {
       t,
       busy: pending,
       failure,
-      onDrillAgent: agentKind => { setPane({ kind: 'agent', agentKind }) },
       onDrillThinking: () => { setPane({ kind: 'thinking' }) },
       onBack: () => { setPane(ROOT_PANE) },
       onPickModel: pickModel,
