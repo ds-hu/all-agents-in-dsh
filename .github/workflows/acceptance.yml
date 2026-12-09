@@ -1020,7 +1020,7 @@ jobs:
             '',
             `- agents: matrix \`${process.env.AAID_MATRIX}\` · required capability×agent pairs: **${required}** · captured: **${captured}**`,
             `- url: \`${safeUrl || '(masked)'}\``,
-            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept v0.1.0**') : '**every required screenshot was captured**'}`,
+            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept v0.2.0**') : '**every required screenshot was captured**'}`,
             `- images: \`docs/acceptance/images/<capability>--<agent>.png\`; branch runs commit them back, so a broken image in \`docs/ACCEPTANCE.md\` means that capability is unverified`,
             '',
             '| Phase | Driver verdict | Required | Captured | Missing | Errors |',

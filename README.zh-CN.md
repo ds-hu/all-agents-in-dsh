@@ -6,14 +6,18 @@
 
 ![All Agents in DSH](docs/preview.svg)
 
-在 composer 里直接选一个外部 agent 和模型。它的这一轮回复就流进 DSH 的原生会话：markdown、可折叠思考、工具卡、计划行、通知行，agent 请求权限时弹出的是 DSH 原生的决策卡（带 approval intent 的提问卡）。这些行全部由 DSH 组件渲染，插件只提供内容。
+在 composer 里直接选一个外部 agent 和模型。它的这一轮回复就流进 DSH 的原生会话：markdown、可折叠思考、工具卡、DSH 自带的待办清单、通知行，agent 请求权限时弹出的是 DSH 自己的审批卡。这些行全部由 DSH 组件渲染，插件只提供内容。
 
 ## 你能得到什么
 
-- **原生 composer 里的 agent / 模型选择器。** 每个 Paseo daemon 汇报的 agent 各占一项，分组在 DSH 惯用的 provider 列表里，上一次的选择会被记住。
+- **agent 的真实控制面，装进 DSH 自己的控件位。** 模型与权限这两个 chip 是**整站替换**而不是加装饰：AAID 会话里列出的是**这个 agent 的**模型和**这个 agent 的**模式，所以换模型就是在这个 agent 上换模型，换「权限」就是换这个 agent 自己的模式。DSH 的沙箱权限管的是 DSH 工具，而 AAID 会话一个 DSH 工具都不跑——把它们摆在那里就是假话。
+- **对话开始后不能再换 agent。** 第一条消息之后选择器只给一个 agent，连 DSH 自己的 `/model` 也拉不到别的路由；要换 agent 就新建会话或派生会话，与 Paseo 一致。
 - **原生工具卡。** shell、read、edit、write、search、fetch 调用渲染成 DSH 工具卡，状态实时更新（`running` → `completed` / `failed` / `canceled`）。
-- **DSH 原生的决策卡。** Allow / Deny 是 DSH 提问卡的选项（approval intent），没有插件自绘对话框，也没有第二套设计语言。
-- **能翻回去的计划与通知。** agent 的 todo 列表、连接/档位/模型通知都是持久的会话记录，刷新页面照样在。
+- **附件真的能送到。** 图片以图片送给 agent，文件先上传再作为附件发出——因为宿主在把附件投影成文本之前就被我们取到了原始引用。
+- **`/` 里是 agent 自己的命令。** 命令菜单列出 agent 发布的命令与 skill，DSH 自带的 office skill 不会再出现在 AAID 会话里。在 agent 会话里敲 `/`，说的就是这个 agent。
+- **DSH 自己的审批卡。** 插件自己发布待处理交互并复用官方卡片：Allow / Always / Deny、风险条、Enter 与 Esc——工具权限、计划、问题、切模式共用同一张卡。
+- **自带的待办清单与子 agent 列表。** agent 的计划写成 DSH 自己的 `todo/write` 事件，所以原生坞渲染它、刷新后还在；provider 自己的子 agent 显示为 catalog 里的 `external` 行。
+- **队列、插话、用量、回滚、派生。** daemon 里排队的提示是一条原生队列轨（立刻发 / 插话 / 撤回）；一轮结束后显示 agent 自己的指标、可以回滚到 agent 的那条消息、可以派生一个新会话并把上下文尾巴放进草稿。
 - **一个说真话的设置页。** daemon 连接状态、每个 agent 的开关与可驱动状态、最新诊断——足够分清「agent 坏了」和「daemon 挂了」。
 - **Paseo 能驱动的 agent 都行。** 插件与 provider 无关：在 daemon 里加一条 provider，DSH 里就多一个可选项，不用改插件。
 
@@ -81,7 +85,8 @@
 | `connectOnStart` | `true` | Host 启动时就连 daemon，而不是等第一个会话 |
 | `turnIdleTimeoutMs` | `900000` | 一轮外部对话允许的静默时长，超过即报告为停滞 |
 | `maxParallelToolCalls` | `8` | DSH 单批可并行调度的工具执行上限 |
-| `showPlan` | `true` | 把 agent 的计划作为持久会话记录附加到对话里 |
+| `pendingAnswerTimeoutMs` | `120000` | 待处理交互最多挂住 agent 多久，超时后由 DSH 自己的提问卡接手作答；`0` 表示一直等浏览器 |
+| `showPlan` | `true` | 把 agent 的计划投影进 DSH 原生待办清单（`todo/write`） |
 | `showNotices` | `true` | 把连接、档位、模型通知作为持久会话记录附加到对话里 |
 
 容器或 CI 任务在任何 profile 存在之前就能知道这些事实，因此 `AAID_PASEO_URL` 与 `AAID_ENABLED_AGENTS` 可以覆盖 `daemonUrl` 与 `enabledAgents`。
@@ -90,7 +95,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 设计决策（ADR-001 … ADR-011） |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 设计决策（ADR-001 … ADR-016） |
 | [docs/DETAIL.zh.md](docs/DETAIL.zh.md) · [English](docs/DETAIL.md) | 插件详情页：界面、事件、预设 |
 | [docs/ACCEPTANCE.zh.md](docs/ACCEPTANCE.zh.md) · [English](docs/ACCEPTANCE.md) | 「它能工作」是怎么被证明的：真实实例、DSH 原生界面的截图，以及什么算未验收 |
 | [docs/research/](docs/research/README.md) | 验收文档引用到的源码研究底稿：Paseo 能力清单、各家 CLI 事实、DSH 原生面与打包、CI 夹具 |
@@ -105,11 +110,13 @@
 
 支撑验收文档的截图由 `acceptance.yml` 产出并提交到 `docs/acceptance/images/`。那里的图缺失或破图，就表示对应能力尚未验收——别处的绿灯补不上这个缺口。
 
-## v0.1.0 的范围
+## v0.2.0 的范围
 
-**包含：** 与外部 agent 的对话闭环（流式、多轮、中断、重开会话、错误态）、原生工具卡、原生审批、计划行与通知行、会话头徽标、带诊断的设置页，以及侧栏里任意多个 agent 并存。
+**包含：** v0.1.0 的全部内容（对话闭环、原生工具卡、原生审批、通知行、会话头徽标、诊断、任意多个 agent），再加上把 agent 的真实控制面投影进 DSH：模型/思考档座位、模式座位、provider 特性开关、附件、agent 自己的 `/` 命令、原生待办清单、镜像子 agent、四种待处理交互共用原生审批卡、提示队列、后台任务、每轮指标、回滚与派生。
 
-**按设计不包含**（见架构文档 ADR-009）：Paseo 的工作台（多 agent 并排、终端、队列、worktree、归档、子代理编排）、向外部 agent 注入 MCP、额外系统提示词、图片与文件附件、slash 命令、skills、schedules、语音输入、diff 面板。每一项要么延后、要么是明确的设计排除，并且都在验收文档里写明了理由。
+**按设计不包含**（ADR-009；v0.2.0 的补充理由见 ADR-012 … ADR-016 与验收文档 §8.4）：Paseo 的工作台（多 agent 并排、终端、worktree、归档）、向外部 agent 注入 MCP、额外系统提示词、DSH 不建模的富附件形态（拖文件夹、粘贴的图片集合）、对**已经跑完**的工具做单次中止、审批历史列表。每一条在验收文档里写的都是机制级理由，不是含糊的「以后再说」。
+
+**诚实的边界。** 有 4 项能力已实现但在当前 CI 车道上拍不到：ACP 线协议根本不携带这类事件（provider 特性开关、provider 子 agent、后台任务），或者能拍到的只会是各家 CLI 自己的渲染而不是 DSH 的（附件在 Codex 里的样子）。验收文档点名列出它们，而不是用一张绿勾盖住。
 
 ## 许可
 

@@ -6,14 +6,18 @@
 
 ![All Agents in DSH](docs/preview.svg)
 
-Pick an external agent and a model right in the composer. Its turn streams into DSH's native conversation: markdown, collapsed reasoning, tool cards, plan row, notices, and DSH's native decision card when the agent asks for permission. Every one of those rows is a DSH component; the plugin supplies the content, never the chrome.
+Pick an external agent and a model right in the composer. Its turn streams into DSH's native conversation: markdown, collapsed reasoning, tool cards, the shipped todo checklist, notices, and DSH's own approval card when the agent asks for permission. Every one of those rows is a DSH component; the plugin supplies the content, never the chrome.
 
 ## What you get
 
-- **Agent and model picker in the native composer.** One entry per agent your Paseo daemon reports, grouped in DSH's usual provider list, with the last choice remembered for the next session.
+- **The agent's real controls in DSH's own seats.** The model and permission chips are replaced, not decorated: an AAID conversation lists *the agent's* models and *the agent's* modes, so switching a model is a model switch on that agent and switching "permission" is that agent's own mode. DSH's sandbox presets govern DSH tools, and an AAID conversation runs none — showing them there would be a lie.
+- **The agent cannot be swapped mid-conversation.** After the first message the picker offers one agent, and DSH's own `/model` cannot pull the session onto another route; a new conversation (or a fork) is the way to change agents, exactly like Paseo.
 - **Native tool cards.** Shell, read, edit, write, search and fetch calls render as DSH tool cards with live status (`running` → `completed` / `failed` / `canceled`).
-- **Approvals on DSH's native decision card.** Approve and Deny are the options of DSH's own question card (approval intent); no plugin dialog, no second design language.
-- **Plans and notices you can scroll back to.** The agent's todo list and its connection/mode/model notices are durable session records, so they survive a reload like any other message.
+- **Attachments that actually arrive.** Images go to the agent as images and files are uploaded to it, because the Host reads the raw references before DSH projects them into text.
+- **The agent's own `/` commands.** The composer's command menu lists the commands and skills the agent publishes, and DSH's packaged skills stay out of an AAID conversation. Typing `/` in an agent conversation is about that agent.
+- **Approvals on DSH's native approval card.** The plugin publishes the pending interaction and reuses the shipped card: Allow / Always / Deny, the risk strip, Enter and Esc — for tool permissions, plans, questions and mode changes alike.
+- **The shipped todo checklist and sub-agent list.** The agent's plan is written as DSH's own `todo/write` event, so the native dock renders it and it survives a reload; provider-native sub-agents show up as the catalog's `external` rows.
+- **Queue, steer, usage, rewind and fork.** Prompts waiting in the daemon are a native queue track with send-now / steer / withdraw; the finished turn shows the agent's own metrics, a rewind that targets the agent's message, and a fork that opens a derived session with the transcript tail already in the draft.
 - **A settings page that tells the truth.** Daemon connection state, a toggle and drivable state per agent, and the newest diagnostics — enough to tell "the agent is broken" from "the daemon is down".
 - **Any agent Paseo can drive.** The plugin is provider-agnostic: add a provider to the daemon and it shows up in DSH, with no plugin change.
 
@@ -84,7 +88,8 @@ All settings live in the plugin's config row and are editable on its settings pa
 | `connectOnStart` | `true` | Connect to the daemon when the Host starts instead of on the first session |
 | `turnIdleTimeoutMs` | `900000` | How long one external turn may stay silent before it is reported as stalled |
 | `maxParallelToolCalls` | `8` | Maximum parallel tool executions DSH may schedule for one batch |
-| `showPlan` | `true` | Attach the agent's plan as a durable session record |
+| `pendingAnswerTimeoutMs` | `120000` | How long a pending interaction may hold the agent before DSH's own question card answers instead; `0` waits for the browser forever |
+| `showPlan` | `true` | Project the agent's plan into DSH's native checklist (`todo/write`) |
 | `showNotices` | `true` | Attach connection, mode and model notices as durable session records |
 
 `AAID_PASEO_URL` and `AAID_ENABLED_AGENTS` override `daemonUrl` and `enabledAgents` for a container or a CI job that knows these facts before any profile exists.
@@ -93,7 +98,7 @@ All settings live in the plugin's config row and are editable on its settings pa
 
 | Document | What it covers |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The decisions behind the design (ADR-001 … ADR-011) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The decisions behind the design (ADR-001 … ADR-016) |
 | [docs/DETAIL.md](docs/DETAIL.md) · [中文](docs/DETAIL.zh.md) | The plugin detail page: surfaces, events, presets |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) · [中文](docs/ACCEPTANCE.zh.md) | How "it works" is proven: real instances, screenshots of DSH's native UI, and what counts as unverified |
 | [docs/research/](docs/research/README.md) | The source study the acceptance document cites: Paseo capability inventory, vendor CLI facts, DSH surfaces and packaging, the CI harness |
@@ -108,11 +113,13 @@ All settings live in the plugin's config row and are editable on its settings pa
 
 The screenshots that back the acceptance document are produced by `acceptance.yml` and committed to `docs/acceptance/images/`. A missing or broken image there means that capability is not verified yet — a green build elsewhere does not fill that gap.
 
-## Scope of v0.1.0
+## Scope of v0.2.0
 
-**Included:** the conversation loop with an external agent (stream, multi-turn, interrupt, reopen, error state), native tool cards, native approvals, plan and notice rows, the session-header badge, the settings page with diagnostics, and any number of agents side by side in the sidebar.
+**Included:** everything v0.1.0 shipped (the conversation loop, native tool cards, approvals, notices, the session-header badge, diagnostics, any number of agents) plus the agent's real control surface projected into DSH: model/thinking seat, mode seat, provider feature controls, attachments, the agent's `/` commands, the native todo checklist, mirrored sub-agents, the approval card for every pending interaction kind, the prompt queue, background tasks, per-turn metrics, rewind and fork.
 
-**Not included by design** (see ADR-009 in the architecture document): Paseo's workbench — parallel agent grid, terminals, queues, worktrees, archiving, sub-agent orchestration — MCP injection into external agents, extra system prompts, image and file attachments, slash commands, skills, schedules, voice input, and a diff panel. Each is either deferred or a deliberate exclusion, and each is listed in the acceptance document with its reason.
+**Not included by design** (ADR-009, with the v0.2.0 reasoning in ADR-012 … ADR-016 and §8.4 of the acceptance document): Paseo's workbench — parallel agent grid, terminals, worktrees, archiving — MCP injection into external agents, extra system prompts, rich attachment shapes DSH does not model (folder drops, pasted image sets), per-call abort of a tool that already ran, and an approval-history list. Each is listed in the acceptance document with a mechanism-level reason rather than a vague "later".
+
+**Honest limits.** Four capabilities are implemented but cannot be photographed on the current CI lane, because the ACP wire carries no such event (provider feature controls, provider sub-agents, background tasks) or because the evidence would be the vendor CLI's own rendering rather than DSH's (an attachment's appearance inside Codex). The acceptance document names them instead of hiding them behind a green check.
 
 ## License
 
