@@ -21,7 +21,15 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { projectToolSchema } from '@deepseek-ai/dsh-tools'
-import type { ToolBatchInput, ToolBatchResult, ToolDefinition, ToolExecutor, ToolModelInput } from '@deepseek-ai/dsh-tools'
+import type {
+  ToolBatchInput,
+  ToolBatchResult,
+  ToolDefinition,
+  ToolExecution,
+  ToolExecutionResult,
+  ToolExecutor,
+  ToolModelInput,
+} from '@deepseek-ai/dsh-tools'
 import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import {
@@ -148,6 +156,55 @@ function summaryOf(content: readonly { type: string; text?: string }[]): string 
 }
 
 /**
+ * Mark a call the external agent failed as a failed tool result.
+ *
+ * A tool's canonical value cannot say "this failed": the shared pipeline sets
+ * `isError` from the dispatch outcome, so a body that merely returns
+ * `{isError: true}` inside its value is recorded as a *successful* call with a
+ * failure message — which is exactly what made a denied permission render as a
+ * completed card. The two documented ways to fail (throwing, or blocking in
+ * `tools/post-execute`) both discard the presentation `meta` every AAID card is
+ * drawn from.
+ *
+ * An around-dispatch listener has neither problem: the pipeline normalizes its
+ * result and keeps `meta`, so this wrapper is where the external agent's own
+ * verdict becomes the durable `tool/result` verdict. It only ever looks at our
+ * synthetic names, so an ordinary tool in the same scope is untouched.
+ *
+ * @param ctx - the preset scope's context that owns the synthetic tools.
+ */
+function promoteFailedValues(ctx: Context): void {
+  ctx.on('tools/execute', (exec: ToolExecution, next: () => Promise<ToolExecutionResult>) =>
+    next().then(result => promoteFailedResult(exec.name, result)))
+}
+
+/**
+ * The pure half of {@link promoteFailedValues}, so the rule is testable without a
+ * Cordis context.
+ *
+ * @param name - the wire name DSH dispatched.
+ * @param result - the normalized dispatch result.
+ * @returns the same result, or a failed one carrying the value's `meta`.
+ */
+export function promoteFailedResult(name: string, result: ToolExecutionResult): ToolExecutionResult {
+  if (result.isError || !AAID_TOOL_NAMES.includes(name as AaidToolName)) return result
+  const value = result.value as unknown as Partial<AaidToolValue>
+  if (value.isError !== true) return result
+  const summary = typeof value.summary === 'string' && value.summary.length > 0
+    ? value.summary
+    : 'the external call failed'
+  return {
+    content: [{ type: 'text', text: `Error: ${summary}` }],
+    isError: true,
+    ...value.meta === undefined ? {} : { meta: value.meta as unknown as JsonValue },
+    error: {
+      message: summary,
+      info: { name: 'AaidExternalToolError', code: 'AAID_TOOL_FAILED' },
+    },
+  }
+}
+
+/**
  * Executor selected in every AAID session's preset scope.
  *
  * The pipeline is given a `get()` source, which is the documented seam for an
@@ -169,6 +226,7 @@ export class AaidToolExecutor implements ToolExecutor {
     this.pipeline = new ToolExecutionPipeline(ctx, {
       get: candidate => definitions.get(candidate),
     })
+    promoteFailedValues(ctx)
   }
 
   /**

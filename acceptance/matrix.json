@@ -21,14 +21,14 @@
       "id": "claude",
       "provider": "claude",
       "label": "Claude Code (AAID)",
-      "planTool": "TaskCreate",
+      "planTool": null,
       "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools, do not run commands, do not change files.",
-      "promptTools": "Create three tasks with the TaskCreate tool: \"Inspect the workspace\" (completed), \"Run uname -s\" (in progress), \"Reply AAID_TOOL_OK\" (pending). Then run the shell command `uname -s` in the workspace. Then reply with exactly AAID_TOOL_OK. Do not call any other tool.",
+      "promptTools": "Run the shell command `uname -s` in the workspace. Then reply with exactly AAID_TOOL_OK. Do not call any other tool.",
       "permissionPrompt": "Create the file notes.txt with one line.",
       "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
       "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
       "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK. Do not use tools.",
-      "planToolNote": "Claude Code 2.1 no longer ships TodoWrite; its task tools are TaskCreate/TaskUpdate, which Paseo maps to a todo snapshot (providers/claude/task-state.js isTaskToolName)."
+      "planToolNote": "measured, not assumed: Claude Code 2.1.337 ships TaskCreate/TaskUpdate/TaskList/TodoWrite in its tool-name table, but a print-mode turn through this integration exposes none of them — the model can only reach deferred tools through ToolSearch, and in two runs (48195545111 asked for TodoWrite, 48206665129 asked for TaskCreate) ToolSearch returned no task tool and the model fell through to the shell. Paseo draws its claude todo row from exactly those calls, so a claude session shows no plan row here either: parity, not a gap in the bridge. The plan row is proven by the echo fixture, whose ACP plan update exercises the same Host translation."
     },
     {
       "id": "echo",
