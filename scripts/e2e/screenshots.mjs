@@ -1744,7 +1744,7 @@ async function pickAgentRouteRow(page, run, kind) {
   // is only reliable if both halves happen in the same breath and are retried: the
   // menu is reopened when the first poll finds neither a trigger that reports itself
   // expanded nor a row to click.
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     const picked = await pickSeatRowOnce(page, run, kind)
     if (picked !== null) return picked
   }
@@ -1784,10 +1784,10 @@ async function pickSeatRowOnce(page, run, kind) {
     if (row === null || button === null || button.disabled) return false
     button.click()
     return row.getAttribute('data-aaid-model-row')
-  }, selector, { timeout: 20_000, polling: 50 }).then(handle => handle.jsonValue()).catch(() => null)
+  }, selector, { timeout: 8_000, polling: 50 }).then(handle => handle.jsonValue()).catch(() => null)
   const settle = async () => {
     // A committed selection closes the menu; a refused one stays open with a toast.
-    await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'hidden', timeout: 25_000 })
+    await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'hidden', timeout: 6_000 })
       .catch(() => undefined)
   }
   const preferred = typeof run.preferredModel === 'string' ? run.preferredModel : ''

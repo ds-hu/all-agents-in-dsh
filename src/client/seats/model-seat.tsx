@@ -116,19 +116,27 @@ export function ModelSeat(props: ModelSeatProps) {
   const runWrite = (task: () => Promise<WriteResult>): void => {
     setBusy(true)
     setFailure(null)
+    // One line per write on the browser console: a refused selection is otherwise
+    // indistinguishable from a click that never landed.
     void task().then(
       (result) => {
         if (result.ok) {
+          console.info('aaid seat: write ok')
           setOpen(false)
           return
         }
+        console.info(`aaid seat: write failed ${result.failure.reason} ${result.failure.message ?? ''}`)
         setFailure(failureText(result.failure.reason, result.failure.message))
       },
-      (error: unknown) => { setFailure(failureText('rejected', messageOf(error))) },
+      (error: unknown) => {
+        console.info(`aaid seat: write threw ${messageOf(error)}`)
+        setFailure(failureText('rejected', messageOf(error)))
+      },
     ).finally(() => { setBusy(false) })
   }
 
   const pickModel = (agentKind: string, modelId: string): void => {
+    console.info(`aaid seat: pick ${agentKind}/${modelId} started=${String(state.started)} directory=${String(directory !== undefined)}`)
     runWrite(() => writeModel(
       { sessionId, started: state.started, directory, send: (action, body) => aaid.act(action, body) },
       { agentKind, modelId },

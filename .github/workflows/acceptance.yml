@@ -90,7 +90,9 @@ jobs:
   e2e:
     name: real instances → native-UI screenshots
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Phase A prepares three real Sessions before it captures anything, so a lane that
+    # is slow (not stuck) must still reach its own verdict and artifacts.
+    timeout-minutes: 100
     # Fork PRs cannot read secrets, so they can never produce real evidence; skip them
     # instead of failing with a misleading "missing secret".
     if: >-
