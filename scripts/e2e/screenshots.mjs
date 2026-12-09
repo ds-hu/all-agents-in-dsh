@@ -1749,14 +1749,16 @@ async function pickAgentRouteRow(page, run, kind) {
   // `aaid-codex|model`), and a started one renders the agent branch
   // (`codex|model`). The native route row wins because it is the one that also
   // writes the route.
-  const clickRow = async (selector) => page.evaluate((value) => {
+  const clickRow = async (selector) => page.waitForFunction((value) => {
     const row = document.querySelector(value)
     const button = row === null ? null : row.closest('button')
-    if (row === null || button === null) return null
-    const id = row.getAttribute('data-aaid-model-row')
+    // Click on the first poll where the row exists: whatever closes this menu (a
+    // re-render, a focus move, the composer locking) wins against any wait placed
+    // between "the menu is open" and "the row is clicked".
+    if (row === null || button === null || button.disabled) return false
     button.click()
-    return id
-  }, selector).catch(() => null)
+    return row.getAttribute('data-aaid-model-row')
+  }, selector, { timeout: 20_000, polling: 50 }).then(handle => handle.jsonValue()).catch(() => null)
   const settle = async () => {
     // A committed selection closes the menu; a refused one stays open with a toast.
     await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'hidden', timeout: 25_000 })
