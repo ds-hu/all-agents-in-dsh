@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.stream--claude.png",
-  "runId": "48282207148",
+  "runId": "48287433383",
   "runAttempt": "1",
-  "headSha": "c8f182757a78bb2e4039f6ca62a374c6e6515671",
+  "headSha": "99ce7d2c86c945b9563921826a7707f9e8ac0211",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T10:38:59.820Z",
-  "durationMs": 478,
+  "capturedAt": "2026-12-09T11:09:42.876Z",
+  "durationMs": 481,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:42365/?token=***",
+  "url": "http://127.0.0.1:41647/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -35,5 +35,5 @@
   "turn": null,
   "ok": false,
   "skipped": null,
-  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":0,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
 }
