@@ -1,0 +1,626 @@
+{
+  "generatedAt": "2026-12-09T02:58:59.037Z",
+  "plugin": "all-agents-in-dsh",
+  "version": "0.1.0",
+  "runId": "48216351582",
+  "runAttempt": "1",
+  "headSha": "35c068a783a90735c58985ab9eca5a4201d23d63",
+  "workflow": "acceptance",
+  "safeUrl": "http://127.0.0.1:35351/?token=***",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "agents": [
+    {
+      "id": "codex",
+      "provider": "codex",
+      "label": "Codex (AAID)"
+    },
+    {
+      "id": "claude",
+      "provider": "claude",
+      "label": "Claude Code (AAID)"
+    },
+    {
+      "id": "echo",
+      "provider": "echo",
+      "label": "AAID echo (fixture)"
+    }
+  ],
+  "required": [
+    "agent.select",
+    "agent.stream",
+    "agent.tools",
+    "agent.permission",
+    "agent.interrupt",
+    "agent.error",
+    "settings.enable-agent",
+    "session.header-agent",
+    "composer.agent-model",
+    "composer.inherit-agent",
+    "dashboard.sidebar-agent"
+  ],
+  "entries": [
+    {
+      "id": "session.header-agent--codex",
+      "capability": "session.header-agent",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "session.header-agent--codex.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:55:04.171Z"
+      },
+      "durationMs": 1301
+    },
+    {
+      "id": "composer.agent-model--codex",
+      "capability": "composer.agent-model",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "composer.agent-model--codex.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 6429
+    },
+    {
+      "id": "agent.select--codex",
+      "capability": "agent.select",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "agent.select--codex.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:53:49.057Z"
+      },
+      "durationMs": 7525
+    },
+    {
+      "id": "agent.stream--codex",
+      "capability": "agent.stream",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "agent.stream--codex.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:53:59.646Z"
+      },
+      "durationMs": 1592
+    },
+    {
+      "id": "agent.tools--codex",
+      "capability": "agent.tools",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "agent.tools--codex.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:54:12.558Z"
+      },
+      "durationMs": 9749
+    },
+    {
+      "id": "agent.permission--codex",
+      "capability": "agent.permission",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "agent.permission--codex.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:54:43.180Z"
+      },
+      "durationMs": 26978
+    },
+    {
+      "id": "agent.interrupt--codex",
+      "capability": "agent.interrupt",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "agent.interrupt--codex.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": true,
+        "notice": "",
+        "at": "2026-12-09T02:55:00.506Z"
+      },
+      "durationMs": 14482
+    },
+    {
+      "id": "agent.error--codex",
+      "capability": "agent.error",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "agent.error--codex.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "error",
+        "settled": true,
+        "notice": "连接中断",
+        "expected": true
+      },
+      "durationMs": 18380
+    },
+    {
+      "id": "agent.select--claude",
+      "capability": "agent.select",
+      "agent": "claude",
+      "providerId": "claude",
+      "file": "agent.select--claude.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:55:18.565Z"
+      },
+      "durationMs": 7070
+    },
+    {
+      "id": "agent.stream--claude",
+      "capability": "agent.stream",
+      "agent": "claude",
+      "providerId": "claude",
+      "file": "agent.stream--claude.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": true,
+        "notice": "",
+        "at": "2026-12-09T02:55:30.860Z"
+      },
+      "durationMs": 3409
+    },
+    {
+      "id": "agent.tools--claude",
+      "capability": "agent.tools",
+      "agent": "claude",
+      "providerId": "claude",
+      "file": "agent.tools--claude.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:55:39.556Z"
+      },
+      "durationMs": 6544
+    },
+    {
+      "id": "agent.permission--claude",
+      "capability": "agent.permission",
+      "agent": "claude",
+      "providerId": "claude",
+      "file": "agent.permission--claude.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:55:52.223Z"
+      },
+      "durationMs": 13883
+    },
+    {
+      "id": "agent.interrupt--claude",
+      "capability": "agent.interrupt",
+      "agent": "claude",
+      "providerId": "claude",
+      "file": "agent.interrupt--claude.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": true,
+        "notice": "",
+        "at": "2026-12-09T02:56:08.746Z"
+      },
+      "durationMs": 10390
+    },
+    {
+      "id": "agent.error--claude",
+      "capability": "agent.error",
+      "agent": "claude",
+      "providerId": "claude",
+      "file": "agent.error--claude.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "error",
+        "settled": true,
+        "notice": "连接中断",
+        "expected": true
+      },
+      "durationMs": 18743
+    },
+    {
+      "id": "agent.select--echo",
+      "capability": "agent.select",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.select--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": true,
+        "notice": "",
+        "at": "2026-12-09T02:56:15.804Z"
+      },
+      "durationMs": 9271
+    },
+    {
+      "id": "agent.stream--echo",
+      "capability": "agent.stream",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.stream--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": true,
+        "notice": "",
+        "at": "2026-12-09T02:56:27.322Z"
+      },
+      "durationMs": 3667
+    },
+    {
+      "id": "agent.tools--echo",
+      "capability": "agent.tools",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.tools--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:56:33.933Z"
+      },
+      "durationMs": 4459
+    },
+    {
+      "id": "agent.permission--echo",
+      "capability": "agent.permission",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.permission--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:56:43.693Z"
+      },
+      "durationMs": 12502
+    },
+    {
+      "id": "agent.interrupt--echo",
+      "capability": "agent.interrupt",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.interrupt--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": true,
+        "notice": "",
+        "at": "2026-12-09T02:56:54.815Z"
+      },
+      "durationMs": 3476
+    },
+    {
+      "id": "agent.error--echo",
+      "capability": "agent.error",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.error--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "error",
+        "settled": true,
+        "notice": "连接中断",
+        "expected": true
+      },
+      "durationMs": 18553
+    },
+    {
+      "id": "settings.enable-agent--all",
+      "capability": "settings.enable-agent",
+      "agent": null,
+      "providerId": null,
+      "file": "settings.enable-agent--all.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 3200
+    },
+    {
+      "id": "composer.inherit-agent--all",
+      "capability": "composer.inherit-agent",
+      "agent": null,
+      "providerId": null,
+      "file": "composer.inherit-agent--all.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-09T02:56:59.779Z"
+      },
+      "durationMs": 11975
+    },
+    {
+      "id": "dashboard.sidebar-agent--all",
+      "capability": "dashboard.sidebar-agent",
+      "agent": null,
+      "providerId": null,
+      "file": "dashboard.sidebar-agent--all.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 3211
+    },
+    {
+      "id": "install.card--all",
+      "capability": "install.card",
+      "agent": null,
+      "providerId": null,
+      "file": "install.card--all.png",
+      "required": false,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 1441
+    }
+  ],
+  "runs": [
+    {
+      "key": "48216351582:1:A",
+      "phase": "A",
+      "runId": "48216351582",
+      "runAttempt": "1",
+      "headSha": "35c068a783a90735c58985ab9eca5a4201d23d63",
+      "capturedAt": "2026-12-09T02:57:12.551Z",
+      "verdict": "pass",
+      "required": [
+        "agent.select",
+        "agent.stream",
+        "agent.tools",
+        "agent.permission",
+        "agent.interrupt",
+        "settings.enable-agent",
+        "session.header-agent",
+        "composer.agent-model",
+        "composer.inherit-agent",
+        "dashboard.sidebar-agent"
+      ],
+      "captured": [
+        "settings.enable-agent--all",
+        "install.card--all",
+        "agent.select--codex",
+        "agent.stream--codex",
+        "agent.tools--codex",
+        "agent.permission--codex",
+        "agent.interrupt--codex",
+        "session.header-agent--codex",
+        "composer.agent-model--codex",
+        "agent.select--claude",
+        "agent.stream--claude",
+        "agent.tools--claude",
+        "agent.permission--claude",
+        "agent.interrupt--claude",
+        "agent.select--echo",
+        "agent.stream--echo",
+        "agent.tools--echo",
+        "agent.permission--echo",
+        "agent.interrupt--echo",
+        "composer.inherit-agent--all",
+        "dashboard.sidebar-agent--all"
+      ],
+      "missing": [],
+      "errors": {},
+      "skipped": [],
+      "dismissed": []
+    },
+    {
+      "key": "48216351582:1:B",
+      "phase": "B",
+      "runId": "48216351582",
+      "runAttempt": "1",
+      "headSha": "35c068a783a90735c58985ab9eca5a4201d23d63",
+      "capturedAt": "2026-12-09T02:58:59.036Z",
+      "verdict": "pass",
+      "required": [
+        "agent.error"
+      ],
+      "captured": [
+        "agent.error--codex",
+        "agent.error--claude",
+        "agent.error--echo"
+      ],
+      "missing": [],
+      "errors": {},
+      "skipped": [],
+      "dismissed": []
+    }
+  ],
+  "latestRun": {
+    "key": "48216351582:1:B",
+    "phase": "B",
+    "runId": "48216351582",
+    "runAttempt": "1",
+    "headSha": "35c068a783a90735c58985ab9eca5a4201d23d63",
+    "capturedAt": "2026-12-09T02:58:59.036Z",
+    "verdict": "pass",
+    "required": [
+      "agent.error"
+    ],
+    "captured": [
+      "agent.error--codex",
+      "agent.error--claude",
+      "agent.error--echo"
+    ],
+    "missing": [],
+    "errors": {},
+    "skipped": [],
+    "dismissed": []
+  },
+  "summary": {
+    "total": 24,
+    "ok": 24,
+    "skipped": 0,
+    "failed": 0,
+    "missingRequired": []
+  },
+  "dismissed": [],
+  "consoleProblems": [],
+  "verdict": "pass"
+}

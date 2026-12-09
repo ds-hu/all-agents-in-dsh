@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.interrupt--claude.png",
-  "runId": "48215119792",
+  "runId": "48216351582",
   "runAttempt": "1",
-  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "headSha": "35c068a783a90735c58985ab9eca5a4201d23d63",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T02:46:26.932Z",
-  "durationMs": 9708,
+  "capturedAt": "2026-12-09T02:56:09.204Z",
+  "durationMs": 10390,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34639/?token=***",
+  "url": "http://127.0.0.1:35351/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -41,14 +41,14 @@
     {
       "kind": "text",
       "target": "stream signal",
-      "value": "assistant-text+badge-running",
+      "value": "data-streaming",
       "ok": true,
       "required": false
     },
     {
       "kind": "text",
       "target": "streamed text before stop",
-      "value": "291 chars",
+      "value": "56 chars",
       "ok": true,
       "required": true
     },
@@ -62,14 +62,14 @@
     {
       "kind": "status",
       "target": "badge idle after stop",
-      "value": "idle; assistant rows 1→2, text 0→20, reasoning 290→286, empty rows after=1",
+      "value": "idle; assistant rows 2→2, text 56→77, reasoning 254→254, empty rows after=1",
       "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "target": "partial text retained",
-      "value": "≥1 char on text or reasoning; before=text 0 / reasoning 290, after=text 20 / reasoning 286, stopped marker=present",
+      "value": "≥1 char on text or reasoning; before=text 56 / reasoning 254, after=text 77 / reasoning 254, stopped marker=present",
       "ok": true,
       "required": true
     },
@@ -87,16 +87,16 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-09T02:46:26.491Z"
+    "at": "2026-12-09T02:56:08.746Z"
   },
   "interrupt": {
-    "signal": "assistant-text+badge-running",
-    "rowsBeforeStop": 1,
+    "signal": "data-streaming",
+    "rowsBeforeStop": 2,
     "rowsAfterStop": 2,
-    "textBeforeStop": 0,
-    "textAfterStop": 20,
-    "reasoningBeforeStop": 290,
-    "reasoningAfterStop": 286,
+    "textBeforeStop": 56,
+    "textAfterStop": 77,
+    "reasoningBeforeStop": 254,
+    "reasoningAfterStop": 254,
     "emptyRowsAfterStop": 1,
     "stoppedMarker": true,
     "surfaces": [
