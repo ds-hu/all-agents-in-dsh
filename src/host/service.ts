@@ -108,6 +108,8 @@ export default class AaidHost extends Service {
   private routes: Array<() => void> = []
   /** Sessions already reported as having no pre-start projection (one line each). */
   private readonly preStartMisses = new Set<string>()
+  /** Sessions already moved onto the AAID composition by {@link adoptPreset}. */
+  private readonly adopted = new Set<string>()
   private started = false
   /** Native Session structures (checklist, sub-agent catalog) the turn bridge writes. */
   private readonly structures: SessionStructures
@@ -244,7 +246,13 @@ export default class AaidHost extends Service {
         this.sink.publishNotice(sessionId, 'warning', 'model', message)
       },
       onSessionEvent: listener => this.ctx.on('session/event', (session, event) => {
-        listener(String(session.id), event.type, event.data)
+        const sessionId = String(session.id)
+        // Picking one of this plugin's routes IS the decision to run this plugin's
+        // composition: a Session created under another preset would otherwise keep
+        // that preset's tools and prompt while its conversation is served by an
+        // external agent — a mix nothing downstream expects.
+        if (event.type === 'model/selection') void this.adoptPreset(sessionId)
+        listener(sessionId, event.type, event.data)
       }),
     })
     this.registerRoutes()
@@ -596,6 +604,43 @@ export default class AaidHost extends Service {
   /** Live Agent lookup used by the sink, the gate and the turn registry. */
   private agentOf(sessionId: string): Agent | undefined {
     return this.ctx.agents.get(sessionId as never) as Agent | undefined
+  }
+
+  /**
+   * Move a still-blank Session onto the AAID composition.
+   *
+   * The composer lets a person pick a model route before the first prompt, and a
+   * route of this plugin means the conversation will be served by an external
+   * agent. A Session created under another preset keeps that preset's tools,
+   * prompt and context rules until it is re-composed, so the composition follows
+   * the route — but only while the Session is still blank, because that is the
+   * window the preset registry allows a rebind in and the only window where the
+   * choice cannot contradict history.
+   *
+   * @param sessionId - DSH Session identity whose selection just changed.
+   * @returns nothing; failures are diagnostics, never user-facing errors.
+   */
+  private async adoptPreset(sessionId: string): Promise<void> {
+    if (this.turns.get(sessionId) !== undefined) return
+    if (this.adopted.has(sessionId)) return
+    const agent = this.agentOf(sessionId)
+    if (agent === undefined) return
+    const registry = this.ctx.get('agentPresets') as unknown as {
+      readonly composedPreset?: (agent: unknown) => string | undefined
+      readonly recompose?: (ctx: unknown, id: string) => Promise<unknown>
+    } | undefined
+    if (registry?.composedPreset === undefined || registry.recompose === undefined) return
+    if (registry.composedPreset(agent) === PRESET_ID) return
+    const selection = (agent as { model?: { current?: () => Readonly<{ provider: string }> | undefined } }).model?.current?.()
+    if (selection === undefined || agentKindOf(selection.provider) === undefined) return
+    this.adopted.add(sessionId)
+    try {
+      await registry.recompose((agent as { readonly ctx?: unknown }).ctx, PRESET_ID)
+      this.log.add('info', `aaid: ${sessionId} adopted the AAID composition from its route ${selection.provider}`)
+      this.publishSession(sessionId)
+    } catch (error) {
+      this.log.add('warn', `aaid: recompose to the AAID preset failed for ${sessionId}: ${errorMessage(error)}`)
+    }
   }
 
   /**

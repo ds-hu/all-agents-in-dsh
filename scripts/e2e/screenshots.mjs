@@ -1854,9 +1854,17 @@ async function openModelMenu(page, run) {
   // care which rows arrived.
   const rootCell = page.locator(P2.modelRootCell).filter({ hasText: labelContains(TEXT.modelRow) }).first()
   if (await rootCell.isVisible().catch(() => false)) await rootCell.click()
-  await page.waitForFunction(({ seatRow, pickerRow }) => Boolean(document.querySelector(seatRow))
+  const arrived = await page.waitForFunction(({ seatRow, pickerRow }) => Boolean(document.querySelector(seatRow))
     || Boolean(document.querySelector(pickerRow)), { seatRow: A.modelRowAny.replace(/:visible$/, ''), pickerRow: P2.modelOption },
-  { timeout: 15_000, polling: POLL_MS }).catch(() => undefined)
+  { timeout: 15_000, polling: POLL_MS }).then(() => true).catch(() => false)
+  if (!arrived && run.log !== undefined) {
+    // Log WHAT the open menu contains while it is open: by the time a retry has
+    // clicked the trigger again the menu is closed, and a closed menu explains
+    // nothing.
+    const text = await page.locator(`${P2.menuSurface}:visible`).first().innerText().catch(() => '')
+    const body = await page.evaluate(() => (document.body.innerText ?? '').replace(/\s+/g, ' ').slice(-400)).catch(() => '')
+    run.log.warn(`model menu opened without rows; menu="${text.replace(/\s+/g, ' ').slice(0, 300)}" bodyTail="${body}"`)
+  }
 }
 
 /**
