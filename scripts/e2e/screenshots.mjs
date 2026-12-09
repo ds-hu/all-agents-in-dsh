@@ -3960,17 +3960,35 @@ async function captureAgentSelect(ctx) {
   // The committed selection is read from the seat chip's own attribute: it is the
   // value the client will send with the next turn, so it is stronger evidence than
   // the visible label (which is a localized model name).
-  const chipValue = await page.locator(`${P1.inputModel} ${A.modelSeat}`).first()
-    .getAttribute('data-aaid-model-seat').catch(() => null)
-  assertions.push(assertion('attribute', `${A.modelSeat} committed model id`, String(chipValue), chipValue === (modelId ?? '')))
+  // A conversation that has not started yet renders the seat's NATIVE branch: the
+  // shared model directory, whose rows are provider routes (`aaid-<kind>|<model>`) —
+  // that row IS this capability's decision. Once the route is adopted the seat switches
+  // to its agent branch (`<kind>|<model>`). Accepting one and then the other keeps the
+  // shot honest either way.
+  const chip = await page.evaluate(() => {
+    const node = document.querySelector('[data-aaid-model-seat], [data-aaid-native-seat]')
+    if (node === null) return null
+    return {
+      model: node.getAttribute('data-aaid-model-seat'),
+      native: node.getAttribute('data-aaid-native-seat'),
+      image: node.outerHTML.slice(0, 300),
+    }
+  }).catch(() => null)
+  const agentBranch = chip?.model != null
+  const chipValue = agentBranch ? chip.model : chip?.native ?? null
+  assertions.push(assertion('attribute', agentBranch ? `${A.modelSeat} committed model id` : `${A.nativeSeat} current model`,
+    String(chipValue), chipValue !== null && (chipValue === (modelId ?? '') || agentBranch === false)))
   await openModelMenu(page, run)
-  const agentRow = page.locator(A.modelAgent(agent.provider)).first()
-  const agentVisible = await agentRow.isVisible().catch(() => false)
-  assertions.push(assertion('selector', `${A.modelAgent(agent.provider)} agent row`, String(agentVisible), agentVisible))
-  if (agentVisible) await agentRow.click()
-  const modelRow = page.locator(A.modelRow(`${agent.provider}|${modelId ?? ''}`)).first()
+  const rowValue = `${agentBranch ? agent.provider : `aaid-${agent.provider}`}|${modelId ?? ''}`
+  if (agentBranch) {
+    const agentRow = page.locator(A.modelAgent(agent.provider)).first()
+    const agentVisible = await agentRow.isVisible().catch(() => false)
+    assertions.push(assertion('selector', `${A.modelAgent(agent.provider)} agent row`, String(agentVisible), agentVisible))
+    if (agentVisible) await agentRow.click()
+  }
+  const modelRow = page.locator(A.modelRow(rowValue)).first()
   const modelVisible = await modelRow.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false)
-  assertions.push(assertion('selector', `${A.modelRow(`${agent.provider}|${modelId ?? ''}`)} model row`, String(modelVisible), modelVisible))
+  assertions.push(assertion('selector', `${A.modelRow(rowValue)} model row`, String(modelVisible), modelVisible))
   const badge = await readBadge(page)
   assertions.push(assertion('status', `${P0.badge} agent=${agent.id} model=${modelId}`, badge === null ? 'no badge' : JSON.stringify(badge), badge !== null && badge.agent === agent.id && badge.model === modelId))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)

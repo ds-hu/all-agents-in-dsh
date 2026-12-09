@@ -65,11 +65,14 @@
  *
  * @param value - raw attribute value.
  * @returns the value, unchanged, when it is safe to interpolate.
- * @throws when the value is empty or contains characters outside `[A-Za-z0-9_.:@/-]`.
+ * @throws when the value is empty or contains characters outside `[A-Za-z0-9_.:@/|+-]`.
  */
 export function attrValue(value) {
   const text = String(value ?? '')
-  if (!/^[A-Za-z0-9_.:@/-]+$/.test(text)) {
+  // `|` is part of this plugin's own row values (`<agentKind>|<modelId>`); inside a
+  // quoted attribute selector it is an ordinary character, so it is safe here and
+  // rejecting it only made the driver unable to name the rows it had just clicked.
+  if (!/^[A-Za-z0-9_.:@/|+-]+$/.test(text)) {
     throw new Error(`refusing to interpolate unsafe selector value ${JSON.stringify(text)}`)
   }
   return text
