@@ -1854,7 +1854,8 @@ async function openModelMenu(page, run) {
       const surfaces = [...document.querySelectorAll('[role="menu"]')].map(node => ({
         visible: node.getClientRects().length > 0,
         items: node.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="presentation"], li').length,
-        html: node.outerHTML.slice(0, 240),
+        html: node.outerHTML.slice(0, 2400),
+        text: (node.innerText ?? '').replace(/\s+/g, ' ').slice(0, 400),
       }))
       const chip = document.querySelector('[data-aaid-model-seat], [data-aaid-native-seat]')
       return {
