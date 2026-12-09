@@ -821,3 +821,65 @@ export function apply(ctx: ClientContext) {
 
 
 
+
+<a id="k-v020-控制面投影"></a>
+## K. v0.2.0 追加：把 agent 的真实控制面投影进原生 UI
+
+本节是在 v0.1.0 交付后、按用户实测反馈做第二轮源码研究得到的结论。它回答的不是"哪个槽能放东西"，而是**"哪些原生面可以整站接管、哪些只能增量自绘、哪些必须写回原生事件"**——这三类的边界决定了 v0.2.0 的每一条实现路径。
+
+### K.1 single 槽只能替换，不能叠加
+
+`dsh-client-ui-renderer/src/client/scoped-slots.tsx:1438-1441` 对 single 槽只渲染 `entriesOfSlot(key)[0]`；`priority` 小者在前，**重复 rank 直接抛错**，并且**没有 per-session 回退**（即成员不能"这个会话我不显示、让原生显示"）。因此：
+
+- `conversation.input.model`、`conversation.input.permission` 这类 single 槽，第三方要改内容只有一条路——整站替换（`priority: -10`），并且在组件内自己把"不属于我的会话"按原生等价实现画回来。
+- 官方先例：`dsh-experimental-liveshare/src/client/viewer-model.tsx:199-213`、`viewer-permission.tsx:82-89` 正是用 `priority:-10` 接管这两个槽做只读视图。这说明"替换"是官方认可的形态，前提是**不丢原生能力**。
+- 反面对照：`conversation.input.activity` 也是 single，所以任何"再多一个状态药丸"都要放进 `conversation.input.left`（list）而不是挤占它。
+
+### K.2 factory 槽：复用官方组件本体
+
+`renderFactorySlot(name, props)` 不需要声明 `children`，是官方给插件"复用某个槽的官方实现"用的入口。对我们最有价值的是审批卡：
+
+- `dsh-client-ui-approval/src/client/contract/slots.ts:206-230` 的 `ApprovalCardInput` 是审批卡的全部输入（`title/description/warning/subject/callId/allowLabel/canAnswer/onAllow/onReject/onAlways`）。
+- `dsh-cua/src/client/mount.ts:39-46` 是先例：插件自己 `registerPendingInteraction`，接管 `conversation.composer` 链，再 `renderFactorySlot('conversation.approval.card', …)` 把官方卡片画出来，body 自己加。我们照此实现"工具权限/计划/问题/切模式"四合一卡片（ADR-015）。
+- 结论：**能复用组件本体的，不要重画**；只有卡片 body（计划 markdown、问题表单）需要自绘。
+
+### K.3 结构投影应写回原生 session 事件，而不是自绘行
+
+v0.1.0 用插件自有 log-only 事件画计划行（ADR-007）。研究后确认有更好的路径：原生结构由**投影折叠日志**产生，插件只要写对事件即可获得"刷新后仍在""与原生 dock 一致"的全部好处。
+
+| 想显示 | 写什么事件 | 谁折叠 | 关键约束 |
+|---|---|---|---|
+| TODO 列表 | `todo/write { todos: TodoItem[] }`（`dsh-tool-todo/src/types.ts:26-30`） | `dsh-tool-todo` 的 projection（`src/index.ts:124-135`） | 最新写入胜；**`turn/start` 会清空**，所以每个 step 开始要重放一次 |
+| 子 agent 目录 | `subagent/catalog`（`dsh-subagent/src/catalog.ts:32-54`，`SUBAGENT_CATALOG_VERSION = 3`） | `dsh-subagent` 的 catalog projection | 行是只读叶子；`mode:'external'` 是一等公民；v3 的 `name` 必须满足 `/^[a-z][a-z0-9-]{0,31}$/`、不等于 `lead` |
+
+这两类事件**不在本插件的依赖里**，所以类型声明要本地 `declare module '@deepseek-ai/dsh-session/types'` 合并（`src/host/native-events.ts`），形状逐字复制并在注释标来源；运行期写入仍是普通 `session.append`，未知类型才会让会话拒绝重载，而这两个是已发布类型。
+
+### K.4 输入入口：`/` 是组合式菜单，`+` 是命令源
+
+- `dsh-client-ui-input-trigger/src/client/contract.ts`：`/`、`@` 各自合并多个 source，第三方可注册自己的 source（唯一 `name`、`order`、`candidates(session, req)`、`onPick` 返回 `{text}` 插入/`'handled'`/`{claim}`）。所以"弹出 agent 侧命令"应**新增一个 source**，而不是替换命令弹窗。
+- `dsh-client-ui-skill/src/client/index.ts:167-234` 的 `skill` source 显示 `skills/list`，而 `dsh-api-session-controller/src/skill-catalog.ts:55-85` **先解析 preset-scoped registry**：预置里挂一个空的 scoped `@deepseek-ai/dsh-skill`，AAID 会话的 `skills/list` 就是空——这是"关掉 DSH 内置 office skill"的正解，而不是过滤别人的 source。
+- `+` 菜单只列 `command` 源；第三方行用 `ctx.commandUi.register`（`dsh-client-ui-commands/src/client/contract.ts`），客户端命令可直接 `ui: PopupSelectSpec | ActionSpec`，但**名字重名会抛错**，这也是我们不用"替换 `/model`"方案的原因（ADR-013 用纠正选择代替）。
+
+### K.5 附件：投影前捕获是唯一入口
+
+`dsh-llm/src/index.ts:1116-1119` 会把 `FileBlock` 投影成句柄文本再交给适配器，所以适配器**永远看不到真实附件**；而 `llm/stream` waterfall（`:1193-1199`）拿到的是**投影前**的 `GenerateOptions`，其中 `ImageBlock{attachment: ImageAttachmentRef}`、`FileBlock{attachment: FileAttachmentRef}` 都还在。可用宿主服务：`ctx.attachments.readImage/readFileStream/fileHostPath/imageHostPath/imageLimits`。这是"附件发过去 agent 看不到"的唯一正解（ADR-016）。
+
+### K.6 会话控制面的其余入口（速查）
+
+| 需要 | 公共入口 | 备注 |
+|---|---|---|
+| 换模型/思考档 | `ctx.modelDirectories.directoryFor(id).select(...)`（非 AAID）/ 我们的 `POST /aaid/action` → SDK `setModel`（AAID） | 同一 agent 内换模型，不换 agent |
+| 换权限 | `sessions.binding(id).session.command('/permission <preset>')`（非 AAID）/ agent 自己的 mode（AAID） | DSH 沙箱权限不约束外部 agent |
+| 新建会话 | `ctx.sessions.create({workspaceId?, cwd?, sessionId?, agentPreset?})` | 客户端侧有；Host 侧是 `agents.createSession` |
+| 打开会话 | `ctx.uiWorkspace.openSession(sessionId)` | 官方先例 `dsh-client-ui-chat/src/client/apply.ts:310` |
+| 原生审批 | `ctx.approval.request(...)` | 官方卡片的宿主入口；插件自发布走 `registerPendingInteraction` |
+| 计划审阅 | `ctx.userQuestions.ask({intent:{kind:'plan-review'}})` | 只有 Approve / Request changes 两种结果，所以"Implement/Reject"语义要自绘 body |
+
+### K.7 本轮仍未验证的项
+
+| # | 待验证 | 影响 |
+|---|---|---|
+| 1 | 本地 `declare module` 与真实包的声明在**同一 DSH 进程**里相遇时是否会冲突（两者声明同一个 key 的不同 shape 会合并失败） | 只在插件被装进声明了同 key 的运行时才可能触发；当前形状逐字复制，风险低 |
+| 2 | `subagent/catalog` 的 `childId` 是否需要真品牌 `SessionId`（我们传入的是 `paseo-*` 字符串） | 客户端 projection 的 zod 校验若更严格，行会被丢弃而不是报错——验收里以"行出现"为准 |
+| 3 | ACP provider 是否暴露 feature control（如 Codex 的 `plan_mode`） | 决定 `conversation.input.left` 的功能开关在验收里能否被证明 |
+| 4 | `conversation.approval.detail` 工厂槽的 props 契约（是否被 `ApprovalCardInput` 覆盖） | 决定计划/问题 body 的挂载点；当前用卡片自身的 body 区域实现 |
