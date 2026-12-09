@@ -460,11 +460,12 @@ The screenshot proves "the user can see it"; the assertion proves "the semantics
 ![echo fixture queue track with a queued prompt](acceptance/images/agent.queue--echo.png)
 ![echo fixture turn tail rewind/fork actions](acceptance/images/agent.rewind--echo.png)
 
-**Page-level (5)**
+**Page-level (6)**
 
 ![settings page agent toggles and connection state](acceptance/images/settings.enable-agent--all.png)
 ![session header agent badge](acceptance/images/session.header-agent--codex.png)
 ![composer agent/model picker](acceptance/images/composer.agent-model--codex.png)
+![inherited agent selection in a second blank session](acceptance/images/composer.inherit-agent--all.png)
 ![sidebar session-row agent marker](acceptance/images/dashboard.sidebar-agent--all.png)
 ![plugin install card](acceptance/images/install.card--all.png)
 

@@ -461,11 +461,12 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 ![echo 夹具带排队提示的队列轨道](acceptance/images/agent.queue--echo.png)
 ![echo 夹具的轮尾回溯/分叉动作](acceptance/images/agent.rewind--echo.png)
 
-**页面级（5）**
+**页面级（6）**
 
 ![设置页的 agent 开关与连接状态](acceptance/images/settings.enable-agent--all.png)
 ![会话头的 agent 徽标](acceptance/images/session.header-agent--codex.png)
 ![composer 的 agent/模型选择器](acceptance/images/composer.agent-model--codex.png)
+![第二个空白会话里继承的 agent 选择](acceptance/images/composer.inherit-agent--all.png)
 ![侧栏会话行的 agent 标记](acceptance/images/dashboard.sidebar-agent--all.png)
 ![插件安装卡](acceptance/images/install.card--all.png)
 

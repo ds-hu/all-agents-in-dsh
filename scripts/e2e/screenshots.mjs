@@ -5546,12 +5546,12 @@ async function captureComposerInheritAgent(ctx) {
     `expected=[${expectedRoutes.join(',')}] actual=[${menu.providers.join(',')}]`
     + ` status=${status.status}; ${evidence}`,
     status.ok && missingRoutes.length === 0))
-  // This is the route-level proof: the chip names a model, but only the picker
-  // reports which provider/model row the session actually carries. It is required
-  // because a shell model can share the gateway model's *label* with the inherited
-  // AAID one; the checked row separates them.
-  assertions.push(assertion('attribute', 'inherited row is checked in the picker',
-    `${expectedProvider}/${expectedModel} checked=${String(menu.inheritedChecked)}; ${evidence}`,
+  // This is the route-level proof. v0.2.0 moved the committed value onto the seat
+  // chip (`data-aaid-model-seat`), so the probe reads the chip's own id rather than a
+  // check mark: a shell model can share the gateway model's *label* with the inherited
+  // AAID one, and only an id (or a checked row) separates them.
+  assertions.push(assertion('attribute', 'the inherited selection is committed on the second session',
+    `${expectedProvider} expected=${expectedModel}; ${evidence}`,
     menu.inheritedChecked))
   const afterMenu = await readComposerChips(page)
   assertions.push(assertion('attribute', 'model chip unchanged after the picker probe',

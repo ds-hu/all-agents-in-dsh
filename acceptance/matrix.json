@@ -78,36 +78,36 @@
   ],
   "capabilityStatus": {
     "agent.todo": {
-      "status": "product-gap",
-      "note": "Host side pending: nothing appends todo/write yet (src/host/session-structures.ts owns the write, turns.ts does not call it), so the native dock has no projection to render. The capture probes [data-testid=\"todo-panel\"] and skips with this note until the bridge lands; flip to \"required\" in the same PR that wires it."
+      "status": "required",
+      "note": "Landed: the host writes the plan as the native todo/write event (src/host/turns.ts:963 -> src/host/session-structures.ts:173) and DSH renders its own dock. Gating now: a missing dock, a stale snapshot, or a dock lost after the next turn/start is a defect."
     },
     "agent.usage": {
-      "status": "product-gap",
-      "note": "Adapter already yields a usage event from the ACP prompt response (src/host/turns.ts:605), so this row may capture on the first run; it stays declared until a green run proves the native footer shows the fixture numbers (input 1200 / cached 900 / output 137)."
+      "status": "required",
+      "note": "Landed: the turn-end usage reaches control.usage (src/host/turns.ts:616,817 -> src/host/control.ts:514) and the client draws [data-aaid-metrics] (src/client/turn/turn-metrics.tsx:112). Gating now: the row must carry the agent's own counts."
     },
     "agent.commands": {
-      "status": "product-gap",
-      "note": "Client side pending: src/client/intake is still a stub, so available_commands_update never reaches the composer / menu and the picker lists DSH commands only. The capture asserts the three advertised rows by content and skips while none of them appear."
+      "status": "required",
+      "note": "Landed: available_commands_update reaches the client read model, which feeds the / source (src/client/intake/source.ts) and the + panel (src/client/intake/panel.tsx:121). Gating now: a panel whose rows do not match the agent's advertised commands fails."
     },
     "agent.attachments": {
-      "status": "product-gap",
-      "note": "Host side pending: the composer accepts the file (local attachment upload), but the AAID adapter sends prompt text only (ExternalTurnOptions has no content parts), so the agent receives no image. The fixture proves the receiving half; flip to \"required\" when the send path carries parts."
+      "status": "required",
+      "note": "Landed: the attachment relay resolves the step's images/files (src/host/prompt-capture.ts, src/host/adapter.ts:209-215) and sends them as content blocks. Gating now: the agent's receipt must name the byte count of the file the driver attached."
     },
     "agent.queue": {
-      "status": "product-gap",
-      "note": "Host + client: a prompt sent while the agent is busy must land in the daemon queue and render in the plugin queue track (data-aaid-queue). The capture drives the fixture slow trigger to hold the turn open, so the queue row is deterministic; it stays declared until the track renders."
+      "status": "required",
+      "note": "Landed: the daemon queue is read into the projection (src/host/control.ts:145,205) and drawn by the plugin track (src/client/turn/queue-track.tsx:162). Gating now: a prompt sent while the agent is busy must appear and must be withdrawable."
     },
     "agent.rewind": {
-      "status": "product-gap",
-      "note": "Client side: the turn tail actions (data-aaid-rewind) are mounted on the last turn. The capture asserts the row and that its rewind control opens a menu; it does not fork (that opens a new session) because the shot must stay one screen."
+      "status": "required",
+      "note": "Landed: canRewind is projected from the agent state (src/host/control.ts:261) and the turn tail draws the actions (src/client/turn/rewind-fork.tsx:143). Gating now: a finished turn must offer the tail and an action that opens its menu."
     },
     "agent.model-seat": {
-      "status": "product-gap",
-      "note": "Client side: the agent/model seat chip (data-aaid-model-seat) replaced the shipped picker for AAID sessions in v0.2.0. The capture asserts the chip value and the menu rows the seat draws; it stays declared until a green run shows the seat mounted on an AAID session."
+      "status": "required",
+      "note": "Landed: the model seat replaces conversation.input.model for every conversation (src/client/seats/model-seat.tsx:218-219, model-menu.tsx:326,444) and the host writes the pick through control.setModel (src/host/control.ts:400-402). Gating now: a chip whose data-aaid-model-seat does not equal the committed id, or an agent pane that omits an enabled agent, is a defect this run reports."
     },
     "agent.mode-seat": {
-      "status": "product-gap",
-      "note": "Client side: the mode seat (data-aaid-mode-seat) plus the setMode round trip. The capture proves the round trip from both ends: the chip must read the new mode id AND the agent must report that mode on the next prompt (the fixture answers \"mode: <id>\")."
+      "status": "required",
+      "note": "Landed: the mode seat replaces conversation.input.permission (src/client/seats/mode-seat.tsx:339) and the host writes picks through control.setMode (src/host/control.ts:422-424); the fixture answers session/set_mode with current_mode_update and reports its mode on the next prompt. Gating now: both ends of the round trip must be visible."
     }
   },
   "pageCapabilities": [

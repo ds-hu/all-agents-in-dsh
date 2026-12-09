@@ -37,6 +37,7 @@ import type {
   AaidQueueItemView,
   AaidSessionControlView,
   AaidSubagentView,
+  AaidTurnBoundaryView,
   AaidTurnMetricView,
   AaidUsageView,
 } from '../shared/control.js'
@@ -481,6 +482,15 @@ function parseMetric(value: unknown): AaidTurnMetricView | undefined {
   }
 }
 
+/** Read one turn boundary. */
+function parseTurnBoundary(value: unknown): AaidTurnBoundaryView | undefined {
+  if (!isRecord(value)) return undefined
+  const turn = numberField(value, 'turn')
+  const messageId = stringField(value, 'messageId')
+  if (turn === undefined || messageId === undefined) return undefined
+  return { turn, messageId }
+}
+
 /** Read one pending option. */
 function parsePendingOption(value: unknown): AaidPendingOptionView | undefined {
   if (!isRecord(value)) return undefined
@@ -607,6 +617,9 @@ export function parseControl(value: unknown): AaidSessionControlView | undefined
     background: arrayOf(value['background'], parseBackground),
     ...(usage === undefined ? {} : { usage }),
     metrics: arrayOf(value['metrics'], parseMetric),
+    ...(Array.isArray(value['turnBoundaries'])
+      ? { turnBoundaries: arrayOf(value['turnBoundaries'], parseTurnBoundary) }
+      : {}),
     pending,
     canRewind: value['canRewind'] === true,
     canFork: value['canFork'] === true,

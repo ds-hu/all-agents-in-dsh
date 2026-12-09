@@ -119,6 +119,14 @@ export interface AaidUsageView {
   readonly contextWindowUsedTokens?: number
 }
 
+/** One finished turn's boundary in the external agent's own transcript. */
+export interface AaidTurnBoundaryView {
+  /** 1-based turn number, the same number the chat turn-tail owner props carry. */
+  readonly turn: number
+  /** Provider-side message id of the message that closes that turn. */
+  readonly messageId: string
+}
+
 /** One provider-owned metric row for a turn footer. */
 export interface AaidTurnMetricView {
   readonly label: string
@@ -214,6 +222,12 @@ export interface AaidSessionControlView {
   readonly usage?: AaidUsageView
   /** Provider metric rows of the last completed turn. */
   readonly metrics: readonly AaidTurnMetricView[]
+  /**
+   * Rewind/fork cut points, ascending. These are the *provider's* message ids, so
+   * the browser cannot derive them from DSH message ids; absent when the Host did
+   * not observe them (a Session resumed mid-history, or an older daemon).
+   */
+  readonly turnBoundaries?: readonly AaidTurnBoundaryView[]
   /** The interaction the agent is waiting on, when there is one. */
   readonly pending: AaidPendingView | null
   /** Whether the agent supports rewinding its conversation to a message. */

@@ -79,7 +79,7 @@ cannot produce.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `AAID_ECHO_DELAY_MS` | `0` | simulated latency per phase, so a screenshot can catch the running state (CI sets `1200`) |
-| `AAID_ECHO_SLOW_MS` | `15000` | how long the `slow` trigger keeps its turn open (capped at 120 s) |
+| `AAID_ECHO_SLOW_MS` | `25000` | how long the `slow` trigger keeps its turn open (capped at 120 s). The acceptance queue shot needs this window: the second prompt is typed by a real keyboard and has to land before the first turn ends |
 | `AAID_ECHO_TODO_HOLD_MS` | `2500` | gap between the two `todo` plan updates (capped at 30 s) |
 | `AAID_ECHO_PERMISSION_TIMEOUT_MS` | `120000` | how long a permission request waits before answering `cancelled` |
 

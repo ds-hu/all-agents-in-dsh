@@ -25,6 +25,7 @@
 
 import type {
   AaidCommandView,
+  AaidTurnBoundaryView,
   AaidForkResult,
   AaidPendingAnswer,
   AaidPendingView,
@@ -149,6 +150,7 @@ export class AgentControlPlane {
   private readonly pending = new Map<string, AaidPendingView>()
   private readonly usage = new Map<string, AaidUsageView>()
   private readonly metrics = new Map<string, readonly AaidTurnMetricView[]>()
+  private readonly boundaries = new Map<string, readonly AaidTurnBoundaryView[]>()
   private readonly errors = new Map<string, string>()
   private readonly commandLoads = new Map<string, Promise<void>>()
   private port: PendingInteractionPort | undefined
@@ -186,6 +188,7 @@ export class AgentControlPlane {
     this.pending.delete(sessionId)
     this.usage.delete(sessionId)
     this.metrics.delete(sessionId)
+    this.boundaries.delete(sessionId)
     this.errors.delete(sessionId)
     this.commandLoads.delete(sessionId)
   }
@@ -257,6 +260,7 @@ export class AgentControlPlane {
       })),
       ...(usage === undefined ? {} : { usage }),
       metrics: this.metrics.get(sessionId) ?? [],
+      ...(this.boundaries.has(sessionId) ? { turnBoundaries: this.boundaries.get(sessionId) ?? [] } : {}),
       pending: this.pending.get(sessionId) ?? null,
       canRewind: agent?.status === 'ready',
       canFork: agent?.status === 'ready',
@@ -515,6 +519,12 @@ export class AgentControlPlane {
     const view = usageViewOf(usage)
     if (view === undefined) this.usage.delete(sessionId)
     else this.usage.set(sessionId, view)
+  }
+
+  /** Record the provider-side cut points a rewind or fork may target. */
+  setTurnBoundaries(sessionId: string, rows: readonly AaidTurnBoundaryView[]): void {
+    if (rows.length === 0) this.boundaries.delete(sessionId)
+    else this.boundaries.set(sessionId, [...rows])
   }
 
   /** Record the provider metric rows of the last finished turn. */

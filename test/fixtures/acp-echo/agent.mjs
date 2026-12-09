@@ -46,12 +46,14 @@ const REPLY_DELAY_MS = Number.parseInt(process.env['AAID_ECHO_DELAY_MS'] ?? '0',
  * How long a `slow` prompt keeps its turn open.
  *
  * The queue capability needs a turn that is still running while a second prompt is
- * typed; `AAID_ECHO_DELAY_MS` (1.2 s in CI) is far too short to type one. Fifteen
- * seconds is short enough to keep the run bounded and long enough for a person (or
- * the driver) to send a follow-up, and the environment can shrink or grow it.
+ * typed; `AAID_ECHO_DELAY_MS` (1.2 s in CI) is far too short to type one. Twenty-five
+ * seconds is short enough to keep the run bounded and long enough for a real keyboard
+ * to send a follow-up and for the queue row to be read, and the environment can
+ * shrink or grow it. The hold happens after the answer text is emitted, so the
+ * interrupt and cancel paths still observe a running turn immediately.
  */
 const SLOW_HOLD_MS = Math.min(
-  Number.parseInt(process.env['AAID_ECHO_SLOW_MS'] ?? '15000', 10) || 15_000,
+  Number.parseInt(process.env['AAID_ECHO_SLOW_MS'] ?? '25000', 10) || 25_000,
   120_000,
 )
 

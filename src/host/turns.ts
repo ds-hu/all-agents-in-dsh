@@ -25,7 +25,7 @@ import type { ContentBlock, GenerateOptions, Message, StreamChunk, TokenUsage } 
 import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
 import type { PaseoAgentHandle } from '@getpaseo/client'
 import type { AgentMetric } from '@getpaseo/protocol/agent-types'
-import type { AaidTurnMetricView } from '../shared/control.js'
+import type { AaidTurnBoundaryView, AaidTurnMetricView } from '../shared/control.js'
 import type { AaidAgentBinding, AaidNoticeKind, AaidNoticeLevel, AaidPlanItem } from '../shared/events.js'
 import { AAID_TOOL_NAMES, type AaidToolMeta } from '../shared/tools.js'
 import type { DiagnosticLog } from './log.js'
@@ -143,6 +143,8 @@ export interface TurnSink {
   setUsage(sessionId: string, usage: PaseoUsage | undefined): void
   /** Record the provider's metric rows for the native footer. */
   setMetrics(sessionId: string, rows: readonly AaidTurnMetricView[]): void
+  /** Record the provider-side cut points a rewind or fork may target. */
+  setTurnBoundaries(sessionId: string, rows: readonly AaidTurnBoundaryView[]): void
   /** Append one turn summary. */
   publishTurn(sessionId: string, record: {
     turnId?: string
@@ -819,6 +821,12 @@ export class ExternalSession {
         // honest; both come from the same event so they cannot disagree.
         this.env.sink.setUsage(this.sessionId, this.lastUsage)
         this.env.sink.setMetrics(this.sessionId, metricRowsOf(event.metrics))
+        this.completedTurns += 1
+        if (this.lastAssistantMessageId !== undefined) {
+          this.turnBoundaries.push({ turn: this.completedTurns, messageId: this.lastAssistantMessageId })
+          this.env.sink.setTurnBoundaries(this.sessionId, this.turnBoundaries)
+        }
+        this.lastAssistantMessageId = undefined
         this.env.sink.sessionChanged(this.sessionId)
         void this.mirrorSubagents()
         return
@@ -908,6 +916,11 @@ export class ExternalSession {
       case 'assistant_message': {
         if (typeof item.text === 'string' && item.text.length > 0) {
           this.queue.push({ kind: 'text', text: item.text })
+        }
+        // Remember the provider's own id: it is the only handle the daemon accepts
+        // for "rewind to here" and "fork after here".
+        if (typeof item.messageId === 'string' && item.messageId.length > 0) {
+          this.lastAssistantMessageId = item.messageId
         }
         return
       }

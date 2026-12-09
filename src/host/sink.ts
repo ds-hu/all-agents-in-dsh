@@ -33,7 +33,7 @@ import {
   type AaidNoticeLevel,
   type AaidPlanItem,
 } from '../shared/events.js'
-import type { AaidTurnMetricView } from '../shared/control.js'
+import type { AaidTurnBoundaryView, AaidTurnMetricView } from '../shared/control.js'
 import type { DiagnosticLog } from './log.js'
 import type { PaseoUsage } from './paseo/model.js'
 import { MAX_BINDINGS, writeState, type AaidStateFile, type PersistedBinding } from './state.js'
@@ -60,6 +60,8 @@ export interface TurnProjectionPort {
   setUsage(sessionId: string, usage: PaseoUsage | undefined): void
   /** Record the provider's metric rows for the last finished turn. */
   setMetrics(sessionId: string, rows: readonly AaidTurnMetricView[]): void
+  /** Record the provider-side cut points a rewind or fork may target. */
+  setTurnBoundaries(sessionId: string, rows: readonly AaidTurnBoundaryView[]): void
 }
 
 /**
@@ -173,6 +175,11 @@ export class SessionSink implements TurnSink {
   /** Forward the provider's metric rows to the control plane's footer. */
   setMetrics(sessionId: string, rows: readonly AaidTurnMetricView[]): void {
     this.projection?.setMetrics(sessionId, rows)
+  }
+
+  /** Forward the provider-side cut points to the control plane. */
+  setTurnBoundaries(sessionId: string, rows: readonly AaidTurnBoundaryView[]): void {
+    this.projection?.setTurnBoundaries(sessionId, rows)
   }
 
   /** Publish "something about this Session changed" to the browser. */

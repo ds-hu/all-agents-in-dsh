@@ -152,6 +152,7 @@ export default class AaidHost extends Service {
       {
         setUsage: (sessionId, usage) => { this.control.setUsage(sessionId, usage) },
         setMetrics: (sessionId, rows) => { this.control.setMetrics(sessionId, rows) },
+        setTurnBoundaries: (sessionId, rows) => { this.control.setTurnBoundaries(sessionId, rows) },
       },
     )
     this.turns = new TurnRegistry({
