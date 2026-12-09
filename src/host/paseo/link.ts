@@ -24,15 +24,31 @@ import { createHostClient } from '@getpaseo/client/node'
 import type { AgentStreamEvent } from '@getpaseo/protocol/agent-types'
 import type { DiagnosticLog } from '../log.js'
 import {
+  agentControlOf,
   agentSnapshotOf,
+  backgroundListOf,
+  commandListOf,
   modelListOf,
   modeListOf,
   providerEntriesOf,
-  type PaseoAgentSnapshot,
+  queueSnapshotOf,
+  subagentListOf,
+  isRecord,
+  numberField,
+  stringField,
+  uploadedFileOf,
+  type PaseoAgentCommand,
+  type PaseoAgentControlSnapshot,
+  type PaseoBackgroundItem,
   type PaseoModelDefinition,
   type PaseoMode,
   type PaseoPermissionResponse,
   type PaseoProviderEntry,
+  type PaseoQueueSnapshot,
+  type PaseoSendOptions,
+  type PaseoSendReceipt,
+  type PaseoSubagentDescriptor,
+  type PaseoUploadedFile,
 } from './model.js'
 import { normalizeDaemonTarget, readLocalCredential, resolvePaseoHome } from './target.js'
 
@@ -444,7 +460,7 @@ export class PaseoLink {
    * @throws {PaseoUnavailableError} when the daemon cannot be reached, or when the
    *   handle belongs to a connection that has since been dropped.
    */
-  async send(handle: PaseoAgentHandle, text: string): Promise<void> {
+  async send(handle: PaseoAgentHandle, text: string, options: PaseoSendOptions = {}): Promise<PaseoSendReceipt> {
     await this.ensureConnected()
     if (this.handles.get(handle.id) !== handle) {
       throw new PaseoUnavailableError(
@@ -452,7 +468,12 @@ export class PaseoLink {
         'STALE_AGENT_HANDLE',
       )
     }
-    await handle.send(text)
+    // The receipt is what tells the composer its prompt was queued rather than
+    // delivered (`deliveryStatus: 'queued'`), so the low-level send that returns
+    // one is used instead of the fire-and-forget handle call.
+    const receipt = await this.requireClient().sendAgentMessage(handle.id, text, options)
+    this.changed()
+    return receipt
   }
 
   /** Interrupt the agent's current turn. Idle agents are a no-op. */
@@ -610,7 +631,162 @@ export class PaseoLink {
   }
 
   /** The connected client, or a user-facing failure. */
-  private requireClient(): DaemonClient {
+  // ---------------------------------------------------------------------------
+  // Control surface (v0.2.0)
+  //
+  // One method per knob the native composer projects. They stay thin: each asks
+  // the daemon through the SDK's own handle facade where one exists (the facade
+  // owns request correlation, reconnect and provider notices), and the caller
+  // owns caching, view mapping and what a failure means for the chat.
+  // ---------------------------------------------------------------------------
+
+  /**
+   * The slash commands and skills the agent itself publishes.
+   *
+   * The provider answers from the live session, so this sees built-in and
+   * bundled entries that no directory scan can find; a provider that cannot
+   * answer reports that in the payload's own `error` rather than rejecting.
+   *
+   * @param agentId - live agent identity.
+   * @returns provider commands (empty when it publishes none) and any provider error.
+   */
+  async commands(agentId: string): Promise<{ commands: PaseoAgentCommand[]; error?: string }> {
+    await this.ensureConnected()
+    const result = await this.handleOf(agentId).commands()
+    const error = stringField(result, 'error')
+    return {
+      commands: commandListOf(result),
+      ...(error === undefined || error.length === 0 ? {} : { error }),
+    }
+  }
+
+  /**
+   * Write one provider feature control (`plan_mode`, …).
+   *
+   * Controls are the provider's description of its own top-level option keys, so
+   * the write goes through the agent's options rather than a bespoke call: the
+   * daemon patches the key and the provider accepts or rejects it live.
+   *
+   * @param agentId - live agent identity.
+   * @param key - provider option key the control reads and writes.
+   * @param value - the control's new value.
+   */
+  async setOption(agentId: string, key: string, value: unknown): Promise<void> {
+    await this.ensureConnected()
+    await this.handleOf(agentId).setOptions({ [key]: value })
+    this.changed()
+  }
+
+  /** The agent's queued prompts and the paused flag. */
+  async queue(agentId: string): Promise<PaseoQueueSnapshot> {
+    await this.ensureConnected()
+    return queueSnapshotOf(await this.handleOf(agentId).queue.list())
+  }
+
+  /** Withdraw one queued prompt (the person cancelled it). */
+  async withdrawQueued(agentId: string, messageId: string): Promise<void> {
+    await this.ensureConnected()
+    await this.handleOf(agentId).queue.withdraw(messageId)
+    this.changed()
+  }
+
+  /** Promote one queued prompt: interrupt the running turn, steer into it, or leave it queued. */
+  async promoteQueued(agentId: string, messageId: string, behavior: 'interrupt' | 'steer' | 'queue'): Promise<void> {
+    await this.ensureConnected()
+    await this.handleOf(agentId).queue.promote(messageId, behavior)
+    this.changed()
+  }
+
+  /** Background tasks the agent reports it is running. */
+  async background(agentId: string): Promise<PaseoBackgroundItem[]> {
+    await this.ensureConnected()
+    return backgroundListOf(await this.handleOf(agentId).backgroundWork.list())
+  }
+
+  /** Stop one background task the agent reported. */
+  async stopBackground(agentId: string, item: PaseoBackgroundItem): Promise<void> {
+    await this.ensureConnected()
+    await this.handleOf(agentId).backgroundWork.stop(item.wire)
+    this.changed()
+  }
+
+  /** Provider-native sub-agents of one agent. */
+  async subagents(agentId: string): Promise<PaseoSubagentDescriptor[]> {
+    await this.ensureConnected()
+    return subagentListOf(await this.requireClient().listProviderSubagents(agentId))
+  }
+
+  /** Rewind the agent's conversation and/or files to one message. */
+  async rewind(agentId: string, messageId: string, mode: 'conversation' | 'files' | 'both'): Promise<void> {
+    await this.ensureConnected()
+    await this.requireClient().rewindAgent(agentId, messageId, mode)
+    this.changed()
+  }
+
+  /**
+   * The transcript tail the daemon builds for a derived conversation.
+   *
+   * Paseo's own "fork chat from here" is this call plus a fresh agent whose first
+   * prompt carries the returned attachment; the DSH side additionally opens a new
+   * Session for the derived conversation.
+   *
+   * @param agentId - live agent identity.
+   * @param messageId - message the derived conversation starts after.
+   * @returns the attachment text and how many timeline items it summarizes.
+   */
+  async forkContext(agentId: string, messageId?: string): Promise<{ text: string; itemCount: number }> {
+    await this.ensureConnected()
+    const payload = await this.requireClient().buildAgentForkContext(
+      agentId,
+      messageId === undefined ? {} : { boundaryMessageId: messageId },
+    )
+    const attachment = isRecord(payload) ? payload['attachment'] : undefined
+    return {
+      text: isRecord(attachment) ? stringField(attachment, 'text') ?? '' : '',
+      itemCount: isRecord(payload) ? numberField(payload, 'itemCount') ?? 0 : 0,
+    }
+  }
+
+  /**
+   * Upload one prompt attachment to the daemon.
+   *
+   * Files must live on the daemon's own filesystem for the agent to read them, so
+   * a DSH attachment is streamed over rather than referenced by path: the two
+   * halves may run as different users even on one machine.
+   */
+  async uploadFile(input: { fileName: string; mimeType: string; bytes: Uint8Array }): Promise<PaseoUploadedFile> {
+    await this.ensureConnected()
+    const result = await this.requireClient().uploadFile(input)
+    return uploadedFileOf(result)
+  }
+
+  /**
+   * One agent's snapshot extended with the control data the native seats read.
+   *
+   * The base snapshot already carries the selected model/mode/thinking ids and
+   * the provider's own feature values, so a single refresh feeds every control.
+   */
+  async agentControl(agentId: string): Promise<PaseoAgentControlSnapshot | undefined> {
+    const handle = this.handles.get(agentId) ?? (await this.attachAgent(agentId))
+    if (handle === undefined) return undefined
+    const refreshed = await handle.refresh().catch(() => null)
+    const current = refreshed?.agent ?? handle.current()
+    return agentControlOf(current)
+  }
+
+  /** One live handle by id, or a user-facing failure when this Host lost it. */
+  private handleOf(agentId: string): PaseoAgentHandle {
+    const handle = this.handles.get(agentId)
+    if (handle === undefined) {
+      throw new PaseoUnavailableError(
+        `The external agent ${agentId} is not held by this Host; send a prompt to reopen it.`,
+        'UNKNOWN_AGENT',
+      )
+    }
+    return handle
+  }
+
+  private requireClient(): DaemonClient {  private requireClient(): DaemonClient {
     if (this.client === undefined) {
       throw new PaseoUnavailableError('the Paseo daemon is not connected', 'DAEMON_NOT_CONNECTED')
     }

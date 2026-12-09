@@ -25,18 +25,22 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { AAID_TOOL_NAMES } from '../shared/tools.js'
+import { registerApproval } from './approval/index.js'
 import { CONFIG_ENTRY_ID, configFormOf } from './config.js'
 import { mountInheritance } from './inherit-selection.js'
+import { registerIntake } from './intake/index.js'
 import { NOTICE_KIND, PLAN_KIND, noticeDefinition, planDefinition } from './kinds.js'
 import { NS, en, zh, type AaidKey } from './locales.js'
 import { NoticeRow } from './notice-row.js'
 import { PlanRow } from './plan-row.js'
 import { SessionBadge, SessionBadgeMark, SessionConnectionNotice } from './session-badge.js'
+import { registerSeats } from './seats/index.js'
 import { SettingsPage } from './settings.js'
 import { slotsOf, type SlotComponent } from './slots.js'
 import { AaidClientStore } from './store.js'
 import { injectClientStyles } from './styles.js'
 import { AaidToolView } from './tool-views.js'
+import { registerTurnSurfaces } from './turn/index.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -83,6 +87,14 @@ export function apply(ctx: Context): void {
 
   const slots = slotsOf(ctx)
   if (slots === undefined) return
+
+  // Native-control projections. Each area owns its own components, locale
+  // namespace and stylesheet; the entry only decides the order, so a broken area
+  // cannot stop the others from mounting.
+  registerSeats(ctx, store)
+  registerApproval(ctx, store)
+  registerIntake(ctx, store)
+  registerTurnSurfaces(ctx, store)
 
   // `slots.inject` owns its watch on the registry's fiber, so every call is
   // wrapped in OUR effect: a plugin unload must dispose the live entries too,

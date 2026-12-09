@@ -9,6 +9,8 @@
  * @module all-agents-in-dsh/shared/api
  */
 
+import type { AaidSessionControlView } from './control.js'
+
 /** One model a Paseo provider currently advertises. */
 export interface AaidModelView {
   /** Model id handed back in `GenerateOptions.model`. */
@@ -91,6 +93,12 @@ export interface AaidStatusView {
 
 /** Per-Session state the session header and chat rows render. */
 export interface AaidSessionView {
+  /**
+   * Native-control projection: what the composer seats, docks and cards render
+   * and what they may change. Absent only for a Session the Host has not
+   * resolved yet.
+   */
+  readonly control?: AaidSessionControlView
   /** DSH Session identity. */
   readonly sessionId: string
   /** Whether this Session runs under the AAID agent preset. */

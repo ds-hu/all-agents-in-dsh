@@ -25,11 +25,13 @@ import type {} from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent/types'
 import type { AdapterRegistrationHandle } from '@deepseek-ai/dsh-llm'
 import type { AaidEvent, AaidSessionView, AaidStatusView } from '../shared/api.js'
+import type { AaidPendingAnswer } from '../shared/control.js'
 import { providerRouteFor } from '../shared/ids.js'
 import type { AaidSessionView as SessionView } from '../shared/api.js'
 import type { Config } from './config.js'
 import { AaidLlmAdapter } from './adapter.js'
 import { AgentCatalog } from './catalog.js'
+import { AgentControlPlane } from './control.js'
 import { AaidToolExecutor, type AaidToolEnvironment } from './executor.js'
 import { DiagnosticLog } from './log.js'
 import { UserQuestionPermissionGate } from './permissions.js'
@@ -87,11 +89,17 @@ export default class AaidHost extends Service {
   private readonly catalog: AgentCatalog
   private readonly sink: SessionSink
   private readonly turns: TurnRegistry
+  /** Native-control plane: one projection per Session plus every control action. */
+  private readonly control: AgentControlPlane
   /** Last socket state the service acted on, so one loss is handled once. */
   private lastConnectionState: PaseoConnectionState = 'disconnected'
   private readonly adapter: AaidLlmAdapter
   private readonly subscribers = new Set<Subscriber>()
   private registration: AdapterRegistrationHandle | undefined
+  /** Sessions whose control projection is being refreshed right now. */
+  private readonly refreshing = new Set<string>()
+  /** Last control refresh per Session, for the coarse throttle. */
+  private readonly refreshedAt = new Map<string, number>()
   private routes: Array<() => void> = []
   private started = false
 
@@ -116,6 +124,13 @@ export default class AaidHost extends Service {
       gate: new UserQuestionPermissionGate(ctx, this.log, sessionId => this.agentOf(sessionId)),
       settings: () => this.turnSettings(),
     }, sessionId => this.agentOf(sessionId))
+    this.control = new AgentControlPlane({
+      link: this.link,
+      log: this.log,
+      bindingOf: sessionId => this.turns.get(sessionId)?.binding ?? this.sink.lastBinding(sessionId),
+      agentOf: kind => this.catalog.status(this.log.list()).agents.find(agent => agent.kind === kind),
+      publish: sessionId => { this.publishSession(sessionId) },
+    })
     this.adapter = new AaidLlmAdapter({
       catalog: this.catalog,
       turns: () => this.turns,
@@ -240,6 +255,9 @@ export default class AaidHost extends Service {
     this.lastConnectionState = state
     if (state !== 'disconnected' && state !== 'connecting') return
     if (previous !== 'connected') return
+    // A lost connection invalidates every cached knob: the next projection must
+    // not offer a mode, a queue row or a sub-agent the daemon no longer has.
+    this.control.reset()
     const failed = this.turns.failAll('The Paseo daemon connection was lost.')
     this.log.add('warn', `aaid: the daemon connection was lost; failed ${failed} waiting turn(s)`)
   }
@@ -276,6 +294,7 @@ export default class AaidHost extends Service {
       status: state.status,
       ...(state.error === undefined ? {} : { error: state.error }),
       pendingToolCalls: state.pendingToolCalls,
+      control: this.control.view(sessionId),
     }
   }
 
@@ -286,7 +305,7 @@ export default class AaidHost extends Service {
    * @param body - optional action payload.
    * @returns a JSON-safe result; failures are reported as `{ ok: false }`.
    */
-  async act(action: string, body: Record<string, unknown>): Promise<{ ok: boolean; code?: string; error?: string }> {
+  async act(action: string, body: Record<string, unknown>): Promise<{ ok: boolean; code?: string; error?: string; value?: unknown }> {
     try {
       switch (action) {
         case 'refresh': {
@@ -309,12 +328,60 @@ export default class AaidHost extends Service {
           await this.link.cancel(binding.paseoAgentId)
           return { ok: true }
         }
+        // --- native control plane (v0.2.0) --------------------------------
+        case 'setModel': {
+          await this.control.setModel(sessionIdOf(body), String(body['modelId'] ?? ''))
+          return { ok: true }
+        }
         case 'setMode': {
-          const sessionId = String(body['sessionId'] ?? '')
-          const modeId = String(body['modeId'] ?? '')
-          const binding = this.turns.get(sessionId)?.binding
-          if (binding?.paseoAgentId === undefined) return { ok: false, code: 'NO_AGENT', error: 'This Session has no external agent.' }
-          await this.link.setMode(binding.paseoAgentId, modeId)
+          await this.control.setMode(sessionIdOf(body), String(body['modeId'] ?? ''))
+          return { ok: true }
+        }
+        case 'setThinking': {
+          const thinking = body['thinkingOptionId']
+          await this.control.setThinking(sessionIdOf(body), thinking === null || thinking === undefined ? null : String(thinking))
+          return { ok: true }
+        }
+        case 'setFeature': {
+          await this.control.setFeature(sessionIdOf(body), String(body['featureId'] ?? ''), body['value'])
+          return { ok: true }
+        }
+        case 'loadCommands': {
+          await this.control.loadCommands(sessionIdOf(body), body['force'] === true)
+          return { ok: true }
+        }
+        case 'queueWithdraw': {
+          await this.control.withdrawQueued(sessionIdOf(body), String(body['messageId'] ?? ''))
+          return { ok: true }
+        }
+        case 'queuePromote': {
+          const behavior = body['behavior']
+          await this.control.promoteQueued(
+            sessionIdOf(body),
+            String(body['messageId'] ?? ''),
+            behavior === 'interrupt' || behavior === 'queue' ? behavior : 'steer',
+          )
+          return { ok: true }
+        }
+        case 'backgroundStop': {
+          await this.control.stopBackground(sessionIdOf(body), String(body['taskId'] ?? ''))
+          return { ok: true }
+        }
+        case 'rewind': {
+          const mode = body['mode']
+          await this.control.rewind(
+            sessionIdOf(body),
+            String(body['messageId'] ?? ''),
+            mode === 'files' || mode === 'both' ? mode : 'conversation',
+          )
+          return { ok: true }
+        }
+        case 'hideSubagent': {
+          this.control.hideSubagent(sessionIdOf(body), String(body['subagentId'] ?? ''))
+          return { ok: true }
+        }
+        case 'answerPending': {
+          await this.control.answerPending(sessionIdOf(body), answerOf(body))
           return { ok: true }
         }
         default:
@@ -337,6 +404,28 @@ export default class AaidHost extends Service {
     const view = this.sessionView(sessionId)
     if (view === undefined) return
     this.broadcast({ type: 'session', payload: view })
+    this.scheduleControlRefresh(sessionId)
+  }
+
+  /**
+   * Re-read the agent's control state behind one published projection.
+   *
+   * Coalesced and throttled: publishing happens on every turn event, while the
+   * agent snapshot and the queue cost a daemon round trip each. The re-entrant
+   * publish from `refresh()` is absorbed by `refreshing`, so this cannot loop.
+   *
+   * @param sessionId - DSH Session identity.
+   */
+  private scheduleControlRefresh(sessionId: string): void {
+    if (this.refreshing.has(sessionId)) return
+    const last = this.refreshedAt.get(sessionId) ?? 0
+    if (Date.now() - last < 2_000) return
+    if (this.turns.get(sessionId)?.binding.paseoAgentId === undefined) return
+    this.refreshing.add(sessionId)
+    this.refreshedAt.set(sessionId, Date.now())
+    void this.control.refresh(sessionId).catch(() => undefined).finally(() => {
+      this.refreshing.delete(sessionId)
+    })
   }
 
   /** Snapshot for a late subscriber's first frame. */
@@ -552,6 +641,23 @@ async function readJson(request: IncomingMessage, limit = 256 * 1024): Promise<R
 }
 
 /** Read a human-facing message from an unknown failure. */
+/** Read the Session id out of an action body. */
+function sessionIdOf(body: Record<string, unknown>): string {
+  return String(body['sessionId'] ?? '')
+}
+
+/** Read one pending-interaction answer out of an action body. */
+function answerOf(body: Record<string, unknown>): AaidPendingAnswer {
+  const selections = body['selections']
+  return {
+    optionId: String(body['optionId'] ?? ''),
+    ...(typeof body['text'] === 'string' ? { text: body['text'] } : {}),
+    ...(typeof selections === 'object' && selections !== null && !Array.isArray(selections)
+      ? { selections: selections as Readonly<Record<string, readonly string[]>> }
+      : {}),
+  }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }

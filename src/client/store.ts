@@ -21,6 +21,7 @@
 import type { AaidActionResult } from './api.js'
 import { EVENTS_ROUTE, requestAction, requestSession, requestStatus, parseSession, parseStatus } from './api.js'
 import type { AaidSessionView, AaidStatusView } from '../shared/api.js'
+import type { AaidSessionControlView } from '../shared/control.js'
 
 /** Connection state of the browser's event stream. */
 export type AaidStreamState = 'connecting' | 'live' | 'offline'
@@ -211,6 +212,31 @@ export class AaidClientStore {
   /** Push a status projection obtained elsewhere (settings refresh). */
   publishStatus(status: AaidStatusView): void {
     this.commit({ status })
+  }
+
+  /**
+   * One Session's control projection (what the composer seats render).
+   *
+   * @param sessionId - DSH Session identity.
+   * @returns the last projected control state, or undefined before it arrived.
+   */
+  control(sessionId: string): AaidSessionControlView | undefined {
+    return this.current.sessions.get(sessionId)?.control
+  }
+
+  /**
+   * Send one control action to the Host.
+   *
+   * Every seat, dock and card funnels through here so a failure is handled the
+   * same way everywhere: the Host answers a readable code, and the caller decides
+   * whether to toast it or to let the projection carry the error.
+   *
+   * @param name - action name (`setModel`, `queueWithdraw`, …).
+   * @param body - action body, always carrying `sessionId`.
+   * @returns the Host's outcome.
+   */
+  async act(name: string, body: Record<string, unknown>): Promise<AaidActionResult> {
+    return requestAction(name, body)
   }
 
   /** Ask the Host to refresh its catalog and reconnect state. */
