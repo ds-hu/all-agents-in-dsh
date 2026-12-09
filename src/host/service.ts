@@ -358,22 +358,26 @@ export default class AaidHost extends Service {
    * @returns the pre-start view, or undefined when the Session is not ours.
    */
   private preStartView(sessionId: string): AaidSessionView | undefined {
+    // Neither a Turn nor a live Agent is required: a Session that has not sent its
+    // first prompt has no agent process yet, and the composer still has to show the
+    // agent list — that is the step where the pick happens. Two durable facts make
+    // such a Session ours: its preset is the AAID one, or its recorded route is one
+    // of this plugin's providers.
+    const session = this.ctx.sessions.get(sessionId as never) as {
+      readonly header?: { readonly agentPreset?: string }
+    } | undefined
+    const preset = session?.header?.agentPreset
     const agent = this.agentOf(sessionId) as {
       readonly model?: { readonly current?: () => Readonly<{ provider: string; model: string }> | undefined }
     } | undefined
     const selection = agent?.model?.current?.()
-    if (selection === undefined) return undefined
-    const routed = agentKindOf(selection.provider)
-    // Two facts make a Session ours before the first prompt: its recorded route is
-    // one of this plugin's providers, or its preset is the AAID one. The preset
-    // matters because a brand-new Session still carries the deployment default
-    // route until the person picks an agent, and the composer has to show the
-    // agent list in that state — that is the step where the pick happens.
-    const preset = (this.ctx.sessions.get(sessionId as never) as { readonly header?: { readonly agentPreset?: string } } | undefined)
-      ?.header?.agentPreset
-    if (routed === undefined && preset !== PRESET_ID) return undefined
-    const agentKind = routed ?? ''
-    const binding = { provider: selection.provider, agentKind, model: selection.model }
+    const agentKind = selection === undefined ? undefined : agentKindOf(selection.provider)
+    if (agentKind === undefined && preset !== PRESET_ID) return undefined
+    const binding = {
+      provider: selection?.provider ?? providerRouteFor(agentKind ?? ''),
+      agentKind: agentKind ?? '',
+      model: selection?.model ?? '',
+    }
     return {
       sessionId,
       aaid: true,

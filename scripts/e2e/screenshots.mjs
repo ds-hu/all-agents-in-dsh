@@ -1066,7 +1066,12 @@ async function openApp(browser, run, log) {
     if (problems.length < MAX_CONSOLE_PROBLEMS) problems.push(`pageerror: ${String(error?.message ?? error)}`)
   })
   page.on('console', message => {
-    if (message.type() === 'error' && problems.length < MAX_CONSOLE_PROBLEMS) problems.push(`console: ${message.text()}`)
+    if (message.type() !== 'error') return
+    // The page's own errors are evidence: a client half that failed to register its
+    // slots looks exactly like a control that never existed, and the difference
+    // ("seat is absent" vs "seat threw") is only visible in this stream.
+    log.info(`page console error: ${message.text()}`)
+    if (problems.length < MAX_CONSOLE_PROBLEMS) problems.push(`console: ${message.text()}`)
   })
   await page.goto(run.url, { waitUntil: 'load', timeout: run.timeoutsMs.appReady })
   // A first-run gate can be a headless modal (no role=dialog, #root not inert), so
@@ -1761,7 +1766,7 @@ async function pickAgentRouteRow(page, run, kind) {
     const text = (await visibleMenu.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
     const counts = await page.evaluate(() => ({
       seat: document.querySelectorAll('[data-aaid-model-seat]').length,
-      nativeSeat: document.querySelectorAll('[data-native-seat]').length,
+      nativeSeat: document.querySelectorAll('[data-aaid-native-seat]').length,
       seatRows: document.querySelectorAll('[data-aaid-model-row]').length,
       seatAgents: document.querySelectorAll('[data-aaid-model-agent]').length,
       radioRows: document.querySelectorAll('[role="menuitemradio"]').length,
