@@ -62,6 +62,11 @@ export interface Config {
   connectOnStart: boolean
   /** How long a single external turn may stay silent before the Host reports it as stalled, in milliseconds. */
   turnIdleTimeoutMs: number
+  /**
+   * How long a published pending card may hold a request before DSH's own
+   * question card takes over, in milliseconds; `0` waits for the browser forever.
+   */
+  pendingAnswerTimeoutMs: number
   /** Maximum parallel synthetic tool executions DSH may schedule for one batch. */
   maxParallelToolCalls: number
   /** Attach the external agent's plan (todo list) as a durable `aaid/plan` Session event. */
@@ -96,6 +101,7 @@ const schema = z.object({
   defaultModes: z.dict(z.string()).default({}),
   connectOnStart: z.boolean().default(true),
   turnIdleTimeoutMs: z.number().step(1).min(1_000).default(15 * 60 * 1_000),
+  pendingAnswerTimeoutMs: z.number().step(1).min(0).default(120_000),
   maxParallelToolCalls: z.number().step(1).min(1).max(32).default(8),
   showPlan: z.boolean().default(true),
   showNotices: z.boolean().default(true),

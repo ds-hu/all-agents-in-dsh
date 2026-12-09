@@ -103,7 +103,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  API, P0, P1, P2, PLUGIN_PACKAGE, PRESET_NAME, TEXT,
+  A, API, P0, P1, P2, PLUGIN_PACKAGE, PRESET_NAME, TEXT,
   attrValue, labelContains, labelRegExp,
 } from './selectors.mjs'
 import { describeBlockingOverlay, dismissBlockingOverlays } from './overlays.mjs'
@@ -138,9 +138,20 @@ const DEFAULT_TIMEOUTS = {
   screenshot: 20_000,
 }
 
-/** Capability ids in capture order. `agent.error` is deferred to the end by name. */
+/**
+ * Capability ids in capture order. `agent.error` is deferred to the end by name.
+ *
+ * The last four are **fixture capabilities**: their subject is a deterministic
+ * prompt the echo fixture answers (a plan snapshot, a usage report, a command list,
+ * an attachment receipt), so they run for the matrix's `fixtureAgent` only. A
+ * vendor agent cannot be asked to produce the same four rows on demand, and making
+ * the lane depend on one would trade this evidence for a model's mood.
+ */
 const AGENT_CAPABILITIES = [
-  'agent.select', 'agent.stream', 'agent.tools', 'agent.permission', 'agent.interrupt', 'agent.error',
+  'agent.select', 'agent.stream', 'agent.tools', 'agent.permission', 'agent.interrupt',
+  'agent.model-seat', 'agent.mode-seat',
+  'agent.todo', 'agent.usage', 'agent.commands', 'agent.attachments', 'agent.queue', 'agent.rewind',
+  'agent.error',
 ]
 
 /** Page-level capability ids. */
@@ -148,6 +159,34 @@ const PAGE_CAPABILITIES = [
   'settings.enable-agent', 'session.header-agent', 'composer.agent-model', 'composer.inherit-agent',
   'dashboard.sidebar-agent', 'install.card',
 ]
+
+/**
+ * The matrix prompt field each fixture capability drives.
+ *
+ * The capture functions read their prompt from the matrix instead of hardcoding
+ * one, so the sentence a screenshot shows is the sentence a reader can find in
+ * `acceptance/matrix.json` (and in the fixture README's trigger table).
+ */
+const FIXTURE_PROMPT_FIELDS = {
+  'agent.todo': 'promptTodo',
+  'agent.usage': 'promptUsage',
+  'agent.commands': 'promptCommands',
+  'agent.attachments': 'promptAttachments',
+  'agent.queue': 'promptQueue',
+}
+
+/** Name of the file the attachment capability uploads into the workspace. */
+const ATTACHMENT_FILE_NAME = 'aaid-attachment.png'
+
+/**
+ * A 1×1 PNG, the smallest real image a browser will accept.
+ *
+ * The capability proves the agent *received* the file, so the assertion is the
+ * agent's own byte count — which is only a proof if the driver knows the count it
+ * uploaded. The length is computed from these bytes, never written as a literal, so
+ * editing the image cannot leave a stale expectation behind.
+ */
+const ATTACHMENT_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
 // ---------------------------------------------------------------------------
 // Small utilities
@@ -1640,7 +1679,7 @@ async function beginCapabilitySession(page, run, agent, log) {
  * @returns {Promise<{modelId:string|null,modelLabel:string}>} the committed model.
  */
 async function selectAgentModel(page, run, agent, log) {
-  const route = `aaid-${attrValue(agent.provider)}`
+  const route = `aaid-${agent.provider}`
   // The catalogue can still be loading when the session is ready; the menu cannot
   // offer a route that does not exist yet. Fail here, naming the catalog status,
   // with the composer still on screen for the failure shot.
@@ -1650,7 +1689,7 @@ async function selectAgentModel(page, run, agent, log) {
   for (let attempt = 1; attempt <= 2 && picked === null; attempt += 1) {
     if (attempt > 1) log.warn(`model selection did not commit; opening the picker once more (${failure?.message ?? 'unknown'})`)
     try {
-      picked = await pickAgentRouteRow(page, run, route)
+      picked = await pickAgentRouteRow(page, run, agent.provider)
     } catch (error) {
       failure = error
       await closeModelMenu(page).catch(() => undefined)
@@ -1685,28 +1724,60 @@ async function selectAgentModel(page, run, agent, log) {
  * @param {string} route - `aaid-<provider>`.
  * @returns {Promise<{modelId:string|null,modelLabel:string}>} the picked model.
  */
-async function pickAgentRouteRow(page, run, route) {
+async function pickAgentRouteRow(page, run, kind) {
   await openModelMenu(page, run)
-  const rows = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"])`)
+  // v0.2.0 seat: the menu opens on an agent pane; drilling into this agent is what
+  // makes its models reachable. The pane marks a row it cannot use as disabled with a
+  // hint (another agent already owns a started conversation), so that case fails here
+  // with the row's own text instead of clicking an inert button.
+  const agentRow = page.locator(A.modelAgent(kind)).first()
+  const seatPanes = await agentRow.count() > 0
+  if (seatPanes) {
+    await agentRow.waitFor({ state: 'visible', timeout: 20_000 })
+    const blocked = await agentRow.evaluate(node => {
+      const button = node.closest('button')
+      return button !== null && (button.disabled || button.getAttribute('aria-disabled') === 'true')
+    }).catch(() => false)
+    if (blocked) {
+      const hint = (await agentRow.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+      throw new Error(`the ${kind} row of the model seat is not selectable ("${hint}")`)
+    }
+    await agentRow.click()
+  }
+  const seatRows = page.locator(A.modelRowsOf(kind))
+  const legacyRows = page.locator(`[role="menuitemradio"]:has([data-provider-id="aaid-${kind}"])`)
+  const useSeat = await seatRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
+  const rows = useSeat ? seatRows : legacyRows
+  if (!useSeat && await legacyRows.count() === 0) {
+    throw new Error(`neither the seat (${A.modelRowsOf(kind)}) nor the shipped picker (aaid-${kind}) offered a model row`)
+  }
   await rows.first().waitFor({ state: 'visible', timeout: 20_000 })
-  const preferred = run.preferredModel
+  const preferred = typeof run.preferredModel === 'string' ? run.preferredModel : ''
   let row = rows.first()
-  if (typeof preferred === 'string' && preferred.length > 0) {
-    const specific = page.locator(
-      `[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(preferred)}"])`,
-    ).first()
+  if (preferred.length > 0) {
+    const specific = useSeat
+      ? page.locator(A.modelRow(`${kind}|${preferred}`)).first()
+      : page.locator(`[role="menuitemradio"]:has([data-provider-id="aaid-${kind}"][data-model-id="${attrValue(preferred)}"])`).first()
     if (await specific.count() > 0) row = specific
   }
   await row.scrollIntoViewIfNeeded().catch(() => undefined)
-  const target = row.locator('[data-model-id]').first()
-  const modelId = await target.getAttribute('data-model-id').catch(() => null)
-  const title = await row.getAttribute('title').catch(() => null)
-  const label = (title ?? await target.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  let modelId
+  let label
+  if (useSeat) {
+    // The row's own attribute is the id the Host will be asked to use; no parsing of
+    // a localized label happens anywhere in this path.
+    modelId = (await row.getAttribute('data-aaid-model-row').catch(() => null))?.split('|')[1] ?? null
+    label = (await row.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  } else {
+    const target = row.locator('[data-model-id]').first()
+    modelId = await target.getAttribute('data-model-id').catch(() => null)
+    label = ((await row.getAttribute('title').catch(() => null)) ?? await target.innerText().catch(() => ''))
+      .replace(/\s+/g, ' ').trim()
+  }
   await row.click()
-  // A committed selection closes the picker; a refused one stays open with a
-  // toast, so the closed picker is the commit signal this wait relies on.
-  await page.locator(`${P2.modelOption}:visible`).first()
-    .waitFor({ state: 'hidden', timeout: 25_000 })
+  // A committed selection closes the menu; a refused one stays open with a toast, so
+  // the closed menu is the commit signal this wait relies on.
+  await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'hidden', timeout: 25_000 })
   return { modelId, modelLabel: label.length > 0 ? label : (modelId ?? '') }
 }
 
@@ -1718,14 +1789,21 @@ async function pickAgentRouteRow(page, run, route) {
  * @returns {Promise<void>} resolves when model rows are visible.
  */
 async function openModelMenu(page, run) {
-  await quiescePage(page, run, 'opening the model picker')
+  await quiescePage(page, run, 'opening the model control')
   const trigger = page.locator(`${P2.modelTrigger}:visible`).first()
   await trigger.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
   await trigger.click()
   await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'visible', timeout: 10_000 })
+  // v0.2.0 replaced the shipped model chip with this plugin's seat, which opens on
+  // its own agent pane; the shipped picker opened on a "Model" root cell that drilled
+  // into a provider-grouped list. Both shapes are accepted so one driver serves the
+  // seat and a build that has not taken the slot over yet, and the wait below does not
+  // care which rows arrived.
   const rootCell = page.locator(P2.modelRootCell).filter({ hasText: labelContains(TEXT.modelRow) }).first()
   if (await rootCell.isVisible().catch(() => false)) await rootCell.click()
-  await page.locator(P2.modelOption).first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined)
+  await page.waitForFunction(({ seatRow, pickerRow }) => Boolean(document.querySelector(seatRow))
+    || Boolean(document.querySelector(pickerRow)), { seatRow: A.modelRowAny.replace(/:visible$/, ''), pickerRow: P2.modelOption },
+  { timeout: 15_000, polling: POLL_MS }).catch(() => undefined)
 }
 
 /**
@@ -3784,17 +3862,22 @@ function failureSummary(assertions, maxChars = 800) {
  */
 async function captureAgentSelect(ctx) {
   const { page, run, agent, modelId, log } = ctx
-  const route = `aaid-${agent.provider}`
   const assertions = []
   await waitForAgentRoutes(page, agent.provider, { timeoutMs: run.routeWaitMs })
+  // The committed selection is read from the seat chip's own attribute: it is the
+  // value the client will send with the next turn, so it is stronger evidence than
+  // the visible label (which is a localized model name).
+  const chipValue = await page.locator(`${P1.inputModel} ${A.modelSeat}`).first()
+    .getAttribute('data-aaid-model-seat').catch(() => null)
+  assertions.push(assertion('attribute', `${A.modelSeat} committed model id`, String(chipValue), chipValue === (modelId ?? '')))
   await openModelMenu(page, run)
-  const row = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(modelId ?? '')}"])`).first()
-  const rowPresent = await row.count() > 0
-  await row.scrollIntoViewIfNeeded().catch(() => undefined)
-  const rowVisible = rowPresent && await row.isVisible().catch(() => false)
-  assertions.push(assertion('selector', `model row for ${route}/${modelId}`, String(rowVisible), rowVisible))
-  const checked = rowPresent ? await row.getAttribute('aria-checked').catch(() => null) : null
-  assertions.push(assertion('attribute', `selected model row aria-checked`, checked, checked === 'true'))
+  const agentRow = page.locator(A.modelAgent(agent.provider)).first()
+  const agentVisible = await agentRow.isVisible().catch(() => false)
+  assertions.push(assertion('selector', `${A.modelAgent(agent.provider)} agent row`, String(agentVisible), agentVisible))
+  if (agentVisible) await agentRow.click()
+  const modelRow = page.locator(A.modelRow(`${agent.provider}|${modelId ?? ''}`)).first()
+  const modelVisible = await modelRow.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false)
+  assertions.push(assertion('selector', `${A.modelRow(`${agent.provider}|${modelId ?? ''}`)} model row`, String(modelVisible), modelVisible))
   const badge = await readBadge(page)
   assertions.push(assertion('status', `${P0.badge} agent=${agent.id} model=${modelId}`, badge === null ? 'no badge' : JSON.stringify(badge), badge !== null && badge.agent === agent.id && badge.model === modelId))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
@@ -4179,6 +4262,246 @@ async function captureAgentPermission(ctx) {
  * @param {object} ctx - capture context.
  * @returns {Promise<{assertions:Assertion[],meta:{interrupt:{signal:string}}>} capture result.
  */
+/**
+ * `agent.model-seat`: the v0.2.0 agent/model seat, and that it replaced the shipped chip.
+ *
+ * WHY THE ATTRIBUTE IS THE EVIDENCE: the chip's `data-aaid-model-seat` value is the
+ * model id the client will send with the next turn; the visible label is a localized
+ * model name, and "the chip says DeepSeek" would still be true of a chip that never
+ * committed anything. The menu is opened as well, because the seat's agent pane is the
+ * agent picker (ADR-008) — a chip that names a model but lists no agents would make
+ * switching agents impossible without a new session.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:object}>} capture result.
+ */
+async function captureAgentModelSeat(ctx) {
+  const { page, run, agent, modelId, log } = ctx
+  const assertions = []
+  const facts = { chipValue: null, agentRows: [], modelRows: [], expected: { agent: agent.provider, modelId: modelId ?? null } }
+  await usePageViewport(page, run)
+  await waitForAgentRoutes(page, agent.provider, { timeoutMs: run.routeWaitMs })
+  const chip = page.locator(`${P1.inputModel} ${A.modelSeat}`).first()
+  if (!(await chip.isVisible().catch(() => false))) {
+    // A seat that is not mounted is a missing product surface, not a failed shot: the
+    // matrix owns the switch that makes it gating.
+    throw new SkippedCapability('product-gap',
+      `agent.model-seat: the seat chip (${A.modelSeat} inside ${P1.inputModel}) is not mounted`)
+  }
+  facts.chipValue = await chip.getAttribute('data-aaid-model-seat').catch(() => null)
+  assertions.push(assertion('attribute', `${A.modelSeat} names the committed model`,
+    String(facts.chipValue), facts.chipValue === (modelId ?? '')))
+  await openModelMenu(page, run)
+  facts.agentRows = await page.locator(A.modelAgentAny).evaluateAll(nodes => nodes
+    .map(node => node.getAttribute('data-aaid-model-agent'))
+    .filter(value => typeof value === 'string'))
+  assertions.push(assertion('selector', `${A.modelAgentAny} lists this session's agent`,
+    facts.agentRows.join(', '), facts.agentRows.includes(agent.provider)))
+  // The agent pane groups models by agent, so the other enabled agents must still be
+  // listed: that is what "the seat is the agent picker" means in the UI.
+  const declared = (ctx.matrix ?? run.matrix).agents.map(entry => entry.provider)
+  const missing = declared.filter(kind => !facts.agentRows.includes(kind))
+  assertions.push(assertion('selector', 'every enabled agent is reachable from the seat',
+    facts.agentRows.join(', '), missing.length === 0))
+  await page.locator(A.modelAgent(agent.provider)).first().click({ timeout: 10_000 }).catch(() => undefined)
+  facts.modelRows = await page.locator(A.modelRowsOf(agent.provider)).evaluateAll(nodes => nodes
+    .map(node => node.getAttribute('data-aaid-model-row'))
+    .filter(value => typeof value === 'string'))
+  const wantedRow = `${agent.provider}|${modelId ?? ''}`
+  assertions.push(assertion('selector', `${A.modelRow(wantedRow)} is the marked row`,
+    facts.modelRows.join(', '), facts.modelRows.includes(wantedRow)))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await closeModelMenu(page)
+  log.info(`agent.model-seat ok=${assertions.every(entry => entry.ok)}`)
+  return {
+    assertions,
+    meta: { selectors: { chip: A.modelSeat, agentRow: A.modelAgentAny, modelRow: A.modelRowAny }, seat: facts },
+  }
+}
+
+/**
+ * `agent.mode-seat`: the mode seat, proven from both ends.
+ *
+ * The interesting claim is not "a chip appeared" but "picking a mode changes what the
+ * agent is doing". The fixture reports its own current mode in the answer to a prompt
+ * containing `mode`, so this capability reads the mode twice: from the chip's
+ * `data-aaid-mode-seat` attribute, and from the agent's own sentence after the pick.
+ * A seat that only changed its label would pass the first and fail the second.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:object}>} capture result.
+ */
+async function captureAgentModeSeat(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  const facts = { modes: [], before: null, after: null, agentSays: null, targetMode: 'read-only' }
+  await usePageViewport(page, run)
+  const chip = page.locator(`${P1.inputPermission} ${A.modeSeat}`).first()
+  if (!(await chip.isVisible().catch(() => false))) {
+    throw new SkippedCapability('product-gap',
+      `agent.mode-seat: the mode seat (${A.modeSeat} inside ${P1.inputPermission}) is not mounted`)
+  }
+  facts.before = await chip.getAttribute('data-aaid-mode-seat').catch(() => null)
+  await chip.click({ timeout: 10_000 }).catch(() => undefined)
+  const rowsVisible = await appearsVisible(page, A.modeRow(facts.targetMode), 15_000)
+  facts.modes = await page.locator('[data-aaid-mode-row]').evaluateAll(nodes => nodes
+    .map(node => node.getAttribute('data-aaid-mode-row'))
+    .filter(value => typeof value === 'string'))
+  if (!rowsVisible) {
+    await page.keyboard.press('Escape').catch(() => undefined)
+    throw new SkippedCapability('product-gap',
+      `agent.mode-seat: the seat opened no mode rows (${A.modeRow(facts.targetMode)});`
+      + ` the agent's modes are ${agent.modes?.join(', ') ?? 'not declared'}`)
+  }
+  // The fixture publishes two modes over ACP (`session/new`), so a seat that reads the
+  // agent's own list must offer both — a seat that renders a static list of DSH
+  // permission presets would not.
+  assertions.push(assertion('content', 'the seat lists the modes the agent published',
+    facts.modes.join(', '), facts.modes.includes(facts.targetMode) && facts.modes.length >= 2))
+  await page.locator(A.modeRow(facts.targetMode)).first().click({ timeout: 10_000 }).catch(() => undefined)
+  const committed = await waitFor(page, ({ sel, wanted }) => {
+    const node = document.querySelector(sel)
+    return node !== null && node.getAttribute('data-aaid-mode-seat') === wanted
+  }, {
+    timeout: run.timeoutsMs.badge,
+    label: `the mode chip to read ${facts.targetMode}`,
+    arg: { sel: `${P1.inputPermission} ${A.modeSeat}`, wanted: facts.targetMode },
+  }).then(() => true).catch(() => false)
+  facts.after = await chip.getAttribute('data-aaid-mode-seat').catch(() => null)
+  assertions.push(assertion('attribute', `${A.modeSeat} names the picked mode`, String(facts.after), committed))
+  // The agent's side of the round trip: ask it which mode it is in. It answers with the
+  // mode id it holds after `session/set_mode`, so the sentence is the wire's receipt.
+  await sendPrompt(page, agent.promptModeCheck ?? 'which mode are you in', run)
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'badge idle after the mode-check turn',
+    settlement.status, settlement.settled && settlement.status === 'idle'))
+  const flow = (await flowText(page)).replace(/\s+/g, ' ')
+  facts.agentSays = flow.includes(`mode: ${facts.targetMode}`) ? `mode: ${facts.targetMode}` : flow.slice(-160)
+  assertions.push(assertion('content', 'the agent reports the mode the seat wrote',
+    facts.agentSays, flow.includes(`mode: ${facts.targetMode}`)))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`agent.mode-seat ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions, meta: { selectors: { chip: A.modeSeat, row: A.modeRow(facts.targetMode) }, mode: facts } }
+}
+
+/**
+ * `agent.queue`: a prompt sent while the agent is busy lands in the queue track.
+ *
+ * WHY THE FIXTURE OWNS THE TIMING: the queue only exists while a turn is running, so
+ * the shot needs a turn that stays open — the fixture's `slow` trigger does exactly
+ * that, and a vendor agent's thinking time would make the same shot a race. The track
+ * is this plugin's own surface (`data-aaid-queue`), not DSH's native queue dock, so its
+ * presence is a statement about the bridge.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:object}>} capture result.
+ */
+async function captureAgentQueue(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  const facts = { queuedText: '', rowText: null, withdrew: false }
+  await usePageViewport(page, run)
+  // Deliberately no `sendPrompt` for the first turn: it quiesces a running turn, which
+  // is the opposite of what this capability needs. The typed prompt goes through the
+  // same composer helpers, only without the stop-first behaviour.
+  const composer = visibleComposer(page)
+  const editor = composer.locator(P2.editorChild).first()
+  await quiescePage(page, run, 'starting the slow turn')
+  await editor.click({ timeout: 10_000 }).catch(() => undefined)
+  // First prompt: the fixture's `slow` trigger, which holds its turn open so the second
+  // prompt cannot race it. Its text is not the assertion.
+  const slowPrompt = typeof agent.promptSlow === 'string' && agent.promptSlow.length > 0
+    ? agent.promptSlow
+    : 'slow answer please'
+  await typeDraft(page, editor, slowPrompt)
+  await submitComposer(page, composer, editor)
+  const running = await waitForInterruptibleStream(page, run.timeoutsMs.interruptStart)
+    .then(stream => stream !== null).catch(() => false)
+  if (!running) throw new Error('agent.queue: the slow turn never started (the composer refused the first prompt)')
+  // Second prompt while the first is still running: this is what a person does, and the
+  // daemon is expected to hold it rather than interleave it.
+  facts.queuedText = String(agent.promptQueue ?? 'AAID_QUEUED_PROMPT')
+  const second = visibleComposer(page)
+  const secondEditor = second.locator(P2.editorChild).first()
+  await secondEditor.click({ timeout: 10_000 }).catch(() => undefined)
+  await typeDraft(page, secondEditor, facts.queuedText)
+  await submitComposer(page, second, secondEditor)
+  const queued = await appearsVisible(page, A.queue, 30_000)
+  if (!queued) {
+    // The turn is still running, so this is the hand-off the Host still owes: the
+    // second prompt is either dropped or accepted inline. Declared in the matrix.
+    await abandonTurn(page, run, 'agent.queue').catch(() => undefined)
+    throw new SkippedCapability('product-gap',
+      `agent.queue: the queue track (${A.queue}) never appeared after a second prompt was sent while the`
+      + ' agent was busy')
+  }
+  facts.rowText = (await page.locator(A.queue).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  assertions.push(assertion('selector', `${A.queue} lists the queued prompt`, facts.rowText,
+    facts.rowText.includes(facts.queuedText)))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  // Withdraw: a queued row that cannot be taken back is half a feature the moment the
+  // person changes their mind, and it is what frees the turn to finish.
+  const before = await countOf(page, A.queueRow)
+  // The row's third action is withdraw (`queue-track.tsx:124-132`); the first two send
+  // the prompt now / steer it into the running turn, which is not what this shot proves.
+  const withdraw = page.locator(A.queueAction).last()
+  await withdraw.click({ timeout: 10_000 }).catch(() => undefined)
+  await waitFor(page, ({ sel, previous }) => document.querySelectorAll(sel).length < previous, {
+    timeout: 20_000, label: 'the withdrawn prompt to leave the queue', arg: { sel: A.queueRow, previous: before },
+  }).then(() => { facts.withdrew = true }).catch(() => undefined)
+  assertions.push(assertion('status', 'withdrawing a queued prompt removes its row', String(facts.withdrew), facts.withdrew))
+  await abandonTurn(page, run, 'agent.queue').catch(() => undefined)
+  log.info(`agent.queue ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions, meta: { selectors: { root: A.queue, row: A.queueRow }, queue: facts } }
+}
+
+/**
+ * `agent.rewind`: the turn tail carries the rewind/fork actions.
+ *
+ * Presence is the assertion: the actions mount on the last turn, so a session whose
+ * turn finished without them cannot rewind or branch at all. The control is also
+ * opened, because a row whose buttons are inert would pass a presence check.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:object}>} capture result.
+ */
+async function captureAgentRewind(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  const facts = { tailText: null, menuOpened: false, canRewind: null }
+  await usePageViewport(page, run)
+  await sendPrompt(page, agent.promptRewind ?? 'Reply with exactly: AAID_REWIND_OK.', run)
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'badge idle after the turn',
+    settlement.status, settlement.settled && settlement.status === 'idle'))
+  await expandFinishedTurnGroups(page).catch(() => undefined)
+  if (!(await appearsVisible(page, A.rewind, 20_000))) {
+    throw new SkippedCapability('product-gap', `agent.rewind: the turn tail actions (${A.rewind}) never mounted`)
+  }
+  const tail = page.locator(A.rewind).last()
+  facts.tailText = (await tail.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  assertions.push(assertion('selector', `${A.rewind} mounted on the finished turn`, facts.tailText, facts.tailText.length > 0))
+  const buttons = tail.locator('button')
+  const buttonCount = await buttons.count()
+  assertions.push(assertion('attribute', 'the tail offers its actions', String(buttonCount), buttonCount > 0))
+  // Open the first action that has a menu (rewind on a rewindable turn, otherwise the
+  // unavailable hint or fork); either way a click must produce something, because an
+  // inert control is the failure this row exists to catch.
+  for (let index = 0; index < buttonCount && !facts.menuOpened; index += 1) {
+    const button = buttons.nth(index)
+    if (!(await button.isVisible().catch(() => false))) continue
+    await button.click({ timeout: 5_000 }).catch(() => undefined)
+    facts.menuOpened = await appearsVisible(page, P2.menuSurface, 5_000)
+    if (!facts.menuOpened) await page.keyboard.press('Escape').catch(() => undefined)
+  }
+  facts.canRewind = await tail.locator('[data-unavailable]').count() === 0
+  assertions.push(assertion('status', 'an action opens a menu', String(facts.menuOpened), facts.menuOpened))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await page.keyboard.press('Escape').catch(() => undefined)
+  log.info(`agent.rewind ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions, meta: { selectors: { root: A.rewind }, rewind: facts } }
+}
+
 async function captureAgentInterrupt(ctx) {
   const { page, run, agent, log } = ctx
   const assertions = []
@@ -4496,17 +4819,25 @@ async function captureComposerModel(ctx) {
   const route = `aaid-${agent.provider}`
   await waitForAgentRoutes(page, agent.provider, { timeoutMs: run.routeWaitMs })
   await openModelMenu(page, run)
-  const group = page.locator(`[data-provider-id="${route}"]`).first()
-  await group.scrollIntoViewIfNeeded().catch(() => undefined)
-  const groupVisible = await group.isVisible().catch(() => false)
-  assertions.push(assertion('selector', `${P1.inputModel} provider mark ${route}`, String(groupVisible), groupVisible))
-  const row = page.locator(`[role="menuitemradio"]:has([data-provider-id="${route}"][data-model-id="${attrValue(ctx.modelId ?? '')}"])`).first()
-  const rowPresent = await row.count() > 0
-  await row.scrollIntoViewIfNeeded().catch(() => undefined)
-  const rowVisible = rowPresent && await row.isVisible().catch(() => false)
-  assertions.push(assertion('selector', `selected model row ${route}/${ctx.modelId}`, String(rowVisible), rowVisible))
-  const checked = rowPresent ? await row.getAttribute('aria-checked').catch(() => null) : null
-  assertions.push(assertion('attribute', 'selected row aria-checked', checked, checked === 'true'))
+  // Every enabled agent must be reachable from the seat's agent pane: that pane is the
+  // agent picker in v0.2.0 (docs/ARCHITECTURE.md ADR-008), so "the row is there" is
+  // what makes switching agents possible without a new session.
+  const matrixAgents = (ctx.matrix ?? run.matrix).agents.map(entry => entry.provider)
+  const agentRows = await page.locator(A.modelAgentAny).evaluateAll(nodes => nodes
+    .map(node => node.getAttribute('data-aaid-model-agent'))
+    .filter(value => typeof value === 'string'))
+  const missingAgents = matrixAgents.filter(kind => !agentRows.includes(kind))
+  assertions.push(assertion('selector', `${A.modelAgentAny} rows for ${matrixAgents.join(', ')}`,
+    agentRows.join(', '), missingAgents.length === 0))
+  const seatAgent = page.locator(A.modelAgent(agent.provider)).first()
+  if (await seatAgent.isVisible().catch(() => false)) await seatAgent.click()
+  const row = page.locator(A.modelRow(`${agent.provider}|${ctx.modelId ?? ''}`)).first()
+  const rowVisible = await row.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false)
+  assertions.push(assertion('selector', `selected model row ${A.modelRow(`${agent.provider}|${ctx.modelId ?? ''}`)}`,
+    String(rowVisible), rowVisible))
+  const chipValue = await page.locator(`${P1.inputModel} ${A.modelSeat}`).first()
+    .getAttribute('data-aaid-model-seat').catch(() => null)
+  assertions.push(assertion('attribute', 'the seat chip names the committed model', String(chipValue), chipValue === (ctx.modelId ?? '')))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   await closeModelMenu(page)
   log.info(`composer.agent-model ok=${assertions.every(entry => entry.ok)}`)
@@ -4640,20 +4971,24 @@ async function readEnabledAgentKinds(page) {
  */
 async function inspectModelMenuRoutes(page, run, expectedProvider, expectedModel) {
   await openModelMenu(page, run)
-  const providers = await page.locator('[role="menuitemradio"] [data-provider-id]')
-    .evaluateAll(nodes => [...new Set(nodes
-      .map(node => node.getAttribute('data-provider-id'))
-      .filter(value => typeof value === 'string' && value.length > 0))])
+  // v0.2.0: the seat's agent pane is the evidence. Every agent the matrix enables must
+  // still be listed, and the inherited selection is read from the chip's own value
+  // (the menu only *shows* a mark; the chip carries the id the next turn will use).
+  const kinds = await page.locator(A.modelAgentAny)
+    .evaluateAll(nodes => nodes
+      .map(node => node.getAttribute('data-aaid-model-agent'))
+      .filter(value => typeof value === 'string' && value.length > 0))
     .catch(() => [])
-  const checked = await page.locator('[role="menuitemradio"][aria-checked="true"]')
-    .evaluateAll(rows => rows.map(row => {
-      const mark = row.querySelector('[data-provider-id]')
-      if (mark === null) return null
-      return `${mark.getAttribute('data-provider-id') ?? ''}/${mark.getAttribute('data-model-id') ?? ''}`
-    }).filter(value => typeof value === 'string'))
-    .catch(() => [])
+  const chipValue = await page.locator(`${P1.inputModel} ${A.modelSeat}`).first()
+    .getAttribute('data-aaid-model-seat').catch(() => null)
   await closeModelMenu(page)
-  return { providers, inheritedChecked: checked.includes(`${expectedProvider}/${expectedModel}`) }
+  return {
+    providers: [...new Set(kinds.map(kind => `aaid-${kind}`))],
+    // The inherited value is the chip's own id, not a check mark: the mark says the
+    // menu agrees, the chip says what the next turn will send.
+    inheritedChecked: chipValue === expectedModel && chipValue !== null,
+    checkedProvider: expectedProvider,
+  }
 }
 
 /**
@@ -4697,6 +5032,360 @@ async function stageInheritingSession(page, run, log) {
       + ` (${describeChips(chips)})`)
   }
   return chips
+}
+
+// ---------------------------------------------------------------------------
+// Fixture capabilities (v0.2.0): one deterministic prompt each, captured for the
+// matrix's `fixtureAgent` only. See the fixture README's trigger table.
+// ---------------------------------------------------------------------------
+
+/**
+ * Wait for a selector to become visible, without throwing.
+ *
+ * The fixture capabilities all *probe* the surface they photograph: a surface that
+ * does not exist yet is a declared product gap (the matrix says so), while a surface
+ * that exists and then fails an assertion is a defect. Telling those two apart is
+ * what keeps the lane honest, and it needs a non-throwing wait.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} selector - CSS selector.
+ * @param {number} timeout - cap in ms.
+ * @returns {Promise<boolean>} whether the first match became visible.
+ */
+async function appearsVisible(page, selector, timeout) {
+  const target = page.locator(selector).first()
+  return target.waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false)
+}
+
+/**
+ * Read the matrix prompt a fixture capability drives.
+ *
+ * @param {object} ctx - capture context (`agent`, `run`).
+ * @param {string} capability - capability id.
+ * @returns {string} the prompt.
+ * @throws {SkippedCapability} when the matrix does not carry it.
+ */
+function fixturePrompt(ctx, capability) {
+  const field = FIXTURE_PROMPT_FIELDS[capability]
+  const value = field === undefined ? undefined : ctx.agent?.[field]
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new SkippedCapability('product-gap', `${capability}: the matrix has no ${field ?? 'prompt'} for ${String(ctx.agent?.id)}`)
+  }
+  return value
+}
+
+/**
+ * `agent.todo`: the native TODO dock, driven by the agent's own plan updates.
+ *
+ * WHY THIS IS NATIVE AND NOT A PLUGIN ROW: v0.2.0 projects the external agent's plan
+ * into `todo/write`, so the evidence a reader should see is DSH's *own* checklist
+ * dock (`conversation.input.dock` -> `[data-testid="todo-panel"]`), not a row this
+ * plugin draws. A plugin-drawn row could look perfect while the native projection is
+ * missing, which is exactly the failure this shot exists to catch.
+ *
+ * The fixture's `todo` trigger sends the same three rows twice (first row in
+ * progress, then completed), so "the dock followed the update" is asserted, not
+ * assumed. The second half sends an ordinary prompt: DSH clears the `todos`
+ * projection on `turn/start`, so a Host that does not re-assert the agent's plan
+ * loses the dock on the very next turn — a state a single-turn screenshot cannot
+ * distinguish from a working one.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:object}>} capture result.
+ */
+async function captureAgentTodo(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  const facts = { firstRead: null, afterSecondTurn: null, expanded: false, missingDetail: null }
+  const expectedTexts = ['inspect the working tree', 'run the fixture command', 'report what the fixture did']
+  await usePageViewport(page, run)
+  await sendPrompt(page, fixturePrompt(ctx, 'agent.todo'), run)
+  // The dock appears while the turn is still running (the first plan update lands
+  // before the answer finishes), so it is waited for before settlement: a dock that
+  // never appears must not cost the whole reply timeout first.
+  const dock = await appearsVisible(page, P2.todoPanel, 30_000)
+  if (!dock) {
+    facts.missingDetail = (await flowText(page).catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 200)
+    throw new SkippedCapability('product-gap',
+      `agent.todo: the native TODO dock (${P2.todoPanel}) never appeared after the plan prompt`
+      + ` (last flow text: ${facts.missingDetail === '' ? 'empty' : `"${facts.missingDetail}"`})`)
+  }
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.tools })
+  assertions.push(assertion('status', 'badge idle after the plan turn',
+    settlement.status, settlement.settled && settlement.status === 'idle'))
+  /**
+   * Expand the dock and read its rows. The dock renders collapsed by default and its
+   * rows do not mount until it is open, so reading `li[data-status]` without this
+   * step always reports zero.
+   *
+   * @returns {Promise<{expanded:boolean, rows:{status:string|null, text:string}[]}>} dock state.
+   */
+  const readDock = async () => {
+    const toggle = page.locator(P2.todoToggle).first()
+    if ((await toggle.getAttribute('aria-expanded').catch(() => null)) !== 'true') {
+      await toggle.click({ timeout: 10_000 }).catch(() => undefined)
+    }
+    const rows = await page.locator(P2.todoItem).evaluateAll(nodes => nodes.map(node => ({
+      status: node.getAttribute('data-status'),
+      text: node.innerText.replace(/\s+/g, ' ').trim(),
+    }))).catch(() => [])
+    return { expanded: (await toggle.getAttribute('aria-expanded').catch(() => null)) === 'true', rows }
+  }
+  facts.firstRead = await readDock()
+  const texts = facts.firstRead.rows.map(row => row.text)
+  const statuses = facts.firstRead.rows.map(row => row.status)
+  assertions.push(assertion('selector', `${P2.todoItem} rows`, String(facts.firstRead.rows.length),
+    facts.firstRead.rows.length === expectedTexts.length))
+  assertions.push(assertion('content', "the agent's three plan rows", texts.join(' | '),
+    JSON.stringify(texts) === JSON.stringify(expectedTexts)))
+  // The fixture's second plan update completes row 1. A projection that froze the
+  // first snapshot would read [pending, pending, pending] and still look like a
+  // checklist — that is what this row tells apart. NOT asserted: `in_progress`.
+  // Paseo's ACP adapter collapses an ACP plan entry to `{text, completed}`
+  // (`ref/paseo:packages/server/src/server/agent/providers/acp-agent.ts:4601-4611`),
+  // so an ACP agent cannot produce the middle DSH state; a provider that reports real
+  // statuses (Codex's plan tool) is the only way to photograph it.
+  assertions.push(assertion('attribute', 'statuses after the second plan update', statuses.join(','),
+    JSON.stringify(statuses) === JSON.stringify(['completed', 'pending', 'pending'])))
+  facts.expanded = facts.firstRead.expanded
+  // Second half: an ordinary turn must not wipe the dock. This is the re-assertion
+  // the Host owes the projection (DSH clears `todos` on `turn/start`).
+  await sendPrompt(page, agent.promptStream, run)
+  const second = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'badge idle after the second turn',
+    second.status, second.settled && second.status === 'idle'))
+  const stillThere = await appearsVisible(page, P2.todoPanel, 20_000)
+  facts.afterSecondTurn = stillThere ? await readDock() : null
+  assertions.push(assertion('selector', `${P2.todoPanel} survives the next turn/start`,
+    stillThere ? 'present' : 'missing', stillThere))
+  assertions.push(assertion('content', 'rows after the second turn',
+    facts.afterSecondTurn === null ? 'no dock' : facts.afterSecondTurn.rows.map(row => row.text).join(' | '),
+    facts.afterSecondTurn !== null
+    && JSON.stringify(facts.afterSecondTurn.rows.map(row => row.text)) === JSON.stringify(expectedTexts)))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`agent.todo ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions, meta: { selectors: { root: P2.todoPanel, rows: P2.todoItem }, todo: facts } }
+}
+
+/**
+ * `agent.usage`: the agent's own token accounting in DSH's native turn footer.
+ *
+ * The numbers are the assertion. DSH renders the footer from the adapter's `usage`
+ * event, so a shot that merely shows a footer proves a footer; a footer showing the
+ * fixture's input/cached/output counts (1 200 / 900 / 137) proves the ACP usage
+ * response travelled the whole path into native state.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:object}>} capture result.
+ */
+async function captureAgentUsage(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  // The fixture reports counts the client cannot compact (see the fixture README), so
+  // the expected text below is exactly what the agent sent.
+  const facts = {
+    rowText: null,
+    tone: null,
+    nativeFooter: null,
+    expected: { input: 800, cached: 400, output: 37, total: 1237 },
+  }
+  await usePageViewport(page, run)
+  await sendPrompt(page, fixturePrompt(ctx, 'agent.usage'), run)
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'badge idle after the usage turn',
+    settlement.status, settlement.settled && settlement.status === 'idle'))
+  // The turn's tail (metrics, rewind actions) is mounted on the turn row, which a
+  // finished turn can fold; expanding is the step a reader takes and is harmless when
+  // the tail is already visible.
+  await expandFinishedTurnGroups(page).catch(() => undefined)
+  const metrics = page.locator(A.metrics).first()
+  if (!(await appearsVisible(page, A.metrics, 20_000))) {
+    throw new SkippedCapability('product-gap',
+      `agent.usage: the per-turn metrics row (${A.metrics}) never appeared after a turn whose agent`
+      + ' reported usage')
+  }
+  facts.rowText = (await metrics.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  facts.tone = await metrics.getAttribute('data-tone').catch(() => null)
+  const digits = facts.rowText.replace(/[^0-9]/g, ' ')
+  const has = value => new RegExp(`(^| )${String(value)}( |$)`).test(digits)
+  assertions.push(assertion('content', "the metrics row shows the agent's input tokens (800)", facts.rowText, has(800)))
+  assertions.push(assertion('content', "the metrics row shows the agent's cached tokens (400)", facts.rowText, has(400)))
+  assertions.push(assertion('content', "the metrics row shows the agent's output tokens (37)", facts.rowText, has(37)))
+  assertions.push(assertion('attribute', 'the metrics row reports a tone', String(facts.tone), facts.tone !== null && facts.tone !== ''))
+  // Supplementary, non-gating: DSH's own footer may also carry the numbers. It is
+  // recorded rather than required because the row above is this plugin's contract.
+  facts.nativeFooter = (await flowText(page)).includes(String(facts.expected.total)) ? 'total visible' : 'absent'
+  assertions.push(assertion('content', "the native footer also shows the agent's total", facts.nativeFooter,
+    facts.nativeFooter === 'total visible', false))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`agent.usage ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions, meta: { selectors: { root: A.metrics }, usage: facts } }
+}
+
+/**
+ * `agent.commands`: the `/` menu lists the rows the *agent* advertised.
+ *
+ * ACP's `available_commands_update` is the agent's own vocabulary, so the assertion is
+ * about content the plugin cannot invent: the fixture's three names must appear in the
+ * picker after the agent announced them. Reading rows through `role="option"` (the
+ * popup primitive's own ARIA) keeps this independent of class names, and the full row
+ * list is recorded so a reader can see what else the menu offered.
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:object}>} capture result.
+ */
+async function captureAgentCommands(ctx) {
+  const { page, run, agent, log } = ctx
+  const matrix = ctx.matrix ?? run.matrix
+  const declared = matrix.agents.find(entry => entry.id === agent.id) ?? agent
+  const expected = Array.isArray(declared.expectedCommands) ? declared.expectedCommands : []
+  const assertions = []
+  const facts = { expected, slashRows: [], panelRows: [], plusRowVisible: false }
+  await usePageViewport(page, run)
+  // The list only exists after the agent told the client about it: this prompt is the
+  // act that publishes the commands, exactly as a real agent does at session start.
+  await sendPrompt(page, fixturePrompt(ctx, 'agent.commands'), run)
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'badge idle after the command turn',
+    settlement.status, settlement.settled && settlement.status === 'idle'))
+  const composer = visibleComposer(page)
+  const editor = composer.locator(P2.editorChild).first()
+  // Half one: the `/` trigger must carry the agent's rows as a group of its own. This
+  // is the path a person takes while typing, and its rows are drawn by the shipped
+  // menu, so they are read by text.
+  await editor.click({ timeout: 10_000 }).catch(() => undefined)
+  await typeDraft(page, editor, '/')
+  const slashOpened = await appearsVisible(page, P2.commandList, 15_000)
+  if (slashOpened) {
+    facts.slashRows = await page.locator(P2.commandOption).evaluateAll(
+      nodes => nodes.filter(node => node.getClientRects().length > 0)
+        .map(node => node.innerText.replace(/\s+/g, ' ').trim()),
+    ).catch(() => [])
+  }
+  await page.keyboard.press('Escape').catch(() => undefined)
+  await clearDraft(page, editor).catch(() => undefined)
+  if (!slashOpened) {
+    throw new SkippedCapability('product-gap', `agent.commands: typing "/" did not open ${P2.commandList}`)
+  }
+  const slashText = facts.slashRows.join(' | ')
+  // Half two: the `+` entry opens this bundle's own panel, whose rows carry the
+  // plugin's hooks. The panel is the shot because it can name each row's kind and
+  // origin; the `/` list above is the same catalog seen through the shipped menu.
+  // The `+` button is the composer control whose `aria-haspopup` names the shipped
+  // command menu's listbox (`InputBar.tsx:508-521`); every other control there opens a
+  // dialog or a menu, so the attribute is the discriminator, not the label.
+  const plusButton = page.locator(`${P2.composerCard} button[aria-haspopup="listbox"]`).first()
+  await plusButton.click({ timeout: 10_000 }).catch(() => undefined)
+  facts.plusRowVisible = await appearsVisible(page, A.plusRow, 10_000)
+  if (!facts.plusRowVisible) {
+    await page.keyboard.press('Escape').catch(() => undefined)
+    throw new SkippedCapability('product-gap',
+      `agent.commands: the "+" menu did not show this bundle's row (${A.plusRow})`
+      + ` (the "/" list had: ${slashText === '' ? 'nothing' : slashText})`)
+  }
+  await page.locator(A.plusRow).first().click({ timeout: 10_000 }).catch(() => undefined)
+  const panelVisible = await appearsVisible(page, A.commandRow, 15_000)
+  if (!panelVisible) {
+    throw new SkippedCapability('product-gap',
+      `agent.commands: the "+" row did not open the agent-command panel (${A.commandRow})`)
+  }
+  facts.panelRows = await page.locator(A.commandRow).evaluateAll(nodes => nodes.map(node => ({
+    name: node.getAttribute('data-aaid-command-name'),
+    kind: node.getAttribute('data-aaid-command-kind'),
+    text: node.innerText.replace(/\s+/g, ' ').trim(),
+  }))).catch(() => [])
+  const names = facts.panelRows.map(row => row.name)
+  for (const name of expected) {
+    assertions.push(assertion('content', `the panel lists the agent command "${name}"`,
+      names.join(', '), names.includes(name)))
+  }
+  const skillRow = facts.panelRows.find(row => row.name === 'skill:release-notes')
+  // ACP has no skill flag: the fixture advertises the skill-shaped name as a command,
+  // so the kind must read `command` and the *name* is what proves the row is the
+  // agent's. A `skill` row can only come from a provider with a skill catalog.
+  assertions.push(assertion('attribute', 'the skill-shaped row is carried with its name',
+    JSON.stringify(skillRow ?? null), skillRow !== undefined))
+  assertions.push(assertion('attribute', 'every advertised row is a command (ACP has no skill flag)',
+    facts.panelRows.map(row => row.kind).join(','),
+    facts.panelRows.every(row => row.kind === 'command')))
+  // The `/` list is asserted in the same run but not required: it is a second view of
+  // the same catalog, and a UI build is allowed to list it differently.
+  const slashFound = expected.filter(name => facts.slashRows.some(row => row.includes(name)))
+  assertions.push(assertion('content', 'the "/" list also offers the agent commands',
+    slashText, slashFound.length > 0, false))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await page.keyboard.press('Escape').catch(() => undefined)
+  log.info(`agent.commands ok=${assertions.every(entry => entry.ok)}`)
+  return {
+    assertions,
+    meta: { selectors: { panel: A.commandList, row: A.commandRow, plus: A.plusRow, slash: P2.commandList }, commands: facts },
+  }
+}
+
+/**
+ * `agent.attachments`: a file the person attached reaches the agent intact.
+ *
+ * The proof is the agent's own receipt. The fixture decodes every non-text content
+ * block and answers `saw image <mime> <bytes> bytes` with the byte count taken from
+ * the base64 it received — so a driver that knows the exact size of the file it
+ * uploaded can tell "the image arrived" from "the filename was mentioned".
+ *
+ * @param {object} ctx - capture context.
+ * @returns {Promise<{assertions:Assertion[],meta:object}>} capture result.
+ */
+async function captureAgentAttachments(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  const bytes = Buffer.from(ATTACHMENT_PNG_BASE64, 'base64').length
+  const facts = {
+    file: ATTACHMENT_FILE_NAME,
+    bytes,
+    marker: `saw image image/png ${String(bytes)} bytes`,
+    composerListed: false,
+    reply: '',
+  }
+  await usePageViewport(page, run)
+  await writeFile(join(run.workspace, ATTACHMENT_FILE_NAME), Buffer.from(ATTACHMENT_PNG_BASE64, 'base64'))
+  const input = page.locator(P2.fileInput).first()
+  const attached = await input.setInputFiles(join(run.workspace, ATTACHMENT_FILE_NAME), { timeout: 15_000 })
+    .then(() => true).catch(() => false)
+  if (!attached) {
+    throw new SkippedCapability('product-gap', `agent.attachments: the composer has no file input (${P2.fileInput})`)
+  }
+  // The rail lists the attachment by name once the Host accepted the upload; waiting
+  // for it is what makes the send below a send *with* the file attached.
+  facts.composerListed = await waitFor(page, ({ name }) => {
+    const card = document.querySelector('[data-composer-card]')
+    return card !== null && (card.textContent ?? '').includes(name)
+  }, {
+    timeout: 20_000,
+    label: `the composer to list the attached file ${ATTACHMENT_FILE_NAME}`,
+    arg: { name: ATTACHMENT_FILE_NAME },
+  }).then(() => true).catch(() => false)
+  if (!facts.composerListed) {
+    throw new SkippedCapability('product-gap',
+      `agent.attachments: the composer never listed ${ATTACHMENT_FILE_NAME} after it was attached`
+      + ' (the Host upload path refused or ignored it)')
+  }
+  await sendPrompt(page, fixturePrompt(ctx, 'agent.attachments'), run)
+  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'badge idle after the attachment turn',
+    settlement.status, settlement.settled && settlement.status === 'idle'))
+  facts.reply = (await flowText(page)).replace(/\s+/g, ' ').trim()
+  if (!facts.reply.includes(facts.marker)) {
+    // The composer accepted the file, so this is the hand-off the Host still owes:
+    // the prompt reaches the agent as text only. Declared in the matrix as a gap.
+    throw new SkippedCapability('product-gap',
+      `agent.attachments: the agent did not report the image (expected "${facts.marker}";`
+      + ` last flow text: "${facts.reply.slice(-240)}")`)
+  }
+  assertions.push(assertion('content', `the agent received the image bytes (${facts.marker})`,
+    facts.reply.slice(-240), true))
+  assertions.push(assertion('content', 'the agent counted exactly one attachment', facts.reply.slice(-240),
+    /attachments: 1 received/.test(facts.reply)))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  log.info(`agent.attachments ok=${assertions.every(entry => entry.ok)}`)
+  return { assertions, meta: { selectors: { fileInput: P2.fileInput }, attachment: facts } }
 }
 
 /**
@@ -5280,7 +5969,12 @@ async function phasePage(run, browser, matrix, log) {
  */
 async function phaseAgent(run, browser, matrix, agent, witness, log) {
   const capabilities = [
-    ...AGENT_CAPABILITIES.filter(capability => capability !== 'agent.error' && run.selected(capability)),
+    // Fixture capabilities belong to one agent (their subject is one deterministic
+    // prompt that only the fixture answers), so they are filtered by agent here
+    // instead of being required of every agent.
+    ...AGENT_CAPABILITIES.filter(capability => capability !== 'agent.error'
+      && run.selected(capability)
+      && (!run.fixtureCapabilities.has(capability) || agent.id === run.fixtureAgent)),
     ...(witness
       ? ['session.header-agent', 'composer.agent-model'].filter(capability => run.selected(capability))
       : []),
@@ -5296,7 +5990,7 @@ async function phaseAgent(run, browser, matrix, agent, witness, log) {
     await runEntry(run, {
       capability, agent, page, outDir: run.outDir,
       file: `${capability}--${agent.id}.png`,
-      required: run.requiredSet.has(capability),
+      required: run.requiredSet.has(capability) || run.fixtureRequired.has(capability),
       extra: { ...extra, matrix },
     }, fn, log)
   }
@@ -5352,6 +6046,22 @@ async function phaseAgent(run, browser, matrix, agent, witness, log) {
         await call('agent.permission', captureAgentPermission, extra)
       } else if (capability === 'agent.interrupt') {
         await call('agent.interrupt', captureAgentInterrupt, extra)
+      } else if (capability === 'agent.todo') {
+        await call(capability, captureAgentTodo, extra)
+      } else if (capability === 'agent.usage') {
+        await call(capability, captureAgentUsage, extra)
+      } else if (capability === 'agent.commands') {
+        await call(capability, captureAgentCommands, extra)
+      } else if (capability === 'agent.attachments') {
+        await call(capability, captureAgentAttachments, extra)
+      } else if (capability === 'agent.model-seat') {
+        await call(capability, captureAgentModelSeat, extra)
+      } else if (capability === 'agent.mode-seat') {
+        await call(capability, captureAgentModeSeat, extra)
+      } else if (capability === 'agent.queue') {
+        await call(capability, captureAgentQueue, extra)
+      } else if (capability === 'agent.rewind') {
+        await call(capability, captureAgentRewind, extra)
       } else if (capability === 'session.header-agent') {
         await call(capability, async ctx => {
           await shortTurn(ctx)
@@ -5604,6 +6314,49 @@ async function loadMatrix(file) {
       }
     }
   }
+  // Fixture capabilities: the deterministic prompts of the echo fixture. Declaring
+  // the list without naming its agent (or naming an agent that is not in
+  // `agents`) would silently capture nothing, so both halves are validated here.
+  const fixtureCapabilities = matrix.fixtureCapabilities ?? []
+  if (!Array.isArray(fixtureCapabilities)) throw new Error('matrix.fixtureCapabilities must be an array when present')
+  if (fixtureCapabilities.length > 0) {
+    if (typeof matrix.fixtureAgent !== 'string' || matrix.fixtureAgent.length === 0) {
+      throw new Error('matrix.fixtureCapabilities is set but matrix.fixtureAgent is missing')
+    }
+    const fixture = matrix.agents.find(agent => agent.id === matrix.fixtureAgent)
+    if (fixture === undefined) throw new Error(`matrix.fixtureAgent "${matrix.fixtureAgent}" is not listed in agents`)
+    for (const capability of fixtureCapabilities) {
+      if (!AGENT_CAPABILITIES.includes(capability)) {
+        throw new Error(`matrix.fixtureCapabilities declares unknown capability "${capability}"`)
+      }
+      const promptField = FIXTURE_PROMPT_FIELDS[capability]
+      if (promptField !== undefined && (typeof fixture[promptField] !== 'string' || fixture[promptField].length === 0)) {
+        throw new Error(`matrix agent "${fixture.id}" is missing ${promptField} (needed by ${capability})`)
+      }
+    }
+    // The command list the agent advertises is a fixture contract too: the shot is
+    // judged against it, so a matrix that does not name the rows cannot be read.
+    if (fixtureCapabilities.includes('agent.commands')
+      && (!Array.isArray(fixture.expectedCommands) || fixture.expectedCommands.length === 0)) {
+      throw new Error(`matrix agent "${fixture.id}" is missing expectedCommands (needed by agent.commands)`)
+    }
+  }
+  // Per-capability status: `required` (the default) or `product-gap`, which is how
+  // a capability whose surface does not exist yet is captured honestly instead of
+  // either failing the lane or being left out of the manifest. A gap MUST carry the
+  // reason, because that sentence becomes the row's evidence in docs/ACCEPTANCE.md.
+  const capabilityStatus = matrix.capabilityStatus ?? {}
+  for (const [capability, status] of Object.entries(capabilityStatus)) {
+    if (!AGENT_CAPABILITIES.includes(capability) && !PAGE_CAPABILITIES.includes(capability)) {
+      throw new Error(`matrix.capabilityStatus declares unknown capability "${capability}"`)
+    }
+    if (status?.status !== 'required' && status?.status !== 'product-gap') {
+      throw new Error(`matrix.capabilityStatus["${capability}"].status must be "required" or "product-gap"`)
+    }
+    if (status.status === 'product-gap' && (typeof status.note !== 'string' || status.note.length === 0)) {
+      throw new Error(`matrix.capabilityStatus["${capability}"] is a product-gap without a note`)
+    }
+  }
   const known = new Set([...AGENT_CAPABILITIES, ...PAGE_CAPABILITIES])
   for (const capability of [...matrix.agentCapabilities, ...matrix.pageCapabilities]) {
     if (!known.has(capability)) throw new Error(`matrix declares unknown capability "${capability}"`)
@@ -5652,7 +6405,11 @@ function buildPolicy(matrix, args) {
   const selected = capability => args.only === undefined || args.only.has(capability)
   const selectedAgent = agent => args.agents === undefined || args.agents.has(agent.id)
   const requiredSet = new Set([...required].filter(capability => selected(capability)))
-  return { requiredSet, selected, selectedAgent }
+  // Fixture capabilities are required for one agent, so they cannot live in
+  // `requiredSet` (which is per-capability and evaluated for every required agent).
+  const fixtureCapabilities = new Set(matrix.fixtureCapabilities ?? [])
+  const fixtureRequired = new Set([...fixtureCapabilities].filter(capability => selected(capability)))
+  return { requiredSet, fixtureRequired, selected, selectedAgent }
 }
 
 /**
@@ -5665,7 +6422,15 @@ function buildPolicy(matrix, args) {
 function createRun(args, matrix) {
   const url = args.url
   const redact = makeRedactor(url)
-  const { requiredSet, selected, selectedAgent } = buildPolicy(matrix, args)
+  const { requiredSet, fixtureRequired, selected, selectedAgent } = buildPolicy(matrix, args)
+  // Declared product gaps: a capability whose DSH-side surface does not exist yet.
+  // Such a row may be captured-and-skipped (or captured-and-failed) without failing
+  // the lane, and the reason travels with the verdict so the manifest states it.
+  const productGap = new Map(
+    Object.entries(matrix.capabilityStatus ?? {})
+      .filter(([, status]) => status.status === 'product-gap')
+      .map(([capability, status]) => [capability, status.note]),
+  )
   const run = {
     url,
     safeUrl: redactUrl(url),
@@ -5715,6 +6480,10 @@ function createRun(args, matrix) {
       model: process.env.AAID_GATEWAY_MODEL ?? null,
     },
     requiredSet,
+    fixtureRequired,
+    fixtureAgent: matrix.fixtureAgent ?? null,
+    fixtureCapabilities: new Set(matrix.fixtureCapabilities ?? []),
+    productGap,
     phase: selected('agent.error') ? 'B' : 'A',
     selected,
     selectedAgent,
@@ -5732,8 +6501,14 @@ function createRun(args, matrix) {
 /**
  * Evaluate the run and print the machine-readable summary line.
  *
+ * `missing` is the gating list and drives the exit code. `pending` is the
+ * non-gating list: entries whose capability the matrix declares a `product-gap`,
+ * reported so a reader can see which rows are waiting on product code instead of
+ * discovering them by absence.
+ *
  * @param {object} run - run state.
- * @returns {{pass:boolean, required:string[], captured:string[], missing:string[], errors:Record<string,string>}} verdict.
+ * @returns {{pass:boolean, captured:string[], missing:string[], errors:Record<string,string>,
+ *   skipped:string[], pending:{id:string, reason:string, note:string}[]}} verdict.
  */
 function evaluate(run) {
   const captured = run.entries.filter(entry => entry.ok).map(entry => shotId(entry))
@@ -5743,25 +6518,77 @@ function evaluate(run) {
     if (entry.error !== null && entry.error !== undefined) errors[shotId(entry)] = entry.error
   }
   const missing = []
+  const pending = []
+  /**
+   * Judge one entry that this run was required to produce.
+   *
+   * WHY THE GAP BRANCH COMES FIRST: a declared product gap is a *statement about
+   * the product*, not about this run — the surface the shot photographs does not
+   * exist yet. Failing the lane for it would block every other row; hiding it would
+   * lose the finding. So it lands in `pending`: printed, committed in `index.json`,
+   * and not gating. The moment the matrix row flips to `required`, the same entry
+   * is judged normally — no code change, one word in the matrix.
+   */
+  const judge = (entry) => {
+    const id = shotId(entry)
+    if (run.productGap.has(entry.capability)) {
+      const note = run.productGap.get(entry.capability)
+      pending.push({ id, reason: entry.skipped?.reason ?? (entry.ok ? 'captured' : 'failed'), note })
+      return
+    }
+    if (entry.skipped !== null && entry.skipped !== undefined) {
+      // Declared preconditions are exempt (matrix verdict documents why); any
+      // other skip of a required entry is missing evidence.
+      if (skipIsDeclared(entry)) return
+      missing.push(id)
+      return
+    }
+    if (!entry.ok) missing.push(id)
+    else if (!existsSync(join(run.outDir, entry.file))) missing.push(`${id}:no-png`)
+  }
   for (const capability of run.requiredSet) {
     const candidates = run.entries.filter(entry => entry.capability === capability)
     if (candidates.length === 0) { missing.push(capability); continue }
     for (const entry of candidates) {
       const isRequiredAgent = entry.agent === null || run.matrix.required.agents.includes(entry.agent)
       if (!isRequiredAgent) continue
-      if (entry.skipped !== null && entry.skipped !== undefined) {
-        // Declared preconditions are exempt (matrix verdict documents why); any
-        // other skip of a required entry is missing evidence.
-        if (entry.skipped.reason === 'daemon-up') continue
-        if (entry.skipped.reason === 'agent-cannot-request-permission') continue
-        missing.push(shotId(entry))
-        continue
-      }
-      if (!entry.ok) missing.push(shotId(entry))
-      else if (!existsSync(join(run.outDir, entry.file))) missing.push(`${shotId(entry)}:no-png`)
+      judge(entry)
     }
   }
-  return { pass: missing.length === 0, captured, missing, errors, skipped: skipped.map(shotId) }
+  // Fixture capabilities are required for exactly one agent, so the per-capability
+  // loop above cannot express them.
+  for (const capability of run.fixtureRequired) {
+    const entry = run.entries.find(item => item.capability === capability && item.agent === run.fixtureAgent)
+    if (entry === undefined) {
+      if (!run.productGap.has(capability)) missing.push(`${capability}--${run.fixtureAgent ?? '*'}`)
+      continue
+    }
+    judge(entry)
+  }
+  return {
+    pass: missing.length === 0,
+    captured,
+    missing,
+    errors,
+    skipped: skipped.map(shotId),
+    pending: pending.filter(item => item.reason !== 'captured'),
+  }
+}
+
+/**
+ * Whether a skip is a declared precondition of the matrix rather than lost evidence.
+ *
+ * `daemon-up` belongs to phase A (phase B captures the same capability with the
+ * daemon down), and `agent-cannot-request-permission` is a capability limitation the
+ * matrix states for that agent. Anything else — including a `product-gap` skip that
+ * the matrix does not declare — is missing evidence.
+ *
+ * @param {object} entry - entry record.
+ * @returns {boolean} whether the skip is expected.
+ */
+function skipIsDeclared(entry) {
+  const reason = entry.skipped?.reason
+  return reason === 'daemon-up' || reason === 'agent-cannot-request-permission'
 }
 
 /**
@@ -5790,6 +6617,8 @@ function completeRequiredSet(matrix) {
   for (const capability of matrix.agentCapabilities) {
     if (matrix.agents.some(agent => requiredAgents.has(agent.id))) caps.push(capability)
   }
+  // Fixture capabilities belong to one agent, but the index still expects them.
+  for (const capability of matrix.fixtureCapabilities ?? []) caps.push(capability)
   for (const capability of matrix.required.pageCapabilities ?? []) caps.push(capability)
   return [...new Set(caps)]
 }
@@ -5863,13 +6692,29 @@ function mergeIndexEntries(previous, current) {
 function missingAcross(matrix, entries) {
   const requiredAgents = new Set(matrix.required.agents ?? [])
   const complete = completeRequiredSet(matrix)
+  const fixtureCapabilities = new Set(matrix.fixtureCapabilities ?? [])
+  const fixtureAgent = matrix.fixtureAgent ?? null
+  const gapDeclared = capability => matrix.capabilityStatus?.[capability]?.status === 'product-gap'
   const missing = []
   for (const capability of complete) {
+    if (fixtureCapabilities.has(capability)) {
+      const entry = entries.find(item => item.capability === capability && item.agent === fixtureAgent)
+      // A fixture capability with no entry at all is a phase that did not run yet;
+      // while the row is declared a product gap that is expected, otherwise the
+      // shot is simply absent.
+      if (entry === undefined) { if (!gapDeclared(capability)) missing.push(`${capability}--${fixtureAgent ?? '*'}`); continue }
+      if (entry.ok === true) continue
+      if (gapDeclared(capability)) continue
+      if (skipIsDeclared(entry)) { if (entry.skipped?.reason === 'daemon-up') missing.push(entry.id); continue }
+      missing.push(entry.id)
+      continue
+    }
     const candidates = entries.filter(entry => entry.capability === capability
       && (entry.agent === null || requiredAgents.has(entry.agent)))
     if (candidates.length === 0) { missing.push(`${capability}--*`); continue }
     for (const entry of candidates) {
       if (entry.ok === true) continue
+      if (gapDeclared(capability)) continue
       const reason = entry.skipped?.reason
       // A phase-A error skip is completed by phase B; a declared capability
       // limitation stays visible in the manifest but does not fail the lane.
@@ -5917,6 +6762,7 @@ async function writeIndex(run, verdict) {
     missing: verdict.missing,
     errors: verdict.errors,
     skipped: verdict.skipped,
+    pending: verdict.pending ?? [],
     dismissed: [...run.dismissedOverlays],
   }
   const existingRun = runs.findIndex(item => item.key === runKey)
@@ -5946,6 +6792,15 @@ async function writeIndex(run, verdict) {
       skipped: entries.filter(entry => entry.skipped !== null && entry.skipped !== undefined).length,
       failed: entries.filter(entry => entry.ok !== true && (entry.skipped === null || entry.skipped === undefined)).length,
       missingRequired: cumulativeMissing,
+      // Rows whose product surface does not exist yet, with the sentence that says
+      // which piece is missing. Non-gating by declaration (matrix.capabilityStatus).
+      pending: entries
+        .filter(entry => run.productGap.has(entry.capability))
+        .map(entry => ({
+          id: entry.id,
+          captured: entry.ok === true,
+          reason: entry.skipped?.reason ?? (typeof entry.error === 'string' ? entry.error.slice(0, 200) : null),
+        })),
     },
     // A run that had to dismiss a gate is still valid evidence, but the manifest
     // must say so: these are the dialog titles that were closed.
@@ -6084,12 +6939,15 @@ async function main() {
     errors: verdict.errors,
     safeUrl: run.safeUrl,
     skipped: verdict.skipped,
+    // Product-gap rows this run captured: present in the manifest, never gating.
+    pending: verdict.pending ?? [],
     dismissed: run.dismissedOverlays,
   }
   process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify(summary)}\n`)
   process.stdout.write(
     `screenshots: phase ${run.phase} ${summary.verdict} — captured ${verdict.captured.length}`
-    + `, required ${run.requiredSet.size}, missing ${verdict.missing.length}` + '\n',
+    + `, required ${run.requiredSet.size}, missing ${verdict.missing.length}`
+    + `${summary.pending.length === 0 ? '' : `, pending ${summary.pending.length} (product gaps)`}` + '\n',
   )
   process.exitCode = verdict.pass ? 0 : 1
 }

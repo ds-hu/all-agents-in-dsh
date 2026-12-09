@@ -32,10 +32,13 @@ import type { Config } from './config.js'
 import { AaidLlmAdapter } from './adapter.js'
 import { AgentCatalog } from './catalog.js'
 import { AgentControlPlane } from './control.js'
+import { ApprovalBridge } from './approvals.js'
 import { AaidToolExecutor, type AaidToolEnvironment } from './executor.js'
 import { DiagnosticLog } from './log.js'
-import { UserQuestionPermissionGate } from './permissions.js'
+import { mountModelGuard, type ModelPort } from './model-guard.js'
 import { PaseoLink, type PaseoConnectionState } from './paseo/link.js'
+import { PromptCapture, type CaptureAttachmentSource } from './prompt-capture.js'
+import { SessionStructures } from './session-structures.js'
 import { SessionSink } from './sink.js'
 import { readState } from './state.js'
 import { TurnRegistry, type TurnSettings } from './turns.js'
@@ -102,6 +105,14 @@ export default class AaidHost extends Service {
   private readonly refreshedAt = new Map<string, number>()
   private routes: Array<() => void> = []
   private started = false
+  /** Native Session structures (checklist, sub-agent catalog) the turn bridge writes. */
+  private readonly structures: SessionStructures
+  /** Prompt attachments: raw references read before projection, resolved before the send. */
+  private readonly capture: PromptCapture
+  /** Human-in-the-loop bridge: the gate the turns ask and the port the browser answers. */
+  private readonly approvals: ApprovalBridge
+  /** Disposer for the `/model` fence, once `[Service.init]` mounted it. */
+  private guard: (() => void) | undefined
 
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'aaid')
@@ -111,18 +122,46 @@ export default class AaidHost extends Service {
       passwordEnv: this.config.daemonPasswordEnv,
     }), this.log)
     this.catalog = new AgentCatalog(this.link, this.log, () => this.config.enabledAgents.get())
+    this.structures = new SessionStructures({
+      log: this.log,
+      resolveAgent: sessionId => this.agentOf(sessionId),
+    })
+    // Read the attachment service lazily: a headless profile mounts none, and this
+    // row is constructed before the web composition finishes providing services.
+    this.capture = new PromptCapture({
+      attachments: () => this.ctx.get('attachments') as CaptureAttachmentSource | undefined,
+      link: this.link,
+      log: this.log,
+    })
+    this.approvals = new ApprovalBridge({
+      log: this.log,
+      setPending: (sessionId, pending) => { this.control.setPending(sessionId, pending) },
+      resolveAgent: sessionId => this.agentOf(sessionId),
+      askNative: input => this.ctx.userQuestions.ask(input),
+      // A subscriber is the browser's liveness signal: with none attached the
+      // pending card has no reader, so the native question card answers at once
+      // instead of every request waiting out the deadline.
+      browserAttached: () => this.subscribers.size > 0,
+      answerTimeoutMs: this.config.pendingAnswerTimeoutMs,
+    })
     this.sink = new SessionSink(
       { version: 1, catalog: {}, bindings: {} },
       this.log,
       sessionId => this.agentOf(sessionId),
       sessionId => this.publishSession(sessionId),
+      {
+        setUsage: (sessionId, usage) => { this.control.setUsage(sessionId, usage) },
+        setMetrics: (sessionId, rows) => { this.control.setMetrics(sessionId, rows) },
+      },
     )
     this.turns = new TurnRegistry({
       link: this.link,
       log: this.log,
       sink: this.sink,
-      gate: new UserQuestionPermissionGate(ctx, this.log, sessionId => this.agentOf(sessionId)),
+      gate: this.approvals,
+      structures: this.structures,
       settings: () => this.turnSettings(),
+      outbound: sessionId => this.capture.outbound(sessionId),
     }, sessionId => this.agentOf(sessionId))
     this.control = new AgentControlPlane({
       link: this.link,
@@ -135,6 +174,7 @@ export default class AaidHost extends Service {
       catalog: this.catalog,
       turns: () => this.turns,
       log: this.log,
+      capture: this.capture,
     })
   }
 
@@ -183,7 +223,27 @@ export default class AaidHost extends Service {
       void this.publishStatus()
       void this.syncRoutes()
     })
+    // The control plane forwards a browser answer to whichever provider request
+    // is waiting behind the published view; the bridge is the only object that
+    // knows that request. Without this binding `answerPending` is a hard error.
+    this.control.bindPendingPort(this.approvals)
+    // The `/model` fence: a conversation cannot change agent, and the composer's
+    // route picker is the other way that could happen.
+    this.guard = mountModelGuard({
+      log: this.log,
+      bindingOf: sessionId => this.turns.get(sessionId)?.binding ?? this.sink.lastBinding(sessionId),
+      modelOf: sessionId => (this.agentOf(sessionId) as { model?: ModelPort } | undefined)?.model,
+      selectAgentModel: (sessionId, model) => this.control.setModel(sessionId, model),
+      notice: (sessionId, message) => {
+        if (!this.config.showNotices) return
+        this.sink.publishNotice(sessionId, 'warning', 'model', message)
+      },
+      onSessionEvent: listener => this.ctx.on('session/event', (session, event) => {
+        listener(String(session.id), event.type, event.data)
+      }),
+    })
     this.registerRoutes()
+    this.ctx.effect(() => this.capture.install(this.ctx), 'aaid: prompt capture')
     this.ctx.effect(() => () => {
       void this.stop()
     }, 'aaid: lifetime')
@@ -198,7 +258,13 @@ export default class AaidHost extends Service {
 
   /** Release the socket, routes and pending state writes. */
   async stop(): Promise<void> {
+    this.guard?.()
+    this.guard = undefined
+    // Deny every wait before the turns go away: an external agent blocked on a
+    // question nobody can answer would keep its process alive.
+    this.approvals.dispose()
     this.turns.dispose()
+    this.capture.dispose()
     this.registration?.()
     this.registration = undefined
     for (const dispose of this.routes.splice(0, this.routes.length)) {

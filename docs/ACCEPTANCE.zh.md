@@ -50,6 +50,7 @@
 | `断言验证` | v0.1.0 已实现，由 `assert.*`（§3.3）或单元测试证明；不需要单独截一张图。 |
 | `延后(v0.2+)` | 本版不实现，`docs/research/paseo-capabilities.md` §5.3 定为后续版本；不参与本版判定。 |
 | `不做(设计决定)` | 按 ADR 明确不做或对 DSH Client 形态不适用；不参与本版判定。 |
+| `待产品(v0.2.0)` | **v0.2.0 新增。** 截图、断言与 `acceptance/matrix.json` 行都已存在并在跑，但它要拍的 DSH 侧面板还没落地。`matrix.capabilityStatus` 把该行标为 `product-gap`，因此运行会尽量取证、在 Job Summary 与 `images/index.json` 的 **Pending** 里如实列出、且**不**参与判定；把矩阵那一行改成 `required` 即开始参与判定——不改一行代码。 |
 
 ### 2.2 证据简写
 
@@ -124,6 +125,7 @@
 | C.3.15 todo / 任务清单卡片 | 「Tasks 2/5」逐项状态（`protocol/agent-types.ts:439-445`、`:466`，`app/components/message.tsx:1615`） | `todo` 条目 → 计划快照行（`D:src/host/translate.ts:255-270`，ADR-007）；原生排版，非 Paseo 像素复刻 | `agent.tools--*` + `assert.plan-row` | `截图验证` |
 | C.3.16 工具错误 | 失败卡红字 Error 段（`protocol/agent-types.ts:387-390`，`app/tool-call-details.tsx:526`） | 合成结果 `isError`（`D:src/host/translate.ts:249-253`）→ 原生失败卡 + `[data-aad-tool="<kind>"][data-aad-tool-status="failed"]` | `assert.tool-error` | `断言验证` |
 | C.3.17 工具细节未到达时的占位 | 骨架屏 / 「No additional details」（`app/tool-call-details.tsx:550`） | 原生运行态骨架 + `[data-aad-tool="<kind>"][data-aad-tool-status="running"]` | `assert.tool-cards`（运行态） | `断言验证` |
+| C.3.18 TODO 清单坞（原生投影） | `todo` 条目逐项状态、「Tasks 2/5」进度摘要（`protocol/agent-types.ts:439-445`、`app/components/message.tsx:1615`） | **v0.2.0**：agent 的 todo 快照写成 DSH 自己的 `todo/write` 会话事件（`D:src/host/native-events.ts:67`，`D:src/host/session-structures.ts:67-98`），呈现面是 DSH 原生坞（输入区的 `conversation.input.dock` → `DSH:dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx:70-101`：`[data-testid="todo-panel"]`、`button[aria-expanded]`、`li[data-status]`），不是插件自画的行。桥接必须在每个 `turn/start` 重新写入一次清单，因为 DSH 会在那里清空 `todos` 投影，而外部 agent 的计划其实是它自己进程里的状态。行文本来自计划条目；ACP 线上只有 `completed` / 未完成两态，因此 `in_progress` 由真正上报状态的厂商（Codex）证明，而不是夹具 | `agent.todo--echo` + `assert.todo-dock` | `待产品(v0.2.0)` |
 
 ### 2.6 权限与审批类
 
@@ -194,6 +196,7 @@
 | C.7.11 注意力通知 | 侧栏红点 + 系统推送（`protocol/agent-types.ts:529-534`） | 推送类能力由 DSH 宿主侧负责，本版不实现 | — | `延后(v0.2+)` |
 | C.7.12 通知偏好 | 设置 → Notifications 开关（`app/components/settings/notifications-section.tsx:120`） | 未实现 | — | `延后(v0.2+)` |
 | C.7.13 活动日志 | 事件流记录（`protocol/messages.ts:3831`） | 设置页 `diagnostics` 环形缓冲即等价物（`D:src/shared/api.ts:86-87`） | `assert.diagnostics` | `断言验证` |
+| C.7.14 单轮 token 用量（来自 agent 自己的账） | 一轮消耗的 token，含缓存/非缓存拆分（`protocol/agent-types.ts:245-249`、`:485`） | **v0.2.0**：ACP 提示响应的 `usage`（`inputTokens` / `outputTokens` / `cachedReadTokens`）进入适配器 `usage` 事件（`D:src/host/turns.ts:605`、`:1060`），由插件在轮尾自己画的单轮行呈现（`D:src/client/turn/turn-metrics.tsx:112`——`[data-aaid-metrics]`、`data-tone`，数字来自 `AaidUsageView`）。DSH 原生脚注（`[data-turn-usage-details]`）可能携带同样的数字，只作补充证据：这张截图判的是插件自己的行。夹具故意上报 1 000 以下的计数，因为该行会把千位压缩，压缩过的数字无法与 agent 的计数比较（`D:src/client/turn/turn-metrics.tsx:63-69`） | `agent.usage--echo` + `assert.turn-usage` | `待产品(v0.2.0)` |
 
 ### 2.10 工作台外设
 
@@ -213,7 +216,13 @@
 | C.8.12 定时任务（schedules） | 任务列表 + 下次运行 + 日志（`protocol/schedule/rpc-schemas.ts:28-100`） | 编排类；DSH 自带调度由宿主拥有 | — | `不做(设计决定)` |
 | C.8.13 后台任务 pill | 「N background tasks」+ Stop（`protocol/messages.ts:5682-5690`、`:1033-1039`） | 未实现 | — | `延后(v0.2+)` |
 | C.8.14 Agent 状态点（bucket） | 颜色点 needs_input/running/waiting/done（`protocol/agent-lifecycle.ts:1-8`，`protocol/agent-state-bucket.ts:77-95`，`app/components/agent-status-dot.tsx:12-55`） | 会话头徽标 `[data-aad-badge]`（`data-aad-agent` / `data-aad-model` / `data-aad-status`，位于 `conversation.session.header`）+ 侧栏徽标 | `session.header-agent--all`、`dashboard.sidebar-agent--all`、`settings.enable-agent--all` + `assert.selection`、`assert.badge-status` | `必测(v0.1.0)` |
+| C.7.15 输入区里的 agent 模型（模型座） | provider 模型下拉，给出 agent 自己的模型清单，替换 DSH 自带的模型列表（`app/components/model-select.tsx`） | **v0.2.0**：一个「座」注册进 `conversation.input.model`，对每个会话都生效并分叉：AAID 会话拿 agent 目录（`D:src/client/seats/model-seat.tsx:218`——`[data-aaid-model-seat]` 携带已提交的模型 id；根面板行 `D:src/client/seats/model-menu.tsx:326` `[data-aaid-model-agent]`；模型行 `:444` `[data-aaid-model-row="<kind>|<modelId>"]`），原生会话拿等价的原生座（`model-seat.tsx:219`——`[data-aaid-native-seat]`），这样一个单槽位也保留 DSH 自己的行为。agent 面板同时就是 agent 选择器，因此「那一行在」正是「不必新开会话即可切换 agent」的证据 | `agent.model-seat--echo` + `assert.model-seat` | `待产品(v0.2.0)` |
+| C.7.16 输入区里的 agent 模式（模式座） | agent 的权限/模式预设，可从输入区切换（`app/components/permission-select.tsx`） | **v0.2.0**：模式座替换 `conversation.input.permission`，列出 agent 通过 ACP 公布的模式（`session/new` → `modes`，`session/update` → `current_mode_update`），选中的结果写回 `session/set_mode`（`D:src/client/seats/mode-seat.tsx:339` 芯片 `[data-aaid-mode-seat]` 携带当前模式 id，`:259`/`:285` 行 `[data-aaid-mode-row="<modeId>"]`）。往返从两端一起证明：芯片必须读到刚选的 id，**且** agent 在下一轮必须自报该模式 | `agent.mode-seat--echo` + `assert.mode-seat` | `待产品(v0.2.0)` |
+| C.7.17 消息队列（立即发送 / 引导 / 撤回） | agent 忙时发出的提示进入队列、可见、可重排或撤回（`app/components/message-input.tsx` 的队列条） | **v0.2.0**：daemon 的队列投影进插件自己在输入区上方的轨道（`D:src/client/turn/queue-track.tsx:162` `[data-aaid-queue]`，行 `li`，逐行动作「立即发送 / 引导 / 撤回」在 `:101-133`，另有 held 标记与折叠按钮 `:179`）。轨道只在队列非空时存在，所以截图驱动一个保持打开的轮（夹具 `slow`）再发第二条提示 | `agent.queue--echo` + `assert.queue-withdraw` | `待产品(v0.2.0)` |
+| C.7.18 从某一轮回溯 / 分叉 | 回溯到更早的轮，或把上下文分叉进新会话（`app/components/chat-message.tsx` / `useSessionHandlers`） | **v0.2.0**：轮尾为最后一轮画出动作（`D:src/client/turn/rewind-fork.tsx:143` `[data-aaid-rewind]`），回溯选择器打开菜单；daemon 无法提供回溯时，控件以**带原因**的惰性形态呈现（`data-unavailable` + `aria-describedby`），而不是一个死按钮。分叉会打开派生会话，因此截图只断言轮尾「在」且某个动作能打开菜单，不做跳转 | `agent.rewind--echo` + `assert.rewind-tail` | `待产品(v0.2.0)` |
 | C.8.15 运行中动效 | 呼吸环 + 工具卡 shimmer（`app/components/agent-status-dot.tsx`） | DSH 原生 shimmer/流式动画承担；只断言状态流转，不做像素级动画验收 | `assert.badge-status` | `断言验证` |
+| C.8.16 厂商斜杠命令进入 `/` 菜单 | provider 命令下拉，条目来自 agent（`protocol/messages.ts:7741-7751`，`server/agent/agent-sdk-types.ts:618-630`） | **v0.2.0**：ACP `available_commands_update` 进入客户端读模型，并有**两条**入口，都是本插件的：`/` 触发器给自带菜单加一组（`D:src/client/intake/source.ts`——行由 `DSH:dsh-client-ui-commands/src/client/PopupSelectView.tsx:187` 的 `role="listbox"`、`:139-141` 的 `role="option"` 渲染），`+` 入口打开本包自己的可搜索面板（`D:src/client/intake/contribution.ts` → `D:src/client/intake/panel.tsx:121` `[data-aaid-command-list="<sessionId>"]`，行 `[data-aaid-command-row][data-aaid-command-kind][data-aaid-command-name]`；`+` 菜单里本包那一行由其图标标记，`D:src/client/intake/glyphs.tsx:97` `[data-aaid-plus-agent-command]`）。ACP 只承载命令：行的 `kind` 恒为 `command`，因此**技能**行只能由带技能目录的厂商（Codex）证明 | `agent.commands--echo` + `assert.command-rows` | `待产品(v0.2.0)` |
+| C.8.17 附件真正送达 agent | 图片/文件药丸，随后载荷成为提示的一部分（`protocol/messages.ts:858-866`、`:1442-1450`） | **v0.2.0**：DSH 输入区的附件栏（`DSH:dsh-client-ui-attachment/.../ComposerAttachments.tsx`）把附件交给 Host；提示的内容分片必须以 ACP `image` / `resource_link` / `resource` 块到达 agent。可见证据是 **agent 自己的回执**（夹具在回答里报告每个块的 mime 与解码后的字节数），不是输入区的药丸 | `agent.attachments--echo` + `assert.attachment-received` | `待产品(v0.2.0)` |
 
 ### 2.11 统计（与上表逐条对账）
 
@@ -227,6 +236,13 @@
 | **合计** | **109** | — |
 
 > 对账方式：任何对能力清单的改动，必须同时改这一节的计数与 `docs/research/paseo-capabilities.md` 的条目，否则视为文档漂移（§5 缓解措施③）。
+
+**v0.2.0 新增（本次改动）。** 下面 4 条随 v0.2.0 控制面加入，单列一处，使上面那张 v0.1.0 对账表对 v0.1.0 行集仍然成立；v0.2.0 改写时并入正表。
+
+| 状态 | 条数 | 覆盖的能力 ID |
+| --- | --- | --- |
+| `待产品(v0.2.0)` | 8 | C.3.18、C.7.14、C.7.15、C.7.16、C.7.17、C.7.18、C.8.16、C.8.17 |
+| **新增合计** | **4** | — |
 
 ---
 
@@ -252,8 +268,18 @@
 | `composer.inherit-agent` | `docs/acceptance/images/composer.inherit-agent--all.png` | 页面级（见证 codex） | 在第一个 AAID 会话里启用该 agent 并发出一轮，然后新开一个**空白** AAID 会话 | P0 第二个会话的 composer 已经选中第一个会话用过的那个 agent 路由（第一个 step 跑过后看 `[data-aad-badge]` 的 `data-aad-agent`，或看 composer 模型 chip 的同一 model id），**全程没有打开选择器**；P1 模型选择器仍然列出全部 agent（继承只是默认值，不是锁定）；P2 `localStorage['all-agents-in-dsh:last-selection']` 里是插件写入的那一对 | C.1.3、C.1.4、C.1.7 | 必需 |
 | `dashboard.sidebar-agent` | `docs/acceptance/images/dashboard.sidebar-agent--all.png` | 页面级 | 侧栏同时存在两个不同 agent 的会话 | P0 每个会话行内的 `[data-aad-badge]`（`data-aad-agent` 分别为 codex / claude）；P2 两个标题不同 | C.1.3、C.8.14 | 必需 |
 | `install.card` | `docs/acceptance/images/install.card--all.png` | 页面级 | 在插件市场/插件详情页找到本插件 | P1 插件卡容器；P2 标题是本插件名、版本 `0.1.0`、图标加载成功 | C.1.11 | 可选 |
+| `agent.todo` | `docs/acceptance/images/agent.todo--echo.png` | echo | `show the todo list` → 夹具把同一份三行计划发两遍（第 1 行先 in_progress、随后 completed）→ 再发一条普通提示 | P2 原生坞 `[data-testid="todo-panel"]` 存在且已展开（`button[aria-expanded="true"]`），`li[data-status]` 是 agent 的三行且状态为 `completed,pending,pending`（这是**第二份**快照：投影若冻结在第一份会读成 `pending,pending,pending`），并且第二条提示的 `turn/start` 之后坞里仍是同样三行。**不断言 `in_progress`**——Paseo 的 ACP 适配器把 ACP 计划条目压成 `{text, completed}`（`ref/paseo:packages/server/src/server/agent/providers/acp-agent.ts:4601-4611`），任何 ACP agent 都产不出中间态；只有真正上报状态的厂商（Codex 的计划工具）能拍 | C.3.15、C.3.18 | 必需（矩阵把该行标为 product-gap，直到 Host 写入 `todo/write`） |
+| `agent.usage` | `docs/acceptance/images/agent.usage--echo.png` | echo | `report usage` → 等徽标回 `idle` → 展开已结束的轮 | P0 轮尾的 `[data-aaid-metrics]` 行显示夹具自己的计数（input `800`、cached `400`、output `37`）且带 `data-tone`；这一行才是契约，DSH 原生脚注的合计（`1237`）只作补充证据记录。夹具的计数都压在 1 000 以下，因为该行会压缩千位，而「有个数字」证明不了 agent 的账到了 | C.7.1、C.7.3、C.7.14 | 必需（product-gap，直到轮尾画出 agent 的数字） |
+| `agent.commands` | `docs/acceptance/images/agent.commands--echo.png` | echo | `show me your commands` → 等回合结束 → 点输入区的 `+` → 点本插件那一行 → 打开 agent 命令面板 | P0 `[data-aaid-command-list="<sessionId>"]` 列出 agent 广播的全部命令（`data-aaid-command-name` = `review`、`test`、`skill:release-notes`），每行的 `data-aaid-command-kind` 都是 `command`（ACP 没有技能标志，所以是**名字**证明这行属于 agent），且 `+` 菜单里带本贡献的图标（`[data-aaid-plus-agent-command]`）。`/` 菜单在同一次运行里也断言（按文本读 `role="option"` 行）并记录，但不作必需：它是同一份目录的第二种视图 | C.8.8、C.8.11、C.8.16 | 必需（product-gap，直到 intake 面板接通） |
+| `agent.attachments` | `docs/acceptance/images/agent.attachments--echo.png` | echo | 通过输入区的文件输入挂上 1×1 PNG → `look at this attachment` → 等 `idle` | P2 agent 的回答里含 `saw image image/png <bytes> bytes`（字节数等于驱动器上传的那张图），并含 `attachments: 1 received`；文件输入是 `[data-composer-card] input[type="file"]` | C.8.4、C.8.5、C.8.17 | 必需（product-gap，直到提示携带内容分片） |
+| `agent.model-seat` | `docs/acceptance/images/agent.model-seat--echo.png` | echo | 已备好的会话（模型提交后就地读座）→ 打开模型座菜单 → 钻进本会话的 agent | P0 `conversation.input.model` 里的 `[data-aaid-model-seat]` 等于已提交的模型 id；打开的菜单列出全部已启用 agent（`[data-aaid-model-agent]`——这正是「该面板就是 agent 选择器」的证据）以及本 agent 的模型行（`[data-aaid-model-row="<kind>|<modelId>"]`）含已提交的那一个。原生会话改渲染 `[data-aaid-native-seat]`，同一张截图以此证明非 AAID 会话未被动过 | C.7.15、C.1.4 | 必需（product-gap，直到 AAID 会话挂上该座） |
+| `agent.mode-seat` | `docs/acceptance/images/agent.mode-seat--echo.png` | echo | 打开模式座 → 选 `read-only` → 等芯片更新 → 问 `which mode are you in` | P0 `conversation.input.permission` 里的 `[data-aaid-mode-seat]` 读到刚选的模式 id，且 agent 下一句回答里说 `mode: read-only`——那是 `session/set_mode` 的 agent 侧回执，不只是换了标签的芯片。座里的行（`[data-aaid-mode-row]`）必须包含 agent 公布的模式，而静态的 DSH 权限预设列表做不到这点 | C.7.16、C.2.10 | 必需（product-gap，直到模式座写 `session/set_mode`） |
+| `agent.queue` | `docs/acceptance/images/agent.queue--echo.png` | echo | 发夹具的 `slow` 提示（轮保持打开）→ 轮还在跑时再发一条 → 等队列轨道出现 → 撤回 | P0 `[data-aaid-queue]` 里出现排队提示的文本，点该行的撤回动作后该行消失（动作顺序即契约：立即发送、引导、撤回——三个按钮都没有 data 钩子）。撤回后仍留着，或轨道始终不出现，都算失败 | C.7.17、C.2.9 | 必需（product-gap，直到 daemon 队列被投影） |
+| `agent.rewind` | `docs/acceptance/images/agent.rewind--echo.png` | echo | 跑完一轮 → 展开该轮 → 点轮尾里的动作 | P0 `[data-aaid-rewind]` 挂在已结束的轮上、至少有一个按钮，且点击后能打开菜单——即控件是接通的，不只是画出来的。不点分叉：它会打开派生会话，而截图必须停留在一屏 | C.7.18、C.3.12 | 必需（product-gap，直到轮尾挂载） |
 
-**计数**：agent 级 6 类 × 3 agent = 18；页面级 6；**合计 24 张**，其中必需 23、可选 1（`install.card--all`）。
+**计数**（v0.1.0 集合）：agent 级 6 类 × 3 agent = 18；页面级 6；**合计 24 张**，其中必需 23、可选 1（`install.card--all`）。
+
+**v0.2.0 新增**：8 张夹具专用能力，只对 `echo` 拍（矩阵里 `fixtureCapabilities` × `fixtureAgent`），图集因此变成 **32 张**。它们和其它能力一样在 A 阶段跑；每张由自己的断言判定，且在矩阵行改成 `required` 之前属于已声明的 product-gap。
 
 除 PNG 外，每张图还需要 `.meta/<同名>.json`，整次运行需要 `images/index.json`；没有 meta 的图不算证据（§1 规则 5）。**图缺失、图破、meta 与实际不符，一律按该能力未验收处理——绝不用占位图代替。**
 
@@ -295,6 +321,11 @@
 
 - **驱动器结果行**：驱动器在 stdout 末尾打印**一行** `AAID_ACCEPTANCE_RESULT {json}`，键为 `verdict`、`required`、`captured`、`missing`、`errors`、`safeUrl`。工作流只消费这一行来生成 Job Summary 与退出码，不解析 PNG、不自己数行——否则「谁判定通过」会有两个答案。
 
+- **v0.2.0 给矩阵新增的字段**（都可选：v0.1.0 的矩阵照样加载）：
+  - `fixtureAgent` + `fixtureCapabilities`：主体是**夹具能确定性回答的一条提示**、或只有备好的会话才能呈现的面（`agent.model-seat`、`agent.mode-seat`、`agent.todo`、`agent.usage`、`agent.commands`、`agent.attachments`、`agent.queue`、`agent.rewind`）。它们只对 `fixtureAgent` 必需——`agentCapabilities` 表达不了这点，因为它对每个必需 agent 都求值。夹具 agent 携带它们的提示（`promptTodo`、`promptUsage`、`promptCommands`、`promptAttachments`、`promptModeCheck`、`promptSlow`、`promptQueue`、`promptRewind`）以及判定用的命令清单（`expectedCommands`）。`promptMode` 是「真人不会手打」的动作文本（截图是点座）；真正发出去的只有 `promptModeCheck`，它是这次写入的 agent 侧回执。
+  - `capabilityStatus`：逐能力 `{ "status": "required" | "product-gap", "note": "<为什么>" }`。`product-gap` 行照样会拍；它的跳过或失败进 **Pending**（Job Summary + `images/index.json` + 结果行的 `pending`），**不**参与判定，因为它要拍的面板还不存在。`note` 必填，并成为本文件里该行的证据；把该行改成 `required` 即开始判定，不用改代码。
+  - 结果行因此多带一个 `pending: [{id, reason, note}]`：一次运行的缺口如果全是已声明的 `product-gap`，退出码仍是 0，而摘要会写明是哪几行 pending，而不是悄悄算通过。
+
 - **落盘约定**：`images/index.json` 记录整次运行的 `runId`、`headSha`、`versions`、`gateway`、`viewport`，以及每张图的 `{capability, agent, file, ok, skipped, error, surface}`（`surface` 只在待决定卡类镜头上出现：本次拍到的是 `[data-question-key]` 提问卡还是 `conversation.approval.card` 替代面）；每张图旁的同名 `.meta/*.json` 记录同样的身份字段与本次实际评估过的 `assertions`。字段的最终形态由驱动器定义，本文件只要求这些**含义**可追溯：没有身份字段的图不算证据（§1 规则 5）。
 - **两段式运行与合并判定**（这条是硬约束）：`agent.error` 必须在 daemon 停下之后最后拍，所以工作流调用驱动器**两次**——第一次 `--only <除 agent.error 外的全部能力>`（daemon 还活着），第二次 `--only agent.error`（`paseo daemon stop --force` 之后）。每次调用各在 stdout 打印**一行** `AAID_ACCEPTANCE_RESULT`；工作流把两行**合并成一次判定**：`missing` 与 `errors` 取并集，`required`/`captured` 相加，Job Summary 与退出码只看合并结果（任何一段缺必需图都算失败）。驱动器单次运行只对自己那次负责，不要试图在两段之间传递进程状态。
 - **`--only` 收窄 required**：传入 `--only` 时，本次的必需集合就是「矩阵必需集合 ∩ `--only`」，否则第一次调用会永远因为还没拍 `agent.error` 而失败。第二次调用必须把结果**合并**进已存在的 `images/index.json` 与 `.meta/`（同 key 覆盖、新 key 追加），不能清空上一段的条目——两次运行共享同一个输出目录。
@@ -324,6 +355,15 @@ P1（DSH 自己的，本版本已核实存在的键名，只列这些）：`conv
 `conversation.approval.card` 与子 slot `conversation.approval.detail` 确实存在（`DSH:dsh-client-ui-approval/src/client/index.ts:94-95`），但它们属于 DSH 自己的工具审批链，本插件不产生那些事件。它们是**可接受的替代面**，不是本插件的渲染目标；驱动器两个面都接受，并在 meta 的 `surface` 里记录本次拍到的是哪一个。
 
 > 注（与给到的契约的一处实测差异）：`conversation.approval.detail` 确实存在，但它是 `conversation.approval.card` 的子 slot（`DSH:dsh-client-ui-approval/src/client/index.ts:94-95`）；`settings.plugins.tab` 在 DSH 0.2.2-rc.5 里不存在，实际的 slot key 是 `plugins.tab`（`scope: root`，`DSH:dsh-client-ui-plugin-manager/src/client/slot-contract.ts:141`）。本文件与工作流按 `plugins.tab` 写。
+
+**v0.2.0 新增选择器**：新镜头拍的是 DSH 原生面板，因此**没有新增任何 P0 钩子**——下面每个锚点都属于 DSH 自己，且都在装好的 `0.2.2-rc.5` 源码里核过，逐条理由记在 `scripts/e2e/selectors.mjs`（`P2` 与 `NOTES` 的 `todo`/`usage`/`commands`/`attachments` 四项）：
+
+| 锚点 | 面板 | 出处 |
+| --- | --- | --- |
+| `[data-testid="todo-panel"]`、`button[aria-expanded]`、`li[data-status]` | 输入区里的原生 TODO 坞（默认折叠；行只在展开后挂载） | `DSH:dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx:70-101` |
+| `[data-slot="conversation.chat.flow"] button[aria-haspopup="dialog"]` → `[data-turn-usage-details]` | 原生单轮用量脚注与弹窗（轮过程折叠按钮没有 `aria-haspopup`，因此这一对不会歧义） | `DSH:dsh-client-ui-chat/src/client/chat/TurnUsagePanel.tsx:53-118` |
+| `[role="listbox"]` / `[role="option"]` | `/` 命令选择器（按文本读行，绝不按 class） | `DSH:dsh-client-ui-commands/src/client/PopupSelectView.tsx:139-141`、`:187` |
+| `[data-composer-card] input[type="file"]` | 输入区隐藏的文件输入，唯一可脚本化的挂载路径 | `DSH:dsh-client-ui-conversation/src/client/skeleton/InputBar.tsx:522` |
 
 P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文案）。一旦某张图靠 P2 成立，评审时标 `P2-only`，它说明选择器契约还不完整。
 
@@ -361,6 +401,10 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 | `assert.last-error` | 会话视图保留上一轮错误（原生错误条 + 徽标 `error`） | `D:src/shared/api.ts:107-110` |
 | `assert.sse-reconnect` | 断开/恢复时 `/aaid/events` 重连并给出连接类 notice | `D:src/host/service.ts:373-402` |
 | `assert.generic-card` | `plain_text` / 未知 detail 落到 `data-aad-tool="generic"` 卡 | `D:src/host/translate.ts:249-253` |
+| `assert.todo-dock` | 原生坞 `[data-testid="todo-panel"]` 由 agent 的计划挂出，`li[data-status]` 等于 agent 的三行且是**推进后的快照**（`completed,pending,pending`——ACP 计划表达不了 `in_progress`，见 §3.1 的 `agent.todo` 行），并且在第二条普通提示之后仍是同样三行——即 Host 在 `turn/start` 重新写入过 `todo/write` | `D:src/host/session-structures.ts:67-98`、`D:src/host/native-events.ts:67`、`DSH:dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx:70-101` |
+| `assert.turn-usage` | 打开的原生脚注显示 agent 自己的计数（input `1200`、cached `900`、output `137`）与合计（`1337`），而不是「有某个用量」 | `D:src/host/turns.ts:605`、`:1060`、`DSH:dsh-client-ui-chat/src/client/chat/TurnUsagePanel.tsx:53-118` |
+| `assert.command-rows` | `/` 选择器里含 agent 广播的每一条命令（`review`、`test`、`skill:release-notes`），并把完整行清单记进元数据；证据是行文本而不是包装器 | `DSH:dsh-client-ui-commands/src/client/PopupSelectView.tsx:139-141`、`:187` |
+| `assert.attachment-received` | agent 报出附件的字节数且等于驱动器上传的那张图（`saw image image/png <bytes> bytes`），并计到 1 个附件——证据是 agent 的回执，不是输入区的药丸 | `test/fixtures/acp-echo/agent.mjs`（`describeAttachments`）、`test/acp-echo.test.mjs` |
 
 ### 3.5 图片（acceptance 工作流跑完后渲染出的样子）
 
@@ -387,6 +431,13 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 ![claude daemon 掉线后的错误态](acceptance/images/agent.error--claude.png)
 ![echo 夹具 daemon 掉线后的错误态](acceptance/images/agent.error--echo.png)
 
+**夹具专用（v0.2.0；只对确定性的 echo 夹具拍，矩阵行改成 `required` 之前各自属于已声明的 product-gap）**
+
+![echo 夹具的原生 TODO 坞](acceptance/images/agent.todo--echo.png)
+![echo 夹具的原生单轮用量脚注](acceptance/images/agent.usage--echo.png)
+![echo 夹具的命令进入斜杠菜单](acceptance/images/agent.commands--echo.png)
+![echo 夹具的附件回执](acceptance/images/agent.attachments--echo.png)
+
 **页面级（5）**
 
 ![设置页的 agent 开关与连接状态](acceptance/images/settings.enable-agent--all.png)
@@ -404,7 +455,7 @@ P2 只在 P0/P1 都不可用时兜底（`role=button` 可访问名、可见文�
 | --- | --- | --- | --- | --- |
 | `codex` | 真实 Codex CLI（Paseo `CodexAppServerAgentClient`，spawn `codex app-server`） | `AAID_CODEX_VERSION=0.174.0` | Paseo `agents.providers.codex.env`：`OPENAI_BASE_URL=https://ai.cgxyserver.xyz`、`OPENAI_API_KEY=${{ secrets.AAID_LLM_API_KEY }}`、显式 `models: [DeepSeek-V4.1-Flash]` | `agent.select`、`agent.stream`、`agent.tools`、`agent.permission`、`agent.interrupt`、`agent.error` |
 | `claude` | 真实 Claude Code CLI（Paseo `ClaudeAgentClient`，SDK spawn `claude`） | `AAID_CLAUDE_CODE_VERSION=2.1.337` | Paseo `agents.providers.claude.env`：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL=DeepSeek-V4.1-Flash`；`disallowedTools:["WebSearch"]` | 同上 |
-| `echo` | 仓库自带 **ACP echo 夹具**（`test/fixtures/acp-echo/agent.mjs`，NDJSON JSON-RPC 的 ACP agent） | 仓库内固定，无版本漂移 | 不调用模型；按提示词脚本输出：固定文本回显 + 一条 `execute` 工具调用（含 `shell` 时）+ 2 步计划（含 `plan` 时）+ 一次 `session/request_permission`（含 `write`/`permission` 时）；不发思考块 | 6 类 agent 级能力全部必需（含 `agent.permission`）；确定性基线 |
+| `echo` | 仓库自带 **ACP echo 夹具**（`test/fixtures/acp-echo/agent.mjs`，NDJSON JSON-RPC 的 ACP agent） | 仓库内固定，无版本漂移 | 不调用模型；提示词文本决定行为（完整触发表见 `test/fixtures/acp-echo/README.md`）：默认文本回显 + 一条 `execute` 工具调用（`shell`）+ 2 步计划（`plan`）+ 同一份三行的两次计划快照（`todo`）+ 一次 `session/request_permission`（`write`/`permission`）+ 一次提问与一次模式请求（`question`、`switch mode`）+ 一份命令清单（`commands`）+ 一次上下文/用量上报（`usage`）+ 一份附件回执（`image`/`file`/`attach`）+ 一条长时间不结束的轮（`slow`）；不发思考块 | 除 v0.1.0 的 6 类 agent 级能力外，再加 v0.2.0 的 4 张夹具能力（`agent.todo`、`agent.usage`、`agent.commands`、`agent.attachments`）；确定性基线 |
 
 三个实例都跑在**同一个** `dsh --profile web` 实例上（隔离 `DSH_HOME`）与**同一个**真实 Paseo daemon（隔离 `PASEO_HOME`，`127.0.0.1:6867`）上。
 

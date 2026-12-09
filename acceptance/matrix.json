@@ -1,5 +1,5 @@
 {
-  "$schema-comment": "Screenshot acceptance matrix for all-agents-in-dsh v0.1.0. Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the final 24-file image set (23 required + optional install.card). Agents are keyed by their Paseo provider id because that is what the Host catalog looks up (kind === provider id); the DSH model route 'aaid-<provider>' is DERIVED by providerRouteFor() in src/shared/ids.ts and must never be written into agents.providers. Per-agent prompt fields are promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt, recoveryPrompt — the first four are the names docs/ACCEPTANCE.md references.",
+  "$schema-comment": "Screenshot acceptance matrix for all-agents-in-dsh v0.2.0. Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the image set. Agents are keyed by their Paseo provider id because that is what the Host catalog looks up (kind === provider id); the DSH model route aaid-<provider> is DERIVED by providerRouteFor() in src/shared/ids.ts and must never be written into agents.providers. Per-agent prompt fields are promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt, recoveryPrompt (the v0.1.0 set, named by docs/ACCEPTANCE.md) plus promptTodo, promptUsage, promptCommands, promptAttachments, which only the fixture agent carries. fixtureCapabilities are required for fixtureAgent alone: their subject is one deterministic prompt the echo fixture answers, which no vendor agent can be asked to reproduce. capabilityStatus declares rows whose product surface does not exist yet: \"product-gap\" rows are captured and reported, never gating, and the one-word flip to \"required\" starts judging them.",
   "version": 1,
   "plugin": "all-agents-in-dsh",
   "witnessAgent": "codex",
@@ -40,7 +40,21 @@
       "permissionPrompt": "write notes.txt please",
       "interruptPrompt": "Count from 1 to 500, one number per line, slowly.",
       "errorPrompt": "Reply with AAID_ERROR_OK.",
-      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK."
+      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK.",
+      "promptTodo": "show the todo list",
+      "promptUsage": "report usage",
+      "promptCommands": "show me your commands",
+      "promptAttachments": "look at this attachment",
+      "expectedCommands": [
+        "review",
+        "test",
+        "skill:release-notes"
+      ],
+      "promptMode": "switch mode to read-only please",
+      "promptModeCheck": "which mode are you in",
+      "promptSlow": "slow answer please, then keep working",
+      "promptQueue": "AAID_QUEUED_PROMPT",
+      "promptRewind": "Reply with exactly: AAID_REWIND_OK."
     }
   ],
   "agentCapabilities": [
@@ -51,6 +65,51 @@
     "agent.interrupt",
     "agent.error"
   ],
+  "fixtureAgent": "echo",
+  "fixtureCapabilities": [
+    "agent.model-seat",
+    "agent.mode-seat",
+    "agent.todo",
+    "agent.usage",
+    "agent.commands",
+    "agent.attachments",
+    "agent.queue",
+    "agent.rewind"
+  ],
+  "capabilityStatus": {
+    "agent.todo": {
+      "status": "product-gap",
+      "note": "Host side pending: nothing appends todo/write yet (src/host/session-structures.ts owns the write, turns.ts does not call it), so the native dock has no projection to render. The capture probes [data-testid=\"todo-panel\"] and skips with this note until the bridge lands; flip to \"required\" in the same PR that wires it."
+    },
+    "agent.usage": {
+      "status": "product-gap",
+      "note": "Adapter already yields a usage event from the ACP prompt response (src/host/turns.ts:605), so this row may capture on the first run; it stays declared until a green run proves the native footer shows the fixture numbers (input 1200 / cached 900 / output 137)."
+    },
+    "agent.commands": {
+      "status": "product-gap",
+      "note": "Client side pending: src/client/intake is still a stub, so available_commands_update never reaches the composer / menu and the picker lists DSH commands only. The capture asserts the three advertised rows by content and skips while none of them appear."
+    },
+    "agent.attachments": {
+      "status": "product-gap",
+      "note": "Host side pending: the composer accepts the file (local attachment upload), but the AAID adapter sends prompt text only (ExternalTurnOptions has no content parts), so the agent receives no image. The fixture proves the receiving half; flip to \"required\" when the send path carries parts."
+    },
+    "agent.queue": {
+      "status": "product-gap",
+      "note": "Host + client: a prompt sent while the agent is busy must land in the daemon queue and render in the plugin queue track (data-aaid-queue). The capture drives the fixture slow trigger to hold the turn open, so the queue row is deterministic; it stays declared until the track renders."
+    },
+    "agent.rewind": {
+      "status": "product-gap",
+      "note": "Client side: the turn tail actions (data-aaid-rewind) are mounted on the last turn. The capture asserts the row and that its rewind control opens a menu; it does not fork (that opens a new session) because the shot must stay one screen."
+    },
+    "agent.model-seat": {
+      "status": "product-gap",
+      "note": "Client side: the agent/model seat chip (data-aaid-model-seat) replaced the shipped picker for AAID sessions in v0.2.0. The capture asserts the chip value and the menu rows the seat draws; it stays declared until a green run shows the seat mounted on an AAID session."
+    },
+    "agent.mode-seat": {
+      "status": "product-gap",
+      "note": "Client side: the mode seat (data-aaid-mode-seat) plus the setMode round trip. The capture proves the round trip from both ends: the chip must read the new mode id AND the agent must report that mode on the next prompt (the fixture answers \"mode: <id>\")."
+    }
+  },
   "pageCapabilities": [
     "settings.enable-agent",
     "session.header-agent",
@@ -77,7 +136,8 @@
     "stream": "AAID_STREAM_OK",
     "tools": "AAID_TOOL_OK",
     "recovery": "AAID_RECOVERY_OK",
-    "permissionDenied": "permission: denied"
+    "permissionDenied": "permission: denied",
+    "queued": "AAID_QUEUED_PROMPT"
   },
   "staleAfterDays": 30,
   "viewport": {

@@ -107,6 +107,97 @@ export const P0 = {
   },
 }
 
+/**
+ * P0 v0.2.0: the control-plane hooks (the seats, the intake panel, the turn tail).
+ *
+ * These are the same class as {@link P0} — this bundle's own contract — and they are
+ * kept in a second table only because they arrived with the v0.2.0 surfaces and a
+ * reader looking for "what the seats promise" should not have to scan the v0.1.0
+ * rows. A missing hook here means the capability is *not* verified, exactly like
+ * the v0.1.0 hooks.
+ *
+ * Every selector below was read from this checkout (`src/client/seats`,
+ * `src/client/intake`, `src/client/turn`), not guessed; the file:line comment in
+ * each entry is that reading.
+ */
+export const A = {
+  /**
+   * The agent/model seat chip (`src/client/seats/model-seat.tsx:218`). The value is
+   * the committed model id on an AAID branch and absent on a native branch, where
+   * `nativeSeat` carries the native model instead — so the pair of attributes is
+   * also the honest way to ask "is this session driven by an external agent".
+   */
+  modelSeat: '[data-aaid-model-seat]',
+  /** The same chip on a native (non-AAID) branch (`model-seat.tsx:219`). */
+  nativeSeat: '[data-aaid-native-seat]',
+  /**
+   * One row of the seat's model menu (`model-seat.tsx:268,298,444,486`). The value
+   * is `<agentKind>|<modelId>` in the agent pane, `thinking|<effortId>` in the
+   * thinking pane and `<provider>|<modelId>|<effortId>` in the provider pane: one
+   * attribute, three panes, so a shot can name the row it picks.
+   */
+  modelRow: (value) => `[data-aaid-model-row="${attrValue(value)}"]`,
+  /** The agent-kind header row of the model menu (`model-seat.tsx:326`). */
+  modelAgent: (kind) => `[data-aaid-model-agent="${attrValue(kind)}"]`,
+  /** Any agent row of that menu, for "the pane rendered at all" waits. */
+  modelAgentAny: '[data-aaid-model-agent]',
+  /** Any model row of that menu. */
+  modelRowAny: '[data-aaid-model-row]',
+  /** The model rows of one agent (row value = `<agentKind>|<modelId>`). */
+  modelRowsOf: (kind) => `[data-aaid-model-row^="${attrValue(kind)}|"]`,
+  /**
+   * The mode seat chip (`src/client/seats/mode-seat.tsx:339`): the value is the
+   * live mode id on an AAID branch, the preset's value on a native branch.
+   */
+  modeSeat: '[data-aaid-mode-seat]',
+  /** One mode row in its menu (`mode-seat.tsx:259,285`): the value is the mode id. */
+  modeRow: (id) => `[data-aaid-mode-row="${attrValue(id)}"]`,
+  /**
+   * One provider feature control (`src/client/seats/feature-controls.tsx:95,146`):
+   * a toggle label or a select chip, keyed by the agent's own feature id. An agent
+   * that publishes no features renders nothing here, which is the honest empty
+   * state for ACP.
+   */
+  feature: (id) => `[data-aaid-feature="${attrValue(id)}"]`,
+  /** One option row of a select feature (`feature-controls.tsx:118`). */
+  featureOption: (id) => `[data-aaid-feature-option="${attrValue(id)}"]`,
+  /**
+   * The agent-command panel the `+` entry opens (`src/client/intake/panel.tsx:121`):
+   * the body carries the session id, so a shot that opens two sessions cannot read
+   * the wrong list.
+   */
+  commandList: (sessionId) => `[data-aaid-command-list="${attrValue(sessionId)}"]`,
+  /** One command row of that panel (`panel.tsx:156-158`). */
+  commandRow: '[data-aaid-command-row]',
+  /** The row's kind, as the agent declared it (`command` | `skill`). */
+  commandKind: (kind) => `[data-aaid-command-row][data-aaid-command-kind="${attrValue(kind)}"]`,
+  /** The row's name, exactly as the agent advertised it. */
+  commandName: (name) => `[data-aaid-command-row][data-aaid-command-name="${attrValue(name)}"]`,
+  /**
+   * The `+` menu's row for this bundle (`src/client/intake/glyphs.tsx:97`). The
+   * glyph is the only element a client command contribution supplies, so it is the
+   * one hook that tells "the row is ours" apart from the shipped rows around it.
+   */
+  plusRow: '[data-aaid-plus-agent-command]',
+  /** The per-turn metrics row (`src/client/turn/turn-metrics.tsx:112`). */
+  metrics: '[data-aaid-metrics]',
+  /** The queue track (`src/client/turn/queue-track.tsx:162`). */
+  queue: '[data-aaid-queue]',
+  /** One queued row inside the track. */
+  queueRow: '[data-aaid-queue] li',
+  /**
+   * One action button of a queued row (`queue-track.tsx:101-133`). The row renders
+   * three in a fixed order — send now, steer, withdraw — and none carries a data hook
+   * (the shipped icon button does not), so the order is the contract this driver
+   * relies on: `.last()` is withdraw. Their labels are localized and are never read.
+   */
+  queueAction: '[data-aaid-queue] li button',
+  /** The provider sub-agent footer (`src/client/turn/subagent-footer.tsx:96`). */
+  subagents: '[data-aaid-subagents]',
+  /** The turn tail's rewind/fork actions (`src/client/turn/rewind-fork.tsx:143`). */
+  rewind: '[data-aaid-rewind]',
+}
+
 /** P1: DSH slot anchors (the renderer writes one wrapper per slot render site). */
 export const P1 = {
   /** Conversation column: the app is mounted and a chat surface exists. */
@@ -135,6 +226,12 @@ export const P1 = {
   userNode: '[data-chat-flow-kind="user"]',
   /** Native model picker seat (`ModelSelect` registers this slot). */
   inputModel: '[data-slot="conversation.input.model"]',
+  /**
+   * The composer's permission/mode control slot (`conversation.input.permission`,
+   * `dsh-client-ui-conversation/src/client/skeleton/InputBar.tsx:461-471`). v0.2.0
+   * registers the mode seat here, so `[data-aaid-mode-seat]` is scoped to it.
+   */
+  inputPermission: '[data-slot="conversation.input.permission"]',
   /** Session header. */
   sessionHeader: '[data-slot="conversation.session.header"]',
   /** New-session hero: the agent-preset chip lives here. */
@@ -221,6 +318,47 @@ export const P2 = {
   menuItem: '[role="menuitem"], [role="menuitemradio"], [role="option"]',
   /** Sidebar panel entry (Plugins, Terminal, ...), localized aria-label. */
   panelEntry: 'nav button[aria-label]',
+  /**
+   * The projected TODO dock (`dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx:70`).
+   * A `data-testid` — the one class of DSH hook that does not move with copy — and it
+   * is rendered in the composer dock (`conversation.input.dock`), i.e. *outside* the
+   * chat flow, so it is never folded by a finished turn and needs no expansion.
+   */
+  todoPanel: '[data-testid="todo-panel"]',
+  /** The dock's disclosure button (`TodoPanel.tsx:77-90`): `aria-expanded` starts false. */
+  todoToggle: '[data-testid="todo-panel"] button[aria-expanded]',
+  /**
+   * One checklist row (`TodoPanel.tsx:95-101`): `data-status` is the structural
+   * hook (`pending`/`in_progress`/`completed`), the text is the agent's own line.
+   * Rows mount only when the dock is expanded.
+   */
+  todoItem: '[data-testid="todo-panel"] li[data-status]',
+  /**
+   * The native turn-usage dialog body (`dsh-client-ui-chat/src/client/chat/TurnUsagePanel.tsx:85`).
+   * The panel only exists inside the opened dialog, so a reader must click the
+   * trigger; `data-turn-usage-details` is the stable hook that says it is open.
+   */
+  usageDetails: '[data-turn-usage-details]',
+  /**
+   * The usage trigger (`TurnUsagePanel.tsx:53-60`): a button with
+   * `aria-haspopup="dialog"` inside the flow. The turn-process disclosure is also a
+   * button but carries no `aria-haspopup`, so this pair is unambiguous.
+   */
+  usageTrigger: `${P1.chatFlow} button[aria-haspopup="dialog"]`,
+  /**
+   * The composer's `/` menu (`dsh-client-ui-commands/src/client/PopupSelectView.tsx:187`):
+   * a portaled `role="listbox"`; each row is `role="option"` (:139-141). Both are the
+   * primitive's own ARIA contract, which is why the driver can read the *rows* by
+   * text instead of depending on a class name.
+   */
+  commandList: '[role="listbox"]',
+  /** One row of that list. */
+  commandOption: '[role="option"]',
+  /**
+   * The composer's hidden file input (`InputBar.tsx:522`), the only way a browser
+   * can attach a file without an OS dialog; `setInputFiles` drives it directly.
+   */
+  fileInput: '[data-composer-card] input[type="file"]',
 }
 
 /**
@@ -436,4 +574,51 @@ export const NOTES = {
     'The error capability needs the daemon to be unreachable. The Host now calls ExternalSession.failWith() '
     + 'for (a) open failure, (b) link.send failure and (c) turn_failed, which sets the session status to error '
     + 'and appends a notice record with level error — that is why the notice row is load-bearing evidence here.',
+  todo:
+    'The TODO capability is native-first: the evidence is DSH\'s own dock '
+    + '(conversation.input.dock -> [data-testid="todo-panel"]), not a plugin-drawn row, because v0.2.0 writes the '
+    + 'agent\'s plan as the `todo/write` session event and the dock renders that projection. The dock starts '
+    + 'collapsed, so the driver expands it before reading rows, and it renders OUTSIDE the chat flow, so a '
+    + 'finished turn cannot fold it away. The fixture sends the same three rows twice (row 1 in progress, then '
+    + 'completed) because a projection that froze the first snapshot would still look plausible in one shot; the '
+    + 'second half sends an ordinary prompt, because DSH clears `todos` on turn/start and only a Host that '
+    + 're-asserts the plan keeps the dock. ACP collapses plan statuses to completed/not before the plugin sees '
+    + 'them (ref/paseo:packages/server/src/server/agent/providers/acp-agent.ts:4601-4611), so `in_progress` is '
+    + 'not asserted here — that state needs a provider that reports statuses (Codex).',
+  seats:
+    'The v0.2.0 agent/model/mode are seats, not the shipped picker: the chip carries data-aaid-model-seat / '
+    + 'data-aaid-mode-seat with the committed value, and the menu rows carry data-aaid-model-row / '
+    + 'data-aaid-mode-row. That value is what a shot asserts, because it is the client\'s own committed state — a '
+    + 'chip that merely says the right word after a pick is weaker evidence than the attribute the Host write '
+    + 'produced. A native branch sets data-aaid-native-seat instead, which is how the same shot proves "this '
+    + 'plugin leaves DSH sessions alone".',
+  metrics:
+    'The per-turn footer is the plugin\'s own row (data-aaid-metrics), not DSH\'s TurnUsagePanel: v0.2.0 draws '
+    + 'the provider metrics and the token summary itself, so a shot judged on the native footer would pass '
+    + 'while the plugin row is missing. The numbers come from the agent\'s report; the fixture reports values '
+    + 'below 1 000 on purpose, because the row compacts thousands ("1.2k") and a compacted number cannot be '
+    + 'compared with the agent\'s count.',
+  commands:
+    'The agent\'s command list has two entry points and both belong to this plugin: the / trigger adds a group '
+    + 'to the shipped menu (rows rendered by the platform, so a shot reads role=option text), and the + entry '
+    + 'opens this bundle\'s own panel (rows carry data-aaid-command-row / -kind / -name). The panel is the '
+    + 'stronger evidence and is what the shot reads; the / list is asserted in the same run because a person '
+    + 'reaches the list that way. ACP carries commands only, so every row reads kind=command; a skill row needs '
+    + 'a provider with a skill catalog (Codex).',
+  queue:
+    'The queue track exists only while the daemon reports queued messages, which is exactly what happens when '
+    + 'a second prompt is sent while the agent is still working: the fixture\'s slow trigger holds its turn '
+    + 'open so the second send queues instead of racing. The track is the plugin\'s own surface '
+    + '(data-aaid-queue); it is NOT DSH\'s native queue dock, and a missing track while a prompt queued is a '
+    + 'plugin defect rather than a DSH one.',
+  subagents:
+    'The provider sub-agent footer (data-aaid-subagents) has no deterministic driver in CI: ACP has no event '
+    + 'for "I spawned a child", so the echo fixture cannot produce one and a vendor agent does it at a model\'s '
+    + 'discretion. Nothing is asserted about that footer for the fixture; the empty state is the honest result '
+    + 'and the row stays unobservable until a provider that reports children runs in this lane.',
+  attachments:
+    'An attachment capability is proven by the agent\'s own report, not by a chip: the fixture decodes every '
+    + 'non-text content block and answers "saw image <mime> <bytes> bytes", so a marker with the byte count '
+    + 'of the file the driver attached cannot be produced by the prompt text. The driver therefore asserts '
+    + 'the exact size it uploaded; an agent that merely echoes the filename would fail.',
 }

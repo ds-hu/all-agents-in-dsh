@@ -24,6 +24,8 @@
 import type { ContentBlock, GenerateOptions, Message, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
 import type { PaseoAgentHandle } from '@getpaseo/client'
+import type { AgentMetric } from '@getpaseo/protocol/agent-types'
+import type { AaidTurnMetricView } from '../shared/control.js'
 import type { AaidAgentBinding, AaidNoticeKind, AaidNoticeLevel, AaidPlanItem } from '../shared/events.js'
 import { AAID_TOOL_NAMES, type AaidToolMeta } from '../shared/tools.js'
 import type { DiagnosticLog } from './log.js'
@@ -31,6 +33,9 @@ import type {
   PaseoPermissionRequest,
   PaseoPermissionResponse,
   PaseoStreamEvent,
+  PaseoSubagentDescriptor,
+  PaseoSendOptions,
+  PaseoTaskItem,
   PaseoTimelineItem,
   PaseoUsage,
 } from './paseo/model.js'
@@ -79,8 +84,36 @@ export interface TurnEnvironment {
   readonly sink: TurnSink
   /** Human-in-the-loop gate for external permission requests. */
   readonly gate: PermissionGate
+  /** Native Session structures (checklist, sub-agent catalog) this bridge writes. */
+  readonly structures: TurnStructures
   /** Live settings, re-read per step so a settings edit applies to the next turn. */
   settings(): TurnSettings
+  /**
+   * Prompt attachments resolved for the step that is starting, or undefined when
+   * that step carries none. Read synchronously at the send site: the adapter
+   * resolved and uploaded them before the step began.
+   */
+  readonly outbound?: (sessionId: string) => PaseoSendOptions | undefined
+}
+
+/**
+ * The native Session structures this bridge writes.
+ *
+ * Declared here as a port rather than imported: the turn pump decides *when* a
+ * structure changed (a plan arrived, a turn ended, a step began) and the writer
+ * decides *what the log says about it*. Keeping the port structural also keeps the
+ * pump free of the `todo/write` and `subagent/catalog` payload shapes, which are the
+ * parts that track the installed DSH.
+ */
+export interface TurnStructures {
+  /** Record the external agent's plan as the Session's native TODO checklist. */
+  publishTodos(sessionId: string, items: readonly PaseoTaskItem[]): boolean
+  /** Re-append the last known checklist, because a DSH turn clears it. */
+  reassertTodos(sessionId: string): boolean
+  /** Append catalog entries for provider sub-agents not mirrored yet. */
+  mirrorSubagents(sessionId: string, descriptors: readonly PaseoSubagentDescriptor[], mirrored: Set<string>): number
+  /** Drop the cached structures of a conversation that closed. */
+  forget(sessionId: string): void
 }
 
 /** Settings a running turn reads. */
@@ -101,6 +134,15 @@ export interface TurnSink {
   publishPlan(sessionId: string, items: readonly AaidPlanItem[], paseoAgentId?: string): void
   /** Append one notice. */
   publishNotice(sessionId: string, level: AaidNoticeLevel, kind: AaidNoticeKind, message: string): void
+  /**
+   * Record the last finished turn's usage for the native footer.
+   *
+   * Not a Session event: the control plane owns this projection, so it disappears
+   * with the Session instead of being folded into its durable log.
+   */
+  setUsage(sessionId: string, usage: PaseoUsage | undefined): void
+  /** Record the provider's metric rows for the native footer. */
+  setMetrics(sessionId: string, rows: readonly AaidTurnMetricView[]): void
   /** Append one turn summary. */
   publishTurn(sessionId: string, record: {
     turnId?: string
@@ -323,6 +365,15 @@ export class ExternalSession {
   private readonly permissions = new Map<string, PendingPermission>()
   /** DSH user-message ids already sent to the external agent. */
   private readonly forwarded = new Set<string>()
+  /**
+   * Provider ids of sub-agents already appended to the Session's catalog.
+   *
+   * Kept per connection rather than in the log: the durable catalog is append-only
+   * identity, so the check "did I already write this child" has to be cheap and
+   * local. A reconnect re-reads the provider's list, and this set is what stops the
+   * second copy from appearing as a duplicate row.
+   */
+  private readonly mirroredSubagents = new Set<string>()
   private activeStep = false
   private disposed = false
   private turnOpen = false
@@ -421,7 +472,11 @@ export class ExternalSession {
     await this.subscriptionReady
     this.env.log.add('info', `aaid: sending ${fresh.length} message(s) to ${handle.id}`)
     try {
-      await this.env.link.send(handle, fresh.map(entry => entry.text).join('\n\n'))
+      await this.env.link.send(
+        handle,
+        fresh.map(entry => entry.text).join('\n\n'),
+        this.env.outbound?.(this.sessionId) ?? {},
+      )
       this.env.log.add('info', `aaid: send accepted by ${handle.id}`)
     } catch (error) {
       // The daemon is gone or refused the send. Record why as a notice row: the
@@ -477,6 +532,10 @@ export class ExternalSession {
     this.activeStep = true
     // Retire every consumer from the previous step before this one starts reading.
     this.queue.beginStep()
+    // A DSH turn clears the native `todos` projection on `turn/start`, while the
+    // external agent's plan outlives it. Re-asserting at every step start is what
+    // keeps the checklist visible for the whole conversation.
+    this.env.structures.reassertTodos(this.sessionId)
     let blockIndex = 0
     let openBlock: { index: number; type: 'text' | 'reasoning'; parts: string[] } | undefined
     try {
@@ -649,6 +708,34 @@ export class ExternalSession {
     }
     this.tools.clear()
     this.handle = undefined
+    this.env.structures.forget(this.sessionId)
+  }
+
+  /**
+   * Mirror the agent's provider-native sub-agents as native catalog rows.
+   *
+   * Called whenever a turn ends rather than on a timer: a child can only start
+   * during a turn, so a turn boundary is exactly when the provider's list can have
+   * grown. A failure here is never fatal — the mirror is a display of what happened
+   * elsewhere, and a daemon that cannot list children must not fail the turn that
+   * just completed.
+   *
+   * @returns how many catalog entries were appended.
+   */
+  async mirrorSubagents(): Promise<number> {
+    const agentId = this.binding.paseoAgentId
+    if (this.disposed || agentId === undefined) return 0
+    let descriptors: readonly PaseoSubagentDescriptor[]
+    try {
+      descriptors = await this.env.link.subagents(agentId)
+    } catch (error) {
+      this.env.log.add('debug', `aaid: could not list sub-agents of ${agentId}: ${String(error)}`)
+      return 0
+    }
+    if (this.disposed) return 0
+    const written = this.env.structures.mirrorSubagents(this.sessionId, descriptors, this.mirroredSubagents)
+    if (written > 0) this.env.sink.sessionChanged(this.sessionId)
+    return written
   }
 
   /**
@@ -728,7 +815,12 @@ export class ExternalSession {
           outcome: 'completed',
         })
         this.queue.push({ kind: 'turn-end', usage: this.lastUsage })
+        // The native footer reads the control plane, the durable row keeps the log
+        // honest; both come from the same event so they cannot disagree.
+        this.env.sink.setUsage(this.sessionId, this.lastUsage)
+        this.env.sink.setMetrics(this.sessionId, metricRowsOf(event.metrics))
         this.env.sink.sessionChanged(this.sessionId)
+        void this.mirrorSubagents()
         return
       }
       case 'usage_updated': {
@@ -743,6 +835,9 @@ export class ExternalSession {
         this.failPending(this.lastError)
         this.queue.push({ kind: 'turn-failed', message: this.lastError })
         this.env.sink.sessionChanged(this.sessionId)
+        // Children a failed turn spawned are still children; the catalog entry is
+        // identity, so it is written whatever the turn's outcome was.
+        void this.mirrorSubagents()
         return
       }
       case 'turn_canceled': {
@@ -752,6 +847,7 @@ export class ExternalSession {
         this.env.sink.publishTurn(this.sessionId, { outcome: 'canceled' })
         this.queue.push({ kind: 'turn-canceled', reason: event.reason ?? 'the external turn was canceled' })
         this.env.sink.sessionChanged(this.sessionId)
+        void this.mirrorSubagents()
         return
       }
       case 'mode_changed': {
@@ -855,6 +951,11 @@ export class ExternalSession {
           `aaid: todo timeline item for ${this.sessionId} (${Array.isArray(item.items) ? item.items.length : 'no'} raw item(s) → ${items.length} row(s))`,
         )
         this.publishPlan(items)
+        // Two projections from one provider fact: the plugin's own plan row (which
+        // the AAID card renders) and DSH's native checklist (which the harness
+        // renders). Writing both is what makes the plan look native instead of
+        // like something only this plugin can show.
+        this.env.structures.publishTodos(this.sessionId, item.items)
         return
       }
       case 'notification': {
@@ -981,6 +1082,35 @@ export function tokenUsageOf(usage: PaseoUsage): TokenUsage {
   }
 }
 
+/**
+ * Map the provider's own metric rows into the control plane's footer vocabulary.
+ *
+ * The provider formats `value` itself (a duration, a count, a model name), so this
+ * is a structural pass-through. Only the three tones the native footer can style
+ * survive: an unknown tone would render as an unstyled row, and inventing a fourth
+ * one here would make the AAID footer disagree with every other AAID surface.
+ *
+ * @param metrics - rows `turn_completed` carried, when any.
+ * @returns rows the footer can render; empty when the provider reported none.
+ */
+export function metricRowsOf(metrics: readonly AgentMetric[] | undefined): AaidTurnMetricView[] {
+  if (metrics === undefined) return []
+  const rows: AaidTurnMetricView[] = []
+  for (const metric of metrics) {
+    const label = typeof metric.label === 'string' ? metric.label.trim() : ''
+    const value = typeof metric.value === 'string' ? metric.value.trim() : ''
+    if (label.length === 0 || value.length === 0) continue
+    rows.push({
+      label,
+      value,
+      ...(metric.tone === 'default' || metric.tone === 'ok' || metric.tone === 'warning' || metric.tone === 'danger'
+        ? { tone: metric.tone }
+        : {}),
+    })
+  }
+  return rows
+}
+
 /** One terminal finish chunk. */
 function finishWith(reason: Parameters<typeof finishChunk>[0]): StreamChunk {
   return finishChunk(reason)
@@ -1074,6 +1204,13 @@ export class TurnRegistry {
     try {
       external = await this.prepare(sessionId, options, agentKind)
     } catch (error) {
+      if (error instanceof AgentSwitchRefusedError) {
+        // Already explained by its own notice row, and the badge still names the
+        // bound agent: this is a readable refusal, not a broken connection, so the
+        // Session must not be marked failed.
+        yield finishWith({ kind: 'error', failure: { message: error.message, code: 'AAID_AGENT_SWITCH_REFUSED' } })
+        return
+      }
       const message = `could not open the external agent: ${describe(error)}`
       // Mark the Session itself, not only the chat: the badge and the connection
       // pill are projections of this state, and an unreachable daemon is exactly
@@ -1113,19 +1250,30 @@ export class TurnRegistry {
     return session
   }
 
-  /** Apply a model/agent switch the human made in the composer. */
+  /**
+   * Apply the model, thinking level and agent this step was asked for.
+   *
+   * The composer's choices are *requests to the external agent*, not edits to a DSH
+   * route: the model and the thinking level are written through to the daemon
+   * (which is the only authority on what it accepts) and recorded on the binding so
+   * the next step and a reload agree. The agent is the one thing that cannot be
+   * written — a different agent is a different process with none of this context, so
+   * once the conversation started the request is refused instead of obeyed. Paseo's
+   * own provider-switch summarization is deliberately not used either: the DSH log
+   * already holds the readable history, and swapping the process would split the
+   * conversation across two histories with no way back.
+   */
   private async reconcile(session: ExternalSession, agentKind: string, model: string, reasoningEffort?: string): Promise<void> {
     const binding = session.binding
     if (binding.agentKind !== agentKind) {
-      // A different agent cannot inherit this process's context; open the new
-      // one and record the switch. Paseo's own provider-switch summarization is
-      // deliberately not used: the DSH log already holds the readable history.
-      this.env.log.add('info', `aaid: switching agent ${binding.agentKind} → ${agentKind} for session ${session.sessionId}`)
+      if (binding.paseoAgentId !== undefined) throw this.refuseSwitch(session, agentKind)
+      // The agent was never opened (the daemon was down or the id was unknown), so
+      // the person is still choosing: open the one they just picked.
+      this.env.log.add('info', `aaid: opening ${agentKind} instead of ${binding.agentKind} for unstarted session ${session.sessionId}`)
       session.binding = { ...binding, agentKind, provider: `aaid-${agentKind}`, model }
       const handle = await this.openAgent(session, { provider: `aaid-${agentKind}`, agentKind, model, reasoningEffort })
       session.attach(handle)
       this.env.sink.publishBinding(session.sessionId, 'changed', session.binding)
-      this.env.sink.publishNotice(session.sessionId, 'info', 'model', `Switched to ${agentKind}`)
       return
     }
     if (binding.model !== model) {
@@ -1134,23 +1282,58 @@ export class TurnRegistry {
         try {
           await this.env.link.setModel(agentId, model)
           session.binding = { ...binding, model }
+          // Publishing is what refreshes the model seat: the binding record is the
+          // projection's only source, so a write the daemon accepted must reach it.
           this.env.sink.publishBinding(session.sessionId, 'changed', session.binding)
+          this.env.log.add('info', `aaid: model → ${model} on ${agentId} for ${session.sessionId}`)
         } catch (error) {
-          this.env.log.add('warn', `aaid: model switch failed: ${String(error)}`)
+          this.env.log.add('warn', `aaid: model switch to ${model} rejected: ${String(error)}`)
+          this.warnNotice(session.sessionId, `\`${model}\` was refused by ${binding.agentKind}: ${describe(error)}`)
         }
       }
     }
-    if (reasoningEffort !== undefined && reasoningEffort.length > 0 && binding.thinkingOptionId !== reasoningEffort) {
+    if (reasoningEffort !== undefined && reasoningEffort.length > 0 && session.binding.thinkingOptionId !== reasoningEffort) {
       const agentId = session.binding.paseoAgentId
       if (agentId !== undefined) {
         try {
           await this.env.link.setThinking(agentId, reasoningEffort)
           session.binding = { ...session.binding, thinkingOptionId: reasoningEffort }
+          this.env.sink.publishBinding(session.sessionId, 'changed', session.binding)
+          this.env.log.add('info', `aaid: thinking → ${reasoningEffort} on ${agentId} for ${session.sessionId}`)
         } catch (error) {
-          this.env.log.add('warn', `aaid: thinking switch failed: ${String(error)}`)
+          this.env.log.add('warn', `aaid: thinking switch to ${reasoningEffort} rejected: ${String(error)}`)
+          this.warnNotice(session.sessionId, `Thinking level \`${reasoningEffort}\` was refused by ${binding.agentKind}: ${describe(error)}`)
         }
       }
     }
+  }
+
+  /**
+   * Refuse to swap the agent under a running conversation.
+   *
+   * Three things happen, in order, because each answers a different question the
+   * person may ask: a notice row says *why* nothing changed, the binding record is
+   * re-published so the badge and the model seat show what the conversation really
+   * runs on, and the thrown error becomes the step's error row.
+   *
+   * @param session - the bound conversation.
+   * @param agentKind - the agent the step asked for.
+   * @returns the error to throw.
+   */
+  private refuseSwitch(session: ExternalSession, agentKind: string): AgentSwitchRefusedError {
+    const binding = session.binding
+    const message = `This conversation is bound to ${binding.agentKind} and cannot switch to ${agentKind} mid-conversation. `
+      + 'Start a new conversation (or fork this one) to use another agent.'
+    this.env.log.add('warn', `aaid: refused agent switch ${binding.agentKind} → ${agentKind} for ${session.sessionId}`)
+    this.env.sink.publishBinding(session.sessionId, 'changed', binding)
+    this.warnNotice(session.sessionId, message)
+    return new AgentSwitchRefusedError(message, agentKind)
+  }
+
+  /** Publish one warning notice, honoring the deployment's notice setting. */
+  private warnNotice(sessionId: string, message: string): void {
+    if (!this.env.settings().showNotices) return
+    this.env.sink.publishNotice(sessionId, 'warning', 'model', message)
   }
 
   /** Attach the recorded agent or open a fresh one. */
@@ -1265,6 +1448,20 @@ export function textOfContent(content: readonly ContentBlock[]): string {
  */
 export function isAaidTool(name: string): boolean {
   return (AAID_TOOL_NAMES as readonly string[]).includes(name)
+}
+
+/**
+ * A step asked for a different agent than the conversation is bound to.
+ *
+ * Its own error type because it is a *refusal*, not a failure: the Session is fine,
+ * the binding is intact, and the person can keep talking on the right route. Only
+ * the wording in the chat row differs — it must not read as a broken connection.
+ */
+export class AgentSwitchRefusedError extends Error {
+  constructor(message: string, readonly agentKind: string) {
+    super(message)
+    this.name = 'AgentSwitchRefusedError'
+  }
 }
 
 /** Re-export so the Host half has one place to name the default idle guard. */
