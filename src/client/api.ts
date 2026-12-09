@@ -38,14 +38,40 @@ export const SESSION_ROUTE = `${CLIENT_ROUTE_PREFIX}/session`
 /** Connection and turn commands (`src/host/service.ts:45`). */
 export const ACTION_ROUTE = `${CLIENT_ROUTE_PREFIX}/action`
 
-/** Commands the Host accepts on {@link ACTION_ROUTE}. */
-export type AaidAction = 'refresh' | 'connect' | 'disconnect' | 'cancel' | 'setMode'
+/**
+ * Commands the Host accepts on {@link ACTION_ROUTE}.
+ *
+ * Grouped by the surface that sends them: connection/turn commands (v0.1.0),
+ * the composer seats (models, modes, thinking, feature controls, command list),
+ * the queue/background docks, and the pending-interaction card. `forkContext`
+ * is not a fork by itself: the browser creates the derived Session through the
+ * shipped session service and carries the returned transcript tail as the draft.
+ */
+export type AaidAction =
+  | 'refresh'
+  | 'connect'
+  | 'disconnect'
+  | 'cancel'
+  | 'setModel'
+  | 'setMode'
+  | 'setThinking'
+  | 'setFeature'
+  | 'loadCommands'
+  | 'queueWithdraw'
+  | 'queuePromote'
+  | 'backgroundStop'
+  | 'rewind'
+  | 'hideSubagent'
+  | 'answerPending'
+  | 'forkContext'
 
 /** One action's outcome; `error` is Host-authored English (the error-surface policy). */
 export interface AaidActionResult {
   readonly ok: boolean
   readonly code?: string
   readonly error?: string
+  /** Action-specific payload (`forkContext` returns its transcript tail here). */
+  readonly value?: unknown
 }
 
 /**
@@ -364,10 +390,12 @@ export async function requestAction(
     if (!isRecord(parsed)) return { ok: false, error: `HTTP ${response.status}` }
     const code = stringField(parsed, 'code')
     const error = stringField(parsed, 'error')
+    const value = parsed['value']
     return {
       ok: parsed['ok'] === true,
       ...(code === undefined ? {} : { code }),
       ...(error === undefined ? {} : { error }),
+      ...(value === undefined ? {} : { value }),
     }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }

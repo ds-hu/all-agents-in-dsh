@@ -382,6 +382,16 @@ export default class AaidHost extends Service {
           this.control.hideSubagent(sessionIdOf(body), String(body['subagentId'] ?? ''))
           return { ok: true }
         }
+        case 'forkContext': {
+          // The browser owns Session creation (it has the shipped session
+          // service and the navigation); the Host only translates the agent's
+          // own history into the transcript tail the derived Session starts from.
+          const context = await this.control.forkContext(
+            sessionIdOf(body),
+            typeof body['messageId'] === 'string' ? body['messageId'] : undefined,
+          )
+          return { ok: true, value: context }
+        }
         case 'answerPending': {
           await this.control.answerPending(sessionIdOf(body), answerOf(body))
           return { ok: true }
