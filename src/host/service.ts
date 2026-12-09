@@ -388,7 +388,12 @@ export default class AaidHost extends Service {
     const agent = this.agentOf(sessionId) as {
       readonly model?: { readonly current?: () => Readonly<{ provider: string; model: string }> | undefined }
     } | undefined
-    const composed = agent === undefined ? undefined : registry?.composedPreset?.(agent)
+    // The registry reads the preset off an Agent's CONTEXT (`composedPreset(ctx)`),
+    // not off the Agent wrapper: passing the Agent answers undefined and silently
+    // falls back to the creation-time header.
+    const composed = agent === undefined
+      ? undefined
+      : registry?.composedPreset?.((agent as { readonly ctx?: unknown }).ctx)
     const preset = composed ?? session?.header?.agentPreset
     const selection = agent?.model?.current?.()
     const agentKind = selection === undefined ? undefined : agentKindOf(selection.provider)
