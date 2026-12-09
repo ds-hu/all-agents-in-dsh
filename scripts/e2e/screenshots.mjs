@@ -542,14 +542,41 @@ const TURN_STOP_RECOVERY_MS = 20_000
 const CARD_DISMISS_MS = 15_000
 
 /**
- * How long `agent.permission` watches the deny decision reach the daemon.
+ * How many permission cards one turn may raise before the driver stops answering.
  *
- * The click alone proves nothing: the card must leave the DOM *and* the badge must
- * leave `running`. When the card is gone but the turn still runs the poll keeps
- * waiting (a slow finish is not a failed decision), and only the later settlement
- * decides the capability.
+ * Codex re-asks after every denial (the run that exposed this saw three
+ * permission_requested / permission_resolved cycles in one turn), so "deny the
+ * card" has to mean "deny every card it asks" rather than "deny once".
  */
-const DENIAL_SETTLE_MS = 20_000
+const PERMISSION_MAX_CARDS = 6
+
+/**
+ * Bounded budget for answering one denial after another until the turn is idle.
+ *
+ * The capability's own `timeoutsMs.permission` (180 s) bounds the card's arrival;
+ * this bounds the denial loop so a stuck card cannot consume the whole capability.
+ */
+const PERMISSION_DENIAL_BUDGET_MS = 60_000
+
+/**
+ * How long a card that is still visible after a denial waits before it is answered
+ * again. A re-ask mounts a NEW card with a new `data-question-key`, so a card that
+ * keeps the same key for this window is one whose answer did not take.
+ */
+const PERMISSION_REDENY_DELAY_MS = 2_000
+
+/**
+ * How long "no card is open AND the badge is idle" must hold before the denial loop
+ * declares the turn settled. Between a detach and the next re-ask the badge can be
+ * idle for a frame; without the quiet window the driver would stop between cards.
+ */
+const PERMISSION_IDLE_QUIET_MS = 3_000
+
+/**
+ * Settlement budget after the denial loop failed. The loop already spent its own
+ * budget, so this only records the turn state; it must not add four minutes.
+ */
+const PERMISSION_TURN_SETTLE_MS = 30_000
 
 /**
  * Bound on waiting for the first visible streamed delta before an interrupt.
@@ -2217,6 +2244,34 @@ async function readAssistantText(page) {
 }
 
 /**
+ * Count assistant rows and their text length in the visible flow.
+ *
+ * `agent.interrupt` proves the aborted turn kept what the person saw. A failure
+ * must tell "the row was dropped" (no row at all, or fewer rows) from "the row is
+ * there but empty" (a `block-end`-only row): the two are different Host bugs, and
+ * a zero-length partial alone cannot tell them apart.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{rows:number,textLength:number,emptyRows:number}>} assistant row facts.
+ */
+async function readAssistantFlowFacts(page) {
+  return page.evaluate(({ flowSel, nodeSel }) => {
+    const flows = Array.from(document.querySelectorAll(flowSel))
+    const flow = flows.find(node => node.getClientRects().length > 0) ?? flows[0]
+    if (flow === undefined) return { rows: 0, textLength: 0, emptyRows: 0 }
+    let textLength = 0
+    let emptyRows = 0
+    const nodes = Array.from(flow.querySelectorAll(nodeSel))
+    for (const node of nodes) {
+      const text = (node.innerText ?? '').replace(/\s+/g, ' ').trim()
+      textLength += text.length
+      if (text.length === 0) emptyRows += 1
+    }
+    return { rows: nodes.length, textLength, emptyRows }
+  }, { flowSel: P1.chatFlow, nodeSel: P1.assistantNode }).catch(() => ({ rows: 0, textLength: 0, emptyRows: 0 }))
+}
+
+/**
  * Dump rendered tool rows for a failure message.
  *
  * `data-aad-tool` names the call kind and `data-aad-tool-status` its state; an
@@ -2252,6 +2307,42 @@ function describeToolRows(rows) {
   const shown = rows.slice(0, 12)
     .map(row => `${row.tool ?? 'no-kind'}:${row.status ?? 'no-status'}${row.title === '' ? '' : ` (${row.title})`}`)
   return `${shown.join(', ')}${rows.length > shown.length ? `, … (${String(rows.length)} rows)` : ''}`
+}
+
+/**
+ * Tool rows whose call looks like a plan call.
+ *
+ * claude's plan is a real tool call (TodoWrite), so "no plan row" has two causes:
+ * the agent never called its plan tool, or the Host/renderer dropped a plan it did
+ * produce. The tool rows tell those apart before the assertion is written, because
+ * they need different fixes and different messages.
+ *
+ * @param {Array<{tool:string|null,status:string|null,title:string}>} rows - tool rows.
+ * @returns {Array<object>} the plan-like rows.
+ */
+function planLikeToolRows(rows) {
+  return rows.filter(row => /plan|todo/i.test(`${row.tool ?? ''} ${row.title ?? ''}`))
+}
+
+/**
+ * Read the plan row's own surfaces for an absence report.
+ *
+ * Both selectors are the same DOM node (`src/client/plan-row.tsx:70`), so comparing
+ * their counts separates "the record never became a row" from "the row exists but
+ * the driver's selector is stale". The chat row count and flow text head say whether
+ * the turn rendered anything at all.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @returns {Promise<{planCount:number,kindCount:number,kindVisible:boolean,chatRows:number,flowHead:string}>} evidence.
+ */
+async function readPlanEvidence(page) {
+  return {
+    planCount: await countOf(page, P0.plan),
+    kindCount: await countOf(page, '[data-kind="aaid-plan"]'),
+    kindVisible: await visible(page, '[data-kind="aaid-plan"]'),
+    chatRows: await visibleFlowRowCount(page),
+    flowHead: collapseText(await flowText(page)).slice(0, 200),
+  }
 }
 
 /**
@@ -2326,8 +2417,13 @@ async function waitForDetached(page, selector, timeout) {
  * primary surface; DSH's own approval card is accepted too because a future Host
  * may route through the approval chain.
  *
+ * The `identity` is the card's own key (`data-question-key` / `data-approval-key`),
+ * not its selector: a vendor that re-asks after a denial mounts a NEW card with the
+ * same selector but a new key, and the denial loop must tell "the card I answered
+ * is still open" from "the next card arrived".
+ *
  * @param {import('playwright').Page} page - page.
- * @returns {Promise<{surface:'question'|'approval',selector:string}|null>} the surface, or null.
+ * @returns {Promise<{surface:'question'|'approval',selector:string,identity:string}|null>} the surface, or null.
  */
 async function findPendingApproval(page) {
   // The approval chain is checked first: when it is used, the card is the
@@ -2335,10 +2431,20 @@ async function findPendingApproval(page) {
   const approval = page.locator(P1.approvalCard).first()
   if (await approval.isVisible().catch(() => false)) {
     const body = await page.locator(P1.approvalCardBody).first().isVisible().catch(() => false)
-    return { surface: 'approval', selector: body ? P1.approvalCardBody : P1.approvalCard }
+    const key = body
+      ? await page.locator(P1.approvalCardBody).first().getAttribute('data-approval-key').catch(() => null)
+      : null
+    return {
+      surface: 'approval',
+      selector: body ? P1.approvalCardBody : P1.approvalCard,
+      identity: `approval:${key ?? 'unknown'}`,
+    }
   }
   const question = page.locator(P1.questionCard).first()
-  if (await question.isVisible().catch(() => false)) return { surface: 'question', selector: P1.questionCard }
+  if (await question.isVisible().catch(() => false)) {
+    const key = await question.getAttribute('data-question-key').catch(() => null)
+    return { surface: 'question', selector: P1.questionCard, identity: `question:${key ?? 'unknown'}` }
+  }
   return null
 }
 
@@ -2367,8 +2473,16 @@ async function denyPendingApproval(page, pending, run) {
     if (!(await reject.isVisible().catch(() => false))) {
       return { clicked: false, action: 'none', option: null, error: 'the approval card had no reject button' }
     }
-    await reject.click()
-    return { clicked: true, action: 'reject', option: null, error: null }
+    try {
+      await reject.click({ timeout: 10_000 })
+    } catch (error) {
+      return { clicked: false, action: 'none', option: null, error: run.redact(String(error?.message ?? error)) }
+    }
+    // Wait for the button that was clicked to leave: the denial loop observes the
+    // next card through findPendingApproval, and a card that lingers would otherwise
+    // be rejected twice.
+    const gone = await waitForDetached(page, pending.selector, CARD_DISMISS_MS)
+    return { clicked: true, action: 'reject', option: null, error: gone ? null : 'the approval card did not close after reject' }
   }
   try {
     const result = await answerQuestionCard(page, run, { allow: false })
@@ -2414,32 +2528,204 @@ async function questionOptionLabels(page) {
   return text.length === 0 ? ['none'] : [`no option rows; card text: ${text}`]
 }
 
+/** Build a selector for one specific question card by its own key. */
+function questionCardSelector(key) {
+  return `${P1.questionCard}[data-question-key="${String(key).replace(/["\\]/g, '\\$&')}"]`
+}
+
 /**
- * Watch the denied card disappear and the turn leave `running`.
+ * Read the options a pending decision offers, for the per-card evidence.
  *
- * A click that never reaches the daemon leaves the request open: the card stays
- * put and the vendor turn stays `running`, which later surfaces as a failed
- * settlement. Polling both facts here (instead of a detached-only wait plus a
- * blind settle) makes that failure attributable and lets a merely slow finish
- * pass. The loop keeps waiting when the card is gone but the turn still runs.
+ * Question cards expose their option labels on the radio/checkbox buttons; the
+ * approval card is made of plain buttons. Both are recorded so a failure says what
+ * the person could have chosen on the card that misbehaved.
  *
  * @param {import('playwright').Page} page - page.
  * @param {{surface:string,selector:string}} pending - surface from findPendingApproval.
- * @param {number} timeoutMs - cap.
- * @returns {Promise<{cardGone:boolean,status:string|null,settleMs:number|null}>} denial facts.
+ * @returns {Promise<string[]>} labels (or one explanatory entry).
  */
-async function waitForDenialSettled(page, pending, timeoutMs) {
-  const selector = pending.surface === 'approval' ? P1.approvalCardBody : P1.questionCard
+async function pendingCardLabels(page, pending) {
+  if (pending.surface === 'question') return questionOptionLabels(page)
+  const labels = await page.locator(`${pending.selector} button`).evaluateAll(nodes => nodes
+    .map(node => (node.getAttribute('aria-label') ?? node.textContent ?? '').replace(/\s+/g, ' ').trim())
+    .filter(text => text.length > 0)).catch(() => [])
+  return labels.length === 0 ? ['none'] : [...new Set(labels)]
+}
+
+/**
+ * One-line description of a card the denial loop could not resolve.
+ *
+ * `cardVisibleMs` is the number a future regression needs: it names the card that
+ * did not leave, which is different from a card that was never answered.
+ *
+ * @param {{surface:string,options:string[],cardVisibleMs:number|null,answered:boolean}|null} card - card evidence.
+ * @returns {string} human-readable evidence.
+ */
+function describeDenialCard(card) {
+  if (card === null) return 'none'
+  const options = Array.isArray(card.options) && card.options.length > 0 ? card.options.join(' / ') : 'none'
+  const visible = card.cardVisibleMs === null ? 'unknown' : `${String(card.cardVisibleMs)}ms`
+  return `${card.surface} card (options: ${options}) visible ${visible}, answered=${String(card.answered)}`
+}
+
+/**
+ * Deny the open card, and every card the turn asks for after it, until it settles.
+ *
+ * Codex answers a denial by asking again (the CI run showed three
+ * `permission_requested` / `permission_resolved` cycles in one turn), so a single
+ * "card gone" observation is not settlement. This loop denies each card it sees,
+ * tracks card identity by the card's own key so the next re-ask is answered instead
+ * of mistaken for an unclosed answer, and declares success only after the LAST
+ * denial leaves no card open and the badge is `idle` for a quiet window.
+ *
+ * Bounded twice: `PERMISSION_MAX_CARDS` denials per turn and
+ * `PERMISSION_DENIAL_BUDGET_MS` of wall clock.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {{info:Function,warn:Function}} log - logger.
+ * @param {{surface:string,selector:string,identity:string}} initial - the first card, already screenshotted.
+ * @param {number} initialSeenAt - when the first card was first observed (before the screenshot).
+ * @returns {Promise<{settled:boolean,denials:object[],lastCard:object|null,status:string|null,elapsedMs:number,exhausted:boolean}>} denial facts.
+ */
+async function denyUntilSettled(page, run, log, initial, initialSeenAt) {
   const started = Date.now()
-  let cardGone = false
+  const budget = Math.min(PERMISSION_DENIAL_BUDGET_MS, run.timeoutsMs.permission)
+  const deadline = started + budget
+  const denials = []
+  /** The card instance currently observed (key + options + when it was first seen). */
+  let open = {
+    identity: initial.identity,
+    surface: initial.surface,
+    options: await pendingCardLabels(page, initial),
+    seenAt: Math.min(initialSeenAt, started),
+    answered: false,
+  }
   let status = null
-  while (Date.now() - started < timeoutMs) {
-    cardGone = !(await visible(page, selector))
+  let idleSince = null
+  let lastDeniedAt = 0
+  /** Mark the newest unresolved denial as "the card was still there" or "it left". */
+  const closeNewestDenial = (left, now) => {
+    const entry = denials.at(-1)
+    if (entry === undefined || entry.left !== null) return
+    entry.left = left
+    entry.cardVisibleMs = now - entry.seenAt
+  }
+  while (Date.now() < deadline) {
+    const pending = await findPendingApproval(page)
+    if (pending !== null) {
+      idleSince = null
+      if (open === null || open.identity !== pending.identity) {
+        // The card observed before this one is gone: it either settled or was
+        // answered (the previous denial's `left` becomes true), and this is the next.
+        if (open !== null) closeNewestDenial(true, Date.now())
+        open = {
+          identity: pending.identity,
+          surface: pending.surface,
+          options: await pendingCardLabels(page, pending),
+          seenAt: Date.now(),
+          answered: false,
+        }
+        lastDeniedAt = 0
+      }
+      if (open.answered && Date.now() - lastDeniedAt < PERMISSION_REDENY_DELAY_MS) {
+        await sleep(page, POLL_MS)
+        continue
+      }
+      if (denials.length >= PERMISSION_MAX_CARDS) {
+        log.warn(`agent.permission: ${String(PERMISSION_MAX_CARDS)} cards answered and the turn still asks for permission`)
+        return {
+          settled: false,
+          denials: denials.map(exportDenial),
+          lastCard: { surface: open.surface, options: open.options, cardVisibleMs: Date.now() - open.seenAt, answered: open.answered },
+          status: (await readBadge(page).catch(() => null))?.status ?? null,
+          elapsedMs: Date.now() - started,
+          exhausted: true,
+        }
+      }
+      const options = open.options
+      if (open.answered) {
+        // Same card key, still visible after the re-answer delay: the earlier answer
+        // did not take, so its record says the card did not leave.
+        const previous = denials.at(-1)
+        if (previous !== undefined && previous.left === null) {
+          previous.left = false
+          previous.cardVisibleMs = Date.now() - previous.seenAt
+        }
+      }
+      const denied = await denyPendingApproval(page, pending, run)
+      const answeredAt = Date.now()
+      const entry = {
+        surface: open.surface,
+        options,
+        option: denied.option ?? denied.action,
+        action: denied.action,
+        atMs: answeredAt - started,
+        answeredInstant: answeredAt - started,
+        cardVisibleMs: answeredAt - open.seenAt,
+        left: null,
+        error: denied.error,
+        seenAt: open.seenAt,
+      }
+      denials.push(entry)
+      open.answered = true
+      lastDeniedAt = answeredAt
+      log.info(`agent.permission: denied permission card ${String(denials.length)}`
+        + ` (${entry.option ?? 'none'}); visible ${String(entry.cardVisibleMs)}ms`)
+      continue
+    }
+    // No card on screen. It may be the gap before the next re-ask, so the turn is
+    // only settled after the badge shows idle for the quiet window too.
+    if (open !== null) {
+      closeNewestDenial(true, Date.now())
+      open = null
+    }
     status = (await readBadge(page).catch(() => null))?.status ?? null
-    if (cardGone && status !== 'running') return { cardGone, status, settleMs: Date.now() - started }
+    if (status === 'error') {
+      return {
+        settled: false,
+        denials: denials.map(exportDenial),
+        lastCard: null,
+        status,
+        elapsedMs: Date.now() - started,
+        exhausted: false,
+      }
+    }
+    if (status === 'idle') {
+      if (idleSince === null) idleSince = Date.now()
+      if (Date.now() - idleSince >= PERMISSION_IDLE_QUIET_MS) {
+        return { settled: true, denials: denials.map(exportDenial), lastCard: null, status, elapsedMs: Date.now() - started, exhausted: false }
+      }
+    } else {
+      idleSince = null
+    }
     await sleep(page, POLL_MS)
   }
-  return { cardGone, status, settleMs: null }
+  // Budget exhausted: report the card that is still open (or the last answer that
+  // never left), because that is the value a future regression needs.
+  const openNow = await findPendingApproval(page).catch(() => null)
+  const lastCard = openNow === null
+    ? (denials.length === 0 ? null : { surface: denials.at(-1).surface, options: denials.at(-1).options, cardVisibleMs: denials.at(-1).cardVisibleMs, answered: true })
+    : { surface: openNow.surface, options: await pendingCardLabels(page, openNow), cardVisibleMs: Date.now() - (open?.seenAt ?? started), answered: open?.answered ?? false }
+  return {
+    settled: false,
+    denials: denials.map(exportDenial),
+    lastCard,
+    status: (await readBadge(page).catch(() => null))?.status ?? null,
+    elapsedMs: Date.now() - started,
+    exhausted: false,
+  }
+}
+
+/**
+ * Strip the internal `seenAt` bookkeeping from a denial record.
+ *
+ * @param {object} entry - internal denial entry.
+ * @returns {object} the exported record.
+ */
+function exportDenial(entry) {
+  const { seenAt, ...exported } = entry
+  return exported
 }
 
 /**
@@ -2480,6 +2766,7 @@ function pickQuestionOption(labels, decision) {
 async function answerQuestionCard(page, run, { allow }) {
   const card = page.locator(P1.questionCard).first()
   if (!(await card.isVisible().catch(() => false))) return { answered: false, option: null }
+  const cardKey = await card.getAttribute('data-question-key').catch(() => null)
   const choices = card.locator('[data-option-row] button[role="radio"], [data-option-row] button[role="checkbox"]')
   const count = await choices.count().catch(() => 0)
   const labels = []
@@ -2502,8 +2789,18 @@ async function answerQuestionCard(page, run, { allow }) {
   }
   if (!enabled) throw new Error(`question card: the submit button stayed disabled after choosing "${target.label}"`)
   await submit.click()
-  const gone = await waitForDetached(page, P1.questionCard, CARD_DISMISS_MS)
-  if (!gone) throw new Error(`question card: it did not close after choosing "${target.label}" and submitting`)
+  // Wait for THE card that was answered, identified by its own key: a vendor that
+  // re-asks immediately mounts the next card before this poll, and waiting on the
+  // bare selector would mistake that new card for an unclosed old one.
+  const keyed = cardKey === null ? P1.questionCard : questionCardSelector(cardKey)
+  const gone = await waitForDetached(page, keyed, CARD_DISMISS_MS)
+  if (!gone) {
+    // A different key visible now is the next card, not a stuck answer.
+    const openKey = await page.locator(P1.questionCard).first().getAttribute('data-question-key').catch(() => null)
+    if (openKey !== null && openKey !== cardKey) return { answered: true, option: target.label }
+    throw new Error(`question card: it did not close after choosing "${target.label}" and submitting`
+      + ` (card key ${cardKey ?? 'unknown'} still open after ${Math.round(CARD_DISMISS_MS / 1000)}s)`)
+  }
   return { answered: true, option: target.label }
 }
 
@@ -2890,14 +3187,41 @@ async function captureAgentTools(ctx) {
     if (count > 0) seen.push(`${kind}:${count}`)
     completed += count
   }
-  // Diagnosis for the two independent failures this capability can report: the
-  // plan row missing while calls happened (does this vendor map its plan tool to
-  // `todo`?), and no completed call at all (did it never arrive, or arrive with a
-  // status we do not render?). The dump is in the assertion value and in the meta.
   const toolRows = await readToolRows(page)
   const toolDump = describeToolRows(toolRows)
-  assertions.push(assertion('selector', `${P0.plan}${planOffered ? ` (planTool=${agent.planTool})` : ''}`,
-    planVisible ? 'present' : `missing; rendered tool rows: ${toolDump}`, planVisible, planOffered))
+  const planTarget = `${P0.plan}${planOffered ? ` (planTool=${agent.planTool})` : ''}`
+  if (planVisible) {
+    assertions.push(assertion('selector', planTarget, 'present', true, planOffered))
+  } else if (!planOffered) {
+    // The matrix itself says this vendor offers no plan tool; the row is evidence,
+    // not a requirement (codex's planToolNote carries the reason).
+    assertions.push(assertion('selector', planTarget, `missing (not offered: ${agent.planToolNote ?? 'no planTool in the matrix'})`, false, false))
+  } else {
+    // Two independent causes, two different messages. A vendor whose plan is an
+    // actual tool call (claude's TodoWrite) must show a plan-like tool row before a
+    // missing plan row can be blamed on rendering. The echo fixture instead emits a
+    // `plan` session update with no tool call, so there the message must carry the
+    // plan row's own selectors to separate "no record" from "no render".
+    const planCalls = planLikeToolRows(toolRows)
+    const evidence = await readPlanEvidence(page)
+    const flowHint = `flow text head: "${evidence.flowHead}"`
+    if (agent.planTool === 'plan') {
+      const shellRow = toolRows.some(row => row.tool === 'shell') ? 'present' : 'absent'
+      assertions.push(assertion('selector', planTarget,
+        `missing; plan selectors: ${P0.plan}=${String(evidence.planCount)} (visible=false),`
+          + ` [data-kind="aaid-plan"]=${String(evidence.kindCount)} (visible=${String(evidence.kindVisible)});`
+          + ` chat rows=${String(evidence.chatRows)}; shell row=${shellRow};`
+          + ` rendered tool rows: ${toolDump}; ${flowHint}`, false, true))
+    } else if (planCalls.length === 0) {
+      assertions.push(assertion('status',
+        `the agent never produced a plan (tool rows: ${toolDump}; ${flowHint})`,
+        `planTool=${String(agent.planTool)} but no plan-like tool call row`, false, true))
+    } else {
+      assertions.push(assertion('selector', planTarget,
+        `missing; plan-like calls present: ${describeToolRows(planCalls)};`
+          + ` rendered tool rows: ${toolDump}; ${flowHint}`, false, true))
+    }
+  }
   assertions.push(assertion('selector', 'completed tool cards',
     completed > 0 ? seen.join(',') : `none; rendered tool rows: ${toolDump}`, completed > 0))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
@@ -2906,7 +3230,9 @@ async function captureAgentTools(ctx) {
     assertions,
     meta: {
       approvals: approvals.answered,
-      plan: planOffered ? 'asserted' : `not offered by ${agent.id}`,
+      // `missing` means the row was offered by the matrix and did not render; the
+      // assertion that failed carries the reason (no plan call vs no row).
+      plan: !planOffered ? `not offered by ${agent.id}` : (planVisible ? 'asserted' : 'missing'),
       // Capped so a runaway tool-heavy turn cannot make the meta unbounded; the
       // assertion value names the total when it truncates.
       tools: toolRows.slice(0, 40),
@@ -2985,10 +3311,14 @@ async function captureAgentPermission(ctx) {
   const assertions = []
   await sendPrompt(page, agent.permissionPrompt, run)
   let pending = null
+  let pendingSeenAt = 0
   const deadline = Date.now() + run.timeoutsMs.permission
   while (Date.now() < deadline) {
     pending = await findPendingApproval(page)
-    if (pending !== null) break
+    if (pending !== null) {
+      pendingSeenAt = Date.now()
+      break
+    }
     await sleep(page, POLL_MS)
   }
   // `assert.approval-card` (docs/ACCEPTANCE.md §3.4): locate the PARENT slot
@@ -3009,37 +3339,65 @@ async function captureAgentPermission(ctx) {
     throw new Error(`no pending approval card appeared within ${Math.round(run.timeoutsMs.permission / 1000)}s`)
   }
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-  const denied = await denyPendingApproval(page, pending, run)
-  const deniedOk = denied.clicked && denied.action !== 'skip'
-  const deniedValue = denied.clicked
-    ? `${denied.action}${denied.option === null ? '' : ` "${denied.option}"`}${denied.error === null ? '' : ` (${denied.error})`}`
-    : (denied.error ?? 'no deny action')
-  assertions.push(assertion('action.deny', 'deny the pending card', deniedValue, deniedOk))
-  // The decision must reach the daemon: the card leaves AND the turn stops running.
-  const denial = await waitForDenialSettled(page, pending, DENIAL_SETTLE_MS)
-  const stillOpen = denial.cardGone ? [] : await questionOptionLabels(page)
-  assertions.push(assertion('assert.approval-resolved', 'pending card gone after denial',
-    denial.cardGone ? 'gone' : `still open (options: ${stillOpen.join(', ')})`, denial.cardGone))
-  assertions.push(assertion('status', 'badge left running after denial', denial.status ?? 'none',
-    denial.status !== 'running', false))
-  const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.permission })
+  // Deny the first card and every card the turn raises after it, bounded; the
+  // screenshot above is the FIRST pending card, the proof is the settled turn below.
+  const denial = await denyUntilSettled(page, run, log, pending, pendingSeenAt)
+  const denialCount = denial.denials.length
+  const deniedValue = denialCount === 0
+    ? 'no card was answered'
+    : denial.denials.map((entry, index) => `${String(index + 1)}:${entry.action}`
+      + `${entry.option === null ? '' : ` "${entry.option}"`}`
+      + `${entry.error === null ? '' : ` (${entry.error})`}`).join(' → ')
+  const deniedOk = denialCount > 0
+    && denial.denials.every(entry => entry.action !== 'skip' && entry.action !== 'none')
+  assertions.push(assertion('action.deny',
+    `deny every pending card (${String(denialCount)} card(s))`, deniedValue, deniedOk))
+  // The strict proof is settlement after the LAST denial: no card open AND the turn
+  // idle. A re-ask between denials is a normal vendor behaviour (codex asks again
+  // for every write), so the count is evidence, not a failure.
+  const resolvedValue = denial.settled
+    ? `${String(denialCount)} denial(s); last card left; turn idle after ${String(denial.elapsedMs)}ms`
+    : `${String(denialCount)} denial(s); last card=${describeDenialCard(denial.lastCard)}`
+      + `; badge=${denial.status ?? 'none'}; elapsed=${String(denial.elapsedMs)}ms`
+      + `${denial.exhausted ? ` (stopped at the ${String(PERMISSION_MAX_CARDS)}-card budget)` : ''}`
+  assertions.push(assertion('assert.approval-resolved',
+    'no card open and turn idle after the last denial', resolvedValue, denial.settled))
+  assertions.push(assertion('status', 'badge left running after the last denial',
+    denial.status ?? 'none', denial.status !== 'running', false))
+  const settlement = await settleTurn(page, run, {
+    agent: agent.id,
+    timeout: PERMISSION_TURN_SETTLE_MS,
+  })
   assertions.push(assertion('status', 'badge idle after denial', settlement.status, settlement.settled && settlement.status === 'idle'))
   if (!settlement.settled) await clickStop(page)
-  // Echo's fixture is the one that documents its own denial text and the failed
-  // tool_call_update; for the vendor CLIs those two are recorded as evidence only
-  // because their wording is not part of the fixture contract.
+  // Echo's fixture documents its own denial text AND the failed tool_call_update that
+  // answers a denied request (`test/fixtures/acp-echo/agent.mjs` askPermission), so for
+  // echo those are required rows: text present, failed tool card present, card gone,
+  // turn idle. For the vendor CLIs the wording/status is evidence only.
   const denialText = (await flowText(page)).includes(matrix.markers.permissionDenied)
   const failedTool = await countOf(page, '[data-aad-tool][data-aad-tool-status="failed"]') > 0
   const strict = agent.id === 'echo'
   assertions.push(assertion('assert.approval-resolved.text', matrix.markers.permissionDenied,
-    String(denialText), denialText, strict))
-  assertions.push(assertion('assert.approval-resolved.tool', '[data-aad-tool-status="failed"]',
-    String(failedTool), failedTool, strict))
+    denialText ? 'present' : `absent (the echo fixture answers a denial with "${matrix.markers.permissionDenied}")`,
+    denialText, strict))
+  assertions.push(assertion('assert.approval-resolved.tool',
+    strict ? 'failed tool card after denial (required for echo)' : 'failed tool card after denial',
+    failedTool ? 'present' : 'absent (the echo fixture marks the denied tool_call_update as failed)',
+    failedTool, strict))
   log.info(`agent.permission ok=${assertions.filter(item => item.required !== false).every(item => item.ok)}`)
   return {
     assertions,
     meta: {
-      denial: { clicked: denied.clicked, cardGone: denial.cardGone, settleMs: denial.settleMs },
+      denial: {
+        clicked: denialCount > 0,
+        cardGone: denial.settled,
+        settleMs: denial.settled ? denial.elapsedMs : null,
+        count: denialCount,
+        exhausted: denial.exhausted,
+        status: denial.status,
+        lastCard: denial.lastCard,
+      },
+      denials: denial.denials,
     },
   }
 }
@@ -3095,23 +3453,52 @@ async function captureAgentInterrupt(ctx) {
   }
   const partial = stream.text
   const streamSignal = stream.signal
+  const factsBeforeStop = await readAssistantFlowFacts(page)
   assertions.push(assertion('text', 'stream signal', streamSignal, true, false))
   assertions.push(assertion('text', 'streamed text before stop', `${String(partial.length)} chars`, true))
   const stopped = await clickStop(page)
   assertions.push(assertion('action', 'stop control clicked', String(stopped), stopped))
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: 60_000 })
-  assertions.push(assertion('status', 'badge idle after stop', settlement.status, settlement.settled && settlement.status === 'idle'))
+  const factsAfterStop = await readAssistantFlowFacts(page)
+  const assistantEvidence = `assistant rows ${String(factsBeforeStop.rows)}→${String(factsAfterStop.rows)},`
+    + ` text length ${String(factsBeforeStop.textLength)}→${String(factsAfterStop.textLength)},`
+    + ` empty rows after=${String(factsAfterStop.emptyRows)}`
+  assertions.push(assertion('status', 'badge idle after stop',
+    `${settlement.status}; ${assistantEvidence}`, settlement.settled && settlement.status === 'idle'))
   const after = (await flowText(page)).replace(/\s+/g, ' ').trim()
   // The streamed delta must still be on screen after the stop; compare the visible
   // text, not just lengths (a length check passes even if the answer was replaced).
   const keptPrefix = partial.slice(0, Math.min(24, partial.length))
   const partialRetained = partial.length > 0 && (after.includes(partial) || after.includes(keptPrefix))
-  assertions.push(assertion('text', 'partial text retained', `${partial.length} chars kept=${String(partialRetained)}`, partialRetained))
+  // A failure has to say whether the stopped answer was dropped or kept as an empty
+  // block: "no assistant row" is a lost answer, "one empty assistant row" is a
+  // block-end-only row, and the two need different Host fixes.
+  const emptyHint = partial.length === 0
+    ? (factsAfterStop.rows > 0
+      ? `; ${String(factsAfterStop.rows)} assistant row(s) present, ${String(factsAfterStop.emptyRows)} empty → a block-end-only row exists`
+      : '; no assistant row at all')
+    : ''
+  assertions.push(assertion('text', 'partial text retained',
+    `${partial.length} chars kept=${String(partialRetained)}; ${assistantEvidence}${emptyHint}`, partialRetained))
   const stoppedMarker = labelContains(TEXT.stopped).test(after)
   assertions.push(assertion('text', 'stopped marker rendered', String(stoppedMarker), stoppedMarker, false))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.interrupt ok=${assertions.filter(entry => entry.required !== false).every(entry => entry.ok)}`)
-  return { assertions, meta: { interrupt: { signal: streamSignal } } }
+  return {
+    assertions,
+    meta: {
+      interrupt: {
+        signal: streamSignal,
+        // Kept beside the screenshot so "the aborted turn kept nothing" and "it kept
+        // an empty block" are distinguishable after the fact.
+        rowsBeforeStop: factsBeforeStop.rows,
+        rowsAfterStop: factsAfterStop.rows,
+        textBeforeStop: factsBeforeStop.textLength,
+        textAfterStop: factsAfterStop.textLength,
+        emptyRowsAfterStop: factsAfterStop.emptyRows,
+      },
+    },
+  }
 }
 
 /**
@@ -4023,6 +4410,10 @@ async function writeMeta(run, entry, extra) {
     ...(extra.denial !== null && extra.denial !== undefined && typeof extra.denial === 'object'
       ? { denial: extra.denial }
       : {}),
+    // One record per denied permission card (`agent.permission`): a vendor that
+    // re-asks yields several entries, each with the option, when it was answered and
+    // how long that card was visible.
+    ...(Array.isArray(extra.denials) ? { denials: extra.denials } : {}),
     ...(extra.interrupt !== null && extra.interrupt !== undefined && typeof extra.interrupt === 'object'
       ? { interrupt: extra.interrupt }
       : {}),

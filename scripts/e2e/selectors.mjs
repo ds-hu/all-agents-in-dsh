@@ -341,7 +341,10 @@ export const NOTES = {
     + 'assert.pending-decision-surface, and denies on both. A question card instead of the approval card is a '
     + 'finding, not a selector bug. Policy per capability: `agent.tools` answers this card with the allow '
     + 'option (a sandboxed agent asking to run its command is the bridge working, and the completed tool card '
-    + 'is the proof); `agent.permission` denies it because CI must never write with a granted permission.',
+    + 'is the proof); `agent.permission` denies it because CI must never write with a granted permission. '
+    + 'A vendor re-asks after a denial (codex does per write), and each re-ask is a new card with a new '
+    + 'data-question-key/data-approval-key: the key value is the card identity the denial loop uses to '
+    + 'answer the NEXT card instead of re-answering a card it already denied.',
   workspace:
     'The workspace chooser is a popover, not a dialog: EmptyHero.tsx:43-63 renders the chip as a button '
     + 'with aria-label hero.chooseWorkspace, InputBar.tsx:458-497 makes the inert composer carry the same '
@@ -371,6 +374,17 @@ export const NOTES = {
     + 'turn settles. The driver clears the slot before the teaching turn, then polls the second blank '
     + 'session\'s model chip (≤15 s) without opening the picker; the picker is opened only afterwards to '
     + 'count the enabled routes (inheritance is a default, not a lock).',
+  planRow:
+    'A plan row is [data-aad-plan] and the same node carries [data-kind="aaid-plan"] (src/client/plan-row.tsx:70). '
+    + 'A vendor plan may arrive as a tool call (claude TodoWrite, mapped through the Host todo translation) or as '
+    + 'an out-of-band plan update (the echo fixture emits one for any prompt containing "plan"). The driver looks '
+    + 'for a plan-like tool row first: no plan-like tool row means the agent never called its plan tool, while a '
+    + 'plan-like tool row with no plan row means the Host/renderer dropped a plan the agent produced.',
+  interruptRows:
+    'The assistant rows are [data-chat-flow-kind="assistant-step"] under the chat flow (ChatNodeSeat.tsx:161). '
+    + 'After an interrupt the driver compares their count and summed innerText length before and after the stop: '
+    + 'an added row with no text is a block-end-only row (the aborted finish kept an empty block), while no row '
+    + 'at all means the open block was dropped. A zero-length stream delta alone cannot tell those apart.',
   providerIds:
     'Paseo provider ids stay codex/claude/echo. providerRouteFor() derives "aaid-<kind>"; writing aaid-* '
     + 'into agents.providers would produce aaid-aaid-codex and break enabledAgents + the docs.',

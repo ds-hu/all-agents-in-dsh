@@ -23,7 +23,7 @@
       "label": "Claude Code (AAID)",
       "planTool": "TodoWrite",
       "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools, do not run commands, do not change files.",
-      "promptTools": "Call the TodoWrite tool with exactly three items: the first completed, the other two pending. Then run the shell command `uname -s` in the workspace, then reply with exactly AAID_TOOL_OK.",
+      "promptTools": "First call the TodoWrite tool exactly once with these three todos: [{\"content\":\"Inspect the workspace\",\"status\":\"completed\",\"activeForm\":\"Inspecting the workspace\"},{\"content\":\"Run uname -s\",\"status\":\"in_progress\",\"activeForm\":\"Running uname -s\"},{\"content\":\"Reply AAID_TOOL_OK\",\"status\":\"pending\",\"activeForm\":\"Replying AAID_TOOL_OK\"}]. If the TodoWrite tool is not loaded yet, use ToolSearch to load it first. Then run the shell command `uname -s` in the workspace. Then reply with exactly AAID_TOOL_OK. Do not call any other tool.",
       "permissionPrompt": "Create the file notes.txt with one line.",
       "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
       "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
