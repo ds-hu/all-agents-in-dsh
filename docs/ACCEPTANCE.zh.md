@@ -627,14 +627,15 @@ v0.1.0 的判定口径（§1）不变，变的是**判定对象的范围**：v0.
 
 ### 8.5 车道失败项（非判定行）
 
-v0.2.0 车道在 B/C 两相已全绿，A 相 29 张截图中已产出 15 张。下面这些能力的失败原因都已测量清楚，属于正在修的缺陷，不是对某条能力行的判定：
+v0.2.0 车道在 B/C 两相已全绿，A 相 29 张截图中已产出 23 张。下面这些能力的失败原因都已测量清楚，属于正在修的缺陷，不是对某条能力行的判定：
 
 | 能力 | 实测证据 | 含义 |
 | --- | --- | --- |
 | `agent.permission--*` | `/aaid/status` 诊断：`permission requested … (tool: CodexBash)` 之后是 `no browser answer … within 120000ms, falling back to the native card`；驱动记录的可见表面是 **提问卡**（`Allow / Deny`） | 发布出去的请求到了 Host，浏览器侧始终没有在超时前作答。我们的卡片注册在 `conversation.composer`，请求通过 `uiSession.registerPendingInteraction` 发布，因此先要确认真实绘制的表面（提问卡 vs 审批卡）：被当作 `ask` 发布的请求会渲染成提问卡，审批链根本不会运行 |
 | `agent.interrupt--claude` | 守护日志有 `cancelAgentRunCommand: cancelAgentRun completed`，而 `turn_canceled` 只在待答权限关闭后才到达 | 有未决权限卡片挡着时，取消无法结算回合；审批桥答复修好后此项随之解决 |
 | `agent.tools--codex` | 截图报告 `shell:failed (运行命令 uname -s (failed))`，回合 90 秒内未结算 | 外部 Agent 自己的工具在该 runner 上失败；卡片是真实证据，断言却按"干净的工具栏"判定 |
-| `agent.tools--echo` | 驱动仍在等 v0.1.0 的 `[data-aad-plan]` 行 | v0.2.0 的计划用原生 `todo/write` 清单承载（ADR-014），矩阵与断言需要改到原生清单 |
+| `agent.tools--codex` | 同一回合里车道把插件自己的卡片答了 5 次，shell 行仍以 `failed` 结束；随后出现 `PendingQuestion`（DSH 自己的提问类型），说明仍有一个请求落到了兜底路径 | 至少有一个请求的答复被拒但卡片没关，于是循环反复按键；按钮路径上 `submit()` 把这次拒绝吞掉了。下一步先让它显形，再查明 Host 为何拒绝（很可能是被新请求替换掉的 requestId 竞态） |
+| `agent.mode-seat--echo`、`agent.todo--echo` | `session setup: the visible composer is not the prepared session (workspace=absent, preset=absent)` | 卡片还在挂载时只读了一次就判定为错会话；该检查现在会轮询最多 20 秒 |
 
 ### 8.4 不做（14 条，机制级理由）
 

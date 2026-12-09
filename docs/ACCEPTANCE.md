@@ -626,7 +626,7 @@ These are neither `FAIL` nor `PASS`: they are judged rows whose lane has a docum
 
 ### 8.5 Lane failures being tracked (not verdict rows)
 
-The v0.2.0 lane itself is green in phases B and C and captures 15 of 29 shots in phase A.
+The v0.2.0 lane itself is green in phases B and C and captures 23 of 29 shots in phase A.
 The capabilities below fail for reasons already measured, and each one is a fix in flight
 rather than a judgement on a row:
 
@@ -635,7 +635,8 @@ rather than a judgement on a row:
 | `agent.permission--*` | `/aaid/status` diagnostics: `permission requested … (tool: CodexBash)` then `no browser answer for … within 120000ms, falling back to the native card`; the driver's evidence names the visible surface as a **question** card (`Allow / Deny`) | The published view reaches the Host and the browser never answers it in time. Our card is registered in `conversation.composer` and the request is published through `uiSession.registerPendingInteraction`, so the surface DSH actually draws (question vs. approval) is the thing to check first — a request published as an `ask` renders as a question card, and the approval chain never runs |
 | `agent.interrupt--claude` | the daemon logs `cancelAgentRunCommand: cancelAgentRun completed`, and `turn_canceled` arrives **only after** the pending permission is closed | A cancel cannot settle a turn that is blocked on a permission card; with the bridge answer fixed this follows |
 | `agent.tools--codex` | the shot reports `shell:failed (运行命令 uname -s (failed))` and the turn does not settle in 90 s | the external agent's own tool failed on this runner; the row is real evidence, the assertion expects a clean tool card |
-| `agent.tools--echo` | the driver still waits for the v0.1.0 `[data-aad-plan]` row | v0.2.0 renders the plan as the native `todo/write` checklist (ADR-014); the matrix and that assertion have to move to the native checklist |
+| `agent.tools--codex` | the lane answered the plugin's own card five times for one turn and the shell row still ended `failed`; a `PendingQuestion` (DSH's own kind) then appeared, i.e. one request still fell through to the bridge's fallback | The answer of at least one request is refused without the card closing, so the loop presses again. `submit()` swallows that rejection on the button path; the next step is to surface it and find why the Host refuses (a requestId that a newer request already replaced is the likely race) |
+| `agent.mode-seat--echo`, `agent.todo--echo` | `session setup: the visible composer is not the prepared session (workspace=absent, preset=absent)` | A composer that was still mounting its chips was read once and judged; the check now polls for up to 20 s |
 
 ### 8.4 Not done (14 rows, mechanism-level reasons)
 
