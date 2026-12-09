@@ -1876,8 +1876,16 @@ async function openModelMenu(page, run) {
   // into a provider-grouped list. Both shapes are accepted so one driver serves the
   // seat and a build that has not taken the slot over yet, and the wait below does not
   // care which rows arrived.
-  const rootCell = page.locator(P2.modelRootCell).filter({ hasText: labelContains(TEXT.modelRow) }).first()
-  if (await rootCell.isVisible().catch(() => false)) await rootCell.click()
+  // The seat's own menu is already the model list. Drilling is only for the shipped
+  // picker, and that picker's "Model" root cell is matched by a TEXT filter — which
+  // the seat's own "更多…（/model）" footer row also matches, so clicking it closed the
+  // menu that had just opened and every later wait found nothing. The seat is asked
+  // for its rows directly instead.
+  const seatOwnsTheSlot = await page.locator(`${A.nativeSeat}, ${A.modelSeat}`).count() > 0
+  if (!seatOwnsTheSlot) {
+    const rootCell = page.locator(P2.modelRootCell).filter({ hasText: labelContains(TEXT.modelRow) }).first()
+    if (await rootCell.isVisible().catch(() => false)) await rootCell.click()
+  }
   const arrived = await page.waitForFunction(({ seatRow, pickerRow }) => Boolean(document.querySelector(seatRow))
     || Boolean(document.querySelector(pickerRow)), { seatRow: A.modelRowAny.replace(/:visible$/, ''), pickerRow: P2.modelOption },
   { timeout: 15_000, polling: POLL_MS }).then(() => true).catch(() => false)
