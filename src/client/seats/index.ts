@@ -65,58 +65,46 @@ export function registerSeats(ctx: Context, store: AaidClientStore): void {
   const presets = new PresetCatalog(ctx)
   ctx.effect(() => () => { presets.dispose() }, 'all-agents-in-dsh: permission catalog reader')
 
-  // The shipped entry declares `conversation.input.model.options` and this one
-  // replaces it, so the child is only reachable if this entry adopts the same
-  // declaration. Whether that is allowed is a rule of the running DSH (the
-  // registry refuses a second declaration of one key and throws out of
-  // `register`, which would abort this plugin's whole browser half), so the
-  // declaration is ATTEMPTED and dropped when refused: with it, controls other
-  // plugins registered into that child — Agent Teams' mode toggle — keep
-  // rendering; without it, only that child is lost, never the seat itself.
-  const modelSeat = (): void => {
-    const register = (declare: boolean): void => {
-      ctx.effect(
-        () => slots.inject(
-          'conversation.input.model',
-          () => slots.register(
-            {
-              name: 'conversation.input.model',
-              priority: SEAT_PRIORITY,
-              locale: NS,
-              ...(declare
-                ? { children: { 'conversation.input.model.options': { kind: 'list' as const, scope: 'session' as const } } }
-                : {}),
-              inject: (sessionId: string) => ({
-                aaid: store,
-                // Resolved per render, not per mount: a Session scope that appears
-                // a frame after the slot first renders still gets its directory.
-                nativeDirectory: () => directoryOf(ctx, sessionId),
-                sendCommand: (line: string) => {
-                  const sessions = sessionsOf(ctx)
-                  const live = sessions === undefined ? undefined : liveSessionOf(sessions, sessionId)
-                  if (live === undefined) return
-                  void live.command(line).catch(() => undefined)
-                },
-              }),
+  ctx.effect(
+    () => slots.inject(
+      'conversation.input.model',
+      () => slots.register(
+        {
+          name: 'conversation.input.model',
+          priority: SEAT_PRIORITY,
+          locale: NS,
+          // NO `children` declaration, deliberately.
+          //
+          // The shipped entry declares `conversation.input.model.options`, and the
+          // registry refuses a second declaration of one key ("slot … is already
+          // declared") with a THROW out of `register`. Attempting the declaration
+          // and catching it looked harmless, but the throw is not reliably
+          // synchronous at `register` time, and a browser half that aborts here
+          // loses every seat rather than one footer row — measured the hard way on
+          // the acceptance lane. So the child stays orphaned: another plugin's
+          // control registered into `conversation.input.model.options` (Agent
+          // Teams' mode toggle) does not render while this seat shadows the
+          // shipped chip. The seat still passes its owner props, and its footer is
+          // where such a control would appear if a future DSH let a shadowing
+          // entry adopt the shadowed entry's child table.
+          inject: (sessionId: string) => ({
+            aaid: store,
+            // Resolved per render, not per mount: a Session scope that appears a
+            // frame after the slot first renders still gets its directory.
+            nativeDirectory: () => directoryOf(ctx, sessionId),
+            sendCommand: (line: string) => {
+              const sessions = sessionsOf(ctx)
+              const live = sessions === undefined ? undefined : liveSessionOf(sessions, sessionId)
+              if (live === undefined) return
+              void live.command(line).catch(() => undefined)
             },
-            ModelSeat as SlotComponent,
-          ),
-        ),
-        declare ? 'all-agents-in-dsh: model seat (with its child)' : 'all-agents-in-dsh: model seat',
-      )
-    }
-    try {
-      register(true)
-    } catch (error) {
-      console.warn(
-        'all-agents-in-dsh: the model seat could not adopt conversation.input.model.options; '
-        + 'controls other plugins register there will not render in this DSH',
-        error,
-      )
-      register(false)
-    }
-  }
-  modelSeat()
+          }),
+        },
+        ModelSeat as SlotComponent,
+      ),
+    ),
+    'all-agents-in-dsh: model seat',
+  )
 
   ctx.effect(
     () => slots.inject(
