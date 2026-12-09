@@ -1847,6 +1847,24 @@ async function openModelMenu(page, run) {
   await trigger.waitFor({ state: 'visible', timeout: run.timeoutsMs.badge })
   await trigger.click()
   await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'visible', timeout: 10_000 })
+  if (run.log !== undefined) {
+    // The click, the chip's own expansion state and the surface that appeared are
+    // three separate facts; a menu with no rows is only explainable with all three.
+    const probe = await page.evaluate(() => {
+      const surfaces = [...document.querySelectorAll('[role="menu"]')].map(node => ({
+        visible: node.getClientRects().length > 0,
+        items: node.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="presentation"], li').length,
+        html: node.outerHTML.slice(0, 240),
+      }))
+      const chip = document.querySelector('[data-aaid-model-seat], [data-aaid-native-seat]')
+      return {
+        expanded: chip?.getAttribute('aria-expanded') ?? null,
+        disabled: chip instanceof HTMLButtonElement ? chip.disabled : null,
+        surfaces,
+      }
+    }).catch(() => null)
+    run.log.info(`model menu probe: ${JSON.stringify(probe)}`)
+  }
   // v0.2.0 replaced the shipped model chip with this plugin's seat, which opens on
   // its own agent pane; the shipped picker opened on a "Model" root cell that drilled
   // into a provider-grouped list. Both shapes are accepted so one driver serves the
