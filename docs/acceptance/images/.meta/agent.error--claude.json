@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.error--claude.png",
-  "runId": "48361068352",
+  "runId": "48395442773",
   "runAttempt": "1",
-  "headSha": "8560ac3080a0ac629d2dd8316e7b3a650bf24378",
+  "headSha": "0bc0def1e83a513894b12373f99cadcc94605f55",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T17:51:21.854Z",
-  "durationMs": 112813,
+  "capturedAt": "2026-12-09T21:54:48.846Z",
+  "durationMs": 445276,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:39857/?token=***",
+  "url": "http://127.0.0.1:39021/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.chat.flow\"]",
     "assert": "[data-aad-notice]"
@@ -34,7 +34,7 @@
     {
       "kind": "recovery",
       "target": "composer usable after restore",
-      "value": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "value": "model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "ok": false,
       "required": true
     }
@@ -43,5 +43,5 @@
   "turn": null,
   "ok": false,
   "skipped": null,
-  "error": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
+  "error": "model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
 }

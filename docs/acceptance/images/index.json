@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-09T17:51:21.884Z",
+  "generatedAt": "2026-12-09T21:54:48.874Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48361068352",
+  "runId": "48395442773",
   "runAttempt": "1",
-  "headSha": "8560ac3080a0ac629d2dd8316e7b3a650bf24378",
+  "headSha": "0bc0def1e83a513894b12373f99cadcc94605f55",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:39857/?token=***",
+  "safeUrl": "http://127.0.0.1:39021/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -60,11 +60,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 482
+      "durationMs": 470
     },
     {
       "id": "composer.agent-model--codex",
@@ -75,11 +75,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 483
+      "durationMs": 465
     },
     {
       "id": "agent.select--codex",
@@ -90,11 +90,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "error": "model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 488
+      "durationMs": 473
     },
     {
       "id": "agent.stream--codex",
@@ -105,11 +105,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 495
+      "durationMs": 466
     },
     {
       "id": "agent.tools--codex",
@@ -120,11 +120,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 495
+      "durationMs": 465
     },
     {
       "id": "agent.permission--codex",
@@ -135,11 +135,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 484
+      "durationMs": 469
     },
     {
       "id": "agent.interrupt--codex",
@@ -150,11 +150,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 482
+      "durationMs": 460
     },
     {
       "id": "agent.select--claude",
@@ -165,11 +165,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "error": "model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 495
+      "durationMs": 462
     },
     {
       "id": "agent.stream--claude",
@@ -180,11 +180,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 482
+      "durationMs": 463
     },
     {
       "id": "agent.tools--claude",
@@ -195,11 +195,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 484
+      "durationMs": 467
     },
     {
       "id": "agent.permission--claude",
@@ -210,11 +210,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 483
+      "durationMs": 467
     },
     {
       "id": "agent.error--codex",
@@ -225,13 +225,13 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "error": "model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [
         "recovery:composer usable after restore"
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 112734
+      "durationMs": 445246
     },
     {
       "id": "agent.interrupt--claude",
@@ -242,11 +242,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 480
+      "durationMs": 466
     },
     {
       "id": "agent.select--echo",
@@ -257,11 +257,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "error": "model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 505
+      "durationMs": 464
     },
     {
       "id": "agent.stream--echo",
@@ -272,11 +272,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 483
+      "durationMs": 463
     },
     {
       "id": "agent.tools--echo",
@@ -287,11 +287,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 484
+      "durationMs": 473
     },
     {
       "id": "agent.permission--echo",
@@ -302,11 +302,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 482
+      "durationMs": 463
     },
     {
       "id": "agent.error--claude",
@@ -317,13 +317,13 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "error": "model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [
         "recovery:composer usable after restore"
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 112813
+      "durationMs": 445276
     },
     {
       "id": "agent.interrupt--echo",
@@ -334,11 +334,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 483
+      "durationMs": 462
     },
     {
       "id": "agent.model-seat--echo",
@@ -349,11 +349,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 475
+      "durationMs": 468
     },
     {
       "id": "agent.mode-seat--echo",
@@ -364,11 +364,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 486
+      "durationMs": 450
     },
     {
       "id": "agent.todo--echo",
@@ -379,11 +379,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 481
+      "durationMs": 462
     },
     {
       "id": "agent.usage--echo",
@@ -394,11 +394,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 485
+      "durationMs": 467
     },
     {
       "id": "agent.commands--echo",
@@ -409,11 +409,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 482
+      "durationMs": 448
     },
     {
       "id": "agent.attachments--echo",
@@ -424,11 +424,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 481
+      "durationMs": 449
     },
     {
       "id": "agent.queue--echo",
@@ -439,11 +439,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 480
+      "durationMs": 472
     },
     {
       "id": "agent.rewind--echo",
@@ -454,11 +454,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 481
+      "durationMs": 465
     },
     {
       "id": "agent.error--echo",
@@ -469,13 +469,13 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "error": "model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [
         "recovery:composer usable after restore"
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 112824
+      "durationMs": 445286
     },
     {
       "id": "settings.enable-agent--all",
@@ -490,7 +490,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3127
+      "durationMs": 3183
     },
     {
       "id": "composer.inherit-agent--all",
@@ -501,11 +501,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "error": "model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 112685
+      "durationMs": 445111
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -516,11 +516,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-b3da6887-8b88-4547-8a98-710aba348b92\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]",
+      "error": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-dfb95aeb-926e-4eca-b6ed-18dc5b940818\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 342116
+      "durationMs": 1339608
     },
     {
       "id": "install.card--all",
@@ -535,17 +535,17 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1044
+      "durationMs": 1324
     }
   ],
   "runs": [
     {
-      "key": "48361068352:1:A",
+      "key": "48395442773:1:A",
       "phase": "A",
-      "runId": "48361068352",
+      "runId": "48395442773",
       "runAttempt": "1",
-      "headSha": "8560ac3080a0ac629d2dd8316e7b3a650bf24378",
-      "capturedAt": "2026-12-09T17:39:43.764Z",
+      "headSha": "0bc0def1e83a513894b12373f99cadcc94605f55",
+      "capturedAt": "2026-12-09T21:10:03.180Z",
       "verdict": "fail",
       "required": [
         "agent.select",
@@ -593,45 +593,45 @@
         "agent.rewind--echo"
       ],
       "errors": {
-        "agent.select--codex": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-        "agent.stream--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.tools--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.permission--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.interrupt--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "session.header-agent--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "composer.agent-model--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.select--claude": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-        "agent.stream--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.tools--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.permission--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.interrupt--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.select--echo": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-        "agent.stream--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.tools--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.permission--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.interrupt--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.model-seat--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.mode-seat--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.todo--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.usage--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.commands--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.attachments--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.queue--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "agent.rewind--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
-        "composer.inherit-agent--all": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-b3da6887-8b88-4547-8a98-710aba348b92\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]"
+        "agent.select--codex": "model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.stream--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.tools--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.permission--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.interrupt--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "session.header-agent--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "composer.agent-model--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.select--claude": "model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.stream--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.tools--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.permission--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.interrupt--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.select--echo": "model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.stream--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.tools--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.permission--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.interrupt--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.model-seat--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.mode-seat--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.todo--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.usage--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.commands--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.attachments--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.queue--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.rewind--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "composer.inherit-agent--all": "model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-dfb95aeb-926e-4eca-b6ed-18dc5b940818\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]"
       },
       "skipped": [],
       "pending": [],
       "dismissed": []
     },
     {
-      "key": "48361068352:1:B",
+      "key": "48395442773:1:B",
       "phase": "B",
-      "runId": "48361068352",
+      "runId": "48395442773",
       "runAttempt": "1",
-      "headSha": "8560ac3080a0ac629d2dd8316e7b3a650bf24378",
-      "capturedAt": "2026-12-09T17:51:21.884Z",
+      "headSha": "0bc0def1e83a513894b12373f99cadcc94605f55",
+      "capturedAt": "2026-12-09T21:54:48.874Z",
       "verdict": "fail",
       "required": [
         "agent.error"
@@ -643,9 +643,9 @@
         "agent.error--echo"
       ],
       "errors": {
-        "agent.error--codex": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-        "agent.error--claude": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-        "agent.error--echo": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
+        "agent.error--codex": "model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.error--claude": "model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.error--echo": "model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
       },
       "skipped": [],
       "pending": [],
@@ -653,12 +653,12 @@
     }
   ],
   "latestRun": {
-    "key": "48361068352:1:B",
+    "key": "48395442773:1:B",
     "phase": "B",
-    "runId": "48361068352",
+    "runId": "48395442773",
     "runAttempt": "1",
-    "headSha": "8560ac3080a0ac629d2dd8316e7b3a650bf24378",
-    "capturedAt": "2026-12-09T17:51:21.884Z",
+    "headSha": "0bc0def1e83a513894b12373f99cadcc94605f55",
+    "capturedAt": "2026-12-09T21:54:48.874Z",
     "verdict": "fail",
     "required": [
       "agent.error"
@@ -670,9 +670,9 @@
       "agent.error--echo"
     ],
     "errors": {
-      "agent.error--codex": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-      "agent.error--claude": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-      "agent.error--echo": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row*=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
+      "agent.error--codex": "model selection: the aaid-codex row could not be committed after two attempts (the codex model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "agent.error--claude": "model selection: the aaid-claude row could not be committed after two attempts (the claude model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "agent.error--echo": "model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
     },
     "skipped": [],
     "pending": [],
