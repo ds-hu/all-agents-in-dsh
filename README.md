@@ -93,7 +93,7 @@ All settings live in the plugin's config row and are editable on its settings pa
 
 | Document | What it covers |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The decisions behind the design (ADR-001 … ADR-010) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The decisions behind the design (ADR-001 … ADR-011) |
 | [docs/DETAIL.md](docs/DETAIL.md) · [中文](docs/DETAIL.zh.md) | The plugin detail page: surfaces, events, presets |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) · [中文](docs/ACCEPTANCE.zh.md) | How "it works" is proven: real instances, screenshots of DSH's native UI, and what counts as unverified |
 

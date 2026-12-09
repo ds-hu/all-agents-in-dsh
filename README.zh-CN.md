@@ -90,7 +90,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 设计决策（ADR-001 … ADR-010） |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 设计决策（ADR-001 … ADR-011） |
 | [docs/DETAIL.zh.md](docs/DETAIL.zh.md) · [English](docs/DETAIL.md) | 插件详情页：界面、事件、预设 |
 | [docs/ACCEPTANCE.zh.md](docs/ACCEPTANCE.zh.md) · [English](docs/ACCEPTANCE.md) | 「它能工作」是怎么被证明的：真实实例、DSH 原生界面的截图，以及什么算未验收 |
 
