@@ -829,6 +829,10 @@ export class ExternalSession {
           // A tool that settles before its "running" frame only ever arrives
           // completed; queue its start first so DSH can execute it.
           this.tools.set(call.callId, { call, ...(call.status === 'running' ? {} : { outcome: outcomeOf(call) }), waiters: [] })
+        this.env.log.add(
+          'info',
+          `aaid: tool ${call.name} (${call.callId}) announced status=${call.status} for ${this.sessionId}`,
+        )
           if (call.status === 'running') {
             this.queue.push({ kind: 'tool', call })
           } else {
@@ -884,6 +888,13 @@ export class ExternalSession {
   private settleTool(callId: string, outcome: ToolOutcome): void {
     const pending = this.tools.get(callId)
     if (pending === undefined) return
+    // One line per settle: the acceptance run has to be able to tell "the agent
+    // reported success" from "the bridge settled the wrong way", which is the
+    // difference between a vendor behaviour and our bug.
+    this.env.log.add(
+      'info',
+      `aaid: tool ${pending.call.name} (${callId}) settled isError=${String(outcome.isError)} status=${pending.call.status} for ${this.sessionId}`,
+    )
     pending.outcome = outcome
     for (const waiter of pending.waiters.splice(0, pending.waiters.length)) waiter(outcome)
     this.env.sink.sessionChanged(this.sessionId)
