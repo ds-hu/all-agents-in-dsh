@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.select--codex.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:22:46.989Z",
-  "durationMs": 7640,
+  "capturedAt": "2026-12-09T09:45:10.484Z",
+  "durationMs": 517,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,43 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "selector",
-      "target": "model row for aaid-codex/DeepSeek-V4.1-Flash",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "selected model row aria-checked",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "[data-aad-badge] agent=codex model=DeepSeek-V4.1-Flash",
-      "value": "{\"agent\":\"codex\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\"}",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-09T03:22:40.761Z"
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
 }

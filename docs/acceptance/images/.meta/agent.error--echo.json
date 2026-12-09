@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.error--echo.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:28:21.409Z",
-  "durationMs": 18438,
+  "capturedAt": "2026-12-09T10:00:30.605Z",
+  "durationMs": 73599,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,70 +25,23 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.chat.flow\"]",
     "assert": "[data-aad-notice]"
   },
   "assertions": [
     {
-      "kind": "selector",
-      "target": "[data-aad-notice][data-aad-notice-level=\"error\"]",
-      "value": "header=1 flow=0",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "[data-aad-badge][data-aad-status=\"error\"]",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "native turn-error row",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "composer still accepts input",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
       "kind": "recovery",
-      "target": "badge returns to idle after restore",
-      "value": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "recovery",
-      "target": "reply contains AAID_RECOVERY_OK",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "recovery",
-      "target": "model selection recovered",
-      "value": "DeepSeek-V4.1-Flash",
-      "ok": true,
+      "target": "composer usable after restore",
+      "value": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "ok": false,
       "required": true
     }
   ],
   "dismissed": [],
-  "turn": {
-    "status": "error",
-    "settled": true,
-    "notice": "连接中断",
-    "expected": true
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
 }

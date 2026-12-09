@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "session.header-agent--codex.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:24:00.525Z",
-  "durationMs": 1377,
+  "capturedAt": "2026-12-09T09:45:13.064Z",
+  "durationMs": 511,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -22,53 +22,18 @@
   },
   "viewport": {
     "width": 1440,
-    "height": 1200,
+    "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
-    "root": "[data-slot=\"conversation.session.header\"]",
+    "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "selector",
-      "target": "[data-slot=\"conversation.session.header\"]",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "[data-slot=\"conversation.session.header\"] [data-aad-badge]",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "badge data-aad-agent",
-      "value": "codex",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "badge data-aad-model",
-      "value": "DeepSeek-V4.1-Flash",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-09T03:24:00.066Z"
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
 }

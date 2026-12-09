@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "dashboard.sidebar-agent--all.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:26:35.395Z",
-  "durationMs": 3061,
+  "capturedAt": "2026-12-09T09:52:49.923Z",
+  "durationMs": 223696,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,30 +25,15 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-row-key^=\"session:\"]",
     "assert": "[data-aad-badge][data-aad-agent]"
   },
-  "assertions": [
-    {
-      "kind": "selector",
-      "target": "[data-row-key^=\"session:\"] rows",
-      "value": "6",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "distinct agents in sidebar rows",
-      "value": "codex,echo",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
   "turn": null,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-c3543449-0d07-4548-bc1b-87944e781ef5\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]"
 }

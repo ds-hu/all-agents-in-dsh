@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.select--echo.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:25:34.431Z",
-  "durationMs": 9302,
+  "capturedAt": "2026-12-09T09:47:45.018Z",
+  "durationMs": 499,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,43 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "selector",
-      "target": "model row for aaid-echo/DeepSeek-V4.1-Flash",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "selected model row aria-checked",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "[data-aad-badge] agent=echo model=DeepSeek-V4.1-Flash",
-      "value": "{\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\"}",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": true,
-    "notice": "",
-    "at": "2026-12-09T03:25:28.433Z"
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
 }

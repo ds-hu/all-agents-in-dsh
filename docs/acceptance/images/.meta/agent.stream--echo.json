@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.stream--echo.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:25:40.517Z",
-  "durationMs": 3712,
+  "capturedAt": "2026-12-09T09:47:45.518Z",
+  "durationMs": 499,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,64 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "status",
-      "target": "turn settled",
-      "value": "idle settled=true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "badge running observed",
-      "value": "true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "text",
-      "target": "turn failure notice",
-      "value": "none",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "target": "reply contains AAID_STREAM_OK",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "assistant text is rendered",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "badge agent=echo model=DeepSeek-V4.1-Flash",
-      "value": "{\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\"}",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": true,
-    "notice": "",
-    "at": "2026-12-09T03:25:40.040Z"
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
 }

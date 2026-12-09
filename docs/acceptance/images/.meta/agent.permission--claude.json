@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.permission--claude.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:25:08.001Z",
-  "durationMs": 18540,
+  "capturedAt": "2026-12-09T09:46:29.817Z",
+  "durationMs": 506,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,237 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "assert.approval-card",
-      "target": "[data-slot=\"conversation.approval.card\"]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-card.body",
-      "target": "[data-approval-key]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-card.detail",
-      "target": "[data-slot=\"conversation.approval.detail\"]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.question-card",
-      "target": "[data-question-key]",
-      "value": "true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.pending-decision-surface",
-      "target": "question ([data-question-key])",
-      "value": true,
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "action.deny",
-      "target": "deny every pending card (1 card(s))",
-      "value": "1:option \"Deny\"",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "assert.approval-resolved",
-      "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 8256ms",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "badge left running after the last denial",
-      "value": "idle",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "status",
-      "target": "badge idle after denial",
-      "value": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "assert.collapse",
-      "target": "collapsed turn groups expanded",
-      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-resolved.text",
-      "target": "permission: denied",
-      "value": "absent (the echo fixture answers a denial with \"permission: denied\")",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-resolved.tool",
-      "target": "failed tool card after denial",
-      "value": "present (write:failed (写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)))",
-      "ok": true,
-      "required": false
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-09T03:25:01.176Z"
-  },
-  "denial": {
-    "clicked": true,
-    "cardGone": true,
-    "settleMs": 8256,
-    "count": 1,
-    "exhausted": false,
-    "status": "idle",
-    "lastCard": null,
-    "toolRows": [
-      {
-        "tool": "write",
-        "status": "failed",
-        "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
-      }
-    ],
-    "toolStatuses": [
-      "failed"
-    ],
-    "toolRowCount": 1,
-    "failedToolRow": {
-      "tool": "write",
-      "status": "failed",
-      "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
-    },
-    "failedToolVisible": true,
-    "turnProcessToolCalls": "1=1",
-    "toolTimeline": [
-      {
-        "atMs": 258,
-        "vsLastDenialMs": -374,
-        "callId": "call_c5106c27d1474290b7e1a5ce",
-        "rowKey": "call_c5106c27d1474290b7e1a5ce",
-        "status": "running",
-        "kind": "write",
-        "title": "工具调用运行中…"
-      },
-      {
-        "atMs": 759,
-        "vsLastDenialMs": 127,
-        "callId": "call_c5106c27d1474290b7e1a5ce",
-        "rowKey": "call_c5106c27d1474290b7e1a5ce",
-        "status": "failed",
-        "kind": "write",
-        "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
-      }
-    ],
-    "lastDenialAtMs": 632,
-    "toolTimelineTailMs": 10000
-  },
-  "denials": [
-    {
-      "surface": "question",
-      "options": [
-        "Allow",
-        "Deny"
-      ],
-      "option": "Deny",
-      "action": "option",
-      "atMs": 123,
-      "answeredInstant": 123,
-      "cardVisibleMs": 679,
-      "left": true,
-      "error": null
-    }
-  ],
-  "collapse": {
-    "collapsedHeadersFound": 1,
-    "expanded": 0,
-    "rowsVisibleAfterExpand": true,
-    "stepGroupsExpanded": 1,
-    "failed": [],
-    "rowsVisible": [
-      {
-        "name": "failed tool",
-        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
-        "visible": true
-      },
-      {
-        "name": "any tool",
-        "selector": "[data-aad-tool]",
-        "visible": true
-      }
-    ],
-    "turnProcess": [
-      {
-        "turn": "1",
-        "toolCalls": 1,
-        "messages": 0,
-        "subagents": 0,
-        "ariaBefore": "false",
-        "ariaAfter": "true",
-        "disabled": false,
-        "clicked": true,
-        "rowsVisible": false,
-        "error": null
-      }
-    ],
-    "stepGroups": [
-      {
-        "row": "failed tool",
-        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
-        "visibleInitially": false,
-        "group": {
-          "exists": true,
-          "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagef03a578a-4520-4be6-9b62-0465201e6b77\",null]",
-          "activity": "tools",
-          "ariaExpanded": "false",
-          "hasHeader": true,
-          "hasChevron": true
-        },
-        "attempts": [
-          {
-            "name": "scroll",
-            "outcome": true,
-            "visible": false
-          },
-          {
-            "name": "header",
-            "clicked": true,
-            "ariaBefore": "false",
-            "ariaAfter": "true",
-            "visible": true,
-            "error": null
-          }
-        ],
-        "worked": "header",
-        "visibleAfter": true
-      }
-    ]
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
 }

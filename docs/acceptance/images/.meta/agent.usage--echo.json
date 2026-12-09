@@ -1,0 +1,39 @@
+{
+  "capability": "agent.usage",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.usage--echo.png",
+  "runId": "48273330066",
+  "runAttempt": "1",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T09:47:49.036Z",
+  "durationMs": 512,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:41503/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.view\"]",
+    "assert": "[data-aad-badge]"
+  },
+  "assertions": [],
+  "dismissed": [],
+  "turn": null,
+  "ok": false,
+  "skipped": null,
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
+}

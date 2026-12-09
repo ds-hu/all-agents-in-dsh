@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "composer.inherit-agent--all.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:26:31.161Z",
-  "durationMs": 12266,
+  "capturedAt": "2026-12-09T09:49:05.009Z",
+  "durationMs": 72765,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,114 +25,15 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.input.model\"]",
     "assert": "[data-aad-badge][data-aad-agent], [data-slot=\"conversation.input.model\"]"
   },
-  "assertions": [
-    {
-      "kind": "attribute",
-      "target": "first session model chip",
-      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"DeepSeek-V4.1-Flash\"",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "storage",
-      "target": "removed all-agents-in-dsh:last-selection before the teaching turn",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "teaching turn settled idle",
-      "value": "idle settled=true notice=none",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "storage",
-      "target": "all-agents-in-dsh:last-selection remembers the step-1 pair",
-      "value": "{\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "second blank session inherits the step-1 model",
-      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"DeepSeek-V4.1-Flash\" (waited 13ms, no picker interaction); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "second session is still blank",
-      "value": "0 conversation row(s); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "second session header data-aad-agent",
-      "value": "absent (the badge is projected only after the first step)",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "selector",
-      "target": "model picker still lists every enabled agent",
-      "value": "expected=[aaid-echo,aaid-claude,aaid-codex] actual=[acceptance-gateway,aaid-codex,aaid-claude,aaid-echo] status=ok; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "inherited row is checked in the picker",
-      "value": "aaid-codex/DeepSeek-V4.1-Flash checked=true; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "model chip unchanged after the picker probe",
-      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"DeepSeek-V4.1-Flash\"; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
-      "ok": true,
-      "required": false
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-09T03:26:22.545Z"
-  },
-  "inherit": {
-    "expectedProvider": "aaid-codex",
-    "expectedModel": "DeepSeek-V4.1-Flash",
-    "remembered": {
-      "provider": "aaid-codex",
-      "model": "DeepSeek-V4.1-Flash"
-    },
-    "storageRaw": "{\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}",
-    "storageError": null,
-    "firstSessionChip": "DeepSeek-V4.1-Flash",
-    "secondSessionChip": "DeepSeek-V4.1-Flash",
-    "pickerOpened": false,
-    "pickerProbedAfterInheritance": true,
-    "headerPresent": false,
-    "headerAgent": null,
-    "routes": [
-      "acceptance-gateway",
-      "aaid-codex",
-      "aaid-claude",
-      "aaid-echo"
-    ]
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
 }

@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-09T03:28:21.470Z",
+  "generatedAt": "2026-12-09T10:00:30.641Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:41145/?token=***",
+  "safeUrl": "http://127.0.0.1:41503/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -36,6 +36,14 @@
     "agent.permission",
     "agent.interrupt",
     "agent.error",
+    "agent.model-seat",
+    "agent.mode-seat",
+    "agent.todo",
+    "agent.usage",
+    "agent.commands",
+    "agent.attachments",
+    "agent.queue",
+    "agent.rewind",
     "settings.enable-agent",
     "session.header-agent",
     "composer.agent-model",
@@ -50,19 +58,13 @@
       "providerId": "codex",
       "file": "session.header-agent--codex.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:24:00.066Z"
-      },
-      "durationMs": 1377
+      "turn": null,
+      "durationMs": 511
     },
     {
       "id": "composer.agent-model--codex",
@@ -71,13 +73,13 @@
       "providerId": "codex",
       "file": "composer.agent-model--codex.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 6444
+      "durationMs": 500
     },
     {
       "id": "agent.select--codex",
@@ -86,19 +88,13 @@
       "providerId": "codex",
       "file": "agent.select--codex.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:22:40.761Z"
-      },
-      "durationMs": 7640
+      "turn": null,
+      "durationMs": 517
     },
     {
       "id": "agent.stream--codex",
@@ -107,19 +103,13 @@
       "providerId": "codex",
       "file": "agent.stream--codex.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:22:51.050Z"
-      },
-      "durationMs": 1370
+      "turn": null,
+      "durationMs": 506
     },
     {
       "id": "agent.tools--codex",
@@ -128,19 +118,13 @@
       "providerId": "codex",
       "file": "agent.tools--codex.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:23:09.073Z"
-      },
-      "durationMs": 21547
+      "turn": null,
+      "durationMs": 514
     },
     {
       "id": "agent.permission--codex",
@@ -149,19 +133,13 @@
       "providerId": "codex",
       "file": "agent.permission--codex.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:23:32.942Z"
-      },
-      "durationMs": 21001
+      "turn": null,
+      "durationMs": 515
     },
     {
       "id": "agent.interrupt--codex",
@@ -170,39 +148,13 @@
       "providerId": "codex",
       "file": "agent.interrupt--codex.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": true,
-        "notice": "",
-        "at": "2026-12-09T03:23:56.319Z"
-      },
-      "durationMs": 14622
-    },
-    {
-      "id": "agent.error--codex",
-      "capability": "agent.error",
-      "agent": "codex",
-      "providerId": "codex",
-      "file": "agent.error--codex.png",
-      "required": true,
-      "ok": true,
-      "skipped": null,
-      "error": null,
-      "assertionFailures": [],
-      "dismissed": [],
-      "turn": {
-        "status": "error",
-        "settled": true,
-        "notice": "连接中断",
-        "expected": true
-      },
-      "durationMs": 19116
+      "turn": null,
+      "durationMs": 519
     },
     {
       "id": "agent.select--claude",
@@ -211,19 +163,13 @@
       "providerId": "claude",
       "file": "agent.select--claude.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": true,
-        "notice": "",
-        "at": "2026-12-09T03:24:17.154Z"
-      },
-      "durationMs": 8879
+      "turn": null,
+      "durationMs": 534
     },
     {
       "id": "agent.stream--claude",
@@ -232,19 +178,13 @@
       "providerId": "claude",
       "file": "agent.stream--claude.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": true,
-        "notice": "",
-        "at": "2026-12-09T03:24:29.144Z"
-      },
-      "durationMs": 3207
+      "turn": null,
+      "durationMs": 515
     },
     {
       "id": "agent.tools--claude",
@@ -253,19 +193,13 @@
       "providerId": "claude",
       "file": "agent.tools--claude.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:24:39.784Z"
-      },
-      "durationMs": 14371
+      "turn": null,
+      "durationMs": 509
     },
     {
       "id": "agent.permission--claude",
@@ -274,19 +208,30 @@
       "providerId": "claude",
       "file": "agent.permission--claude.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:25:01.176Z"
-      },
-      "durationMs": 18540
+      "turn": null,
+      "durationMs": 506
+    },
+    {
+      "id": "agent.error--codex",
+      "capability": "agent.error",
+      "agent": "codex",
+      "providerId": "codex",
+      "file": "agent.error--codex.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "assertionFailures": [
+        "recovery:composer usable after restore"
+      ],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 73532
     },
     {
       "id": "agent.interrupt--claude",
@@ -295,39 +240,13 @@
       "providerId": "claude",
       "file": "agent.interrupt--claude.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": true,
-        "notice": "",
-        "at": "2026-12-09T03:25:20.473Z"
-      },
-      "durationMs": 10504
-    },
-    {
-      "id": "agent.error--claude",
-      "capability": "agent.error",
-      "agent": "claude",
-      "providerId": "claude",
-      "file": "agent.error--claude.png",
-      "required": true,
-      "ok": true,
-      "skipped": null,
-      "error": null,
-      "assertionFailures": [],
-      "dismissed": [],
-      "turn": {
-        "status": "error",
-        "settled": true,
-        "notice": "连接中断",
-        "expected": true
-      },
-      "durationMs": 19383
+      "turn": null,
+      "durationMs": 513
     },
     {
       "id": "agent.select--echo",
@@ -336,19 +255,13 @@
       "providerId": "echo",
       "file": "agent.select--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": true,
-        "notice": "",
-        "at": "2026-12-09T03:25:28.433Z"
-      },
-      "durationMs": 9302
+      "turn": null,
+      "durationMs": 499
     },
     {
       "id": "agent.stream--echo",
@@ -357,19 +270,13 @@
       "providerId": "echo",
       "file": "agent.stream--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": true,
-        "notice": "",
-        "at": "2026-12-09T03:25:40.040Z"
-      },
-      "durationMs": 3712
+      "turn": null,
+      "durationMs": 499
     },
     {
       "id": "agent.tools--echo",
@@ -378,19 +285,13 @@
       "providerId": "echo",
       "file": "agent.tools--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:25:46.736Z"
-      },
-      "durationMs": 12750
+      "turn": null,
+      "durationMs": 500
     },
     {
       "id": "agent.permission--echo",
@@ -399,19 +300,30 @@
       "providerId": "echo",
       "file": "agent.permission--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:26:05.023Z"
-      },
-      "durationMs": 13823
+      "turn": null,
+      "durationMs": 499
+    },
+    {
+      "id": "agent.error--claude",
+      "capability": "agent.error",
+      "agent": "claude",
+      "providerId": "claude",
+      "file": "agent.error--claude.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "assertionFailures": [
+        "recovery:composer usable after restore"
+      ],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 73659
     },
     {
       "id": "agent.interrupt--echo",
@@ -420,19 +332,133 @@
       "providerId": "echo",
       "file": "agent.interrupt--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": true,
-        "notice": "",
-        "at": "2026-12-09T03:26:17.464Z"
-      },
-      "durationMs": 3720
+      "turn": null,
+      "durationMs": 499
+    },
+    {
+      "id": "agent.model-seat--echo",
+      "capability": "agent.model-seat",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.model-seat--echo.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 500
+    },
+    {
+      "id": "agent.mode-seat--echo",
+      "capability": "agent.mode-seat",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.mode-seat--echo.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 497
+    },
+    {
+      "id": "agent.todo--echo",
+      "capability": "agent.todo",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.todo--echo.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 505
+    },
+    {
+      "id": "agent.usage--echo",
+      "capability": "agent.usage",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.usage--echo.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 512
+    },
+    {
+      "id": "agent.commands--echo",
+      "capability": "agent.commands",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.commands--echo.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 495
+    },
+    {
+      "id": "agent.attachments--echo",
+      "capability": "agent.attachments",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.attachments--echo.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 506
+    },
+    {
+      "id": "agent.queue--echo",
+      "capability": "agent.queue",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.queue--echo.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 503
+    },
+    {
+      "id": "agent.rewind--echo",
+      "capability": "agent.rewind",
+      "agent": "echo",
+      "providerId": "echo",
+      "file": "agent.rewind--echo.png",
+      "required": true,
+      "ok": false,
+      "skipped": null,
+      "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 491
     },
     {
       "id": "agent.error--echo",
@@ -441,18 +467,15 @@
       "providerId": "echo",
       "file": "agent.error--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertionFailures": [],
+      "error": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "assertionFailures": [
+        "recovery:composer usable after restore"
+      ],
       "dismissed": [],
-      "turn": {
-        "status": "error",
-        "settled": true,
-        "notice": "连接中断",
-        "expected": true
-      },
-      "durationMs": 18438
+      "turn": null,
+      "durationMs": 73599
     },
     {
       "id": "settings.enable-agent--all",
@@ -467,7 +490,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3323
+      "durationMs": 3081
     },
     {
       "id": "composer.inherit-agent--all",
@@ -476,19 +499,13 @@
       "providerId": null,
       "file": "composer.inherit-agent--all.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-09T03:26:22.545Z"
-      },
-      "durationMs": 12266
+      "turn": null,
+      "durationMs": 72765
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -497,13 +514,13 @@
       "providerId": null,
       "file": "dashboard.sidebar-agent--all.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-c3543449-0d07-4548-bc1b-87944e781ef5\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3061
+      "durationMs": 223696
     },
     {
       "id": "install.card--all",
@@ -518,18 +535,18 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1032
+      "durationMs": 1067
     }
   ],
   "runs": [
     {
-      "key": "48220038037:1:A",
+      "key": "48273330066:1:A",
       "phase": "A",
-      "runId": "48220038037",
+      "runId": "48273330066",
       "runAttempt": "1",
-      "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
-      "capturedAt": "2026-12-09T03:26:35.435Z",
-      "verdict": "pass",
+      "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
+      "capturedAt": "2026-12-09T09:52:49.964Z",
+      "verdict": "fail",
       "required": [
         "agent.select",
         "agent.stream",
@@ -544,83 +561,166 @@
       ],
       "captured": [
         "settings.enable-agent--all",
-        "install.card--all",
+        "install.card--all"
+      ],
+      "missing": [
         "agent.select--codex",
+        "agent.select--claude",
+        "agent.select--echo",
         "agent.stream--codex",
+        "agent.stream--claude",
+        "agent.stream--echo",
         "agent.tools--codex",
+        "agent.tools--claude",
+        "agent.tools--echo",
         "agent.permission--codex",
+        "agent.permission--claude",
+        "agent.permission--echo",
         "agent.interrupt--codex",
+        "agent.interrupt--claude",
+        "agent.interrupt--echo",
         "session.header-agent--codex",
         "composer.agent-model--codex",
-        "agent.select--claude",
-        "agent.stream--claude",
-        "agent.tools--claude",
-        "agent.permission--claude",
-        "agent.interrupt--claude",
-        "agent.select--echo",
-        "agent.stream--echo",
-        "agent.tools--echo",
-        "agent.permission--echo",
-        "agent.interrupt--echo",
         "composer.inherit-agent--all",
-        "dashboard.sidebar-agent--all"
+        "dashboard.sidebar-agent--all",
+        "agent.model-seat--echo",
+        "agent.mode-seat--echo",
+        "agent.todo--echo",
+        "agent.usage--echo",
+        "agent.commands--echo",
+        "agent.attachments--echo",
+        "agent.queue--echo",
+        "agent.rewind--echo"
       ],
-      "missing": [],
-      "errors": {},
+      "errors": {
+        "agent.select--codex": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.stream--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.tools--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.permission--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.interrupt--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "session.header-agent--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "composer.agent-model--codex": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.select--claude": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.stream--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.tools--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.permission--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.interrupt--claude": "not attempted: session preparation failed before agent.select (model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.select--echo": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.stream--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.tools--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.permission--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.interrupt--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.model-seat--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.mode-seat--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.todo--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.usage--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.commands--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.attachments--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.queue--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "agent.rewind--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
+        "composer.inherit-agent--all": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-c3543449-0d07-4548-bc1b-87944e781ef5\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]"
+      },
       "skipped": [],
+      "pending": [],
       "dismissed": []
     },
     {
-      "key": "48220038037:1:B",
+      "key": "48273330066:1:B",
       "phase": "B",
-      "runId": "48220038037",
+      "runId": "48273330066",
       "runAttempt": "1",
-      "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
-      "capturedAt": "2026-12-09T03:28:21.470Z",
-      "verdict": "pass",
+      "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
+      "capturedAt": "2026-12-09T10:00:30.641Z",
+      "verdict": "fail",
       "required": [
         "agent.error"
       ],
-      "captured": [
+      "captured": [],
+      "missing": [
         "agent.error--codex",
         "agent.error--claude",
         "agent.error--echo"
       ],
-      "missing": [],
-      "errors": {},
+      "errors": {
+        "agent.error--codex": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.error--claude": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+        "agent.error--echo": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
+      },
       "skipped": [],
+      "pending": [],
       "dismissed": []
     }
   ],
   "latestRun": {
-    "key": "48220038037:1:B",
+    "key": "48273330066:1:B",
     "phase": "B",
-    "runId": "48220038037",
+    "runId": "48273330066",
     "runAttempt": "1",
-    "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
-    "capturedAt": "2026-12-09T03:28:21.470Z",
-    "verdict": "pass",
+    "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
+    "capturedAt": "2026-12-09T10:00:30.641Z",
+    "verdict": "fail",
     "required": [
       "agent.error"
     ],
-    "captured": [
+    "captured": [],
+    "missing": [
       "agent.error--codex",
       "agent.error--claude",
       "agent.error--echo"
     ],
-    "missing": [],
-    "errors": {},
+    "errors": {
+      "agent.error--codex": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "agent.error--claude": "model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
+      "agent.error--echo": "model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
+    },
     "skipped": [],
+    "pending": [],
     "dismissed": []
   },
   "summary": {
-    "total": 24,
-    "ok": 24,
+    "total": 32,
+    "ok": 2,
     "skipped": 0,
-    "failed": 0,
-    "missingRequired": []
+    "failed": 30,
+    "missingRequired": [
+      "agent.select--codex",
+      "agent.select--claude",
+      "agent.select--echo",
+      "agent.stream--codex",
+      "agent.stream--claude",
+      "agent.stream--echo",
+      "agent.tools--codex",
+      "agent.tools--claude",
+      "agent.tools--echo",
+      "agent.permission--codex",
+      "agent.permission--claude",
+      "agent.permission--echo",
+      "agent.interrupt--codex",
+      "agent.interrupt--claude",
+      "agent.interrupt--echo",
+      "agent.error--codex",
+      "agent.error--claude",
+      "agent.error--echo",
+      "agent.model-seat--echo",
+      "agent.mode-seat--echo",
+      "agent.todo--echo",
+      "agent.usage--echo",
+      "agent.commands--echo",
+      "agent.attachments--echo",
+      "agent.queue--echo",
+      "agent.rewind--echo",
+      "session.header-agent--codex",
+      "composer.agent-model--codex",
+      "composer.inherit-agent--all",
+      "dashboard.sidebar-agent--all"
+    ],
+    "pending": []
   },
   "dismissed": [],
-  "consoleProblems": [],
-  "verdict": "pass"
+  "consoleProblems": [
+    "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "pageerror: cannot get property \"remote.permissionPresets\" without inject"
+  ],
+  "verdict": "fail"
 }

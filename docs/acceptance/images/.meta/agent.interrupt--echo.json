@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.interrupt--echo.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:26:17.914Z",
-  "durationMs": 3720,
+  "capturedAt": "2026-12-09T09:47:47.019Z",
+  "durationMs": 499,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,86 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "status",
-      "target": "turn idle before interrupt",
-      "value": "badge=none, stop=false, card=false",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "text",
-      "target": "stream signal",
-      "value": "data-streaming",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "text",
-      "target": "streamed text before stop",
-      "value": "205 chars",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "action",
-      "target": "stop control clicked",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "badge idle after stop",
-      "value": "idle; assistant rows 1→1, text 205→208, reasoning 0→0, empty rows after=0",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "target": "partial text retained",
-      "value": "≥1 char on text or reasoning; before=text 205 / reasoning 0, after=text 208 / reasoning 0, stopped marker=present",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "target": "stopped marker rendered",
-      "value": "true",
-      "ok": true,
-      "required": false
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": true,
-    "notice": "",
-    "at": "2026-12-09T03:26:17.464Z"
-  },
-  "interrupt": {
-    "signal": "data-streaming",
-    "rowsBeforeStop": 1,
-    "rowsAfterStop": 1,
-    "textBeforeStop": 205,
-    "textAfterStop": 208,
-    "reasoningBeforeStop": 0,
-    "reasoningAfterStop": 0,
-    "emptyRowsAfterStop": 0,
-    "stoppedMarker": true,
-    "surfaces": [
-      "text",
-      "reasoning"
-    ]
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
 }

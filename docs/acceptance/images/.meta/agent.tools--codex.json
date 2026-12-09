@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.tools--codex.png",
-  "runId": "48220038037",
+  "runId": "48273330066",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "15ad2095b93b9bb6f550ae0af9a54605bf6953a0",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:23:16.378Z",
-  "durationMs": 21547,
+  "capturedAt": "2026-12-09T09:45:11.518Z",
+  "durationMs": 514,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,134 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:41503/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "status",
-      "target": "badge idle after tools turn",
-      "value": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "tool approval answered",
-      "value": "Allow",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.collapse",
-      "target": "collapsed turn groups expanded",
-      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "text",
-      "target": "reply contains AAID_TOOL_OK",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "[data-aad-plan]",
-      "value": "missing (not offered: codex 0.174 exposes no update_plan tool in this environment (the model says so itself and `codex features list` has no plan feature), so the plan row is recorded as not offered instead of required)",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "selector",
-      "target": "completed tool cards",
-      "value": "shell:1 (visible=true)",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-09T03:23:09.073Z"
-  },
-  "approvals": 1,
-  "plan": "not offered by codex",
-  "tools": [
-    {
-      "tool": "shell",
-      "status": "completed",
-      "title": "运行命令uname -s"
-    }
-  ],
-  "collapse": {
-    "collapsedHeadersFound": 1,
-    "expanded": 0,
-    "rowsVisibleAfterExpand": true,
-    "stepGroupsExpanded": 1,
-    "failed": [],
-    "rowsVisible": [
-      {
-        "name": "tools",
-        "selector": "[data-aad-tool]",
-        "visible": true
-      }
-    ],
-    "turnProcess": [
-      {
-        "turn": "1",
-        "toolCalls": 1,
-        "messages": 0,
-        "subagents": 0,
-        "ariaBefore": "false",
-        "ariaAfter": "true",
-        "disabled": false,
-        "clicked": true,
-        "rowsVisible": false,
-        "error": null
-      }
-    ],
-    "stepGroups": [
-      {
-        "row": "tools",
-        "selector": "[data-aad-tool]",
-        "visibleInitially": false,
-        "group": {
-          "exists": true,
-          "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagec551115c-95e7-48fc-8d85-093ffa68fab1\",null]",
-          "activity": "tools",
-          "ariaExpanded": "false",
-          "hasHeader": true,
-          "hasChevron": true
-        },
-        "attempts": [
-          {
-            "name": "scroll",
-            "outcome": true,
-            "visible": false
-          },
-          {
-            "name": "header",
-            "clicked": true,
-            "ariaBefore": "false",
-            "ariaAfter": "true",
-            "visible": true,
-            "error": null
-          }
-        ],
-        "worked": "header",
-        "visibleAfter": true
-      }
-    ]
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
 }
