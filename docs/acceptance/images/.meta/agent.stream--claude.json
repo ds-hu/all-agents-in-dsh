@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.stream--claude.png",
-  "runId": "48293270877",
+  "runId": "48298685264",
   "runAttempt": "1",
-  "headSha": "dd359af767b632ab8729d82b0692cf15c5f80108",
+  "headSha": "76daef8348dfe6c649184508802f1ed6790f5412",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T11:43:33.902Z",
-  "durationMs": 461,
+  "capturedAt": "2026-12-09T12:17:27.106Z",
+  "durationMs": 531,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:46321/?token=***",
+  "url": "http://127.0.0.1:38341/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"

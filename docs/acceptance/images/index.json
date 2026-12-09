@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-09T12:04:50.072Z",
+  "generatedAt": "2026-12-09T12:46:10.107Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48293270877",
+  "runId": "48298685264",
   "runAttempt": "1",
-  "headSha": "dd359af767b632ab8729d82b0692cf15c5f80108",
+  "headSha": "76daef8348dfe6c649184508802f1ed6790f5412",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:46321/?token=***",
+  "safeUrl": "http://127.0.0.1:38341/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -64,7 +64,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 447
+      "durationMs": 534
     },
     {
       "id": "composer.agent-model--codex",
@@ -79,7 +79,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 456
+      "durationMs": 535
     },
     {
       "id": "agent.select--codex",
@@ -94,7 +94,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 480
+      "durationMs": 541
     },
     {
       "id": "agent.stream--codex",
@@ -109,7 +109,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 465
+      "durationMs": 533
     },
     {
       "id": "agent.tools--codex",
@@ -124,7 +124,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 459
+      "durationMs": 529
     },
     {
       "id": "agent.permission--codex",
@@ -139,7 +139,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 472
+      "durationMs": 535
     },
     {
       "id": "agent.interrupt--codex",
@@ -154,7 +154,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 455
+      "durationMs": 528
     },
     {
       "id": "agent.select--claude",
@@ -169,7 +169,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 461
+      "durationMs": 541
     },
     {
       "id": "agent.stream--claude",
@@ -184,7 +184,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 461
+      "durationMs": 531
     },
     {
       "id": "agent.tools--claude",
@@ -199,7 +199,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 469
+      "durationMs": 530
     },
     {
       "id": "agent.permission--claude",
@@ -214,7 +214,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 461
+      "durationMs": 536
     },
     {
       "id": "agent.error--codex",
@@ -231,7 +231,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 112608
+      "durationMs": 153624
     },
     {
       "id": "agent.interrupt--claude",
@@ -246,7 +246,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 476
+      "durationMs": 527
     },
     {
       "id": "agent.select--echo",
@@ -261,7 +261,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 458
+      "durationMs": 552
     },
     {
       "id": "agent.stream--echo",
@@ -276,7 +276,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 454
+      "durationMs": 542
     },
     {
       "id": "agent.tools--echo",
@@ -291,7 +291,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 466
+      "durationMs": 536
     },
     {
       "id": "agent.permission--echo",
@@ -306,7 +306,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 446
+      "durationMs": 555
     },
     {
       "id": "agent.error--claude",
@@ -323,7 +323,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 113426
+      "durationMs": 153526
     },
     {
       "id": "agent.interrupt--echo",
@@ -338,7 +338,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 448
+      "durationMs": 537
     },
     {
       "id": "agent.model-seat--echo",
@@ -353,7 +353,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 451
+      "durationMs": 535
     },
     {
       "id": "agent.mode-seat--echo",
@@ -368,7 +368,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 450
+      "durationMs": 544
     },
     {
       "id": "agent.todo--echo",
@@ -383,7 +383,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 470
+      "durationMs": 536
     },
     {
       "id": "agent.usage--echo",
@@ -398,7 +398,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 469
+      "durationMs": 530
     },
     {
       "id": "agent.commands--echo",
@@ -413,7 +413,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 459
+      "durationMs": 541
     },
     {
       "id": "agent.attachments--echo",
@@ -428,7 +428,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 453
+      "durationMs": 530
     },
     {
       "id": "agent.queue--echo",
@@ -443,7 +443,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 448
+      "durationMs": 533
     },
     {
       "id": "agent.rewind--echo",
@@ -458,7 +458,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 448
+      "durationMs": 528
     },
     {
       "id": "agent.error--echo",
@@ -475,7 +475,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 112710
+      "durationMs": 153506
     },
     {
       "id": "settings.enable-agent--all",
@@ -490,7 +490,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3055
+      "durationMs": 3804
     },
     {
       "id": "composer.inherit-agent--all",
@@ -505,7 +505,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 113321
+      "durationMs": 152842
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -516,11 +516,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-2f3cd372-853f-4591-9aa0-669b3f795428\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]",
+      "error": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-64b06fd5-7b3f-4cc7-8e21-2e0970a473f6\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 341799
+      "durationMs": 463924
     },
     {
       "id": "install.card--all",
@@ -535,17 +535,17 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1003
+      "durationMs": 1269
     }
   ],
   "runs": [
     {
-      "key": "48293270877:1:A",
+      "key": "48298685264:1:A",
       "phase": "A",
-      "runId": "48293270877",
+      "runId": "48298685264",
       "runAttempt": "1",
-      "headSha": "dd359af767b632ab8729d82b0692cf15c5f80108",
-      "capturedAt": "2026-12-09T11:53:12.209Z",
+      "headSha": "76daef8348dfe6c649184508802f1ed6790f5412",
+      "capturedAt": "2026-12-09T12:30:29.559Z",
       "verdict": "fail",
       "required": [
         "agent.select",
@@ -619,19 +619,19 @@
         "agent.queue--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
         "agent.rewind--echo": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))",
         "composer.inherit-agent--all": "model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")",
-        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-2f3cd372-853f-4591-9aa0-669b3f795428\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]"
+        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-64b06fd5-7b3f-4cc7-8e21-2e0970a473f6\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]"
       },
       "skipped": [],
       "pending": [],
       "dismissed": []
     },
     {
-      "key": "48293270877:1:B",
+      "key": "48298685264:1:B",
       "phase": "B",
-      "runId": "48293270877",
+      "runId": "48298685264",
       "runAttempt": "1",
-      "headSha": "dd359af767b632ab8729d82b0692cf15c5f80108",
-      "capturedAt": "2026-12-09T12:04:50.072Z",
+      "headSha": "76daef8348dfe6c649184508802f1ed6790f5412",
+      "capturedAt": "2026-12-09T12:46:10.107Z",
       "verdict": "fail",
       "required": [
         "agent.error"
@@ -653,12 +653,12 @@
     }
   ],
   "latestRun": {
-    "key": "48293270877:1:B",
+    "key": "48298685264:1:B",
     "phase": "B",
-    "runId": "48293270877",
+    "runId": "48298685264",
     "runAttempt": "1",
-    "headSha": "dd359af767b632ab8729d82b0692cf15c5f80108",
-    "capturedAt": "2026-12-09T12:04:50.072Z",
+    "headSha": "76daef8348dfe6c649184508802f1ed6790f5412",
+    "capturedAt": "2026-12-09T12:46:10.107Z",
     "verdict": "fail",
     "required": [
       "agent.error"
