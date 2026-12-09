@@ -241,3 +241,67 @@ DSH agent loop ──stream()──► AaidLlmAdapter ──► TurnRegistry ─
 **为什么不放在 Host**：适配器只在 `stream()` 被调用时才知道自己属于哪个会话，那时会话已经在跑，改写模型选择属于越权；而"哪个 agent 上次被用"是浏览器用户状态，不是部署配置。
 
 **证据**：`test/inherit-selection.test.mjs`（空白/非空白、已是 `aaid-*`、无记忆、已尝试、无 scope 重试）；`docs/ACCEPTANCE.md` §「新会话继承」。
+
+## ADR-012：模型与权限槽位整站替换（确认，取代 ADR-008）
+
+**背景**：v0.1.0 复用 DSH 原生模型选择器（ADR-008），把每个 agent 的模型挂成 `aaid-<kind>` 路由。用户实测后指出两处不对：AAID 会话里仍能选到 DSH 侧模型（选了对 Paseo 控制的 agent 毫无作用，却会往 agent 那边发一条"切换模型"提示），而权限选择器显示的 DSH 沙箱权限对 agent 完全无效（切到"仅可查看"后 Antigravity 仍能改文件）。
+
+**决策**：`conversation.input.model` 与 `conversation.input.permission` 都是 **single** 槽（渲染 `entriesOf(slot)[0]`，`priority` 小者胜，重复 rank 直接抛错，且没有 per-session 回退），所以唯一正解是**整站替换**：本插件以 `priority: -10` 注册这两个槽（与官方 `dsh-experimental-liveshare` 的 `viewer-model.tsx` / `viewer-permission.tsx` 同一手法），组件内按会话分两支：
+
+- **AAID 会话**：模型列表 = 当前 agent 的模型（未开始对话时可选其他 agent；`started` 之后只列绑定 agent，其余置灰并提示"新会话"），思考档位来自所选模型的 `thinkingOptions`，写入走 `POST /aaid/action` → `link.setModel/setThinking` —— 同一个 agent 内换模型，从不换 agent。权限列表 = agent 自己的 mode 列表（`default`/`acceptEdits`/`unattended`…），这是外部 agent 真实的权限面。
+- **非 AAID 会话**：等价原生重绘。模型来自 `ctx.modelDirectories.directoryFor(sessionId)`（与官方 chip 同一份目录状态，`select()` 同一提交路径），权限来自 `ctx.remote.permissionPresets.catalog()` + `permissions` 投影 + `session.command('/permission <preset>')`，危险档位同样走 `RiskConfirmation`。非 AAID 会话的体验与官方一致，本插件对它们不引入任何行为变化。
+
+**为什么不是"隐藏 DSH 模型"**：槽位没有会话维度、没有回退，隐藏只能靠替换；而只替换不重绘会让非 AAID 会话失去模型/权限选择器，属于回归。**为什么模型切换不转发给 Paseo 的"换模型提示"**：DSH 的 `model/selection` 是会话级事件，若把它当成 agent 换模型就会在 agent 侧产生一次无效切换；正确对应是 `setModel` RPC（Paseo 中同一 agent 内换模型就是这个调用）。
+
+**证据**：`docs/ACCEPTANCE.md` C.1.5、C.2.6、C.2.7、C.2.9–C.2.11、C.3.2、C.3.10；截图 `composer-model-aaid-{prestart,bound}`、`composer-mode-aaid`、`composer-model-native`、`composer-mode-native`；`test/model-routes.test.mjs`。
+
+## ADR-013：对话开始后禁止换 agent，`/model` 也拉不出绑定路由
+
+**背景**：Paseo 的模型是"选了 agent 之后不能中途换 agent，只能在同一 agent 内换模型"。v0.1.0 的 `reconcile()` 允许中途换 agent：它会新开一个 agent 并写一行 `Switched to <kind>` 通知，于是一个会话的上下文被悄悄切成两半。
+
+**决策**：分两道闸。
+
+1. **Host `reconcile()`**：`binding.paseoAgentId` 已存在（对话已开始，且该 id 持久化过 DSH 重启）而本步 agent 种类不同 → 不新开 agent，保留绑定，写一行 notice 说明"对话开始后不能换 agent，请新建会话或派生会话"，重申绑定（让 composer 的模型选择落回绑定 agent），并让本步以可读错误收尾，绝不静默继续在错误路由上。
+2. **模型守卫**（`src/host/model-guard.ts`）：订阅会话的 `model/selection`。AAID 会话里选到绑定路由 → 转成 `setModel`；选到别的 `aaid-*` 路由或非 AAID provider → 追加一次纠偏选择写回绑定路由，并写一行 notice。这样 `/model`、继承选择、任何第三方入口都不能把会话拉出 agent。
+
+**为什么用"纠正"而不是"禁用入口"**：`/model` 是客户端贡献（重名会抛错），屏蔽它就要替换掉 DSH 的整个命令面；而纠正选择对所有入口一次性生效，且失败可见（notice + 绑定重申）。**为什么 `started` 用持久化 agent id 判定**：内存标记在 DSH 重启后丢失，会把"已开始"的会话当成空白会话再次允许换 agent。
+
+**证据**：`docs/ACCEPTANCE.md` C.5.5、C.5.7、C.5.10；截图 `composer-agent-locked`、`agent-switch-guard-notice`；`test/turns.test.mjs`（拒绝路径）。
+
+## ADR-014：计划/子 agent 投影改走 DSH 原生会话事件
+
+**背景**：v0.1.0 把 agent 的计划画成插件自有的 `aaid.plan` chat 行（ADR-007），并在 `docs/ACCEPTANCE.md` 里把"用 DSH 原生方式显示 TODO 列表""原生 subagent 展示"标为延后。用户明确要求补完。
+
+**决策**：不再自绘结构，改成**写回 DSH 自己的会话事件**，让原生投影接管：
+
+- agent 的 TODO → `todo/write { todos: TodoItem[] }`（`content` 取 `activeForm ?? text`，`status` 保留 provider 的 `pending/in_progress/completed`）。原生投影在 `turn/start` 时会清空，所以每个 step 开始且列表非空时重放一次；连续相同列表去重。原生 `conversation.input.dock` 的 todo 面板因此成为唯一实时列表，且**刷新/重启后仍在**（投影折叠日志）。
+- provider 自己的子 agent → `subagent/catalog` v3 `{version:3, childId, childCreatedAt, mode:'external', label?, name}`，`name = paseo-<hash8>`（必须满足 `/^[a-z][a-z0-9-]{0,31}$/` 且不等于 `lead`）。原生 header 药丸因此把外部子 agent 当一等公民列出（`external` 是官方定义的 mode），行是只读叶子。
+- 这两个事件类型由本插件**本地 `declare module` 声明**（`src/host/native-events.ts`），因为本插件不依赖 `dsh-tool-todo` / `dsh-subagent`；形状逐字复制并在注释里标明来源与版本。
+- v0.1.0 的 `aaid.plan` 行删除：同一条信息不再有两个渲染面，避免"哪个才是真的"。
+
+**为什么不继续自绘**：自绘行既不参与原生 dock，也不参与刷新后的投影重建；而 `todo/write` 是 DSH 给 agent 用的公共事件，外部 agent 的计划与本地 agent 的计划语义相同。
+
+**证据**：`docs/ACCEPTANCE.md` C.6.8、C.6.10、C.6.11；截图 `todo-dock-live`、`todo-dock-after-reload`、`subagent-footer`；`test/sink.test.mjs`（payload 形状）。
+
+## ADR-015：待处理交互复用原生审批卡（取代 ADR-006 的"提问卡"）
+
+**背景**：v0.1.0 把所有 agent 侧请求（工具权限、计划、问题、切模式）都过 `ctx.userQuestions.ask`，于是权限请求长成一张"提问卡"：没有 Allow/Reject/Always 行，没有风险条，也没有按 Esc 取消的原生行为（ADR-006）。用户直接点名"用提问卡片太丑了"。
+
+**决策**：插件自己发布 pending interaction（`ctx.uiSession.registerPendingInteraction`，与官方审批同一套 precedence），接管 `conversation.composer` 链（`priority` 低于官方、`select` 只认自己的 pending 类型），并**通过 `renderFactorySlot('conversation.approval.card', …)` 复用官方审批卡本体**（先例：`dsh-cua/src/client/mount.ts:39-46`）。四种请求共用一张卡、四套 body：工具权限（subject/detail/warning + tone 决定的 Allow/Always/Reject）、计划（`MarkdownText` + Implement/Reject）、问题（每组选项 + 其它输入 + 提交）、切模式（模式行 + 危险档）。Host 侧把 provider 的 actions 映射成 `AaidPendingOptionView{tone}`，答复按 provider 的 action id 回写；**没有浏览器在时限内答复时回退到 v0.1.0 的提问卡**，保证 CI 与无头环境不会被挂死。
+
+**为什么复用工厂槽而不是自绘卡**：审批卡是本产品里被依赖最多的原生面（键位、风险色、Always 语义、可访问性都在里面），自绘一份必然漂移；`renderFactorySlot` 官方就是给插件复用槽位实现用的，且不要求声明 `children`。**为什么保留提问卡回退**：ACP/DSH 在无人值守时的正确行为是"可拒绝但不能挂住"，回退路径同时也是 CI 的可观测路径。
+
+**证据**：`docs/ACCEPTANCE.md` C.5.2、C.5.3、C.5.8、C.7.3、C.7.4、C.7.11、C.7.12；截图 `approval-tool`、`approval-plan`、`approval-question`、`approval-mode`、`approval-headless-fallback`。
+
+## ADR-016：附件与 `/` 命令的入口投影
+
+**背景**：v0.1.0 的日志里附件"发过去了"，agent 却看不到；`/` 菜单弹出的是 DSH 内置 office skill，而不是 agent 侧命令（用户两条实测）。根因不同：附件是**投影前被吃掉**，`/` 是**菜单属于 DSH 而不属于 agent**。
+
+**决策**：
+
+- **附件**：`llm/stream` waterfall 在 `FileBlock` 被投影成句柄文本**之前**触发（`dsh-llm/src/index.ts:1193-1199`），插件在此按 `sessionId` 捕获最后一条用户消息里的 `ImageBlock`/`FileBlock` 引用（有 TTL 与条数上限，绝不阻塞流），发送时用 `ctx.attachments.readImage` 取 base64 走 ACP image block、`readFileStream` 取字节走 `link.uploadFile` 再作为 `uploaded_file` 附件送上。超限（`imageLimits`）只丢该条并写一行 notice，不让整次发送失败。
+- **`/` 命令**：注册自己的 input-trigger source（`trigger:'/'`，唯一 `name`）返回 agent 侧 `commands`（`command` 与 `skill` 两类分开渲染），选中把 `/<name> ` 写进输入框——与 Paseo 的补全一致。DSH 自己的 office skill 通过**预置里挂空的 scoped `@deepseek-ai/dsh-skill`** 关掉（`skill-catalog.ts` 先解析 preset-scoped registry），而不是去过滤别人的菜单。
+
+**为什么不把附件塞进提示词**：把文件内容拼进 prompt 会污染 agent 的上下文与工具语义；ACP 有原生 image/attachment 通道，用它才是"投影"。**为什么用 trigger source 而不是替换命令弹窗**：`/` 弹窗是 DSH 的组合式 UI（多个 source 合并），新增 source 是官方扩展点，替换会连带破坏 DSH 自己的命令。
+
+**证据**：`docs/ACCEPTANCE.md` C.4.3–C.4.6、C.6.2–C.6.6（附件转发）、C.6.12/C.6.13（命令投影）；截图 `intake-image-arrived`、`intake-file-arrived`、`slash-agent-commands`、`plus-agent-command`；`test/prompt-capture.test.mjs`。
