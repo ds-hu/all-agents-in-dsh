@@ -1753,10 +1753,26 @@ async function pickAgentRouteRow(page, run, kind) {
   }
   const seatRows = page.locator(A.modelRowsOf(kind))
   const legacyRows = page.locator(`[role="menuitemradio"]:has([data-provider-id="aaid-${kind}"])`)
+  // When neither shape is there, the log has to say WHAT is there: a menu whose
+  // rows are still loading, a seat that fell back to the shipped chip, and a client
+  // half that never registered look identical from the failure alone.
+  const describeMenu = async () => {
+    const visibleMenu = page.locator(`${P2.menuSurface}:visible`).first()
+    const text = (await visibleMenu.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+    const counts = await page.evaluate(() => ({
+      seat: document.querySelectorAll('[data-aaid-model-seat]').length,
+      nativeSeat: document.querySelectorAll('[data-native-seat]').length,
+      seatRows: document.querySelectorAll('[data-aaid-model-row]').length,
+      seatAgents: document.querySelectorAll('[data-aaid-model-agent]').length,
+      radioRows: document.querySelectorAll('[role="menuitemradio"]').length,
+      providerIds: [...document.querySelectorAll('[data-provider-id]')].slice(0, 8).map(node => node.getAttribute('data-provider-id')),
+    })).catch(() => null)
+    return `menu text="${text.slice(0, 400)}" dom=${JSON.stringify(counts)}`
+  }
   const useSeat = await seatRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
   const rows = useSeat ? seatRows : legacyRows
   if (!useSeat && await legacyRows.count() === 0) {
-    throw new Error(`neither the seat (${A.modelRowsOf(kind)}) nor the shipped picker (aaid-${kind}) offered a model row`)
+    throw new Error(`neither the seat (${A.modelRowsOf(kind)}) nor the shipped picker (aaid-${kind}) offered a model row; ${await describeMenu()}`)
   }
   await rows.first().waitFor({ state: 'visible', timeout: 20_000 })
   const preferred = typeof run.preferredModel === 'string' ? run.preferredModel : ''
