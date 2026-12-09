@@ -57,6 +57,9 @@ function without(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
   return next
 }
 
+/** How long a "not an AAID Session" answer is trusted before asking again. */
+const ABSENT_RETRY_MS = 1_500
+
 /** Wait before one retry; a transient loopback failure is usually a reload race. */
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => { setTimeout(resolve, ms) })
@@ -82,6 +85,8 @@ export class AaidClientStore {
   private source: EventSource | undefined
   private closed = false
   private statusRequested = false
+  /** When each Session last answered "not AAID", for {@link ABSENT_RETRY_MS}. */
+  private readonly absentAt = new Map<string, number>()
 
   /** Subscribe to snapshot changes (`useSyncExternalStore` contract). */
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -203,7 +208,16 @@ export class AaidClientStore {
    */
   ensureSession(sessionId: string): void {
     if (this.closed) return
-    if (this.current.sessions.has(sessionId) || this.current.absent.has(sessionId)) return
+    if (this.current.sessions.has(sessionId)) return
+    if (this.current.absent.has(sessionId)) {
+      // A negative answer is a fact about the Session RIGHT NOW, not forever: a
+      // blank Session becomes an AAID one the moment its preset is picked, and the
+      // composer that asked a second earlier must not keep rendering the shipped
+      // branch for the rest of the page's life. Ask again after a short quiet
+      // period instead of on every render.
+      const asked = this.absentAt.get(sessionId) ?? 0
+      if (Date.now() - asked < ABSENT_RETRY_MS) return
+    }
     if (this.sessionLoads.has(sessionId)) return
     const load = this.loadSession(sessionId).finally(() => { this.sessionLoads.delete(sessionId) })
     this.sessionLoads.set(sessionId, load)
@@ -317,6 +331,7 @@ export class AaidClientStore {
 
   /** Remember a Session that runs outside the AAID preset. */
   private markAbsent(sessionId: string): void {
+    this.absentAt.set(sessionId, Date.now())
     if (this.current.absent.has(sessionId)) return
     const sessions = new Map(this.current.sessions)
     sessions.delete(sessionId)
