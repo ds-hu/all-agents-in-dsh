@@ -106,6 +106,8 @@ export default class AaidHost extends Service {
   /** Last control refresh per Session, for the coarse throttle. */
   private readonly refreshedAt = new Map<string, number>()
   private routes: Array<() => void> = []
+  /** Sessions already reported as having no pre-start projection (one line each). */
+  private readonly preStartMisses = new Set<string>()
   private started = false
   /** Native Session structures (checklist, sub-agent catalog) the turn bridge writes. */
   private readonly structures: SessionStructures
@@ -374,7 +376,20 @@ export default class AaidHost extends Service {
     } | undefined
     const selection = agent?.model?.current?.()
     const agentKind = selection === undefined ? undefined : agentKindOf(selection.provider)
-    if (agentKind === undefined && preset !== PRESET_ID) return undefined
+    if (agentKind === undefined && preset !== PRESET_ID) {
+      // One line per Session, on the diagnostic log the settings page and
+      // `/aaid/status` carry: without it a composer that falls back to the shipped
+      // chip says nothing about why.
+      if (!this.preStartMisses.has(sessionId)) {
+        this.preStartMisses.add(sessionId)
+        this.log.add(
+          'debug',
+          `aaid: no pre-start projection for ${sessionId} (session record: ${session === undefined ? 'absent' : 'present'},`
+          + ` preset: ${String(preset)}, route: ${String(selection?.provider)})`,
+        )
+      }
+      return undefined
+    }
     const binding = {
       provider: selection?.provider ?? providerRouteFor(agentKind ?? ''),
       agentKind: agentKind ?? '',

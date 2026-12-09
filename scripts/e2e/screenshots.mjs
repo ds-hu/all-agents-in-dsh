@@ -1757,6 +1757,12 @@ async function pickAgentRouteRow(page, run, kind) {
     await agentRow.click()
   }
   const seatRows = page.locator(A.modelRowsOf(kind))
+  // A Session with no live binding yet renders the seat's NATIVE branch, which lists
+  // the shared model directory: the same agent choice, keyed by provider route
+  // (`aaid-codex|model`) instead of agent kind (`codex|model`). Picking that row
+  // writes the route, which is what makes the conversation an AAID one, so it is the
+  // same decision the AAID branch offers and the lane accepts both.
+  const routeRows = page.locator(`[data-aaid-model-row^="aaid-${kind}|"]`)
   const legacyRows = page.locator(`[role="menuitemradio"]:has([data-provider-id="aaid-${kind}"])`)
   // When neither shape is there, the log has to say WHAT is there: a menu whose
   // rows are still loading, a seat that fell back to the shipped chip, and a client
@@ -1774,8 +1780,11 @@ async function pickAgentRouteRow(page, run, kind) {
     })).catch(() => null)
     return `menu text="${text.slice(0, 400)}" dom=${JSON.stringify(counts)}`
   }
-  const useSeat = await seatRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
-  const rows = useSeat ? seatRows : legacyRows
+  const hasRouteRows = await routeRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
+  const useSeat = hasRouteRows
+    ? true
+    : await seatRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
+  const rows = hasRouteRows ? routeRows : useSeat ? seatRows : legacyRows
   if (!useSeat && await legacyRows.count() === 0) {
     throw new Error(`neither the seat (${A.modelRowsOf(kind)}) nor the shipped picker (aaid-${kind}) offered a model row; ${await describeMenu()}`)
   }
@@ -1794,7 +1803,8 @@ async function pickAgentRouteRow(page, run, kind) {
   if (useSeat) {
     // The row's own attribute is the id the Host will be asked to use; no parsing of
     // a localized label happens anywhere in this path.
-    modelId = (await row.getAttribute('data-aaid-model-row').catch(() => null))?.split('|')[1] ?? null
+    const rowValue = await row.getAttribute('data-aaid-model-row').catch(() => null)
+    modelId = rowValue === null ? null : rowValue.split('|')[1] ?? null
     label = (await row.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
   } else {
     const target = row.locator('[data-model-id]').first()
