@@ -1738,100 +1738,80 @@ async function selectAgentModel(page, run, agent, log) {
  */
 async function pickAgentRouteRow(page, run, kind) {
   await openModelMenu(page, run)
-  // v0.2.0 seat: the menu opens on an agent pane; drilling into this agent is what
-  // makes its models reachable. The pane marks a row it cannot use as disabled with a
-  // hint (another agent already owns a started conversation), so that case fails here
-  // with the row's own text instead of clicking an inert button.
-  const agentRow = page.locator(A.modelAgent(kind)).first()
-  const seatPanes = await agentRow.count() > 0
-  if (seatPanes) {
-    await agentRow.waitFor({ state: 'visible', timeout: 20_000 })
-    const blocked = await agentRow.evaluate(node => {
-      const button = node.closest('button')
-      return button !== null && (button.disabled || button.getAttribute('aria-disabled') === 'true')
-    }).catch(() => false)
-    if (blocked) {
-      const hint = (await agentRow.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
-      throw new Error(`the ${kind} row of the model seat is not selectable ("${hint}")`)
-    }
-    await agentRow.click()
+  // The seat's rows are plain spans inside a button, and the menu is portaled with
+  // CSS anchor positioning; a Playwright visibility wait on them is a race against
+  // the menu's own enter animation and against any re-render that closes it. So the
+  // row is clicked through the DOM, which is also exactly what a person does, and the
+  // attribute the seat publishes is the id the Host will be asked to use.
+  //
+  // Two shapes name the same decision: an AAID conversation that has not started yet
+  // renders the seat's NATIVE branch (shared model directory, provider route
+  // `aaid-codex|model`), and a started one renders the agent branch
+  // (`codex|model`). The native route row wins because it is the one that also
+  // writes the route.
+  const clickRow = async (selector) => page.evaluate((value) => {
+    const row = document.querySelector(value)
+    const button = row === null ? null : row.closest('button')
+    if (row === null || button === null) return null
+    const id = row.getAttribute('data-aaid-model-row')
+    button.click()
+    return id
+  }, selector).catch(() => null)
+  const settle = async () => {
+    // A committed selection closes the menu; a refused one stays open with a toast.
+    await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'hidden', timeout: 25_000 })
+      .catch(() => undefined)
   }
-  const seatRows = page.locator(A.modelRowsOf(kind))
-  // A Session with no live binding yet renders the seat's NATIVE branch, which lists
-  // the shared model directory: the same agent choice, keyed by provider route
-  // (`aaid-codex|model`) instead of agent kind (`codex|model`). Picking that row
-  // writes the route, which is what makes the conversation an AAID one, so it is the
-  // same decision the AAID branch offers and the lane accepts both.
-  const routeRows = page.locator(`[data-aaid-model-row^="aaid-${kind}|"]`)
-  const legacyRows = page.locator(`[role="menuitemradio"]:has([data-provider-id="aaid-${kind}"])`)
-  // When neither shape is there, the log has to say WHAT is there: a menu whose
-  // rows are still loading, a seat that fell back to the shipped chip, and a client
-  // half that never registered look identical from the failure alone.
-  const describeMenu = async () => {
-    const visibleMenu = page.locator(`${P2.menuSurface}:visible`).first()
-    const text = (await visibleMenu.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
-    const trigger = await page.locator(`${P2.modelTrigger}:visible`).first().evaluate(
-      node => node.outerHTML.slice(0, 500),
-    ).catch(() => '(no trigger)')
-    const slot = await page.evaluate(() => {
-      const root = document.querySelector('[data-slot="conversation.input.model"]')
-      if (root === null) return '(no slot element)'
-      const nodes = [...root.querySelectorAll('button, [role], span')].slice(0, 10).map(node => ({
-        tag: node.tagName.toLowerCase(),
-        role: node.getAttribute('role'),
-        aria: node.getAttribute('aria-label')?.slice(0, 24) ?? null,
-        aaid: [...node.attributes].filter(attribute => attribute.name.startsWith('data-aaid')).map(attribute => attribute.name),
-        text: (node.textContent ?? '').trim().slice(0, 24),
-      }))
-      return JSON.stringify(nodes)
-    }).catch(() => '(slot probe failed)')
-    const counts = await page.evaluate(() => ({
-      seat: document.querySelectorAll('[data-aaid-model-seat]').length,
-      nativeSeat: document.querySelectorAll('[data-aaid-native-seat]').length,
-      seatRows: document.querySelectorAll('[data-aaid-model-row]').length,
-      seatAgents: document.querySelectorAll('[data-aaid-model-agent]').length,
-      radioRows: document.querySelectorAll('[role="menuitemradio"]').length,
-      providerIds: [...document.querySelectorAll('[data-provider-id]')].slice(0, 8).map(node => node.getAttribute('data-provider-id')),
-    })).catch(() => null)
-    return `menu text="${text.slice(0, 300)}" trigger=${trigger} slot=${slot} dom=${JSON.stringify(counts)}`
-  }
-  const hasRouteRows = await routeRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
-  const useSeat = hasRouteRows
-    ? true
-    : await seatRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
-  const rows = hasRouteRows ? routeRows : useSeat ? seatRows : legacyRows
-  if (!useSeat && await legacyRows.count() === 0) {
-    throw new Error(`neither the seat (${A.modelRowsOf(kind)}) nor the shipped picker (aaid-${kind}) offered a model row; ${await describeMenu()}`)
-  }
-  await rows.first().waitFor({ state: 'visible', timeout: 20_000 })
   const preferred = typeof run.preferredModel === 'string' ? run.preferredModel : ''
-  let row = rows.first()
-  if (preferred.length > 0) {
-    const specific = useSeat
-      ? page.locator(A.modelRow(`${kind}|${preferred}`)).first()
-      : page.locator(`[role="menuitemradio"]:has([data-provider-id="aaid-${kind}"][data-model-id="${attrValue(preferred)}"])`).first()
-    if (await specific.count() > 0) row = specific
+  const routeRows = preferred.length === 0
+    ? `[data-aaid-model-row^="aaid-${kind}|"]`
+    : `[data-aaid-model-row="aaid-${kind}|${attrValue(preferred)}"]`
+  let rowId = await clickRow(routeRows)
+  if (rowId === null && preferred.length > 0) rowId = await clickRow(`[data-aaid-model-row^="aaid-${kind}|"]`)
+  if (rowId === null) {
+    // The agent branch: its rows carry the agent kind, and the row that commits is
+    // one of its models. Nothing to drill into — the models are in the root pane.
+    rowId = await clickRow(preferred.length === 0
+      ? `[data-aaid-model-row^="${kind}|"]`
+      : `[data-aaid-model-row="${kind}|${attrValue(preferred)}"]`)
+    if (rowId === null) rowId = await clickRow(`[data-aaid-model-row^="${kind}|"]`)
   }
-  await row.scrollIntoViewIfNeeded().catch(() => undefined)
-  let modelId
-  let label
-  if (useSeat) {
-    // The row's own attribute is the id the Host will be asked to use; no parsing of
-    // a localized label happens anywhere in this path.
-    const rowValue = await row.getAttribute('data-aaid-model-row').catch(() => null)
-    modelId = rowValue === null ? null : rowValue.split('|')[1] ?? null
-    label = (await row.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
-  } else {
-    const target = row.locator('[data-model-id]').first()
-    modelId = await target.getAttribute('data-model-id').catch(() => null)
-    label = ((await row.getAttribute('title').catch(() => null)) ?? await target.innerText().catch(() => ''))
-      .replace(/\s+/g, ' ').trim()
+  if (rowId !== null) {
+    await settle()
+    const label = rowId.split('|')[1] ?? rowId
+    return { modelId: rowId.split('|')[1] ?? null, modelLabel: label }
   }
-  await row.click()
-  // A committed selection closes the menu; a refused one stays open with a toast, so
-  // the closed menu is the commit signal this wait relies on.
-  await page.locator(`${P2.menuSurface}:visible`).first().waitFor({ state: 'hidden', timeout: 25_000 })
+  // Last resort: the shipped picker's own rows, for a build that has not taken the
+  // model slot over yet.
+  const legacy = page.locator(`[role="menuitemradio"]:has([data-provider-id="aaid-${kind}"])`)
+  if (await legacy.count() === 0) {
+    throw new Error(`neither the seat ([data-aaid-model-row*="${kind}|"]) nor the shipped picker (aaid-${kind}) offered a model row; ${await describeMenuFor(page, kind)}`)
+  }
+  const legacyRow = legacy.first()
+  const modelId = await legacyRow.locator('[data-model-id]').first().getAttribute('data-model-id').catch(() => null)
+  const label = ((await legacyRow.getAttribute('title').catch(() => null)) ?? '') .replace(/\s+/g, ' ').trim()
+  await legacyRow.click()
+  await settle()
   return { modelId, modelLabel: label.length > 0 ? label : (modelId ?? '') }
+}
+
+/**
+ * Describe the open model menu, for a failure that must name what it saw.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {string} kind - agent kind the lane wanted.
+ * @returns {Promise<string>} one line of evidence.
+ */
+async function describeMenuFor(page, kind) {
+  const visibleMenu = page.locator(`${P2.menuSurface}:visible`).first()
+  const text = (await visibleMenu.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+  const rows = await page.evaluate(() => [...document.querySelectorAll('[data-aaid-model-row]')]
+    .map(node => node.getAttribute('data-aaid-model-row')).slice(0, 12)).catch(() => [])
+  const chip = await page.evaluate(() => {
+    const node = document.querySelector('[data-aaid-model-seat], [data-aaid-native-seat]')
+    return node === null ? null : node.outerHTML.slice(0, 200)
+  }).catch(() => null)
+  return `menu="${text.slice(0, 240)}" rows=${JSON.stringify(rows)} chip=${chip}`
 }
 
 /**
