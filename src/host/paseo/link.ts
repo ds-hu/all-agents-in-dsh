@@ -786,7 +786,7 @@ export class PaseoLink {
     return handle
   }
 
-  private requireClient(): DaemonClient {  private requireClient(): DaemonClient {
+  private requireClient(): DaemonClient {
     if (this.client === undefined) {
       throw new PaseoUnavailableError('the Paseo daemon is not connected', 'DAEMON_NOT_CONNECTED')
     }
