@@ -482,15 +482,9 @@ export class ExternalSession {
     try {
       while (true) {
         if (isAborted(signal)) {
-          // Order matters twice over. The in-flight block is closed BEFORE the
-          // aborted finish because the harness keeps what a block-end carried — that
-          // is the text the person already saw — and the external turn is cancelled
-          // before the finish too, because a consumer stops reading at `finish` and
-          // an await after it would never run.
           if (openBlock !== undefined) yield* closeBlock(openBlock)
           await this.cancelExternal('canceled by the user')
-          yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
-          return
+          throwAbort(signal)
         }
         const item = await this.queue.next(signal, idleTimeoutMs)
         switch (item.kind) {
@@ -503,8 +497,7 @@ export class ExternalSession {
             if (openBlock !== undefined) yield* closeBlock(openBlock)
             if (aborted) {
               await this.cancelExternal('canceled by the user')
-              yield finishWith({ kind: 'aborted', failure: { message: 'the turn was canceled', code: 'ABORTED' } })
-              return
+              throwAbort(signal)
             }
             yield finishWith({ kind: 'stop' })
             return
@@ -985,6 +978,27 @@ function finishWith(reason: Parameters<typeof finishChunk>[0]): StreamChunk {
 /** Build a finish chunk without re-deriving the union. */
 function finishChunk(reason: Extract<StreamChunk, { type: 'finish' }>['reason']): Extract<StreamChunk, { type: 'finish' }> {
   return { type: 'finish', reason }
+}
+
+/**
+ * End the step by throwing the abort DSH gave us.
+ *
+ * A graceful `finish: {kind:'aborted'}` looks tidier but loses the text the person
+ * already saw: the loop appends an `assistant/attempt` with no content for a failed
+ * attempt, and only keeps the partial blocks when the stream *throws* while the
+ * signal is aborted (`dsh-agent-loop/src/agent.ts` "interruptedBlocks"). So a stop
+ * closes the block (the assembler keeps closed blocks), cancels the external turn,
+ * and then throws — the harness records the interrupted message itself.
+ *
+ * @param signal - DSH's aborted step signal.
+ * @returns never.
+ */
+function throwAbort(signal: AbortSignal | undefined): never {
+  const reason: unknown = signal?.reason
+  if (reason instanceof Error) throw reason
+  const abort = new Error('the turn was canceled')
+  abort.name = 'AbortError'
+  throw abort
 }
 
 /** Emit the pending content block's terminator. */
