@@ -84,6 +84,37 @@ export interface PaseoSubscription {
   release(): void
 }
 
+/**
+ * Bound one connect attempt.
+ *
+ * The daemon client is created with `reconnect`, so its own `connect()` keeps
+ * retrying in the background instead of rejecting when the daemon is gone — an
+ * unbounded await that left a prompt waiting minutes for a daemon that was never
+ * coming back (acceptance run 31: the send was still pending while the page showed
+ * an outage). The caller closes the client when this returns a message, which also
+ * stops that internal retry loop.
+ *
+ * @param attempt - the client's connect promise.
+ * @param timeoutMs - hard ceiling for the attempt.
+ * @returns the failure message, or `undefined` once connected.
+ */
+async function withDeadline(attempt: Promise<void>, timeoutMs: number): Promise<string | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), timeoutMs)
+  })
+  try {
+    const outcome = await Promise.race([
+      attempt.then(() => 'connected' as const, (error: unknown) => (error instanceof Error ? error.message : String(error))),
+      expired,
+    ])
+    return outcome === 'connected' ? undefined
+      : outcome === 'timeout' ? `no answer within ${timeoutMs} ms` : outcome
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 /** Hard ceiling on one connect attempt, so a hung socket cannot block a turn forever. */
 const CONNECT_TIMEOUT_MS = 15_000
 
@@ -492,16 +523,19 @@ export class PaseoLink {
       // Re-read every attempt: Paseo rotates the token on each daemon start.
       localCredential: () => readLocalCredential(paseoHome, target),
     })
+    let failure: string | undefined
     try {
-      await client.connect()
+      failure = await withDeadline(client.connect(), CONNECT_TIMEOUT_MS)
     } catch (error) {
+      failure = error instanceof Error ? error.message : String(error)
+    }
+    if (failure !== undefined) {
       await client.close().catch(() => {})
-      const message = error instanceof Error ? error.message : String(error)
-      this.lastError = message
+      this.lastError = failure
       this.setState('disconnected')
-      this.log.add('error', `paseo: connect failed: ${message}`)
+      this.log.add('error', `paseo: connect failed: ${failure}`)
       throw new PaseoUnavailableError(
-        `Cannot reach the Paseo daemon at ${target}: ${message}. Start it with \`paseo daemon start\` and check the address in the plugin settings.`,
+        `Cannot reach the Paseo daemon at ${target}: ${failure}. Start it with \`paseo daemon start\` and check the address in the plugin settings.`,
         'DAEMON_UNREACHABLE',
       )
     }
