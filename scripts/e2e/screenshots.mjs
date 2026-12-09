@@ -2611,15 +2611,40 @@ async function bringIntoView(page, selector) {
  * @returns {Promise<boolean>} whether a laid-out row exists.
  */
 async function rowVisibleInFlow(page, selector) {
-  return page.evaluate(({ flowSel, rowSel }) => {
+  return page.evaluate(({ flowSel, rowSel, groupSel, headerSel }) => {
     const flows = Array.from(document.querySelectorAll(flowSel))
     const flow = flows.find(node => node.getClientRects().length > 0) ?? flows[0]
     if (flow === undefined) return false
     const row = flow.querySelector(rowSel)
     if (row === null) return false
+    // DSH folds a finished turn by marking what it clips, not by removing it: its own
+    // queries filter with `:not([hidden])` / `:not([hidden] *)` and the flow item
+    // carries `data-turn-process-hidden`. A folded row therefore keeps a layout box
+    // (a component's `display:grid` overrides the user-agent `[hidden]` rule), so
+    // "has a client rect" reported a tool card as visible while the screenshot showed
+    // only the 已调用工具 group header — an assertion vouching for pixels that were
+    // not there. Visibility here mirrors DSH's own definition, plus the viewport.
+    for (let node = row; node !== null; node = node.parentElement) {
+      if (node.hasAttribute('hidden')) return false
+      const marker = node.getAttribute('data-turn-process-hidden')
+      if (marker !== null && marker !== 'false') return false
+      if (node.matches(groupSel)) {
+        const header = node.querySelector(headerSel)
+        if (header !== null && header.getAttribute('aria-expanded') !== 'true') return false
+      }
+    }
     const style = getComputedStyle(row)
-    return style.display !== 'none' && style.visibility !== 'hidden' && row.getClientRects().length > 0
-  }, { flowSel: P1.chatFlow, rowSel: selector }).catch(() => false)
+    if (style.display === 'none' || style.visibility === 'hidden' || row.getClientRects().length === 0) return false
+    // A row scrolled out of the transcript is not visible either.
+    const box = row.getBoundingClientRect()
+    if (box.bottom <= 0 || box.top >= window.innerHeight) return false
+    return true
+  }, {
+    flowSel: P1.chatFlow,
+    rowSel: selector,
+    groupSel: P1.stepProcessGroup,
+    headerSel: P1.stepProcess,
+  }).catch(() => false)
 }
 
 /**
