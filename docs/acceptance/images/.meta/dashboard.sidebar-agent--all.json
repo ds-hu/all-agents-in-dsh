@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "dashboard.sidebar-agent--all.png",
-  "runId": "48298685264",
+  "runId": "48305853361",
   "runAttempt": "1",
-  "headSha": "76daef8348dfe6c649184508802f1ed6790f5412",
+  "headSha": "ebb9821c2e332de1b5f7b8ff772956855b07ea82",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T12:30:29.519Z",
-  "durationMs": 463924,
+  "capturedAt": "2026-12-09T13:11:19.529Z",
+  "durationMs": 462161,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:38341/?token=***",
+  "url": "http://127.0.0.1:45477/?token=***",
   "selectors": {
     "root": "[data-row-key^=\"session:\"]",
     "assert": "[data-aad-badge][data-aad-agent]"
@@ -35,5 +35,5 @@
   "turn": null,
   "ok": false,
   "skipped": null,
-  "error": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-64b06fd5-7b3f-4cc7-8e21-2e0970a473f6\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]"
+  "error": "dashboard.sidebar-agent: no sidebar row shows an agent mark; creating an agent session failed: echo: model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | codex: model selection: the aaid-codex row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"codex|\"]) nor the shipped picker (aaid-codex) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\") | claude: model selection: the aaid-claude row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"claude|\"]) nor the shipped picker (aaid-claude) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":1,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"); rows=[{\"rowKey\":\"session:session-9fbbfeff-df8a-4d92-8f2b-15adf736f687\",\"badgeInDom\":false,\"badgeShown\":false,\"agent\":null,\"model\":null,\"status\":null,\"leadingText\":null}]"
 }

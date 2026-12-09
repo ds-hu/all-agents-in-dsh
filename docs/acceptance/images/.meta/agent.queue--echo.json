@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.queue--echo.png",
-  "runId": "48298685264",
+  "runId": "48305853361",
   "runAttempt": "1",
-  "headSha": "76daef8348dfe6c649184508802f1ed6790f5412",
+  "headSha": "ebb9821c2e332de1b5f7b8ff772956855b07ea82",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T12:20:09.534Z",
-  "durationMs": 533,
+  "capturedAt": "2026-12-09T13:01:02.189Z",
+  "durationMs": 488,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:38341/?token=***",
+  "url": "http://127.0.0.1:45477/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
