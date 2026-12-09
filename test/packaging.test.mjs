@@ -51,7 +51,10 @@ function patchRows(text) {
 test('the package is the unscoped name the user installs', () => {
   assert.equal(manifest.name, 'all-agents-in-dsh')
   assert.equal(manifest.type, 'module')
-  assert.match(manifest.version, /^0\.1\.0/)
+  // The release line this manifest belongs to. Bumping the major/minor is a
+  // deliberate act: it changes the acceptance document's title and the tag the
+  // publish workflow expects, so the test names the line instead of allowing any.
+  assert.match(manifest.version, /^0\.2\.0/)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })
