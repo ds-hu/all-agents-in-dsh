@@ -380,9 +380,38 @@ export class AaidPendingDomain {
  * @param owner - composer chain owner props.
  * @returns our interaction, or null to decline the election.
  */
+const reportedElections = new Set<string>()
+
+/**
+ * Report one election outcome on the browser console.
+ *
+ * A chain entry that declines is invisible: the composer keeps rendering whatever
+ * the next entry offers, so a card that never shows looks exactly like a card that
+ * was never published. One line per distinct outcome is enough to tell the two
+ * apart on a run.
+ *
+ * @param owner - chain owner props.
+ * @param ours - whether the owner's pending interaction is this plugin's.
+ * @param pending - the pending interaction the owner carried.
+ */
+function reportElection(owner: object, ours: boolean, pending: unknown): void {
+  const shape = pending === null || pending === undefined
+    ? 'none'
+    : `${(pending as { constructor?: { name?: string } }).constructor?.name ?? typeof pending}`
+      + `/kind=${String((pending as { kind?: unknown }).kind)}`
+      + `/session=${String((pending as { sessionId?: unknown }).sessionId)}`
+  const ownerKeys = Object.keys(owner as Record<string, unknown>).join(',')
+  const line = `aaid approval: election ours=${String(ours)} pending=${shape} owner=[${ownerKeys}]`
+  if (reportedElections.has(line)) return
+  reportedElections.add(line)
+  console.info(line)
+}
+
 export function selectPendingInteraction(owner: object): AaidPendingInteraction | null {
   const pending = (owner as { pendingInteraction?: unknown }).pendingInteraction
-  return pending instanceof AaidPendingInteraction ? pending : null
+  const ours = pending instanceof AaidPendingInteraction
+  reportElection(owner, ours, pending)
+  return ours ? pending : null
 }
 
 /** Precedence function handed to `registerPendingInteraction`. */
