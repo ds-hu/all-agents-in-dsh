@@ -853,6 +853,10 @@ export class ExternalSession {
       }
       case 'todo': {
         const items = translatePlan(item.items)
+        this.env.log.add(
+          'info',
+          `aaid: todo timeline item for ${this.sessionId} (${Array.isArray(item.items) ? item.items.length : 'no'} raw item(s) → ${items.length} row(s))`,
+        )
         this.publishPlan(items)
         return
       }
