@@ -3706,9 +3706,14 @@ async function clearPendingCard(page, run, where) {
   try {
     if (pending.surface === 'approval') {
       const card = page.locator(pending.selector).first()
-      const reject = card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
+      // This plugin's card answers by verb; the shipped card answers by label.
+      const verb = card.locator(A.approvalVerb('reject')).first()
+      const reject = (await verb.count()) > 0
+        ? verb
+        : card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
       if (await reject.isVisible().catch(() => false)) {
         await reject.click({ timeout: 10_000 }).catch(() => undefined)
+        await waitForDetached(page, pending.selector, CARD_DISMISS_MS)
         action = 'reject'
       }
     } else {
