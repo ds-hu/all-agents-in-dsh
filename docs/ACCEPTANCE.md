@@ -626,7 +626,7 @@ These are neither `FAIL` nor `PASS`: they are judged rows whose lane has a docum
 
 ### 8.5 Lane failures being tracked (not verdict rows)
 
-The v0.2.0 lane itself is green in phases B and C and captures 14 of 29 shots in phase A.
+The v0.2.0 lane itself is green in phases B and C and captures 15 of 29 shots in phase A.
 The capabilities below fail for reasons already measured, and each one is a fix in flight
 rather than a judgement on a row:
 
