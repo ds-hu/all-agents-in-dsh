@@ -101,6 +101,7 @@ export function FeatureControls({ sessionId, t, aaid, useInput }: FeatureControl
               key={feature.id}
               className="aaid-seat-feature"
               data-aaid-feature={feature.id}
+              data-aaid-feature-value={feature.value === true ? 'true' : 'false'}
               data-pending={pending === feature.id ? 'true' : undefined}
               title={feature.tooltip ?? feature.description}
             >
@@ -152,6 +153,7 @@ export function FeatureControls({ sessionId, t, aaid, useInput }: FeatureControl
                 type="button"
                 className="aaid-seat-chip"
                 data-aaid-feature={feature.id}
+                data-aaid-feature-value={typeof feature.value === 'string' ? feature.value : ''}
                 data-pending={pending === feature.id ? 'true' : undefined}
                 aria-label={t('feature.choose', { name: feature.label })}
                 aria-haspopup="menu"
