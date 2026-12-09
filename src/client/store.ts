@@ -19,7 +19,7 @@
  */
 
 import type { AaidActionResult } from './api.js'
-import { EVENTS_ROUTE, requestAction, requestSession, requestStatus, parseSession, parseStatus } from './api.js'
+import { type AaidAction, EVENTS_ROUTE, requestAction, requestSession, requestStatus, parseSession, parseStatus } from './api.js'
 import type { AaidSessionView, AaidStatusView } from '../shared/api.js'
 import type { AaidSessionControlView } from '../shared/control.js'
 
@@ -235,7 +235,7 @@ export class AaidClientStore {
    * @param body - action body, always carrying `sessionId`.
    * @returns the Host's outcome.
    */
-  async act(name: string, body: Record<string, unknown>): Promise<AaidActionResult> {
+  async act(name: AaidAction, body: Record<string, unknown>): Promise<AaidActionResult> {
     return requestAction(name, body)
   }
 
