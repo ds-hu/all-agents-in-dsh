@@ -396,8 +396,31 @@ export class PaseoLink {
     }
   }
 
-  /** Send one user prompt to an agent. */
+  /**
+   * Send one user prompt to an agent.
+   *
+   * The send re-dials instead of writing into a dead socket: every other call on
+   * this class connects first, and skipping that here made a prompt sent while
+   * the daemon was down disappear into the client's retry queue — the turn sat in
+   * front of a spinner for minutes and only failed once the daemon came back,
+   * which is not what "the agent is unreachable" should look like. A handle from
+   * a dropped connection is refused rather than reused, because the daemon mints
+   * a new one when it comes back and a stale handle would target an agent that no
+   * longer exists there.
+   *
+   * @param handle - the agent handle this Session opened.
+   * @param text - the user prompt text.
+   * @throws {PaseoUnavailableError} when the daemon cannot be reached, or when the
+   *   handle belongs to a connection that has since been dropped.
+   */
   async send(handle: PaseoAgentHandle, text: string): Promise<void> {
+    await this.ensureConnected()
+    if (this.handles.get(handle.id) !== handle) {
+      throw new PaseoUnavailableError(
+        'the Paseo daemon connection was lost; send the prompt again to reopen the agent',
+        'STALE_AGENT_HANDLE',
+      )
+    }
     await handle.send(text)
   }
 

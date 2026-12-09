@@ -868,11 +868,29 @@ jobs:
         if: env.AAID_ONLY_ERROR != ''
         run: |
           set -euo pipefail
+          # `paseo daemon run` is a supervisor: `daemon stop` kills the worker it
+          # supervises, and the supervisor can bring it back minutes later. Run 30 did
+          # exactly that — the first phase-B captures hit a dead daemon, then the
+          # daemon reappeared (host log: "connected (daemon 0.20.2)" at 02:11:59) and
+          # the later captures measured a healthy turn instead of an outage. Kill the
+          # launcher this job recorded as well, then prove the port is closed.
+          if [ -f "$AAID_LOGS/paseo.pid" ]; then
+            kill "$(cat "$AAID_LOGS/paseo.pid")" 2>/dev/null || true
+          fi
+          pkill -f "paseo daemon" 2>/dev/null || true
           paseo daemon stop --force --home "$PASEO_HOME" || true
+          down=no
           for _ in $(seq 1 30); do
-            ss -ltn "sport = :6867" | grep -q LISTEN || break
+            if ! ss -ltn "sport = :6867" | grep -q LISTEN; then down=yes; break; fi
             sleep 1
           done
+          if [ "$down" != yes ]; then
+            echo "::error title=daemon-still-listening::phase B needs the daemon down, but 127.0.0.1:6867 still listens"
+            ss -ltnp "sport = :6867" || true
+            pgrep -af "paseo daemon" || true
+            exit 1
+          fi
+          echo "daemon is down (port 6867 closed, no paseo daemon process)"
           set +e
           node "$GITHUB_WORKSPACE/scripts/e2e/screenshots.mjs" \
             --url "$DSH_URL" \
