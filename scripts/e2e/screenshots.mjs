@@ -5907,7 +5907,9 @@ async function writeIndex(run, verdict) {
     headSha: run.headSha,
     workflow: run.workflow,
     safeUrl: run.safeUrl,
-    viewport: extra.pageLevel === true ? run.pageViewportMeta : run.metaViewport,
+    // The manifest covers a whole run, so it records the run's own viewport rather
+    // than a per-shot choice (`extra` is the capture's, not the run's).
+    viewport: run.metaViewport,
     agents: run.matrix.agents.map(agent => ({ id: agent.id, provider: agent.provider, label: agent.label ?? null })),
     required: completeRequiredSet(run.matrix),
     entries,
@@ -6035,7 +6037,13 @@ async function main() {
   } finally {
     if (browser !== undefined && !run.keepOpen) await browser.close().catch(() => undefined)
     verdict = evaluate(run)
-    await writeIndex(run, verdict).catch(() => undefined)
+    // Never silent: `index.json` is the manifest every image is traced through, so a
+    // failure to write it must be visible instead of leaving a checkout with images
+    // and no manifest (run 48215119792 shipped 24 shots and no index).
+    await writeIndex(run, verdict).catch((error) => {
+      run.problems.push(`index: ${run.redact(String(error?.message ?? error))}`)
+      log.warn(`could not write index.json: ${String(error?.message ?? error)}`)
+    })
   }
   // `required`/`captured` are arrays (the contract the docs describe); the two
   // numeric companions exist so a shell/step-summary consumer can sum across the
