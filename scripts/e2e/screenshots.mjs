@@ -1066,6 +1066,9 @@ async function openApp(browser, run, log) {
     if (problems.length < MAX_CONSOLE_PROBLEMS) problems.push(`pageerror: ${String(error?.message ?? error)}`)
   })
   page.on('console', message => {
+    // The plugin speaks on `info` (its seats narrate their own state); everything
+    // else is only interesting when it is an error.
+    if (message.type() === 'info' && message.text().startsWith('aaid ')) log.info(`page: ${message.text()}`)
     if (message.type() !== 'error') return
     // The page's own errors are evidence: a client half that failed to register its
     // slots looks exactly like a control that never existed, and the difference
@@ -1737,7 +1740,30 @@ async function selectAgentModel(page, run, agent, log) {
  * @returns {Promise<{modelId:string|null,modelLabel:string}>} the picked model.
  */
 async function pickAgentRouteRow(page, run, kind) {
-  await openModelMenu(page, run)
+  // The composer closes any open control the moment it locks, so "open then click"
+  // is only reliable if both halves happen in the same breath and are retried: the
+  // menu is reopened when the first poll finds neither a trigger that reports itself
+  // expanded nor a row to click.
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const picked = await pickSeatRowOnce(page, run, kind)
+    if (picked !== null) return picked
+  }
+  throw new Error(`the ${kind} model row could not be committed from the composer model menu; ${await describeMenuFor(page, kind)}`)
+}
+
+/**
+ * Open the model menu (if it is closed) and commit this agent's row.
+ *
+ * @param {import('playwright').Page} page - page.
+ * @param {object} run - run settings.
+ * @param {string} kind - agent kind the lane wants.
+ * @returns {Promise<{modelId: string|null, modelLabel: string}|null>} the committed row, or null when the menu vanished.
+ */
+async function pickSeatRowOnce(page, run, kind) {
+  const expanded = await page.evaluate(() => document
+    .querySelector('[data-aaid-model-seat], [data-aaid-native-seat]')
+    ?.getAttribute('aria-expanded') ?? null).catch(() => null)
+  if (expanded !== 'true') await openModelMenu(page, run)
   // The seat's rows are plain spans inside a button, and the menu is portaled with
   // CSS anchor positioning; a Playwright visibility wait on them is a race against
   // the menu's own enter animation and against any re-render that closes it. So the
@@ -1780,18 +1806,15 @@ async function pickAgentRouteRow(page, run, kind) {
   }
   if (rowId !== null) {
     await settle()
-    const label = rowId.split('|')[1] ?? rowId
-    return { modelId: rowId.split('|')[1] ?? null, modelLabel: label }
+    return { modelId: rowId.split('|')[1] ?? null, modelLabel: rowId.split('|')[1] ?? rowId }
   }
   // Last resort: the shipped picker's own rows, for a build that has not taken the
   // model slot over yet.
   const legacy = page.locator(`[role="menuitemradio"]:has([data-provider-id="aaid-${kind}"])`)
-  if (await legacy.count() === 0) {
-    throw new Error(`neither the seat ([data-aaid-model-row*="${kind}|"]) nor the shipped picker (aaid-${kind}) offered a model row; ${await describeMenuFor(page, kind)}`)
-  }
+  if (await legacy.count() === 0) return null
   const legacyRow = legacy.first()
   const modelId = await legacyRow.locator('[data-model-id]').first().getAttribute('data-model-id').catch(() => null)
-  const label = ((await legacyRow.getAttribute('title').catch(() => null)) ?? '') .replace(/\s+/g, ' ').trim()
+  const label = ((await legacyRow.getAttribute('title').catch(() => null)) ?? '').replace(/\s+/g, ' ').trim()
   await legacyRow.click()
   await settle()
   return { modelId, modelLabel: label.length > 0 ? label : (modelId ?? '') }

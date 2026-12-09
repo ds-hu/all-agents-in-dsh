@@ -91,7 +91,11 @@ export function ModelSeat(props: ModelSeatProps) {
     // A composer that locks (a turn is submitting) must not leave a menu open
     // over it; the trigger is disabled meanwhile, so the state follows.
     if (locked) setOpen(false)
-  }, [locked])
+    // One line per transition, on the browser console: a picker that closes by
+    // itself is indistinguishable from one that never opened, and the composer's own
+    // lock is the only reason this seat closes a menu the person did not dismiss.
+    console.info(`aaid seat: model locked=${String(locked)} open=${String(open)}`)
+  }, [locked, open])
 
   const control = view?.control
   const state = seatStateOf({ view, control, native, agents })
