@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.tools--codex.png",
-  "runId": "48216351582",
+  "runId": "48220038037",
   "runAttempt": "1",
-  "headSha": "35c068a783a90735c58985ab9eca5a4201d23d63",
+  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T02:54:13.230Z",
-  "durationMs": 9749,
+  "capturedAt": "2026-12-09T03:23:16.378Z",
+  "durationMs": 21547,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:35351/?token=***",
+  "url": "http://127.0.0.1:41145/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -48,7 +48,7 @@
     {
       "kind": "assert.collapse",
       "target": "collapsed turn groups expanded",
-      "value": "1 folded header(s) → 1 opened, 0 row(s) needed a step-group unfold; rows visible=true",
+      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
       "ok": true,
       "required": false
     },
@@ -80,7 +80,7 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-09T02:54:12.558Z"
+    "at": "2026-12-09T03:23:09.073Z"
   },
   "approvals": 1,
   "plan": "not offered by codex",
@@ -93,9 +93,9 @@
   ],
   "collapse": {
     "collapsedHeadersFound": 1,
-    "expanded": 1,
+    "expanded": 0,
     "rowsVisibleAfterExpand": true,
-    "stepGroupsExpanded": 0,
+    "stepGroupsExpanded": 1,
     "failed": [],
     "rowsVisible": [
       {
@@ -114,11 +114,43 @@
         "ariaAfter": "true",
         "disabled": false,
         "clicked": true,
-        "rowsVisible": true,
+        "rowsVisible": false,
         "error": null
       }
     ],
-    "stepGroups": []
+    "stepGroups": [
+      {
+        "row": "tools",
+        "selector": "[data-aad-tool]",
+        "visibleInitially": false,
+        "group": {
+          "exists": true,
+          "grouped": true,
+          "groupKey": "[\"process\",\"13:input-messagec551115c-95e7-48fc-8d85-093ffa68fab1\",null]",
+          "activity": "tools",
+          "ariaExpanded": "false",
+          "hasHeader": true,
+          "hasChevron": true
+        },
+        "attempts": [
+          {
+            "name": "scroll",
+            "outcome": true,
+            "visible": false
+          },
+          {
+            "name": "header",
+            "clicked": true,
+            "ariaBefore": "false",
+            "ariaAfter": "true",
+            "visible": true,
+            "error": null
+          }
+        ],
+        "worked": "header",
+        "visibleAfter": true
+      }
+    ]
   },
   "ok": true,
   "skipped": null,

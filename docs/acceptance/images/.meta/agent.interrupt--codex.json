@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.interrupt--codex.png",
-  "runId": "48216351582",
+  "runId": "48220038037",
   "runAttempt": "1",
-  "headSha": "35c068a783a90735c58985ab9eca5a4201d23d63",
+  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T02:55:00.977Z",
-  "durationMs": 14482,
+  "capturedAt": "2026-12-09T03:23:56.767Z",
+  "durationMs": 14622,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:35351/?token=***",
+  "url": "http://127.0.0.1:41145/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -62,14 +62,14 @@
     {
       "kind": "status",
       "target": "badge idle after stop",
-      "value": "idle; assistant rows 1→1, text 0→3, reasoning 6→268, empty rows after=0",
+      "value": "idle; assistant rows 1→1, text 0→3, reasoning 6→137, empty rows after=0",
       "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "target": "partial text retained",
-      "value": "≥1 char on text or reasoning; before=text 0 / reasoning 6, after=text 3 / reasoning 268, stopped marker=present",
+      "value": "≥1 char on text or reasoning; before=text 0 / reasoning 6, after=text 3 / reasoning 137, stopped marker=present",
       "ok": true,
       "required": true
     },
@@ -87,7 +87,7 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-09T02:55:00.506Z"
+    "at": "2026-12-09T03:23:56.319Z"
   },
   "interrupt": {
     "signal": "data-streaming",
@@ -96,7 +96,7 @@
     "textBeforeStop": 0,
     "textAfterStop": 3,
     "reasoningBeforeStop": 6,
-    "reasoningAfterStop": 268,
+    "reasoningAfterStop": 137,
     "emptyRowsAfterStop": 0,
     "stoppedMarker": true,
     "surfaces": [

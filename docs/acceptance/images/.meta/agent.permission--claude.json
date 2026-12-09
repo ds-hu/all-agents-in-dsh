@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.permission--claude.png",
-  "runId": "48216351582",
+  "runId": "48220038037",
   "runAttempt": "1",
-  "headSha": "35c068a783a90735c58985ab9eca5a4201d23d63",
+  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T02:55:56.468Z",
-  "durationMs": 13883,
+  "capturedAt": "2026-12-09T03:25:08.001Z",
+  "durationMs": 18540,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:35351/?token=***",
+  "url": "http://127.0.0.1:41145/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -76,7 +76,7 @@
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 5898ms",
+      "value": "1 denial(s); last card left; turn idle after 8256ms",
       "ok": true,
       "required": true
     },
@@ -97,7 +97,7 @@
     {
       "kind": "assert.collapse",
       "target": "collapsed turn groups expanded",
-      "value": "1 folded header(s) → 1 opened, 0 row(s) needed a step-group unfold; rows visible=true",
+      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
       "ok": true,
       "required": false
     },
@@ -122,12 +122,12 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-09T02:55:52.223Z"
+    "at": "2026-12-09T03:25:01.176Z"
   },
   "denial": {
     "clicked": true,
     "cardGone": true,
-    "settleMs": 5898,
+    "settleMs": 8256,
     "count": 1,
     "exhausted": false,
     "status": "idle",
@@ -152,25 +152,25 @@
     "turnProcessToolCalls": "1=1",
     "toolTimeline": [
       {
-        "atMs": 257,
-        "vsLastDenialMs": -482,
-        "callId": "call_18b7ae30e9664b4e9a53cdd5",
-        "rowKey": "call_18b7ae30e9664b4e9a53cdd5",
+        "atMs": 258,
+        "vsLastDenialMs": -374,
+        "callId": "call_c5106c27d1474290b7e1a5ce",
+        "rowKey": "call_c5106c27d1474290b7e1a5ce",
         "status": "running",
         "kind": "write",
         "title": "工具调用运行中…"
       },
       {
-        "atMs": 770,
-        "vsLastDenialMs": 31,
-        "callId": "call_18b7ae30e9664b4e9a53cdd5",
-        "rowKey": "call_18b7ae30e9664b4e9a53cdd5",
+        "atMs": 759,
+        "vsLastDenialMs": 127,
+        "callId": "call_c5106c27d1474290b7e1a5ce",
+        "rowKey": "call_c5106c27d1474290b7e1a5ce",
         "status": "failed",
         "kind": "write",
         "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
       }
     ],
-    "lastDenialAtMs": 739,
+    "lastDenialAtMs": 632,
     "toolTimelineTailMs": 10000
   },
   "denials": [
@@ -184,16 +184,16 @@
       "action": "option",
       "atMs": 123,
       "answeredInstant": 123,
-      "cardVisibleMs": 779,
+      "cardVisibleMs": 679,
       "left": true,
       "error": null
     }
   ],
   "collapse": {
     "collapsedHeadersFound": 1,
-    "expanded": 1,
+    "expanded": 0,
     "rowsVisibleAfterExpand": true,
-    "stepGroupsExpanded": 0,
+    "stepGroupsExpanded": 1,
     "failed": [],
     "rowsVisible": [
       {
@@ -217,11 +217,43 @@
         "ariaAfter": "true",
         "disabled": false,
         "clicked": true,
-        "rowsVisible": true,
+        "rowsVisible": false,
         "error": null
       }
     ],
-    "stepGroups": []
+    "stepGroups": [
+      {
+        "row": "failed tool",
+        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
+        "visibleInitially": false,
+        "group": {
+          "exists": true,
+          "grouped": true,
+          "groupKey": "[\"process\",\"13:input-messagef03a578a-4520-4be6-9b62-0465201e6b77\",null]",
+          "activity": "tools",
+          "ariaExpanded": "false",
+          "hasHeader": true,
+          "hasChevron": true
+        },
+        "attempts": [
+          {
+            "name": "scroll",
+            "outcome": true,
+            "visible": false
+          },
+          {
+            "name": "header",
+            "clicked": true,
+            "ariaBefore": "false",
+            "ariaAfter": "true",
+            "visible": true,
+            "error": null
+          }
+        ],
+        "worked": "header",
+        "visibleAfter": true
+      }
+    ]
   },
   "ok": true,
   "skipped": null,
