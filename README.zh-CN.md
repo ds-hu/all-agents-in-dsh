@@ -4,7 +4,7 @@
 
 [English](README.md) · [架构](docs/ARCHITECTURE.md) · [验收](docs/ACCEPTANCE.zh.md)
 
-![All Agents in DSH](docs/preview.svg)
+![All Agents in DSH](docs/preview.jpg)
 
 在 composer 里直接选一个外部 agent 和模型。它的这一轮回复就流进 DSH 的原生会话：markdown、可折叠思考、工具卡、DSH 自带的待办清单、通知行，agent 请求权限时弹出的是 DSH 自己的审批卡。这些行全部由 DSH 组件渲染，插件只提供内容。
 

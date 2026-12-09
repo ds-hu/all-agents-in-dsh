@@ -4,7 +4,7 @@
 
 [中文](README.zh-CN.md) · [Architecture](docs/ARCHITECTURE.md) · [Acceptance](docs/ACCEPTANCE.md)
 
-![All Agents in DSH](docs/preview.svg)
+![All Agents in DSH](docs/preview.jpg)
 
 Pick an external agent and a model right in the composer. Its turn streams into DSH's native conversation: markdown, collapsed reasoning, tool cards, the shipped todo checklist, notices, and DSH's own approval card when the agent asks for permission. Every one of those rows is a DSH component; the plugin supplies the content, never the chrome.
 
