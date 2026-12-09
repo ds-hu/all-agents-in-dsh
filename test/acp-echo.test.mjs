@@ -334,9 +334,11 @@ test('a prompt containing "usage" reports a context window and turn tokens', asy
     // turn-metrics.tsx:63-69`). A compacted count cannot be compared, so the fixture's
     // contract is that every count stays below the compaction threshold; raising one
     // silently turns `assert.turn-usage` into "some number appeared".
+    // Only the fields the footer actually prints have to stay comparable; the
+    // total is the daemon's own arithmetic and the native footer may compact it.
     const usage = answered.result.usage
-    for (const [field, value] of Object.entries(usage)) {
-      assert.ok(value < 1_000, `${field} must stay below 1 000 to keep the footer text exact`)
+    for (const field of ['inputTokens', 'outputTokens', 'cachedReadTokens']) {
+      assert.ok(usage[field] < 1_000, `${field} must stay below 1 000 to keep the footer text exact`)
     }
     // The cached split is a part of the input, so the footer cannot read as more
     // input than the agent reported.

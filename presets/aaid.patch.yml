@@ -36,8 +36,10 @@
 #     carrying DSH's packaged skills; these two rows are the DSH *provider* and
 #     the DSH tool, and both stay out.
 #   - `plan-mode` / `tool-todo` / `tool-goal`: harness state machines this
-#     session never enters. The agent's own plan arrives as a durable AAID plan
-#     row (`plugin:all-agents-in-dsh/plan`), rendered by the browser half.
+#     session never enters. The agent's own plan is projected into the *native*
+#     checklist by writing `todo/write` from the host half, and the shipped todo
+#     dock (owned by the profile's `tool-todo` row) renders it; the preset needs
+#     no tool row of its own for that.
 #   - `compaction-basic` / `command-compact`: a compaction would dispatch an
 #     auxiliary harness call on this route; the agent owns its own context
 #     window. (The adapter answers auxiliary calls locally and never forwards

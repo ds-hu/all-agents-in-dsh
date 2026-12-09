@@ -589,10 +589,13 @@ function handleSetMode(id, params) {
   const session = sessions.get(params?.sessionId)
   const modeId = typeof params?.modeId === 'string' ? params.modeId : ''
   if (session !== undefined && modeId !== '') session.mode = modeId
-  if (id !== undefined) reply(id, {})
+  // The notification goes out BEFORE the reply: a client that awaits the reply
+  // and then reads its notification buffer must not race the parser, and a mode
+  // announcement that arrives after the acknowledgement is a different fact.
   if (session !== undefined && modeId !== '') {
     update(params.sessionId, { sessionUpdate: 'current_mode_update', currentModeId: modeId })
   }
+  if (id !== undefined) reply(id, {})
 }
 
 /** Handle one parsed wire message. */
