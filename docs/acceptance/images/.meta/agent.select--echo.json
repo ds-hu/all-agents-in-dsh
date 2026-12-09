@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.select--echo.png",
-  "runId": "48395442773",
+  "runId": "48416052531",
   "runAttempt": "1",
-  "headSha": "0bc0def1e83a513894b12373f99cadcc94605f55",
+  "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T20:40:10.977Z",
-  "durationMs": 464,
+  "capturedAt": "2026-12-09T22:20:49.509Z",
+  "durationMs": 3888,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,15 +25,21 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:39021/?token=***",
+  "url": "http://127.0.0.1:44867/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
   "assertions": [],
   "dismissed": [],
-  "turn": null,
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": true,
+    "notice": "",
+    "at": "2026-12-09T22:20:48.583Z"
+  },
   "ok": false,
   "skipped": null,
-  "error": "model selection: the aaid-echo row could not be committed after two attempts (the echo model row could not be committed from the composer model menu; menu=\"\" rows=[] chip=<button type=\"button\" class=\"aaid-seat-chip aaid-seat-chip-model\" data-aaid-native-seat=\"deepseek-flash\" aria-label=\"模型：deepseek-flash\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-dsh-automatic-fo; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\")"
+  "error": "refusing to interpolate unsafe selector value \"echo|DeepSeek-V4.1-Flash\""
 }
