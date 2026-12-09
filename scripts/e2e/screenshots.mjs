@@ -1770,6 +1770,9 @@ async function pickAgentRouteRow(page, run, kind) {
   const describeMenu = async () => {
     const visibleMenu = page.locator(`${P2.menuSurface}:visible`).first()
     const text = (await visibleMenu.innerText().catch(() => '')).replace(/\s+/g, ' ').trim()
+    const trigger = await page.locator(`${P2.modelTrigger}:visible`).first().evaluate(
+      node => node.outerHTML.slice(0, 500),
+    ).catch(() => '(no trigger)')
     const counts = await page.evaluate(() => ({
       seat: document.querySelectorAll('[data-aaid-model-seat]').length,
       nativeSeat: document.querySelectorAll('[data-aaid-native-seat]').length,
@@ -1778,7 +1781,7 @@ async function pickAgentRouteRow(page, run, kind) {
       radioRows: document.querySelectorAll('[role="menuitemradio"]').length,
       providerIds: [...document.querySelectorAll('[data-provider-id]')].slice(0, 8).map(node => node.getAttribute('data-provider-id')),
     })).catch(() => null)
-    return `menu text="${text.slice(0, 400)}" dom=${JSON.stringify(counts)}`
+    return `menu text="${text.slice(0, 300)}" trigger=${trigger} dom=${JSON.stringify(counts)}`
   }
   const hasRouteRows = await routeRows.first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
   const useSeat = hasRouteRows
