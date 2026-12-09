@@ -26,7 +26,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent/types'
 import type { AdapterRegistrationHandle } from '@deepseek-ai/dsh-llm'
 import type { AaidEvent, AaidSessionView, AaidStatusView } from '../shared/api.js'
 import type { AaidPendingAnswer } from '../shared/control.js'
-import { providerRouteFor } from '../shared/ids.js'
+import { agentKindOf, PRESET_ID, providerRouteFor } from '../shared/ids.js'
 import type { AaidSessionView as SessionView } from '../shared/api.js'
 import type { Config } from './config.js'
 import { AaidLlmAdapter } from './adapter.js'
@@ -342,9 +342,51 @@ export default class AaidHost extends Service {
   }
 
   /** Projection of one Session, or `undefined` when it is not an AAID Session. */
+  /**
+   * Projection of a Session that has not opened an agent yet.
+   *
+   * The composer renders the agent's controls from this view, so a conversation
+   * that has not sent its first prompt needs one too: without it the model seat
+   * has no way to tell an AAID Session from any other and falls back to the
+   * shipped chip, which is exactly the shared-DSH picker this plugin replaced.
+   *
+   * The route is the authority here, not the preset: a Session is an AAID one
+   * when its recorded model selection names this plugin's provider. That is also
+   * what makes the pre-start pick work — choosing an agent writes that route.
+   *
+   * @param sessionId - DSH Session identity.
+   * @returns the pre-start view, or undefined when the Session is not ours.
+   */
+  private preStartView(sessionId: string): AaidSessionView | undefined {
+    const agent = this.agentOf(sessionId) as {
+      readonly model?: { readonly current?: () => Readonly<{ provider: string; model: string }> | undefined }
+    } | undefined
+    const selection = agent?.model?.current?.()
+    if (selection === undefined) return undefined
+    const routed = agentKindOf(selection.provider)
+    // Two facts make a Session ours before the first prompt: its recorded route is
+    // one of this plugin's providers, or its preset is the AAID one. The preset
+    // matters because a brand-new Session still carries the deployment default
+    // route until the person picks an agent, and the composer has to show the
+    // agent list in that state — that is the step where the pick happens.
+    const preset = (this.ctx.sessions.get(sessionId as never) as { readonly header?: { readonly agentPreset?: string } } | undefined)
+      ?.header?.agentPreset
+    if (routed === undefined && preset !== PRESET_ID) return undefined
+    const agentKind = routed ?? ''
+    const binding = { provider: selection.provider, agentKind, model: selection.model }
+    return {
+      sessionId,
+      aaid: true,
+      binding,
+      status: 'idle',
+      pendingToolCalls: 0,
+      control: this.control.view(sessionId, binding),
+    }
+  }
+
   sessionView(sessionId: string): AaidSessionView | undefined {
     const external = this.turns.get(sessionId)
-    if (external === undefined) return undefined
+    if (external === undefined) return this.preStartView(sessionId)
     const binding = external.binding
     const state = external.state
     return {

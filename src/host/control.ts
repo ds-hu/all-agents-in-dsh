@@ -35,6 +35,7 @@ import type {
   AaidUsageView,
 } from '../shared/control.js'
 import type { AaidAgentView } from '../shared/api.js'
+import type { AaidAgentBinding } from '../shared/events.js'
 import type { DiagnosticLog } from './log.js'
 import type { PaseoLink } from './paseo/link.js'
 import type {
@@ -199,8 +200,12 @@ export class AgentControlPlane {
    * @param sessionId - DSH Session identity.
    * @returns the control view, or undefined when the Session is not AAID.
    */
-  view(sessionId: string): AaidSessionControlView | undefined {
-    const binding = this.env.bindingOf(sessionId)
+  view(sessionId: string, fallback?: AaidAgentBinding): AaidSessionControlView | undefined {
+    // A Session that has not sent its first prompt has no Turn record yet, and yet
+    // the composer still has to render the agent's controls: the pre-start view
+    // passes the route the Session is on, which is the plugin's own provider (so
+    // the Session IS an AAID one) but not yet an opened agent process.
+    const binding = this.env.bindingOf(sessionId) ?? fallback
     if (binding === undefined) return undefined
     const agent = this.env.agentOf(binding.agentKind)
     const snapshot = this.snapshots.get(sessionId)?.value
@@ -216,7 +221,7 @@ export class AgentControlPlane {
       // the agent is opened at the first step, and it survives a DSH restart,
       // unlike an in-memory flag.
       started: binding.paseoAgentId !== undefined,
-      currentModel: this.modelOf(sessionId) ?? '',
+      currentModel: this.modelOf(sessionId) ?? binding.model,
       currentThinkingOptionId: this.thinkingOf(sessionId) ?? null,
       currentModeId: this.modeOf(sessionId) ?? null,
       features: (snapshot?.features ?? []).map(feature => ({
@@ -237,7 +242,7 @@ export class AgentControlPlane {
           : {}),
         ...(feature.icon === undefined ? {} : { icon: feature.icon }),
       })),
-      thinkingOptions: agent?.models?.find(model => model.id === this.modelOf(sessionId))?.thinkingOptions ?? [],
+      thinkingOptions: agent?.models?.find(model => model.id === (this.modelOf(sessionId) ?? binding.model))?.thinkingOptions ?? [],
       commands: commands?.rows ?? [],
       commandsStatus: commands?.status ?? 'idle',
       ...(commands?.error === undefined ? {} : { commandsError: commands.error }),

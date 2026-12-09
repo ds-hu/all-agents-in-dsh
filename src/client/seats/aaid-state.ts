@@ -78,7 +78,11 @@ export function seatStateOf(input: {
   const routeKind = route === null ? undefined : agentKindOf(route.provider)
   // Pre-start the route is authoritative (it is what the next step will open);
   // post-start the binding is, because the route can no longer change the agent.
-  const agentKind = started ? binding?.agentKind : routeKind ?? binding?.agentKind
+  // The Host sends an empty kind for an AAID Session that has not chosen its agent
+  // yet (its route is still the deployment default), so the empty string means
+  // "no agent", never an agent named ''.
+  const boundKind = binding?.agentKind === '' ? undefined : binding?.agentKind
+  const agentKind = started ? boundKind : routeKind ?? boundKind
   const agent = agents.find(candidate => candidate.kind === agentKind)
   const fromRoute = !started && routeKind !== undefined && routeKind === agentKind
   const modelId = started

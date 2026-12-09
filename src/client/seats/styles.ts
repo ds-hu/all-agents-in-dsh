@@ -178,6 +178,16 @@ export const SEAT_CSS = `
   min-width: 0;
 }
 
+.aaid-seat-menu-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsh-text-secondary, currentColor);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(18px + var(--dsh-content-font-delta, 0px));
+}
+
 .aaid-seat-menu-name {
   min-width: 0;
   overflow: hidden;

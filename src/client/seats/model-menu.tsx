@@ -276,16 +276,19 @@ export function buildAaidModelMenu(input: AaidModelMenuInput): ModelMenuView {
     for (const agent of agents) {
       const hint = agentHint(agent, state, t)
       const selected = agent.kind === state.agentKind
-      items.push({
-        type: 'label',
-        id: `agent-heading:${agent.kind}`,
-        text: hint === undefined ? agent.label : `${agent.label} · ${hint}`,
-      })
+      // The heading carries the agent's identity and takes no click: the row that
+      // commits is one of its models, because agent and model are one decision
+      // before the conversation starts and a conversation cannot change agents
+      // after it does.
+      items.push(contentRow(`agent-heading:${agent.kind}`, (
+        <span className="aaid-seat-menu-heading" data-aaid-model-agent={agent.kind}>
+          <span className="aaid-seat-menu-name">{agent.label}</span>
+          {hint === undefined ? null : <span className="aaid-seat-menu-badge-text">{hint}</span>}
+        </span>
+      )))
       if (hint !== undefined || agent.models.length === 0) {
         items.push(contentRow(`agent-empty:${agent.kind}`, (
-          <span className="aaid-seat-menu-hint" data-aaid-model-agent={agent.kind}>
-            {hint ?? t('model.state.empty')}
-          </span>
+          <span className="aaid-seat-menu-hint">{hint ?? t('model.state.empty')}</span>
         )))
         continue
       }
@@ -297,7 +300,7 @@ export function buildAaidModelMenu(input: AaidModelMenuInput): ModelMenuView {
           id,
           disabled: busy,
           label: (
-            <span className="aaid-seat-menu-row" data-aaid-model-row={`${agent.kind}|${model.id}`} data-aaid-model-agent={agent.kind}>
+            <span className="aaid-seat-menu-row" data-aaid-model-row={`${agent.kind}|${model.id}`}>
               <span className="aaid-seat-menu-line">
                 <span className="aaid-seat-menu-name">{model.name}</span>
                 {model.legacy === true && <Tag tone="neutral" className="aaid-seat-menu-badge">{t('model.hint.legacy')}</Tag>}
