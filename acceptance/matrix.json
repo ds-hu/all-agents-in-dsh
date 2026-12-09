@@ -34,7 +34,7 @@
       "id": "echo",
       "provider": "echo",
       "label": "AAID echo (fixture)",
-      "planTool": "plan",
+      "planTool": null,
       "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools.",
       "promptTools": "Record a plan and shell: run a command, then reply AAID_TOOL_OK.",
       "permissionPrompt": "write notes.txt please",
@@ -54,7 +54,8 @@
       "promptModeCheck": "which mode are you in",
       "promptSlow": "slow answer please, then keep working",
       "promptQueue": "AAID_QUEUED_PROMPT",
-      "promptRewind": "Reply with exactly: AAID_REWIND_OK."
+      "promptRewind": "Reply with exactly: AAID_REWIND_OK.",
+      "planToolNote": "measured: v0.2.0 carries the external plan as the native `todo/write` checklist, so the plan row is judged by the `agent.todo` capability and this one asserts only the tool cards"
     }
   ],
   "agentCapabilities": [
