@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.interrupt--echo.png",
-  "runId": "48278278591",
+  "runId": "48282207148",
   "runAttempt": "1",
-  "headSha": "36623e3ff18c8fcb5cb9889a6461b0ee709427ec",
+  "headSha": "c8f182757a78bb2e4039f6ca62a374c6e6515671",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T10:16:23.934Z",
-  "durationMs": 482,
+  "capturedAt": "2026-12-09T10:40:57.013Z",
+  "durationMs": 483,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41351/?token=***",
+  "url": "http://127.0.0.1:42365/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -35,5 +35,5 @@
   "turn": null,
   "ok": false,
   "skipped": null,
-  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
+  "error": "not attempted: session preparation failed before agent.select (model selection: the aaid-echo row could not be committed after two attempts (neither the seat ([data-aaid-model-row^=\"echo|\"]) nor the shipped picker (aaid-echo) offered a model row; menu text=\"\" dom={\"seat\":0,\"nativeSeat\":0,\"seatRows\":0,\"seatAgents\":0,\"radioRows\":0,\"providerIds\":[]}; workspace=\"workspace\", preset=\"AAID 模式\", model=\"deepseek-flash\"))"
 }
