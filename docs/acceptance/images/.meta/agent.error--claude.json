@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.error--claude.png",
-  "runId": "48320950092",
+  "runId": "48329079479",
   "runAttempt": "1",
-  "headSha": "34e078f6e3cc0476f5a95558d90b680ace0bcb9b",
+  "headSha": "c3519f3ec232578b19c6d07f7b083035017bfa36",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T14:48:24.207Z",
-  "durationMs": 152728,
+  "capturedAt": "2026-12-09T15:37:03.966Z",
+  "durationMs": 193527,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:36501/?token=***",
+  "url": "http://127.0.0.1:39861/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.chat.flow\"]",
     "assert": "[data-aad-notice]"
