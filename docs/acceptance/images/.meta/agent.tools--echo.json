@@ -1,0 +1,131 @@
+{
+  "capability": "agent.tools",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.tools--echo.png",
+  "runId": "48215119792",
+  "runAttempt": "1",
+  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T02:46:49.295Z",
+  "durationMs": 4407,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34639/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.view\"]",
+    "assert": "[data-aad-badge]"
+  },
+  "assertions": [
+    {
+      "kind": "status",
+      "target": "badge idle after tools turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "tool approval answered",
+      "value": "none needed",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.collapse",
+      "target": "collapsed turn groups expanded",
+      "value": "1 folded header(s) → 1 opened, 0 row(s) needed a step-group unfold; rows visible=true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "text",
+      "target": "reply contains AAID_TOOL_OK",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-aad-plan] (planTool=plan)",
+      "value": "present",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "completed tool cards",
+      "value": "shell:1 (visible=true)",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": false,
+    "notice": "",
+    "at": "2026-12-09T02:46:48.644Z"
+  },
+  "approvals": 0,
+  "plan": "asserted",
+  "tools": [
+    {
+      "tool": "shell",
+      "status": "completed",
+      "title": "运行命令git status --short"
+    }
+  ],
+  "collapse": {
+    "collapsedHeadersFound": 1,
+    "expanded": 1,
+    "rowsVisibleAfterExpand": true,
+    "stepGroupsExpanded": 0,
+    "failed": [],
+    "rowsVisible": [
+      {
+        "name": "plan",
+        "selector": "[data-aad-plan]",
+        "visible": true
+      },
+      {
+        "name": "tools",
+        "selector": "[data-aad-tool]",
+        "visible": true
+      }
+    ],
+    "turnProcess": [
+      {
+        "turn": "1",
+        "toolCalls": 1,
+        "messages": 1,
+        "subagents": 0,
+        "ariaBefore": "false",
+        "ariaAfter": "true",
+        "disabled": false,
+        "clicked": true,
+        "rowsVisible": true,
+        "error": null
+      }
+    ],
+    "stepGroups": []
+  },
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

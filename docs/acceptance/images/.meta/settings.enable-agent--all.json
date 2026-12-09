@@ -1,0 +1,117 @@
+{
+  "capability": "settings.enable-agent",
+  "agent": null,
+  "paseoProviderId": null,
+  "file": "settings.enable-agent--all.png",
+  "runId": "48215119792",
+  "runAttempt": "1",
+  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T02:44:17.589Z",
+  "durationMs": 3117,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 1200,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34639/?token=***",
+  "selectors": {
+    "root": "[data-plugin-panel]",
+    "assert": "[data-aad-settings]"
+  },
+  "assertions": [
+    {
+      "kind": "selector",
+      "target": "Plugins panel from the sidebar",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-plugin-panel]",
+      "value": "1",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-plugin-package=\"all-agents-in-dsh\"]",
+      "value": "1",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-slot=\"plugins.tab\"]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "selector",
+      "target": "[data-plugin-config] [data-aad-settings]",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.settings.root",
+      "target": "[data-aad-settings]",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-plugin-config] [data-slot=\"plugins.bundle.config\"]",
+      "value": "1",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.connection-state",
+      "target": "[data-aad-connection] data-aad-connected",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.agent-row",
+      "target": "per-agent rows data-aad-agent",
+      "value": "codex,claude,echo",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.agent-toggle",
+      "target": "per-agent toggles data-aad-agent-toggle",
+      "value": "codex,claude,echo",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "target": "plugin version 0.1.0 is shown",
+      "value": "true",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": null,
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

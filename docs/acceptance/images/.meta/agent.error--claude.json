@@ -1,0 +1,94 @@
+{
+  "capability": "agent.error",
+  "agent": "claude",
+  "paseoProviderId": "claude",
+  "file": "agent.error--claude.png",
+  "runId": "48215119792",
+  "runAttempt": "1",
+  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T02:48:41.643Z",
+  "durationMs": 18349,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34639/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.chat.flow\"]",
+    "assert": "[data-aad-notice]"
+  },
+  "assertions": [
+    {
+      "kind": "selector",
+      "target": "[data-aad-notice][data-aad-notice-level=\"error\"]",
+      "value": "header=1 flow=1",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "[data-aad-badge][data-aad-status=\"error\"]",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "native turn-error row",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "composer still accepts input",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "recovery",
+      "target": "badge returns to idle after restore",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "recovery",
+      "target": "reply contains AAID_RECOVERY_OK",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "recovery",
+      "target": "model selection recovered",
+      "value": "DeepSeek-V4.1-Flash",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": {
+    "status": "error",
+    "settled": true,
+    "notice": "连接中断",
+    "expected": true
+  },
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

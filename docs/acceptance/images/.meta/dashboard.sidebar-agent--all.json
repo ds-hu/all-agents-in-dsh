@@ -1,0 +1,54 @@
+{
+  "capability": "dashboard.sidebar-agent",
+  "agent": null,
+  "paseoProviderId": null,
+  "file": "dashboard.sidebar-agent--all.png",
+  "runId": "48215119792",
+  "runAttempt": "1",
+  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T02:47:26.754Z",
+  "durationMs": 3092,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 1200,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34639/?token=***",
+  "selectors": {
+    "root": "[data-row-key^=\"session:\"]",
+    "assert": "[data-aad-badge][data-aad-agent]"
+  },
+  "assertions": [
+    {
+      "kind": "selector",
+      "target": "[data-row-key^=\"session:\"] rows",
+      "value": "6",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "distinct agents in sidebar rows",
+      "value": "codex,echo",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": null,
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

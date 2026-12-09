@@ -1,0 +1,74 @@
+{
+  "capability": "session.header-agent",
+  "agent": "codex",
+  "paseoProviderId": "codex",
+  "file": "session.header-agent--codex.png",
+  "runId": "48215119792",
+  "runAttempt": "1",
+  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T02:45:24.829Z",
+  "durationMs": 1494,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 1200,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34639/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.session.header\"]",
+    "assert": "[data-aad-badge]"
+  },
+  "assertions": [
+    {
+      "kind": "selector",
+      "target": "[data-slot=\"conversation.session.header\"]",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-slot=\"conversation.session.header\"] [data-aad-badge]",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "badge data-aad-agent",
+      "value": "codex",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "badge data-aad-model",
+      "value": "DeepSeek-V4.1-Flash",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": false,
+    "notice": "",
+    "at": "2026-12-09T02:45:24.044Z"
+  },
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

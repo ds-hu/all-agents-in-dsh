@@ -1,0 +1,61 @@
+{
+  "capability": "composer.agent-model",
+  "agent": "codex",
+  "paseoProviderId": "codex",
+  "file": "composer.agent-model--codex.png",
+  "runId": "48215119792",
+  "runAttempt": "1",
+  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T02:45:33.602Z",
+  "durationMs": 6407,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 1200,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34639/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.input.model\"]",
+    "assert": "[role=\"menuitemradio\"]:has([data-provider-id])"
+  },
+  "assertions": [
+    {
+      "kind": "selector",
+      "target": "[data-slot=\"conversation.input.model\"] provider mark aaid-codex",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "selected model row aaid-codex/DeepSeek-V4.1-Flash",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "selected row aria-checked",
+      "value": "true",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": null,
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

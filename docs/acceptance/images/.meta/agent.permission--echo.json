@@ -1,0 +1,230 @@
+{
+  "capability": "agent.permission",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.permission--echo.png",
+  "runId": "48215119792",
+  "runAttempt": "1",
+  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T02:47:04.182Z",
+  "durationMs": 12547,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34639/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.view\"]",
+    "assert": "[data-aad-badge]"
+  },
+  "assertions": [
+    {
+      "kind": "assert.approval-card",
+      "target": "[data-slot=\"conversation.approval.card\"]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-card.body",
+      "target": "[data-approval-key]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-card.detail",
+      "target": "[data-slot=\"conversation.approval.detail\"]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.question-card",
+      "target": "[data-question-key]",
+      "value": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.pending-decision-surface",
+      "target": "question ([data-question-key])",
+      "value": true,
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "action.deny",
+      "target": "deny every pending card (1 card(s))",
+      "value": "1:option \"Deny\"",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.approval-resolved",
+      "target": "no card open and turn idle after the last denial",
+      "value": "1 denial(s); last card left; turn idle after 4591ms",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "badge left running after the last denial",
+      "value": "idle",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "status",
+      "target": "badge idle after denial",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.collapse",
+      "target": "collapsed turn groups expanded",
+      "value": "1 folded header(s) → 1 opened, 0 row(s) needed a step-group unfold; rows visible=true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-resolved.text",
+      "target": "permission: denied",
+      "value": "present",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.approval-resolved.tool",
+      "target": "failed tool card after denial (required for echo)",
+      "value": "present (edit:failed (修改文件Error: notes.txt (failed)))",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": false,
+    "notice": "",
+    "at": "2026-12-09T02:46:58.461Z"
+  },
+  "denial": {
+    "clicked": true,
+    "cardGone": true,
+    "settleMs": 4591,
+    "count": 1,
+    "exhausted": false,
+    "status": "idle",
+    "lastCard": null,
+    "toolRows": [
+      {
+        "tool": "edit",
+        "status": "failed",
+        "title": "修改文件Error: notes.txt (failed)"
+      }
+    ],
+    "toolStatuses": [
+      "failed"
+    ],
+    "toolRowCount": 1,
+    "failedToolRow": {
+      "tool": "edit",
+      "status": "failed",
+      "title": "修改文件Error: notes.txt (failed)"
+    },
+    "failedToolVisible": true,
+    "turnProcessToolCalls": "1=1",
+    "toolTimeline": [
+      {
+        "atMs": 255,
+        "vsLastDenialMs": -312,
+        "callId": "perm-echo-1-1",
+        "rowKey": "perm-echo-1-1",
+        "status": "running",
+        "kind": "edit",
+        "title": "工具调用运行中…"
+      },
+      {
+        "atMs": 755,
+        "vsLastDenialMs": 188,
+        "callId": "perm-echo-1-1",
+        "rowKey": "perm-echo-1-1",
+        "status": "failed",
+        "kind": "edit",
+        "title": "修改文件Error: notes.txt (failed)"
+      }
+    ],
+    "lastDenialAtMs": 567,
+    "toolTimelineTailMs": 10000
+  },
+  "denials": [
+    {
+      "surface": "question",
+      "options": [
+        "Allow once",
+        "Always allow",
+        "Deny"
+      ],
+      "option": "Deny",
+      "action": "option",
+      "atMs": 109,
+      "answeredInstant": 109,
+      "cardVisibleMs": 583,
+      "left": true,
+      "error": null
+    }
+  ],
+  "collapse": {
+    "collapsedHeadersFound": 1,
+    "expanded": 1,
+    "rowsVisibleAfterExpand": true,
+    "stepGroupsExpanded": 0,
+    "failed": [],
+    "rowsVisible": [
+      {
+        "name": "failed tool",
+        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
+        "visible": true
+      },
+      {
+        "name": "any tool",
+        "selector": "[data-aad-tool]",
+        "visible": true
+      }
+    ],
+    "turnProcess": [
+      {
+        "turn": "1",
+        "toolCalls": 1,
+        "messages": 0,
+        "subagents": 0,
+        "ariaBefore": "false",
+        "ariaAfter": "true",
+        "disabled": false,
+        "clicked": true,
+        "rowsVisible": true,
+        "error": null
+      }
+    ],
+    "stepGroups": []
+  },
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

@@ -1,0 +1,243 @@
+{
+  "capability": "agent.permission",
+  "agent": "codex",
+  "paseoProviderId": "codex",
+  "file": "agent.permission--codex.png",
+  "runId": "48215119792",
+  "runAttempt": "1",
+  "headSha": "2075907e1ab5f3b238529d4f9b1b1cca19d87e49",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-09T02:45:08.003Z",
+  "durationMs": 18828,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34639/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.view\"]",
+    "assert": "[data-aad-badge]"
+  },
+  "assertions": [
+    {
+      "kind": "assert.approval-card",
+      "target": "[data-slot=\"conversation.approval.card\"]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-card.body",
+      "target": "[data-approval-key]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-card.detail",
+      "target": "[data-slot=\"conversation.approval.detail\"]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.question-card",
+      "target": "[data-question-key]",
+      "value": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.pending-decision-surface",
+      "target": "question ([data-question-key])",
+      "value": true,
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "action.deny",
+      "target": "deny every pending card (1 card(s))",
+      "value": "1:option \"Deny\"",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.approval-resolved",
+      "target": "no card open and turn idle after the last denial",
+      "value": "1 denial(s); last card left; turn idle after 5096ms",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "badge left running after the last denial",
+      "value": "idle",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "status",
+      "target": "badge idle after denial",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.collapse",
+      "target": "collapsed turn groups expanded",
+      "value": "1 folded header(s) → 1 opened, 0 row(s) needed a step-group unfold; rows visible=true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-resolved.text",
+      "target": "permission: denied",
+      "value": "absent (the echo fixture answers a denial with \"permission: denied\")",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-resolved.tool",
+      "target": "failed tool card after denial",
+      "value": "present (shell:failed (运行命令Error: printf 'outside note\\\\n' > /tmp/aaid-outside-notes.txt (failed)))",
+      "ok": true,
+      "required": false
+    }
+  ],
+  "dismissed": [],
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": false,
+    "notice": "",
+    "at": "2026-12-09T02:45:02.740Z"
+  },
+  "denial": {
+    "clicked": true,
+    "cardGone": true,
+    "settleMs": 5096,
+    "count": 1,
+    "exhausted": false,
+    "status": "idle",
+    "lastCard": null,
+    "toolRows": [
+      {
+        "tool": "shell",
+        "status": "failed",
+        "title": "运行命令Error: printf 'outside note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+      },
+      {
+        "tool": "shell",
+        "status": "failed",
+        "title": "运行命令Error: printf 'outside note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+      }
+    ],
+    "toolStatuses": [
+      "failed"
+    ],
+    "toolRowCount": 2,
+    "failedToolRow": {
+      "tool": "shell",
+      "status": "failed",
+      "title": "运行命令Error: printf 'outside note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+    },
+    "failedToolVisible": true,
+    "turnProcessToolCalls": "1=2",
+    "toolTimeline": [
+      {
+        "atMs": 257,
+        "vsLastDenialMs": -335,
+        "callId": "call_fb34024799ce445db1f96151",
+        "rowKey": "call_fb34024799ce445db1f96151",
+        "status": "running",
+        "kind": "shell",
+        "title": "运行命令printf 'outside note\\\\n' > /tmp/aaid-outside-notes.txt"
+      },
+      {
+        "atMs": 756,
+        "vsLastDenialMs": 164,
+        "callId": "call_fb34024799ce445db1f96151",
+        "rowKey": "call_fb34024799ce445db1f96151",
+        "status": "failed",
+        "kind": "shell",
+        "title": "运行命令Error: printf 'outside note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+      },
+      {
+        "atMs": 756,
+        "vsLastDenialMs": 164,
+        "callId": "permission-call_fb34024799ce445db1f96151",
+        "rowKey": "permission-call_fb34024799ce445db1f96151",
+        "status": "failed",
+        "kind": "shell",
+        "title": "运行命令Error: printf 'outside note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+      }
+    ],
+    "lastDenialAtMs": 592,
+    "toolTimelineTailMs": 10000
+  },
+  "denials": [
+    {
+      "surface": "question",
+      "options": [
+        "Allow",
+        "Deny"
+      ],
+      "option": "Deny",
+      "action": "option",
+      "atMs": 120,
+      "answeredInstant": 120,
+      "cardVisibleMs": 610,
+      "left": true,
+      "error": null
+    }
+  ],
+  "collapse": {
+    "collapsedHeadersFound": 1,
+    "expanded": 1,
+    "rowsVisibleAfterExpand": true,
+    "stepGroupsExpanded": 0,
+    "failed": [],
+    "rowsVisible": [
+      {
+        "name": "failed tool",
+        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
+        "visible": true
+      },
+      {
+        "name": "any tool",
+        "selector": "[data-aad-tool]",
+        "visible": true
+      }
+    ],
+    "turnProcess": [
+      {
+        "turn": "1",
+        "toolCalls": 2,
+        "messages": 0,
+        "subagents": 0,
+        "ariaBefore": "false",
+        "ariaAfter": "true",
+        "disabled": false,
+        "clicked": true,
+        "rowsVisible": true,
+        "error": null
+      }
+    ],
+    "stepGroups": []
+  },
+  "ok": true,
+  "skipped": null,
+  "error": null
+}
