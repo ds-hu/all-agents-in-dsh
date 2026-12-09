@@ -88,7 +88,8 @@ DSH 原生聊天面因此直接可用：composer、流式 markdown、思考折�
 - 每次 `stream()` 消费到「下一个需要用户可见的边界」即结束：普通文本/思考持续流出；遇到**工具调用参数完整**时提交该批 tool-call 块并以 `finish` 结束本 step；
 - 工具执行期间到达的时间线条目（工具结果、后续文本）留在队列里，由下一次 `stream()` 消费；
 - 外部回合结束（`turn_completed`）时提交 `usage` + `finish`；
-- `turn_failed` → 以 `finish{kind:'error'}` 或 `LlmError` 结束；DSH 侧取消（`options.signal`）→ 调 daemon `cancelAgent` 并结束流。
+- `turn_failed` → 以 `finish{kind:'error'}` 或 `LlmError` 结束；
+- **DSH 侧取消（`options.signal`）→ 先关闭当前块、再 daemon `cancelAgent`、最后让流抛出**：DSH 只在「流抛出且 signal 已 abort」时把已生成的块记成中断消息（`dsh-agent-loop/src/agent.ts` 的 `interruptedBlocks`），而优雅的 `finish{kind:'aborted'}` 会记下一条**空** assistant attempt，用户眼前的文字就消失了（首轮验收实测：`assistant rows 1→1, text length 6→0`）。取消路径因此不复用正常收尾（`D:src/host/turns.ts` 的 `throwAbort`）。
 
 **证据**：
 - Paseo `assistant_message` / `reasoning` 时间线条目承载的是**文本增量**（客户端按 `messageId` 追加）：`ref/paseo/packages/app/src/types/stream.ts` `appendAssistantMessage()`（`text: previous.text + chunk`）。
