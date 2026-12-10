@@ -305,6 +305,7 @@ test('a consumer slower than the queue capacity is closed, not buffered forever'
   const { connection } = fakeConnection()
   const transport = makeTransport(connection, okDispatch, { subscriberQueueCapacity: 2 })
   const reader = (await transport.handleSse(sseRequest())).body.getReader()
+  await reader.read() // the fresh-stream `: connected` comment
   for (const seq of [1, 2, 3, 4]) transport.broadcast(connFrame(seq)) // nobody reads
   assert.equal(transport.subscriberCount, 0)
   let text = ''
