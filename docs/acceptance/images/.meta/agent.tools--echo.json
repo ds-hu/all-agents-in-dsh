@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.tools--echo.png",
-  "runId": "48416052531",
+  "runId": "48449026658",
   "runAttempt": "1",
-  "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
+  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T22:22:03.570Z",
-  "durationMs": 34112,
+  "capturedAt": "2026-12-10T01:43:55.230Z",
+  "durationMs": 11432,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:44867/?token=***",
+  "url": "http://127.0.0.1:35219/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -48,8 +48,8 @@
     {
       "kind": "assert.collapse",
       "target": "collapsed turn groups expanded",
-      "value": "collapsed turn group could not be expanded: row plan ([data-aad-plan]) is still invisible after unfold attempts [scroll: not visible, row: skipped]; rows visible=[{\"name\":\"plan\",\"selector\":\"[data-aad-plan]\",\"visible\":false},{\"name\":\"tools\",\"selector\":\"[data-aad-tool]\",\"visible\":true}]",
-      "ok": false,
+      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
+      "ok": true,
       "required": false
     },
     {
@@ -61,10 +61,10 @@
     },
     {
       "kind": "selector",
-      "target": "[data-aad-plan] (planTool=plan)",
-      "value": "missing; plan selectors: [data-aad-plan]=0 (visible=false), [data-kind=\"aaid-plan\"]=0 (visible=false); chat rows=6; shell row=present; rendered tool rows: shell:completed (运行命令git status --short); flow text head: \"Record a plan and shell: run a command, then reply AAID_TOOL_OK. 22:21 已完成 已完成，用时 2秒 已注入上下文 echo: Record a plan and shell: run a command, then reply AAID_TOOL_OK. <system-reminder> The following infor\"; collapse.failed: row plan ([data-aad-plan]) is still invisible after unfold attempts [scroll: not visible, row: skipped]",
+      "target": "[data-aad-plan]",
+      "value": "missing (not offered: measured: v0.2.0 carries the external plan as the native `todo/write` checklist, so the plan row is judged by the `agent.todo` capability and this one asserts only the tool cards)",
       "ok": false,
-      "required": true
+      "required": false
     },
     {
       "kind": "selector",
@@ -80,10 +80,10 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-09T22:21:33.226Z"
+    "at": "2026-12-10T01:43:47.833Z"
   },
   "approvals": 0,
-  "plan": "missing",
+  "plan": "not offered by echo",
   "tools": [
     {
       "tool": "shell",
@@ -94,17 +94,10 @@
   "collapse": {
     "collapsedHeadersFound": 1,
     "expanded": 0,
-    "rowsVisibleAfterExpand": false,
+    "rowsVisibleAfterExpand": true,
     "stepGroupsExpanded": 1,
-    "failed": [
-      "row plan ([data-aad-plan]) is still invisible after unfold attempts [scroll: not visible, row: skipped]"
-    ],
+    "failed": [],
     "rowsVisible": [
-      {
-        "name": "plan",
-        "selector": "[data-aad-plan]",
-        "visible": false
-      },
       {
         "name": "tools",
         "selector": "[data-aad-tool]",
@@ -126,28 +119,6 @@
       }
     ],
     "stepGroups": [
-      {
-        "row": "plan",
-        "selector": "[data-aad-plan]",
-        "visibleInitially": false,
-        "group": {
-          "exists": false,
-          "grouped": false
-        },
-        "attempts": [
-          {
-            "name": "scroll",
-            "outcome": false,
-            "visible": false
-          },
-          {
-            "name": "row",
-            "skipped": "no matching element in the visible flow"
-          }
-        ],
-        "worked": null,
-        "visibleAfter": false
-      },
       {
         "row": "tools",
         "selector": "[data-aad-tool]",
@@ -181,7 +152,7 @@
       }
     ]
   },
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "selector [data-aad-plan] (planTool=plan) (expected missing; plan selectors: [data-aad-plan]=0 (visible=false), [data-kind=\"aaid-plan\"]=0 (visible=false); chat rows=6; shell row=present; rendered tool rows: shell:completed (运行命令git status --short); flow text head: \"Record a plan and shell: run a command, then reply AAID_TOOL_OK. 22:21 已完成 已完成，用时 2秒 已注入上下文 echo: Record a plan and shell: run a command, then reply AAID_TOOL_OK. <system-reminder> The following infor\"; collapse.failed: row plan ([data-aad-plan]) is still invisible after unfold attempts [scroll: not visible, row: skipped])"
+  "error": null
 }

@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.permission--echo.png",
-  "runId": "48416052531",
+  "runId": "48449026658",
   "runAttempt": "1",
-  "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
+  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T22:25:23.400Z",
-  "durationMs": 181531,
+  "capturedAt": "2026-12-10T01:44:28.121Z",
+  "durationMs": 13765,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,15 +25,238 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:44867/?token=***",
+  "url": "http://127.0.0.1:35219/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [],
+  "assertions": [
+    {
+      "kind": "assert.approval-card",
+      "target": "[data-slot=\"conversation.approval.card\"]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-card.body",
+      "target": "[data-approval-key]",
+      "value": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-card.detail",
+      "target": "[data-slot=\"conversation.approval.detail\"]",
+      "value": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.question-card",
+      "target": "[data-question-key]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.pending-decision-surface",
+      "target": "approval ([data-aaid-approval])",
+      "value": true,
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "action.deny",
+      "target": "deny every pending card (1 card(s))",
+      "value": "1:reject \"reject\"",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.approval-resolved",
+      "target": "no card open and turn idle after the last denial",
+      "value": "1 denial(s); last card left; turn idle after 4612ms",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "badge left running after the last denial",
+      "value": "idle",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "status",
+      "target": "badge idle after denial",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.collapse",
+      "target": "collapsed turn groups expanded",
+      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.approval-resolved.text",
+      "target": "permission: denied",
+      "value": "present",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.approval-resolved.tool",
+      "target": "failed tool card after denial (required for echo)",
+      "value": "present (edit:failed (修改文件Error: notes.txt (failed)))",
+      "ok": true,
+      "required": true
+    }
+  ],
   "dismissed": [],
-  "turn": null,
-  "ok": false,
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": false,
+    "notice": "",
+    "at": "2026-12-10T01:44:21.308Z"
+  },
+  "denial": {
+    "clicked": true,
+    "cardGone": true,
+    "settleMs": 4612,
+    "count": 1,
+    "exhausted": false,
+    "status": "idle",
+    "lastCard": null,
+    "toolRows": [
+      {
+        "tool": "edit",
+        "status": "failed",
+        "title": "修改文件Error: notes.txt (failed)"
+      }
+    ],
+    "toolStatuses": [
+      "failed"
+    ],
+    "toolRowCount": 1,
+    "failedToolRow": {
+      "tool": "edit",
+      "status": "failed",
+      "title": "修改文件Error: notes.txt (failed)"
+    },
+    "failedToolVisible": true,
+    "turnProcessToolCalls": "1=1",
+    "toolTimeline": [
+      {
+        "atMs": 256,
+        "vsLastDenialMs": -354,
+        "callId": "perm-echo-1-1",
+        "rowKey": "perm-echo-1-1",
+        "status": "running",
+        "kind": "edit",
+        "title": "工具调用运行中…"
+      },
+      {
+        "atMs": 758,
+        "vsLastDenialMs": 148,
+        "callId": "perm-echo-1-1",
+        "rowKey": "perm-echo-1-1",
+        "status": "failed",
+        "kind": "edit",
+        "title": "修改文件Error: notes.txt (failed)"
+      }
+    ],
+    "lastDenialAtMs": 610,
+    "toolTimelineTailMs": 10000
+  },
+  "denials": [
+    {
+      "surface": "approval",
+      "options": [
+        "拒绝",
+        "允许一次",
+        "始终允许"
+      ],
+      "option": "reject",
+      "action": "reject",
+      "atMs": 137,
+      "answeredInstant": 137,
+      "cardVisibleMs": 625,
+      "left": true,
+      "error": null
+    }
+  ],
+  "collapse": {
+    "collapsedHeadersFound": 1,
+    "expanded": 0,
+    "rowsVisibleAfterExpand": true,
+    "stepGroupsExpanded": 1,
+    "failed": [],
+    "rowsVisible": [
+      {
+        "name": "failed tool",
+        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
+        "visible": true
+      },
+      {
+        "name": "any tool",
+        "selector": "[data-aad-tool]",
+        "visible": true
+      }
+    ],
+    "turnProcess": [
+      {
+        "turn": "1",
+        "toolCalls": 1,
+        "messages": 0,
+        "subagents": 0,
+        "ariaBefore": "false",
+        "ariaAfter": "true",
+        "disabled": false,
+        "clicked": true,
+        "rowsVisible": false,
+        "error": null
+      }
+    ],
+    "stepGroups": [
+      {
+        "row": "failed tool",
+        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
+        "visibleInitially": false,
+        "group": {
+          "exists": true,
+          "grouped": true,
+          "groupKey": "[\"process\",\"13:input-messageb7447e2a-cde8-460e-abef-13fb4f19392b\",null]",
+          "activity": "tools",
+          "ariaExpanded": "false",
+          "hasHeader": true,
+          "hasChevron": true
+        },
+        "attempts": [
+          {
+            "name": "scroll",
+            "outcome": true,
+            "visible": false
+          },
+          {
+            "name": "header",
+            "clicked": true,
+            "ariaBefore": "false",
+            "ariaAfter": "true",
+            "visible": true,
+            "error": null
+          }
+        ],
+        "worked": "header",
+        "visibleAfter": true
+      }
+    ]
+  },
+  "ok": true,
   "skipped": null,
-  "error": "no pending approval card appeared within 180s"
+  "error": null
 }

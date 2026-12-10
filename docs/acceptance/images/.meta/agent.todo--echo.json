@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.todo--echo.png",
-  "runId": "48416052531",
+  "runId": "48449026658",
   "runAttempt": "1",
-  "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
+  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T22:27:15.819Z",
-  "durationMs": 5924,
+  "capturedAt": "2026-12-10T01:47:50.136Z",
+  "durationMs": 49311,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,21 +25,71 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:44867/?token=***",
+  "url": "http://127.0.0.1:35219/?token=***",
   "selectors": {
-    "root": "[data-slot=\"conversation.view\"]",
-    "assert": "[data-aad-badge]"
+    "root": "[data-testid=\"todo-panel\"]",
+    "rows": "[data-testid=\"todo-panel\"] li[data-status]"
   },
-  "assertions": [],
+  "assertions": [
+    {
+      "kind": "status",
+      "target": "badge idle after the plan turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-testid=\"todo-panel\"] li[data-status] rows",
+      "value": "3",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the agent's three plan rows",
+      "value": "inspect the working tree | run the fixture command | report what the fixture did",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "statuses after the second plan update",
+      "value": "completed,pending,pending",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "badge idle after the second turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-testid=\"todo-panel\"] survives the next turn/start",
+      "value": "present",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "rows after the second turn",
+      "value": "inspect the working tree | run the fixture command | report what the fixture did",
+      "ok": true,
+      "required": true
+    }
+  ],
   "dismissed": [],
   "turn": {
     "status": "idle",
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-09T22:27:15.247Z"
+    "at": "2026-12-10T01:47:49.523Z"
   },
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "session setup: the visible composer is not the prepared session (workspace=absent, preset=absent, model=\"AAID echo (fixture) · DeepSeek-V4.1-Flash\"; header agent=\"echo\", model=\"DeepSeek-V4.1-Flash\"); the workspace chip does not name \"workspace\"; the preset chip is not \"AAID 模式\"; expected model \"DeepSeek-V4.1-Flash\", expected agent \"echo\""
+  "error": null
 }

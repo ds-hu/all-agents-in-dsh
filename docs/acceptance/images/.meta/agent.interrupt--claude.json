@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.interrupt--claude.png",
-  "runId": "48416052531",
+  "runId": "48449026658",
   "runAttempt": "1",
-  "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
+  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T22:20:26.509Z",
-  "durationMs": 3579,
+  "capturedAt": "2026-12-10T01:42:37.176Z",
+  "durationMs": 14477,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,15 +25,86 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:44867/?token=***",
+  "url": "http://127.0.0.1:35219/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [],
+  "assertions": [
+    {
+      "kind": "status",
+      "target": "turn idle before interrupt",
+      "value": "badge=none, stop=false, card=false",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "text",
+      "target": "stream signal",
+      "value": "assistant-text+badge-running",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "text",
+      "target": "streamed text before stop",
+      "value": "119 chars",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "action",
+      "target": "stop control clicked",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "badge idle after stop",
+      "value": "idle; assistant rows 1→2, text 0→28, reasoning 118→320, empty rows after=1",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "target": "partial text retained",
+      "value": "≥1 char on text or reasoning; before=text 0 / reasoning 118, after=text 28 / reasoning 320, stopped marker=present",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "target": "stopped marker rendered",
+      "value": "true",
+      "ok": true,
+      "required": false
+    }
+  ],
   "dismissed": [],
-  "turn": null,
-  "ok": false,
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": true,
+    "notice": "",
+    "at": "2026-12-10T01:42:36.670Z"
+  },
+  "interrupt": {
+    "signal": "assistant-text+badge-running",
+    "rowsBeforeStop": 1,
+    "rowsAfterStop": 2,
+    "textBeforeStop": 0,
+    "textAfterStop": 28,
+    "reasoningBeforeStop": 118,
+    "reasoningAfterStop": 320,
+    "emptyRowsAfterStop": 1,
+    "stoppedMarker": true,
+    "surfaces": [
+      "text",
+      "reasoning"
+    ]
+  },
+  "ok": true,
   "skipped": null,
-  "error": "turn-still-running: the badge is still running after the stop control was used (starting a new session)"
+  "error": null
 }

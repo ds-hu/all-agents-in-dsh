@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-09T22:33:38.006Z",
+  "generatedAt": "2026-12-10T01:54:19.773Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48416052531",
+  "runId": "48449026658",
   "runAttempt": "1",
-  "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
+  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:44867/?token=***",
+  "safeUrl": "http://127.0.0.1:35219/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -68,9 +68,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-09T22:14:25.776Z"
+        "at": "2026-12-10T01:39:44.371Z"
       },
-      "durationMs": 1186
+      "durationMs": 1427
     },
     {
       "id": "composer.agent-model--codex",
@@ -79,13 +79,13 @@
       "providerId": "codex",
       "file": "composer.agent-model--codex.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "refusing to interpolate unsafe selector value \"codex|DeepSeek-V4.1-Flash\"",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1320
+      "durationMs": 1374
     },
     {
       "id": "agent.select--codex",
@@ -94,9 +94,9 @@
       "providerId": "codex",
       "file": "agent.select--codex.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "refusing to interpolate unsafe selector value \"codex|DeepSeek-V4.1-Flash\"",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": {
@@ -104,9 +104,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-09T22:06:47.078Z"
+        "at": "2026-12-10T01:33:49.931Z"
       },
-      "durationMs": 1985
+      "durationMs": 2481
     },
     {
       "id": "agent.stream--codex",
@@ -125,9 +125,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-09T22:07:07.563Z"
+        "at": "2026-12-10T01:34:11.371Z"
       },
-      "durationMs": 1188
+      "durationMs": 1420
     },
     {
       "id": "agent.tools--codex",
@@ -138,7 +138,7 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)",
+      "error": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)), shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)",
       "assertionFailures": [
         "status:badge idle after tools turn",
         "selector:completed tool cards"
@@ -149,9 +149,9 @@
         "settled": false,
         "runningSeen": true,
         "notice": "turn did not settle within 90s (stopped by the driver)",
-        "at": "2026-12-09T22:10:59.021Z"
+        "at": "2026-12-10T01:38:02.654Z"
       },
-      "durationMs": 214861
+      "durationMs": 213915
     },
     {
       "id": "agent.permission--codex",
@@ -170,9 +170,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-09T22:13:33.290Z"
+        "at": "2026-12-10T01:38:46.855Z"
       },
-      "durationMs": 140590
+      "durationMs": 29631
     },
     {
       "id": "agent.interrupt--codex",
@@ -191,9 +191,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:14:06.320Z"
+        "at": "2026-12-10T01:39:24.568Z"
       },
-      "durationMs": 8326
+      "durationMs": 12227
     },
     {
       "id": "agent.select--claude",
@@ -202,9 +202,9 @@
       "providerId": "claude",
       "file": "agent.select--claude.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "refusing to interpolate unsafe selector value \"claude|DeepSeek-V4.1-Flash\"",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": {
@@ -212,9 +212,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:15:08.307Z"
+        "at": "2026-12-10T01:40:29.627Z"
       },
-      "durationMs": 3515
+      "durationMs": 5632
     },
     {
       "id": "agent.stream--claude",
@@ -233,9 +233,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:15:29.572Z"
+        "at": "2026-12-10T01:40:52.037Z"
       },
-      "durationMs": 2494
+      "durationMs": 3579
     },
     {
       "id": "agent.tools--claude",
@@ -254,9 +254,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-09T22:15:53.562Z"
+        "at": "2026-12-10T01:41:19.207Z"
       },
-      "durationMs": 12497
+      "durationMs": 15569
     },
     {
       "id": "agent.permission--claude",
@@ -265,22 +265,19 @@
       "providerId": "claude",
       "file": "agent.permission--claude.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "assert.approval-resolved no card open and turn idle after the last denial (expected 1 denial(s); last card=question card (options: Allow / Deny) visible 588ms, answered=true; badge=running; elapsed=60222ms); also failed: status badge idle after denial (expected running); turn failed: turn did not settle within 90s (stopped by the driver)",
-      "assertionFailures": [
-        "assert.approval-resolved:no card open and turn idle after the last denial",
-        "status:badge idle after denial"
-      ],
+      "error": null,
+      "assertionFailures": [],
       "dismissed": [],
       "turn": {
-        "status": "running",
-        "settled": false,
-        "runningSeen": true,
-        "notice": "turn did not settle within 90s (stopped by the driver)",
-        "at": "2026-12-09T22:19:55.312Z"
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-10T01:41:56.756Z"
       },
-      "durationMs": 240694
+      "durationMs": 18557
     },
     {
       "id": "agent.error--codex",
@@ -300,7 +297,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34109
+      "durationMs": 35377
     },
     {
       "id": "agent.interrupt--claude",
@@ -309,13 +306,19 @@
       "providerId": "claude",
       "file": "agent.interrupt--claude.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "turn-still-running: the badge is still running after the stop control was used (starting a new session)",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
-      "turn": null,
-      "durationMs": 3579
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": true,
+        "notice": "",
+        "at": "2026-12-10T01:42:36.670Z"
+      },
+      "durationMs": 14477
     },
     {
       "id": "agent.select--echo",
@@ -324,9 +327,9 @@
       "providerId": "echo",
       "file": "agent.select--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "refusing to interpolate unsafe selector value \"echo|DeepSeek-V4.1-Flash\"",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": {
@@ -334,9 +337,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:20:48.583Z"
+        "at": "2026-12-10T01:43:00.779Z"
       },
-      "durationMs": 3888
+      "durationMs": 4204
     },
     {
       "id": "agent.stream--echo",
@@ -355,9 +358,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:21:10.725Z"
+        "at": "2026-12-10T01:43:24.118Z"
       },
-      "durationMs": 3370
+      "durationMs": 3801
     },
     {
       "id": "agent.tools--echo",
@@ -366,21 +369,19 @@
       "providerId": "echo",
       "file": "agent.tools--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "selector [data-aad-plan] (planTool=plan) (expected missing; plan selectors: [data-aad-plan]=0 (visible=false), [data-kind=\"aaid-plan\"]=0 (visible=false); chat rows=6; shell row=present; rendered tool rows: shell:completed (运行命令git status --short); flow text head: \"Record a plan and shell: run a command, then reply AAID_TOOL_OK. 22:21 已完成 已完成，用时 2秒 已注入上下文 echo: Record a plan and shell: run a command, then reply AAID_TOOL_OK. <system-reminder> The following infor\"; collapse.failed: row plan ([data-aad-plan]) is still invisible after unfold attempts [scroll: not visible, row: skipped])",
-      "assertionFailures": [
-        "selector:[data-aad-plan] (planTool=plan)"
-      ],
+      "error": null,
+      "assertionFailures": [],
       "dismissed": [],
       "turn": {
         "status": "idle",
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-09T22:21:33.226Z"
+        "at": "2026-12-10T01:43:47.833Z"
       },
-      "durationMs": 34112
+      "durationMs": 11432
     },
     {
       "id": "agent.permission--echo",
@@ -389,13 +390,19 @@
       "providerId": "echo",
       "file": "agent.permission--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "no pending approval card appeared within 180s",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
-      "turn": null,
-      "durationMs": 181531
+      "turn": {
+        "status": "idle",
+        "settled": true,
+        "runningSeen": false,
+        "notice": "",
+        "at": "2026-12-10T01:44:21.308Z"
+      },
+      "durationMs": 13765
     },
     {
       "id": "agent.error--claude",
@@ -415,7 +422,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34231
+      "durationMs": 35402
     },
     {
       "id": "agent.interrupt--echo",
@@ -434,9 +441,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:26:09.588Z"
+        "at": "2026-12-10T01:45:15.451Z"
       },
-      "durationMs": 28327
+      "durationMs": 28679
     },
     {
       "id": "agent.model-seat--echo",
@@ -445,13 +452,13 @@
       "providerId": "echo",
       "file": "agent.model-seat--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "refusing to interpolate unsafe selector value \"echo|DeepSeek-V4.1-Flash\"",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1335
+      "durationMs": 1352
     },
     {
       "id": "agent.mode-seat--echo",
@@ -460,9 +467,9 @@
       "providerId": "echo",
       "file": "agent.mode-seat--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "session setup: the visible composer is not the prepared session (workspace=absent, preset=absent, model=\"AAID echo (fixture) · DeepSeek-V4.1-Flash\"; header agent=\"echo\", model=\"DeepSeek-V4.1-Flash\"); the workspace chip does not name \"workspace\"; the preset chip is not \"AAID 模式\"; expected model \"DeepSeek-V4.1-Flash\", expected agent \"echo\"",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": {
@@ -470,9 +477,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:26:50.747Z"
+        "at": "2026-12-10T01:46:41.811Z"
       },
-      "durationMs": 3759
+      "durationMs": 46980
     },
     {
       "id": "agent.todo--echo",
@@ -481,9 +488,9 @@
       "providerId": "echo",
       "file": "agent.todo--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "session setup: the visible composer is not the prepared session (workspace=absent, preset=absent, model=\"AAID echo (fixture) · DeepSeek-V4.1-Flash\"; header agent=\"echo\", model=\"DeepSeek-V4.1-Flash\"); the workspace chip does not name \"workspace\"; the preset chip is not \"AAID 模式\"; expected model \"DeepSeek-V4.1-Flash\", expected agent \"echo\"",
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": {
@@ -491,9 +498,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:27:15.247Z"
+        "at": "2026-12-10T01:47:49.523Z"
       },
-      "durationMs": 5924
+      "durationMs": 49311
     },
     {
       "id": "agent.usage--echo",
@@ -512,9 +519,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:27:36.935Z"
+        "at": "2026-12-10T01:48:11.638Z"
       },
-      "durationMs": 3471
+      "durationMs": 3839
     },
     {
       "id": "agent.commands--echo",
@@ -538,9 +545,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:27:58.660Z"
+        "at": "2026-12-10T01:48:34.650Z"
       },
-      "durationMs": 18244
+      "durationMs": 18616
     },
     {
       "id": "agent.attachments--echo",
@@ -558,7 +565,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 20030
+      "durationMs": 20041
     },
     {
       "id": "agent.queue--echo",
@@ -576,7 +583,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 32243
+      "durationMs": 32445
     },
     {
       "id": "agent.rewind--echo",
@@ -595,9 +602,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-09T22:30:04.095Z"
+        "at": "2026-12-10T01:50:42.460Z"
       },
-      "durationMs": 3652
+      "durationMs": 4071
     },
     {
       "id": "agent.error--echo",
@@ -617,7 +624,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34154
+      "durationMs": 35225
     },
     {
       "id": "settings.enable-agent--all",
@@ -632,7 +639,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3300
+      "durationMs": 3700
     },
     {
       "id": "composer.inherit-agent--all",
@@ -651,9 +658,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-09T22:30:25.089Z"
+        "at": "2026-12-10T01:51:05.004Z"
       },
-      "durationMs": 22196
+      "durationMs": 24291
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -668,7 +675,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 5199
+      "durationMs": 3128
     },
     {
       "id": "install.card--all",
@@ -683,17 +690,17 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1224
+      "durationMs": 1425
     }
   ],
   "runs": [
     {
-      "key": "48416052531:1:A",
+      "key": "48449026658:1:A",
       "phase": "A",
-      "runId": "48416052531",
+      "runId": "48449026658",
       "runAttempt": "1",
-      "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
-      "capturedAt": "2026-12-09T22:30:34.051Z",
+      "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
+      "capturedAt": "2026-12-10T01:51:13.365Z",
       "verdict": "fail",
       "required": [
         "agent.select",
@@ -710,49 +717,38 @@
       "captured": [
         "settings.enable-agent--all",
         "install.card--all",
+        "agent.select--codex",
         "agent.stream--codex",
         "agent.permission--codex",
         "agent.interrupt--codex",
         "session.header-agent--codex",
+        "composer.agent-model--codex",
+        "agent.select--claude",
         "agent.stream--claude",
         "agent.tools--claude",
+        "agent.permission--claude",
+        "agent.interrupt--claude",
+        "agent.select--echo",
         "agent.stream--echo",
+        "agent.tools--echo",
+        "agent.permission--echo",
         "agent.interrupt--echo",
+        "agent.model-seat--echo",
+        "agent.mode-seat--echo",
+        "agent.todo--echo",
         "agent.usage--echo",
         "agent.rewind--echo",
         "composer.inherit-agent--all",
         "dashboard.sidebar-agent--all"
       ],
       "missing": [
-        "agent.select--codex",
-        "agent.select--claude",
-        "agent.select--echo",
         "agent.tools--codex",
-        "agent.tools--echo",
-        "agent.permission--claude",
-        "agent.permission--echo",
-        "agent.interrupt--claude",
-        "composer.agent-model--codex",
-        "agent.model-seat--echo",
-        "agent.mode-seat--echo",
-        "agent.todo--echo",
         "agent.commands--echo",
         "agent.attachments--echo",
         "agent.queue--echo"
       ],
       "errors": {
-        "agent.select--codex": "refusing to interpolate unsafe selector value \"codex|DeepSeek-V4.1-Flash\"",
-        "agent.tools--codex": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)",
-        "composer.agent-model--codex": "refusing to interpolate unsafe selector value \"codex|DeepSeek-V4.1-Flash\"",
-        "agent.select--claude": "refusing to interpolate unsafe selector value \"claude|DeepSeek-V4.1-Flash\"",
-        "agent.permission--claude": "assert.approval-resolved no card open and turn idle after the last denial (expected 1 denial(s); last card=question card (options: Allow / Deny) visible 588ms, answered=true; badge=running; elapsed=60222ms); also failed: status badge idle after denial (expected running); turn failed: turn did not settle within 90s (stopped by the driver)",
-        "agent.interrupt--claude": "turn-still-running: the badge is still running after the stop control was used (starting a new session)",
-        "agent.select--echo": "refusing to interpolate unsafe selector value \"echo|DeepSeek-V4.1-Flash\"",
-        "agent.tools--echo": "selector [data-aad-plan] (planTool=plan) (expected missing; plan selectors: [data-aad-plan]=0 (visible=false), [data-kind=\"aaid-plan\"]=0 (visible=false); chat rows=6; shell row=present; rendered tool rows: shell:completed (运行命令git status --short); flow text head: \"Record a plan and shell: run a command, then reply AAID_TOOL_OK. 22:21 已完成 已完成，用时 2秒 已注入上下文 echo: Record a plan and shell: run a command, then reply AAID_TOOL_OK. <system-reminder> The following infor\"; collapse.failed: row plan ([data-aad-plan]) is still invisible after unfold attempts [scroll: not visible, row: skipped])",
-        "agent.permission--echo": "no pending approval card appeared within 180s",
-        "agent.model-seat--echo": "refusing to interpolate unsafe selector value \"echo|DeepSeek-V4.1-Flash\"",
-        "agent.mode-seat--echo": "session setup: the visible composer is not the prepared session (workspace=absent, preset=absent, model=\"AAID echo (fixture) · DeepSeek-V4.1-Flash\"; header agent=\"echo\", model=\"DeepSeek-V4.1-Flash\"); the workspace chip does not name \"workspace\"; the preset chip is not \"AAID 模式\"; expected model \"DeepSeek-V4.1-Flash\", expected agent \"echo\"",
-        "agent.todo--echo": "session setup: the visible composer is not the prepared session (workspace=absent, preset=absent, model=\"AAID echo (fixture) · DeepSeek-V4.1-Flash\"; header agent=\"echo\", model=\"DeepSeek-V4.1-Flash\"); the workspace chip does not name \"workspace\"; the preset chip is not \"AAID 模式\"; expected model \"DeepSeek-V4.1-Flash\", expected agent \"echo\""
+        "agent.tools--codex": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)), shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)"
       },
       "skipped": [
         "agent.commands--echo",
@@ -765,12 +761,12 @@
       ]
     },
     {
-      "key": "48416052531:1:B",
+      "key": "48449026658:1:B",
       "phase": "B",
-      "runId": "48416052531",
+      "runId": "48449026658",
       "runAttempt": "1",
-      "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
-      "capturedAt": "2026-12-09T22:33:38.006Z",
+      "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
+      "capturedAt": "2026-12-10T01:54:19.773Z",
       "verdict": "pass",
       "required": [
         "agent.error"
@@ -788,12 +784,12 @@
     }
   ],
   "latestRun": {
-    "key": "48416052531:1:B",
+    "key": "48449026658:1:B",
     "phase": "B",
-    "runId": "48416052531",
+    "runId": "48449026658",
     "runAttempt": "1",
-    "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
-    "capturedAt": "2026-12-09T22:33:38.006Z",
+    "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
+    "capturedAt": "2026-12-10T01:54:19.773Z",
     "verdict": "pass",
     "required": [
       "agent.error"
@@ -811,25 +807,14 @@
   },
   "summary": {
     "total": 32,
-    "ok": 17,
+    "ok": 28,
     "skipped": 3,
-    "failed": 12,
+    "failed": 1,
     "missingRequired": [
-      "agent.select--codex",
-      "agent.select--claude",
-      "agent.select--echo",
       "agent.tools--codex",
-      "agent.tools--echo",
-      "agent.permission--claude",
-      "agent.permission--echo",
-      "agent.interrupt--claude",
-      "agent.model-seat--echo",
-      "agent.mode-seat--echo",
-      "agent.todo--echo",
       "agent.commands--echo",
       "agent.attachments--echo",
-      "agent.queue--echo",
-      "composer.agent-model--codex"
+      "agent.queue--echo"
     ],
     "pending": []
   },

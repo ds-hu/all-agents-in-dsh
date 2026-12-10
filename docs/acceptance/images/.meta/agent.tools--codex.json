@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.tools--codex.png",
-  "runId": "48416052531",
+  "runId": "48449026658",
   "runAttempt": "1",
-  "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
+  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T22:11:01.226Z",
-  "durationMs": 214861,
+  "capturedAt": "2026-12-10T01:38:04.971Z",
+  "durationMs": 213915,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:44867/?token=***",
+  "url": "http://127.0.0.1:35219/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -69,7 +69,7 @@
     {
       "kind": "selector",
       "target": "completed tool cards",
-      "value": "none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt",
+      "value": "none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)), shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt",
       "ok": false,
       "required": true
     }
@@ -80,11 +80,16 @@
     "settled": false,
     "runningSeen": true,
     "notice": "turn did not settle within 90s (stopped by the driver)",
-    "at": "2026-12-09T22:10:59.021Z"
+    "at": "2026-12-10T01:38:02.654Z"
   },
   "approvals": 0,
   "plan": "not offered by codex",
   "tools": [
+    {
+      "tool": "shell",
+      "status": "failed",
+      "title": "运行命令Error: uname -s (failed)"
+    },
     {
       "tool": "shell",
       "status": "failed",
@@ -107,8 +112,8 @@
     "turnProcess": [
       {
         "turn": "1",
-        "toolCalls": 1,
-        "messages": 0,
+        "toolCalls": 2,
+        "messages": 1,
         "subagents": 0,
         "ariaBefore": "true",
         "ariaAfter": null,
@@ -126,7 +131,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-message32dee7ce-e2ad-452f-b9ff-7e6ef866cc57\",null]",
+          "groupKey": "[\"process\",\"9:tool-callcall_60ea42ec30e04ad0bddf4b04\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,
@@ -154,5 +159,5 @@
   },
   "ok": false,
   "skipped": null,
-  "error": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)"
+  "error": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)), shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)"
 }

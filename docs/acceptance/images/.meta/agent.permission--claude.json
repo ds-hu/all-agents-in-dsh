@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.permission--claude.png",
-  "runId": "48416052531",
+  "runId": "48449026658",
   "runAttempt": "1",
-  "headSha": "114ed002e11f34f23723f5f0d535620d9156b168",
+  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T22:20:19.833Z",
-  "durationMs": 240694,
+  "capturedAt": "2026-12-10T01:42:03.578Z",
+  "durationMs": 18557,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:44867/?token=***",
+  "url": "http://127.0.0.1:35219/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -41,27 +41,27 @@
     {
       "kind": "assert.approval-card.body",
       "target": "[data-approval-key]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-card.detail",
-      "target": "[data-slot=\"conversation.approval.detail\"]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.question-card",
-      "target": "[data-question-key]",
       "value": "true",
       "ok": true,
       "required": false
     },
     {
+      "kind": "assert.approval-card.detail",
+      "target": "[data-slot=\"conversation.approval.detail\"]",
+      "value": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.question-card",
+      "target": "[data-question-key]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
       "kind": "assert.pending-decision-surface",
-      "target": "question ([data-question-key])",
+      "target": "approval ([data-aaid-approval])",
       "value": true,
       "ok": true,
       "required": true
@@ -69,36 +69,36 @@
     {
       "kind": "action.deny",
       "target": "deny every pending card (1 card(s))",
-      "value": "1:option \"Deny\"",
+      "value": "1:reject \"reject\"",
       "ok": true,
       "required": true
     },
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card=question card (options: Allow / Deny) visible 588ms, answered=true; badge=running; elapsed=60222ms",
-      "ok": false,
+      "value": "1 denial(s); last card left; turn idle after 7002ms",
+      "ok": true,
       "required": true
     },
     {
       "kind": "status",
       "target": "badge left running after the last denial",
-      "value": "running",
-      "ok": false,
+      "value": "idle",
+      "ok": true,
       "required": false
     },
     {
       "kind": "status",
       "target": "badge idle after denial",
-      "value": "running",
-      "ok": false,
+      "value": "idle",
+      "ok": true,
       "required": true
     },
     {
       "kind": "assert.collapse",
       "target": "collapsed turn groups expanded",
-      "value": "collapsed turn group could not be expanded: row failed tool ([data-aad-tool][data-aad-tool-status=\"failed\"]) is still invisible after unfold attempts [scroll: not visible, header: not visible, scroll-after-header: not visible, header-second: not visible, chevron: not visible, keyboard: not visible]; row any tool ([data-aad-tool]) is still invisible after unfold attempts [scroll: not visible, header: not visible, scroll-after-header: not visible, header-second: not visible, chevron: not visible, keyboard: not visible]; rows visible=[{\"name\":\"failed tool\",\"selector\":\"[data-aad-tool][data-aad-tool-status=\\\"failed\\\"]\",\"visible\":false},{\"name\":\"any tool\",\"selector\":\"[data-aad-tool]\",\"visible\":false}]",
-      "ok": false,
+      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
+      "ok": true,
       "required": false
     },
     {
@@ -111,129 +111,116 @@
     {
       "kind": "assert.approval-resolved.tool",
       "target": "failed tool card after denial",
-      "value": "present in the DOM but not visible after expanding the finished turn (write:failed (写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed))); rendered tool rows: write:failed (写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)), shell:running (运行命令运行中…); data-aad-tool-status values present: failed, running; any [data-aad-tool] row: yes; turn-process tool-calls: no closed turn header; collapse.failed: row failed tool ([data-aad-tool][data-aad-tool-status=\"failed\"]) is still invisible after unfold attempts [scroll: not visible, header: not visible, scroll-after-header: not visible, header-second: not visible, chevron: not visible, keyboard: not visible]; row any tool ([data-aad-tool]) is still invisible after unfold attempts [scroll: not visible, header: not visible, scroll-after-header: not visible, header-second: not visible, chevron: not visible, keyboard: not visible]",
-      "ok": false,
+      "value": "present (write:failed (写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)))",
+      "ok": true,
       "required": false
     }
   ],
   "dismissed": [],
   "turn": {
-    "status": "running",
-    "settled": false,
-    "runningSeen": true,
-    "notice": "turn did not settle within 90s (stopped by the driver)",
-    "at": "2026-12-09T22:19:55.312Z"
+    "status": "idle",
+    "settled": true,
+    "runningSeen": false,
+    "notice": "",
+    "at": "2026-12-10T01:41:56.756Z"
   },
   "denial": {
     "clicked": true,
-    "cardGone": false,
-    "settleMs": null,
+    "cardGone": true,
+    "settleMs": 7002,
     "count": 1,
     "exhausted": false,
-    "status": "running",
-    "lastCard": {
-      "surface": "question",
-      "options": [
-        "Allow",
-        "Deny"
-      ],
-      "cardVisibleMs": 588,
-      "answered": true
-    },
+    "status": "idle",
+    "lastCard": null,
     "toolRows": [
       {
         "tool": "write",
         "status": "failed",
         "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
-      },
-      {
-        "tool": "shell",
-        "status": "running",
-        "title": "运行命令运行中…"
       }
     ],
     "toolStatuses": [
-      "failed",
-      "running"
+      "failed"
     ],
-    "toolRowCount": 2,
+    "toolRowCount": 1,
     "failedToolRow": {
       "tool": "write",
       "status": "failed",
       "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
     },
-    "failedToolVisible": false,
-    "turnProcessToolCalls": "no closed turn header",
+    "failedToolVisible": true,
+    "turnProcessToolCalls": "1=1",
     "toolTimeline": [
       {
-        "atMs": 263,
-        "vsLastDenialMs": -305,
-        "callId": "call_460a008810e44f2bac115aa1",
-        "rowKey": "call_460a008810e44f2bac115aa1",
+        "atMs": 257,
+        "vsLastDenialMs": -363,
+        "callId": "call_88485863e7b646aca44ba675",
+        "rowKey": "call_88485863e7b646aca44ba675",
         "status": "running",
         "kind": "write",
         "title": "工具调用运行中…"
       },
       {
-        "atMs": 762,
-        "vsLastDenialMs": 194,
-        "callId": "call_460a008810e44f2bac115aa1",
-        "rowKey": "call_460a008810e44f2bac115aa1",
+        "atMs": 756,
+        "vsLastDenialMs": 136,
+        "callId": "call_88485863e7b646aca44ba675",
+        "rowKey": "call_88485863e7b646aca44ba675",
         "status": "failed",
         "kind": "write",
         "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
-      },
-      {
-        "atMs": 3767,
-        "vsLastDenialMs": 3199,
-        "callId": "call_2605e7edb76f48f1ab9fb0d5",
-        "rowKey": "call_2605e7edb76f48f1ab9fb0d5",
-        "status": "running",
-        "kind": "shell",
-        "title": "运行命令运行中…"
       }
     ],
-    "lastDenialAtMs": 568,
+    "lastDenialAtMs": 620,
     "toolTimelineTailMs": 10000
   },
   "denials": [
     {
-      "surface": "question",
+      "surface": "approval",
       "options": [
-        "Allow",
-        "Deny"
+        "拒绝",
+        "允许一次"
       ],
-      "option": "Deny",
-      "action": "option",
-      "atMs": 93,
-      "answeredInstant": 93,
-      "cardVisibleMs": 588,
+      "option": "reject",
+      "action": "reject",
+      "atMs": 131,
+      "answeredInstant": 131,
+      "cardVisibleMs": 656,
       "left": true,
       "error": null
     }
   ],
   "collapse": {
-    "collapsedHeadersFound": 0,
+    "collapsedHeadersFound": 1,
     "expanded": 0,
-    "rowsVisibleAfterExpand": false,
-    "stepGroupsExpanded": 0,
-    "failed": [
-      "row failed tool ([data-aad-tool][data-aad-tool-status=\"failed\"]) is still invisible after unfold attempts [scroll: not visible, header: not visible, scroll-after-header: not visible, header-second: not visible, chevron: not visible, keyboard: not visible]",
-      "row any tool ([data-aad-tool]) is still invisible after unfold attempts [scroll: not visible, header: not visible, scroll-after-header: not visible, header-second: not visible, chevron: not visible, keyboard: not visible]"
-    ],
+    "rowsVisibleAfterExpand": true,
+    "stepGroupsExpanded": 1,
+    "failed": [],
     "rowsVisible": [
       {
         "name": "failed tool",
         "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
-        "visible": false
+        "visible": true
       },
       {
         "name": "any tool",
         "selector": "[data-aad-tool]",
-        "visible": false
+        "visible": true
       }
     ],
-    "turnProcess": [],
+    "turnProcess": [
+      {
+        "turn": "1",
+        "toolCalls": 1,
+        "messages": 0,
+        "subagents": 0,
+        "ariaBefore": "false",
+        "ariaAfter": "true",
+        "disabled": false,
+        "clicked": true,
+        "rowsVisible": false,
+        "error": null
+      }
+    ],
     "stepGroups": [
       {
         "row": "failed tool",
@@ -242,7 +229,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagee18f4433-b824-4ecf-8103-ab01eecf7b0d\",null]",
+          "groupKey": "[\"process\",\"13:input-messagec812f3ed-34b7-4ff0-a0ed-403435e32b3a\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,
@@ -256,100 +243,19 @@
           },
           {
             "name": "header",
-            "clicked": false,
-            "ariaBefore": "false",
-            "ariaAfter": "false",
-            "visible": false,
-            "error": "header: locator.click: Timeout 2000ms exceeded. Call log: - waiting for locator('[data-slot=\"conversation.chat.flow\"]:visible [data-aad-tool][data-aad-tool-status=\"fail"
-          },
-          {
-            "name": "scroll-after-header",
-            "outcome": true,
-            "visible": false
-          },
-          {
-            "name": "header-second",
-            "clicked": false,
-            "ariaBefore": "false",
-            "ariaAfter": "false",
-            "visible": false,
-            "error": "header-second: locator.click: Timeout 2000ms exceeded. Call log: - waiting for locator('[data-slot=\"conversation.chat.flow\"]:visible [data-aad-tool][data-aad-tool-status=\"fail"
-          },
-          {
-            "name": "chevron",
-            "clicked": false,
-            "visible": false,
-            "error": "chevron: locator.click: Timeout 2000ms exceeded. Call log: - waiting for locator('[data-slot=\"conversation.chat.flow\"]:visible [data-aad-tool][data-aad-tool-status=\"fail"
-          },
-          {
-            "name": "keyboard",
             "clicked": true,
-            "visible": false,
+            "ariaBefore": "false",
+            "ariaAfter": "true",
+            "visible": true,
             "error": null
           }
         ],
-        "worked": null,
-        "visibleAfter": false
-      },
-      {
-        "row": "any tool",
-        "selector": "[data-aad-tool]",
-        "visibleInitially": false,
-        "group": {
-          "exists": true,
-          "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagee18f4433-b824-4ecf-8103-ab01eecf7b0d\",null]",
-          "activity": "tools",
-          "ariaExpanded": "false",
-          "hasHeader": true,
-          "hasChevron": true
-        },
-        "attempts": [
-          {
-            "name": "scroll",
-            "outcome": true,
-            "visible": false
-          },
-          {
-            "name": "header",
-            "clicked": false,
-            "ariaBefore": "false",
-            "ariaAfter": "false",
-            "visible": false,
-            "error": "header: locator.click: Timeout 2000ms exceeded. Call log: - waiting for locator('[data-slot=\"conversation.chat.flow\"]:visible [data-aad-tool]').first().locator('xpath=a"
-          },
-          {
-            "name": "scroll-after-header",
-            "outcome": true,
-            "visible": false
-          },
-          {
-            "name": "header-second",
-            "clicked": false,
-            "ariaBefore": "false",
-            "ariaAfter": "false",
-            "visible": false,
-            "error": "header-second: locator.click: Timeout 2000ms exceeded. Call log: - waiting for locator('[data-slot=\"conversation.chat.flow\"]:visible [data-aad-tool]').first().locator('xpath=a"
-          },
-          {
-            "name": "chevron",
-            "clicked": false,
-            "visible": false,
-            "error": "chevron: locator.click: Timeout 2000ms exceeded. Call log: - waiting for locator('[data-slot=\"conversation.chat.flow\"]:visible [data-aad-tool]').first().locator('xpath=a"
-          },
-          {
-            "name": "keyboard",
-            "clicked": true,
-            "visible": false,
-            "error": null
-          }
-        ],
-        "worked": null,
-        "visibleAfter": false
+        "worked": "header",
+        "visibleAfter": true
       }
     ]
   },
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "assert.approval-resolved no card open and turn idle after the last denial (expected 1 denial(s); last card=question card (options: Allow / Deny) visible 588ms, answered=true; badge=running; elapsed=60222ms); also failed: status badge idle after denial (expected running); turn failed: turn did not settle within 90s (stopped by the driver)"
+  "error": null
 }
