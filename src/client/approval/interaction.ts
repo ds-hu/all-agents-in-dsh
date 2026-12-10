@@ -29,7 +29,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { AaidPendingAnswer, AaidPendingView } from '../../shared/control.js'
 import type { AaidClientStore } from '../store.js'
-import { denyOptionOf } from './options.js'
 
 /**
  * Cross-domain precedence of an agent's own request.
@@ -330,7 +329,10 @@ export class AaidPendingDomain {
     const interaction = new AaidPendingInteraction(sessionId, view)
     let dispose: () => void
     try {
-      dispose = publish(interaction, () => this.abandon(interaction))
+      dispose = publish(interaction, () => {
+        this.abandon(interaction)
+        return Promise.resolve()
+      })
     } catch (error) {
       // A duplicate key means another surface already shows this request; the
       // composer falls back to the shipped seats instead of the plugin dying.
@@ -351,26 +353,22 @@ export class AaidPendingDomain {
   }
 
   /**
-   * Refuse a request nobody can answer any more.
+   * Let a request nobody can answer any more go back to the Host.
    *
    * Runs only when the `uiSession` domain itself is torn down underneath us (the
-   * Session plugin unloading), never when this bundle removes one of its own
-   * cards: leaving an external agent blocked on a UI that no longer exists is
-   * worse than refusing it, which is the same policy the Host bridge applies to
-   * an unanswerable question.
+   * Session plugin unloading), never when this bundle removes one of its own cards.
+   *
+   * It deliberately does **not** refuse: a refusal is a decision the external agent acts
+   * on, and a UI that is being torn down has no person behind it to make one. The Host
+   * bridge still has its own path — it either publishes the request to whoever attaches
+   * next or asks DSH's own card — so silence here is recoverable, while a fabricated
+   * denial fails the agent's command and is not. A lane run showed exactly that: a
+   * request answered as denied 0.7 s after it arrived for no reason anyone chose.
+   *
+   * @param interaction - the request this bundle was showing.
    */
-  private async abandon(interaction: AaidPendingInteraction): Promise<void> {
-    try {
-      const result = await this.store.act('answerPending', {
-        sessionId: interaction.sessionId,
-        optionId: denyOptionOf(interaction.view)?.id ?? '',
-      })
-      if (!result.ok) {
-        this.warn(`could not release the pending interaction of ${interaction.sessionId}: ${result.error ?? result.code ?? 'refused'}`)
-      }
-    } catch (error) {
-      this.warn(`could not release the pending interaction of ${interaction.sessionId}: ${messageOf(error)}`)
-    }
+  private abandon(interaction: AaidPendingInteraction): void {
+    this.warn(`the pending interaction of ${interaction.sessionId} was released unanswered`)
   }
 }
 
