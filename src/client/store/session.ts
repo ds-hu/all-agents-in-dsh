@@ -626,18 +626,10 @@ export class AaidSessionStore {
 
   /** Refetch the live slices the view does not push as frames (queue, background, subagents). */
   private refreshSlices(generation: number): void {
-    const sessionId = this.sessionId
-    if (sessionId === undefined || generation !== this.generation) return
-    const alive = (): boolean => sessionId === this.sessionId && generation === this.generation
-    void this.refreshQueue().catch(() => undefined).then((response) => {
-      if (alive() && !response.ok) this.logger?.warn?.('aaid session store: queue refresh failed', response.error)
-    })
-    void this.refreshBackground().catch(() => undefined).then((response) => {
-      if (alive() && !response.ok) this.logger?.warn?.('aaid session store: background refresh failed', response.error)
-    })
-    void this.refreshSubagents().catch(() => undefined).then((response) => {
-      if (alive() && !response.ok) this.logger?.warn?.('aaid session store: subagents refresh failed', response.error)
-    })
+    if (this.sessionId === undefined || generation !== this.generation) return
+    void this.refreshQueue().catch(() => undefined)
+    void this.refreshBackground().catch(() => undefined)
+    void this.refreshSubagents().catch(() => undefined)
   }
 
   /** Replace the queue slice and its copy on the view, when present. */
