@@ -55,6 +55,7 @@ interface AaidPresetPort {
   drivePreStep(input: TurnDriveInput): Promise<'driven' | 'delegated'>
   interrupt(sessionId: string): Promise<void>
   closeSession?(sessionId: string): Promise<void>
+  syncSubagents?(sessionId: string): Promise<void>
 }
 
 /** Structural face of the optional `agentPresets` registry (verdict probe). */
@@ -215,5 +216,6 @@ function wakeIfStranded(ctx: Context, agent: Agent, lastWakeAt: Map<string, numb
   const last = lastWakeAt.get(agent.session.id)
   if (last !== undefined && now - last < WAKE_DEBOUNCE_MS) return
   lastWakeAt.set(agent.session.id, now)
+  try { void aaidService(ctx)?.syncSubagents?.(agent.session.id) } catch { /* fire-and-forget */ }
   agent.send(createUserMessage({ content: [], source: { kind: 'user' } }), 'next-turn', true)
 }

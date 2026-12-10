@@ -30,6 +30,7 @@ import {
 } from './transport.js'
 import { InteractionBridge } from './runtime/interaction-bridge.js'
 import { TurnDriver } from './runtime/turn-driver.js'
+import { SubagentMirror, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
 
 /** Input of one preset-scope `agent/pre-step` drive (CONTRACTS §2). */
@@ -118,6 +119,7 @@ export class AaidHostService extends Service {
   private turnDriver: TurnDriver | undefined
   private interactionBridge: InteractionBridge | undefined
   private interaction: InteractionPort | undefined
+  private mirror: SubagentMirror | undefined
   private subagentMirror: SubagentPort | undefined
   private transport: AaidTransport | undefined
   private transportDispose: AaidTransportDisposer | undefined
@@ -180,6 +182,17 @@ export class AaidHostService extends Service {
     const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: this.config, idleTimeoutMs: this.settingsState.turnIdleTimeoutMs })
     this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id) })
     this.interactionBridge = interaction; this.turnDriver = driver
+    const mirror = new SubagentMirror({ ctx: this.ctx as unknown as SubagentMirrorContext, adapter: this.paseo, bindings: this.bindings, logger: this.log })
+    this.mirror = mirror
+    this.attachSubagentMirror({
+      openSubagent: async (sessionId, descriptor) => {
+        const agent = this.ctx.agents.get(sessionId as never) as Agent | undefined
+        if (agent === undefined) return undefined
+        const child = mirror.openChild(agent, descriptor.paseoSubagentId)
+        return child === undefined ? undefined : { childSessionId: child.id }
+      },
+      closeSubagent: async (sessionId) => { await mirror.close(sessionId) },
+    })
   }
 
   /** Release transport, guards, catalog, pool and store. Idempotent. */
@@ -193,6 +206,8 @@ export class AaidHostService extends Service {
     this.turnDriver?.dispose()
     this.interactionBridge = undefined
     this.turnDriver = undefined
+    await this.mirror?.dispose().catch((error: unknown) => this.log.add('warn', `aaid: subagent mirror dispose failed: ${errorMessage(error)}`))
+    this.mirror = undefined
     await this.transportDispose?.().catch(() => undefined)
     this.paseoCatalog.close()
     await this.pool.close().catch(() => undefined)
@@ -303,6 +318,16 @@ export class AaidHostService extends Service {
   /** Close a mirrored child via the subagent port; a no-op until attached. */
   async closeSubagent(sessionId: string, childSessionId: string): Promise<void> {
     if (this.subagentMirror !== undefined) await this.subagentMirror.closeSubagent(sessionId, childSessionId)
+  }
+  /** Reconcile one Session's provider subagents through the mirror; never throws. */
+  async syncSubagents(sessionId: string): Promise<void> {
+    if (this.mirror === undefined) return
+    const agent = this.ctx.agents.get(sessionId as never) as Agent | undefined
+    if (agent === undefined) return
+    const binding = this.bindings.get(sessionId)
+    if (binding === undefined || binding.paseoAgentId === null) return
+    try { await this.mirror.sync(agent, binding) }
+    catch (error: unknown) { this.log.add('warn', `aaid: subagent sync for ${sessionId} failed: ${errorMessage(error)}`) }
   }
   /** Diagnostics ring tail (pull model; never broadcast). */
   diagnostics(): readonly AaidDiagnostic[] {
