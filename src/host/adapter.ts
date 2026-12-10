@@ -30,6 +30,7 @@ import { ReasoningEffortId } from '@deepseek-ai/dsh-llm/brand'
 import type {
   GenerateOptions,
   LlmModelInfo,
+  ModelModality,
   LlmProviderInfo,
   LlmResolvedModelInfo,
   RequestMessage,
@@ -51,6 +52,16 @@ const NO_RETRY: ResolvedRetryPolicy = {
   retryableCodes: [],
   backoff: { initialDelayMs: 1_000, maxDelayMs: 1_000, jitterRatio: 0 },
 } as unknown as ResolvedRetryPolicy
+
+/**
+ * Modalities this route accepts.
+ *
+ * `LlmModelInfo.inputModalities` is a *negative* capability when omitted: DSH then
+ * rewrites a composer image into a text reminder instead of an image block, so the
+ * external agent never receives the picture at all. Every agent this plugin drives can
+ * take one (the ACP prompt carries images and files), so the route says so.
+ */
+const INPUT_MODALITIES: readonly ModelModality[] = ['text', 'image']
 
 /** How long a model listing waits for the daemon's provider discovery. */
 const MODEL_LIST_DISCOVERY_MS = 20_000
@@ -122,6 +133,7 @@ export class AaidLlmAdapter extends LlmAdapter {
       provider,
       id: model.id,
       name: model.label,
+      inputModalities: INPUT_MODALITIES,
       ...(model.description === undefined ? {} : { description: model.description }),
       ...(model.thinkingOptions === undefined || model.thinkingOptions.length === 0
         ? {}
@@ -161,6 +173,7 @@ export class AaidLlmAdapter extends LlmAdapter {
       provider,
       id: model,
       name: known?.label ?? model,
+      inputModalities: INPUT_MODALITIES,
       context: { contextWindow },
       ...(known?.thinkingOptions === undefined || known.thinkingOptions.length === 0
         ? {}
