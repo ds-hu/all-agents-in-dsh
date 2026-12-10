@@ -331,7 +331,12 @@ export class AgentControlPlane {
     const cached = this.queues.get(sessionId)
     if (!force && cached !== undefined && Date.now() - cached.at < LIST_TTL_MS) return
     try {
-      this.queues.set(sessionId, { at: Date.now(), value: await this.env.link.queue(agentId) })
+      const value = await this.env.link.queue(agentId)
+      this.queues.set(sessionId, { at: Date.now(), value })
+      // The queue track is drawn from this list, so "no track" has two very different
+      // causes: the daemon never queued the prompt, or this read lost it. One debug line
+      // per read separates them without touching the projection.
+      this.env.log.add('debug', `aaid: queue for ${agentId}: ${String(value.length)} item(s)`)
     } catch (error) {
       this.env.log.add('debug', `aaid: queue read failed for ${agentId}: ${errorMessage(error)}`)
     }
