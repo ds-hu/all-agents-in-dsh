@@ -235,7 +235,7 @@ export interface AaidSubscribeOptions {
   /** Caller abort signal; ends the loop without retries. */
   readonly signal?: AbortSignal
   /** Called once per valid frame (malformed frames are dropped). */
-  readonly onFrame: (frame: AaidStreamFrame): void
+  readonly onFrame: (frame: AaidStreamFrame) => void
   /** Called on every lifecycle transition. */
   readonly onState?: (state: AaidSubscriptionState) => void
 }
