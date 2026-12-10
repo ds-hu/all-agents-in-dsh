@@ -11,7 +11,8 @@
  */
 import { DaemonRpcError } from '@getpaseo/client'
 import type { PaseoAgentHandle, PaseoProviderControlsResult } from '@getpaseo/client'
-import type { AgentConfigApply, AgentProviderNotice } from '@getpaseo/protocol/messages'
+import type { AgentProviderNotice } from '@getpaseo/protocol/agent-types'
+import type { AgentConfigApply } from '@getpaseo/protocol/messages'
 import { DEFAULT_HOST_ID, PaseoUnavailableError } from './host-pool.js'
 import type { PaseoDaemonClient, PaseoHostConnection, PaseoHostPool, PaseoHostPoolLogger } from './host-pool.js'
 import {
@@ -38,7 +39,7 @@ export interface PaseoClientAdapterOptions {
 export type PaseoRpcErrorCode = 'NOT_CONNECTED' | 'UNKNOWN_AGENT' | 'STALE_AGENT_HANDLE' | 'PROVIDER_SWITCH_FAILED' | 'RPC_FAILED'
 /** The one error type adapter callers see; `operation` names the failed RPC. */
 export class PaseoRpcError extends Error {
-  constructor(message: string, readonly code: string, readonly operation: string, readonly agentId?: string, readonly cause?: unknown) {
+  constructor(message: string, readonly code: string, readonly operation: string, readonly agentId?: string, override readonly cause?: unknown) {
     super(message)
     this.name = 'PaseoRpcError'
   }
