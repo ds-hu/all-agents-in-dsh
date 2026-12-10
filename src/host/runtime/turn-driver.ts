@@ -56,6 +56,8 @@ export interface TurnAttachmentReader { readImage(ref: ImageRef, signal?: AbortS
 export interface TurnDriverDeps {
   readonly ctx: Context; readonly adapter: PaseoClientAdapter; readonly bindings: BindingStore; readonly interaction: InteractionBridge
   readonly logger: TurnDriverLogger; readonly config: TurnDriverConfig; readonly idleTimeoutMs?: number; readonly attachments?: TurnAttachmentReader
+  /** Publish the last provider usage snapshot so the client meter can update. */
+  readonly onUsage?: (sessionId: string, usage: { readonly inputTokens?: number; readonly cachedInputTokens?: number; readonly outputTokens?: number; readonly totalCostUsd?: number; readonly contextWindowMaxTokens?: number; readonly contextWindowUsedTokens?: number }) => void
 }
 /** Input of one preset-scope direct drive. */
 export interface TurnDriveInput {
@@ -259,6 +261,21 @@ export class TurnDriver {
     ctx.sentMessageId = outcome.receipt.messageId
     this.deps.logger.add('info', `aaid: sent ${extracted.claimed} claimed message(s) to ${ctx.agentId} for ${ctx.sessionId}`)
   }
+  /** Push the latest provider usage to the browser projection (no-op before the first frame). */
+  private publishUsage(ctx: DriveContext): void {
+    const raw = ctx.latestUsage
+    if (raw === undefined) return
+    const usage = {
+      ...(raw.inputTokens === undefined ? {} : { inputTokens: raw.inputTokens }),
+      ...(raw.cachedInputTokens === undefined ? {} : { cachedInputTokens: raw.cachedInputTokens }),
+      ...(raw.outputTokens === undefined ? {} : { outputTokens: raw.outputTokens }),
+      ...(raw.totalCostUsd === undefined ? {} : { totalCostUsd: raw.totalCostUsd }),
+      ...(raw.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: raw.contextWindowMaxTokens }),
+      ...(raw.contextWindowUsedTokens === undefined ? {} : { contextWindowUsedTokens: raw.contextWindowUsedTokens }),
+    }
+    this.deps.onUsage?.(ctx.sessionId, usage)
+  }
+
   /** Consume live events until terminal, timeout or abort. */
   private async runTurn(ctx: DriveContext): Promise<TurnDriveOutcome> {
     for (;;) {
@@ -281,7 +298,7 @@ export class TurnDriver {
   /** Handle one event; returns true when the turn completed normally. */
   private async handleEvent(ctx: DriveContext, event: PaseoStreamEvent): Promise<boolean> {
     switch (event.type) {
-      case 'usage_updated': ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage; return false
+      case 'usage_updated': ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage; this.publishUsage(ctx); return false
       case 'timeline': {
         const item = timelineItemOf(event.item)
         if (item === undefined) { this.deps.logger.add('debug', `aaid: dropped malformed timeline item for ${ctx.sessionId}`); return false }
@@ -296,6 +313,7 @@ export class TurnDriver {
       }
       case 'turn_completed': {
         ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage
+        this.publishUsage(ctx)
         const usage = toDshTokenUsage(ctx.latestUsage, ctx.binding.agentKind)
         const settlement = this.commitSegment(ctx, usage, { kind: 'stop' })
         if (settlement !== 'committed') {

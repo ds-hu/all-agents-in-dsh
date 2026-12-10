@@ -103,7 +103,7 @@ disposes the driver and mirror, tears down transport, catalog, pool and store.
 
 | Module | Responsibility |
 | --- | --- |
-| `src/host/runtime/turn-driver.ts` | `TurnDriver`: turns one `agent/pre-step` invocation into one complete Paseo turn (see *Turn data flow*). Reads only the claimed messages, forwards them once, subscribes to the agent timeline, and settles the turn. Handles `forwardSteer`/`forwardQueue` (config `activeTurnBehavior`) and cancel/close. |
+| `src/host/runtime/turn-driver.ts` | `TurnDriver`: turns one `agent/pre-step` invocation into one complete Paseo turn (see *Turn data flow*). Reads only the claimed messages, forwards them once, subscribes to the agent timeline, and settles the turn. Handles explicit `forwardSteer`/`forwardQueue` sends and cancel/close; the config `activeTurnBehavior` value is accepted but not yet consulted. |
 | `src/host/runtime/stream-emitter.ts` | `TurnStreamEmitter`: the live `agent/assistant-stream` frame protocol (start/chunk/end, dense chunk indexes, monotone per-lifecycle revision) and durable settlement — exactly one surface `assistant/message` (or invisible `assistant/attempt`) per step, with the committed `end` emitted only after the append returns its `seq`. Durable messages are stamped with the silent route (`aaid`/`default`), never the Paseo provider. |
 | `src/host/runtime/tool-mapper.ts` | Pure mapping of one Paseo `tool_call` entry to the DSH tool plane: native names (`bash`, `read`, `edit`, `write`, `grep`, `glob`, `web_search`, `web_fetch`) with arguments/meta satisfying DSH's own card models, or the five `paseo_*` names (`paseo_mcp`, `paseo_plan`, `paseo_subagent`, `paseo_tool`, `paseo_worktree_setup`) rendered by AAID's own cards. MCP identity is read from the tool-call item first (Paseo 0.20.2). A call that cannot satisfy a native card degrades at call time to `paseo_tool`; the wire name never changes on settlement. No `aaid_*` name is ever emitted. |
 | `src/host/runtime/interaction-bridge.ts` | `InteractionBridge`: one Paseo permission/question/plan/mode-switch request becomes one `ctx.userQuestions.ask` (live `Agent` mandatory). Four-way routing (question form, two-action plan → `plan-review`, reducible tool permission → `approval` intent without `callId`, else a generic choice question). Requests queue serially per session. **No timer lives here**: there is no card-switch timeout and no fallback card; a request settles only by answer, turn abort, cancel or close. Fail-closed: without a live agent the request is denied. |
@@ -211,7 +211,7 @@ loop appends turn/start {T}
             or create one with binding model/mode/thinking/options; the
             binding is persisted only after a successful open
           · one sendAgentMessage(messageId = first claimed id,
-            activeTurnBehavior from config; multi-message claims folded
+            explicit queue behavior; multi-message claims folded
             into one Paseo message)
           · subscribe to the agent timeline (adapter handle)
   → driver consumes timeline items in delivery order (no batching timer):
