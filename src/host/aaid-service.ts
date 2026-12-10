@@ -282,7 +282,43 @@ export class AaidHostService extends Service {
   /** Drive one `agent/pre-step` through the attached runtime. @returns `'delegated'` (caller runs `next()`) until attached. */
   async drivePreStep(input: TurnDriveInput): Promise<'driven' | 'delegated'> {
     if (this.turnRuntime === undefined) return 'delegated'
+    const sessionId = String(input.session.id)
+    if (!(await this.ensureBinding(sessionId))) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'no external agent is available; connect a Paseo daemon and enable a provider')
+    }
     return this.turnRuntime.drivePreStep(input)
+  }
+
+  /**
+   * Bind a first-turn Session to a usable provider before the driver opens it.
+   *
+   * The browser normally writes draft picks, but a headless/API first message
+   * has none. Pick the configured default agent (when offered) or the first
+   * offered provider, and its first model/default mode, so the turn runs
+   * instead of falling through to the silent adapter.
+   *
+   * @param sessionId - DSH Session identity.
+   * @returns true when a usable binding exists after the call.
+   */
+  async ensureBinding(sessionId: string): Promise<boolean> {
+    const existing = this.bindings.get(sessionId)
+    if (existing !== undefined && existing.agentKind.trim() !== '') return true
+    const snapshot = this.paseoCatalog.snapshot()
+    const preferred = this.settingsState.defaultAgent
+    const kind = preferred !== undefined && snapshot.offeredKinds.includes(preferred)
+      ? preferred
+      : snapshot.offeredKinds[0]
+    if (kind === undefined) return false
+    const provider = snapshot.providers.find((entry) => entry.kind === kind && entry.ready && entry.enabled)
+    if (provider === undefined) return false
+    const model = provider.models[0]
+    const modeId = provider.defaultModeId ?? provider.modes[0]?.id
+    await this.applyDraftPicks(sessionId, {
+      providerId: kind,
+      ...(model === undefined ? {} : { modelId: model.id }),
+      ...(modeId === undefined || modeId === null ? {} : { modeId }),
+    })
+    return true
   }
   /** Forward a mid-turn steer; dropped with a warning until a runtime is attached. */
   async forwardSteer(sessionId: string, message: UserMessage): Promise<void> {
@@ -374,15 +410,11 @@ export class AaidHostService extends Service {
     const url = volatileString(this.config.daemonUrl)
     if (url.length > 0) this.settingsState.daemonUrl = url
     this.settingsState.enabledAgents = volatileList(this.config.enabledAgents)
-    this.settingsState.enabledAgentsMode = this.config.enabledAgentsMode === 'selected' ? 'selected' : 'all-ready'
-    this.settingsState.activeTurnBehavior = this.config.activeTurnBehavior
-    this.settingsState.defaultModes = { ...this.config.defaultModes }
   }
   private watchVolatile(): void {
     const source = this.ctx as unknown as { on(name: string, listener: (paths: readonly (readonly string[])[]) => void): () => void }
     const off = source.on('loader/volatile-update', (paths) => {
-      const keys = new Set(['daemonUrl', 'enabledAgents', 'enabledAgentsMode', 'activeTurnBehavior', 'defaultModes'])
-      if (!paths.some((p) => typeof p[0] === 'string' && keys.has(p[0]))) return
+      if (!paths.some((p) => p[0] === 'daemonUrl' || p[0] === 'enabledAgents')) return
       this.log.add('info', 'aaid: volatile configuration changed; reconciling')
       this.reconcile()
     })
