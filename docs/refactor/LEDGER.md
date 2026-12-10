@@ -62,6 +62,45 @@
 - Paseo `@getpaseo/client@0.20.2` already ships `listProviderSubagents`, `fetchProviderSubagentTimeline`, `sendAgentMessage` with `activeTurnBehavior`, and `backgroundWork` handles.
 - The old `src/host/paseo/link.ts` already wraps nearly every Paseo RPC (send/cancel/model/mode/options/queue/background/subagents/rewind/fork/upload); split it into host-pool + client-adapter rather than rewriting it from scratch.
 
+## Phase 6 docs reset (2026-12-10)
+
+User-facing documentation rewritten to describe the new architecture truthfully
+(branch `refactor/aaid`, docs-only pass; no source, tests or acceptance edits,
+no acceptance results invented or re-verified here):
+
+- `README.md`, `README.zh-CN.md` — concise install/use guides: one bundle row,
+  the AAID preset, the silent never-selectable `aaid` route, real agents via
+  Paseo, native-slot browser surfaces with no global seat hijack, the settings
+  page, requirements (DSH 0.2.2-rc.5, Paseo 0.20.2, Node 22), `npm run build` /
+  `npm test`, configuration (`daemonUrl`, `enabledAgentsMode` all-ready vs
+  selected, `activeTurnBehavior`, `connectOnStart`, volatile fields), security
+  (authenticated `ctx.connection` channel, per-dial credentials, no prompt
+  content in logs) and known limits (no DSH tools to external agents, no
+  `aaid-<provider>` routes, subagent navigation via the `aaid:open-session`
+  event, no changes tab).
+- `docs/ARCHITECTURE.md` — rewritten to the new module map (Host
+  coordinator/service, authenticated transport `/aaid` RPC + `/api/aaid/stream`
+  SSE, Paseo pool/adapter/catalog/normalizer, turn driver + stream emitter +
+  tool mapper + interaction bridge + subagent mirror, preset-scoped
+  `agent/pre-step` listeners, silent adapter, client entry/verdict/seat
+  gate/slash isolation/stores/surfaces/tool cards), with a turn data-flow
+  section and the event-ownership rules (driver writes step/assistant/tool/
+  todo/compaction; loop owns turn start/end; nobody in AAID writes
+  `user/message` for the forwarded prompt).
+- `docs/DETAIL.md`, `docs/DETAIL.zh.md` — corrected two false claims (DSH's
+  model picker is no longer "the agent picker"; permission requests render on
+  the native question card, not a hijacked approval card) and pinned the
+  requirement versions.
+- Superseded claims removed or explicitly marked superseded everywhere above:
+  global `aaid-<provider>` routes, the old fake LLM adapter as the turn path,
+  the old preset tool executor, `appendPluginRecord`, `data-aad-*` hooks, five
+  fragmented locale namespaces, the `ApprovalBridge` 120 s card switch, and
+  `/aaid/api` as the primary API. Legacy constants in `src/shared/ids.ts` are
+  named as legacy-only.
+- Not touched: `docs/ACCEPTANCE.md` / `docs/ACCEPTANCE.zh.md` (owned by the
+  acceptance pass), `docs/research/*` and `docs/refactor/*` design records
+  (their "old design" passages are historical context for the rewrite).
+
 ## Open risks
 
 - `ctx.connection.register(owner, channel, handler)` is not in the public `HostConnectionHandle` type; use the structurally-typed reflection + `rpc.handle` fallback proven by `ref/dsh-ntr/AGENTS/host.md`.

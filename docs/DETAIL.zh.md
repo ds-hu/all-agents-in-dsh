@@ -4,8 +4,9 @@
 
 **在 DSH 自己的 Web 界面里，和 Codex、Claude Code、Antigravity、Cursor 等编码
 Agent 对话。** 不是浏览器里塞一个终端，也不是再开一个聊天应用：外部 Agent 的一个
-回合会被投影到 DSH 的原生组件上——正文、思考、工具卡、原生待办清单、审批卡——DSH 自己的
-模型选择器就是这个 Agent 的选择器。
+回合会被投影到 DSH 的原生组件上——正文、思考、工具卡、原生待办清单，以及权限请求
+对应的 DSH 提问卡；Agent 自己的模型/模式控制放在 composer 里（AAID 会话被选中时
+DSH 的模型与权限座位被清空，原生会话不受影响）。
 
 Host 端插件连一个 [Paseo](https://github.com/getpaseo/paseo) daemon，各家 CLI 的
 驱动它已经做好了；浏览器端只补 DSH 本来没有对应物的那几个面。
@@ -18,7 +19,7 @@ Host 端插件连一个 [Paseo](https://github.com/getpaseo/paseo) daemon，各�
    从开始到结束都用它挑的那个 Agent。
 
 然后打字就行。回复流式进入 DSH 的聊天，它的工具调用变成 DSH 的工具卡，它的计划变成
-原生待办清单，它的权限请求变成 DSH 自己的审批卡。外部 Agent 仍在它自己的工作区、用你原本
+原生待办清单，它的权限请求变成 DSH 自己的提问卡。外部 Agent 仍在它自己的工作区、用你原本
 的凭据干活；本插件不代理模型、不注入工具、不改它的提示词。
 
 ## 刻意不做的事
@@ -35,8 +36,8 @@ v0.1.0 是**纯对话**，这是设计边界而不是功能缺口：
 
 | 组件 | 作用 |
 | --- | --- |
-| DSH `0.2.2-rc.5`+（Web） | 提供原生聊天、预设与模型选择器 |
-| 一个 Paseo daemon | 驱动各家 CLI：`paseo daemon start` |
+| DSH `0.2.2-rc.5`（Web）/ Node 22 | 提供原生聊天与预设 |
+| Paseo `0.20.2` daemon | 驱动各家 CLI：`paseo daemon start` |
 | 你要用的那个 CLI（`codex`、`claude`…） | 照常安装、照常登录 |
 
 在插件设置里填 daemon 地址，或者用 `AAID_PASEO_URL=http://127.0.0.1:6767`。CI 和

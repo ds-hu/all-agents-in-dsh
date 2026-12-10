@@ -5,8 +5,10 @@
 **Talk to Codex, Claude Code, Antigravity, Cursor and other coding agents inside
 DSH's own Web UI.** Not a terminal in a browser tab, and not a second chat app:
 the external agent's turn is projected onto DSH's native components — assistant
-text, reasoning, tool cards, the native checklist, approval cards — and DSH's own model
-picker becomes the agent picker.
+text, reasoning, tool cards, the native checklist, and DSH's own question cards
+for permission requests — with the agent's own model/mode controls in the
+composer (DSH's model and permission seats are emptied while an AAID
+conversation is staged, and untouched on native sessions).
 
 The Host half talks to a [Paseo](https://github.com/getpaseo/paseo) daemon, which
 already knows how to drive every vendor CLI. The browser half adds the few
@@ -20,7 +22,7 @@ surfaces DSH has no native equivalent for.
    choice is remembered, and a Session keeps the agent it started with.
 
 Then type. The reply streams into DSH's chat, its tool calls appear as DSH tool
-cards, its plan as DSH's native checklist, and its permission questions as DSH's own approval
+cards, its plan as DSH's native checklist, and its permission questions as DSH's own question
 card. The external agent keeps working in its own workspace with its own
 credentials; this plugin never proxies the model, never injects tools, and never
 edits the agent's prompt.
@@ -40,8 +42,8 @@ you look at it.
 
 | Component | Why |
 | --- | --- |
-| DSH `0.2.2-rc.5`+ (Web) | provides the native chat, preset and model picker |
-| A Paseo daemon | drives the vendor CLIs; `paseo daemon start` |
+| DSH `0.2.2-rc.5` (Web) / Node 22 | provides the native chat and preset |
+| Paseo `0.20.2` daemon | drives the vendor CLIs; `paseo daemon start` |
 | The vendor CLI you want (`codex`, `claude`, …) | installed and authenticated as usual |
 
 Point the plugin at the daemon in its settings, or with

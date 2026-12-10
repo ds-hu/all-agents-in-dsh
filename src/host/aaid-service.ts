@@ -368,11 +368,15 @@ export class AaidHostService extends Service {
     const url = volatileString(this.config.daemonUrl)
     if (url.length > 0) this.settingsState.daemonUrl = url
     this.settingsState.enabledAgents = volatileList(this.config.enabledAgents)
+    this.settingsState.enabledAgentsMode = this.config.enabledAgentsMode === 'selected' ? 'selected' : 'all-ready'
+    this.settingsState.activeTurnBehavior = this.config.activeTurnBehavior
+    this.settingsState.defaultModes = { ...this.config.defaultModes }
   }
   private watchVolatile(): void {
     const source = this.ctx as unknown as { on(name: string, listener: (paths: readonly (readonly string[])[]) => void): () => void }
     const off = source.on('loader/volatile-update', (paths) => {
-      if (!paths.some((p) => p[0] === 'daemonUrl' || p[0] === 'enabledAgents')) return
+      const keys = new Set(['daemonUrl', 'enabledAgents', 'enabledAgentsMode', 'activeTurnBehavior', 'defaultModes'])
+      if (!paths.some((p) => typeof p[0] === 'string' && keys.has(p[0]))) return
       this.log.add('info', 'aaid: volatile configuration changed; reconciling')
       this.reconcile()
     })
