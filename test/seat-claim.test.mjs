@@ -19,8 +19,8 @@ import {
   PERMISSION_SEAT_KEY,
   createSeatClaim,
   installSeatGate,
-} from '../src/client/isolation/model-seat.tsx'
-import { installSlashIsolation } from '../src/client/isolation/slash.ts'
+} from '../.tmp/test-client/client/isolation/model-seat.js'
+import { installSlashIsolation } from '../.tmp/test-client/client/isolation/slash.js'
 
 /**
  * A fake slot registry: `inject` runs the callback immediately (the slot is

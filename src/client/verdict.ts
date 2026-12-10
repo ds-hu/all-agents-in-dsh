@@ -69,7 +69,8 @@ export interface StagedVerdict {
  * guess); `null` = loaded, no preset selected (definitely not AAID).
  */
 export function rowAgentPreset(row: SessionRow | undefined): string | null | undefined {
-  return row?.projectionValues?.agentPreset ?? row?.agentPreset ?? undefined
+  const projected = row?.projectionValues?.agentPreset
+  return projected !== undefined ? projected : row?.agentPreset
 }
 
 /**

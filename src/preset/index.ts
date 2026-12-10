@@ -1,12 +1,10 @@
 /**
- * The preset-side row: what makes an AAID session execute the *external* agent's
- * tool calls instead of running its own.
+ * The preset-side row: what makes an AAID session drive the *external* agent
+ * instead of running its own loop.
  *
  * The AAID preset deliberately mounts no first-party tools — the external agent
- * brings its own — so this row has nothing to register and one thing to select:
- * the executor. DSH dispatches a batch through the executor selected for the
- * calling scope, and this row's scope is the preset, so the selection applies to
- * AAID sessions only. An ordinary DSH session keeps the native executor.
+ * brings its own — so this row has nothing to register and one thing to mount:
+ * the preset-scoped listeners that hand each claimed turn to `ctx.aaid`.
  *
  * It is a separate plugin (and a separate package subpath) because a preset
  * declaration resolves component names against the *profile*, never against the
@@ -17,23 +15,23 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '../host/context.js'
+import { installAaidPreset } from './aaid-listeners.js'
 
 /** Cordis plugin name of this row. */
 export const name = 'all-agents-in-dsh/preset'
 
-/** The preset scope needs the Host service and the scoped tool registry. */
-export const inject = ['aaid', 'tools']
+/** The preset scope needs the Host service. */
+export const inject = ['aaid']
 
 /**
- * Select the AAID executor for this preset scope.
+ * Mount the AAID preset listeners for this preset scope.
  *
- * @param ctx - the preset scope's context; its lifetime owns the selection.
+ * @param ctx - the preset scope's context; its lifetime owns the listeners.
  */
 export function apply(ctx: Context): void {
   if (ctx.get('aaid') === undefined) {
-    ctx.logger?.warn?.('all-agents-in-dsh/preset: the Host half is not loaded; external tool calls will not settle')
+    ctx.logger?.warn?.('all-agents-in-dsh/preset: the Host half is not loaded; external turns will not be driven')
     return
   }
-  ctx.aaid.installToolExecutor(ctx)
+  installAaidPreset(ctx)
 }

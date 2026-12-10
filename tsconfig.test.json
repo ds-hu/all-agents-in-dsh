@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.client.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "outDir": ".tmp/test-client",
+    "rootDir": "src",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": [
+    "src/client/verdict.ts",
+    "src/client/isolation/model-seat.tsx",
+    "src/client/isolation/slash.ts",
+    "src/client/store/global.ts",
+    "src/client/store/session.ts",
+    "src/client/store/hooks.ts",
+    "src/client/store/transport.ts",
+    "src/shared/**/*.ts"
+  ]
+}

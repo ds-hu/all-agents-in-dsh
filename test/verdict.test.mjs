@@ -17,7 +17,7 @@ import {
   stagedIsAaid,
   stagedSessionOf,
   stagedVerdict,
-} from '../src/client/verdict.ts'
+} from '../.tmp/test-client/client/verdict.js'
 
 const row = (overrides = {}) => ({
   projectionValues: { agentPreset: 'standard' },

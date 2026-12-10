@@ -28,11 +28,16 @@ import {
   registerAaidTransport,
   type AaidDispatch, type AaidTransport, type AaidTransportDisposer, type AaidTransportHostContext,
 } from './transport.js'
+import { InteractionBridge } from './runtime/interaction-bridge.js'
+import { TurnDriver } from './runtime/turn-driver.js'
+import type { ModelSelection } from '@deepseek-ai/dsh-agent'
 
 /** Input of one preset-scope `agent/pre-step` drive (CONTRACTS §2). */
 export interface TurnDriveInput {
   readonly agent: Agent; readonly session: Session; readonly messages: readonly UserMessage[]
   readonly turn: number; readonly step: number; readonly signal: AbortSignal
+  /** Captured DSH selection; retained for the port shape, never used as a Paseo route. */
+  readonly modelSelection?: Readonly<ModelSelection>
 }
 export type { ConnectionState, SessionBindingState, TurnState } from '../shared/state-machines.js'
 /** Phase-2 turn engine port; attached late via `attachTurnRuntime`. */
@@ -41,6 +46,7 @@ export interface TurnRuntimePort {
   forwardSteer(sessionId: string, message: UserMessage): Promise<void>
   forwardQueue(sessionId: string, message: UserMessage): Promise<void>
   interrupt(sessionId: string): Promise<void>
+  closeSession(sessionId: string): void
 }
 /** One provider permission/question request handed to the interaction bridge. */
 export interface PermissionRequestInput {
@@ -109,6 +115,8 @@ export class AaidHostService extends Service {
   /** Extra-host URL list handed to the pool by reference (mutated in place). */
   private readonly extraHosts: string[]
   private turnRuntime: TurnRuntimePort | undefined
+  private turnDriver: TurnDriver | undefined
+  private interactionBridge: InteractionBridge | undefined
   private interaction: InteractionPort | undefined
   private subagentMirror: SubagentPort | undefined
   private transport: AaidTransport | undefined
@@ -168,6 +176,10 @@ export class AaidHostService extends Service {
     this.watchVolatile()
     this.ctx.effect(() => () => { void this.stop() }, 'aaid: lifetime')
     if (this.settingsState.connectOnStart) void this.ensureConnected().catch((error: unknown) => this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`))
+    const interaction = new InteractionBridge({ ctx: this.ctx, logger: this.log, agentFor: (id) => this.ctx.agents.get(id as never) as Agent | undefined })
+    const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: this.config, idleTimeoutMs: this.settingsState.turnIdleTimeoutMs })
+    this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id) })
+    this.interactionBridge = interaction; this.turnDriver = driver
   }
 
   /** Release transport, guards, catalog, pool and store. Idempotent. */
@@ -177,6 +189,10 @@ export class AaidHostService extends Service {
     for (const off of this.unsubscribers.splice(0)) { try { off() } catch { /* already released */ } }
     this.silentRegistration?.()
     this.silentRegistration = undefined
+    this.interactionBridge?.close()
+    this.turnDriver?.dispose()
+    this.interactionBridge = undefined
+    this.turnDriver = undefined
     await this.transportDispose?.().catch(() => undefined)
     this.paseoCatalog.close()
     await this.pool.close().catch(() => undefined)

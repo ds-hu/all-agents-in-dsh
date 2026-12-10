@@ -14,14 +14,14 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AaidGlobalStore } from '../lib/client/store/global.js'
-import { AaidSessionStore } from '../lib/client/store/session.js'
+import { AaidGlobalStore } from '../.tmp/test-client/client/store/global.js'
+import { AaidSessionStore } from '../.tmp/test-client/client/store/session.js'
 import {
   AAID_ERROR_CODES,
   AAID_STREAM_TYPE_LIST,
   rpcErr,
   rpcOk,
-} from '../lib/shared/protocol.js'
+} from '../.tmp/test-client/shared/protocol.js'
 
 const SESSION = 'session-1'
 const OTHER_SESSION = 'session-2'

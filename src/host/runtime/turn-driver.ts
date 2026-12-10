@@ -204,6 +204,8 @@ export class TurnDriver {
   close(sessionId: string): void {
     this.sessions.get(sessionId)?.abort(); this.sessions.delete(sessionId); this.deps.interaction.cancel(sessionId, 'The Session was closed.')
   }
+  /** Abort every active local drive and drop all session entries. */
+  dispose(): void { for (const sessionId of [...this.sessions.keys()]) this.close(sessionId) }
   /** Attach an existing agent, or create one once after clearing a stale id. */
   private async openAgent(binding: PersistedSessionBinding, session: Session, sessionId: string, signal: AbortSignal): Promise<{ agentId: string; handle: PaseoAgentHandle }> {
     const existing = binding.paseoAgentId
