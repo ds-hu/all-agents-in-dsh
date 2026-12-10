@@ -184,7 +184,16 @@ function usePanelKeydown(answer: ApprovalAnswer) {
     if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return
     event.preventDefault()
     event.stopPropagation()
-    void (key === 'Enter' ? answer.allow() : answer.reject()).catch(() => {})
+    if (key === 'Escape') {
+      // Escape must not answer. A refusal is a decision the external agent acts on, and
+      // Escape is what a person presses to dismiss whatever else is on screen — one
+      // mis-focused keystroke turned a tool request into a denial, failed the agent's
+      // command, and left the turn running on nothing. The card keeps its reject button
+      // for the same decision, made on purpose.
+      console.info('aaid approval: escape ignored, the card keeps waiting for a decision')
+      return
+    }
+    void answer.allow().catch(() => {})
   }, [answer])
 }
 
