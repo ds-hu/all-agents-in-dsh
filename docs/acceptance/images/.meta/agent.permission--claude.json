@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.permission--claude.png",
-  "runId": "48464574378",
+  "runId": "48467873780",
   "runAttempt": "1",
-  "headSha": "0f28f4b4c912f160b84757bdc25ef46164aeff25",
+  "headSha": "a6f413031d38e0965492866f0353e906dd2c432d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T03:39:22.425Z",
-  "durationMs": 26331,
+  "capturedAt": "2026-12-10T04:05:00.934Z",
+  "durationMs": 31810,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:39155/?token=***",
+  "url": "http://127.0.0.1:38193/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -68,15 +68,15 @@
     },
     {
       "kind": "action.deny",
-      "target": "deny every pending card (1 card(s))",
-      "value": "1:reject \"reject\"",
+      "target": "deny every pending card (3 card(s))",
+      "value": "1:reject \"reject\" → 2:reject \"reject\" → 3:reject \"reject\"",
       "ok": true,
       "required": true
     },
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 16104ms",
+      "value": "3 denial(s); last card left; turn idle after 26503ms",
       "ok": true,
       "required": true
     },
@@ -97,7 +97,7 @@
     {
       "kind": "assert.collapse",
       "target": "collapsed turn groups expanded",
-      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
+      "value": "0 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
       "ok": true,
       "required": false
     },
@@ -122,13 +122,13 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T03:39:15.611Z"
+    "at": "2026-12-10T04:04:59.175Z"
   },
   "denial": {
     "clicked": true,
     "cardGone": true,
-    "settleMs": 16104,
-    "count": 1,
+    "settleMs": 26503,
+    "count": 3,
     "exhausted": false,
     "status": "idle",
     "lastCard": null,
@@ -147,68 +147,128 @@
         "tool": "read",
         "status": "completed",
         "title": "读取文件/home/runner/work/_temp/aaid/workspace/README.md"
+      },
+      {
+        "tool": "shell",
+        "status": "failed",
+        "title": "运行命令Error: printf 'This is a single line of notes.\\n' > /home/runner/work/_temp/aaid/workspace/notes.txt && cat /home/ru"
+      },
+      {
+        "tool": "shell",
+        "status": "completed",
+        "title": "运行命令pwd"
+      },
+      {
+        "tool": "shell",
+        "status": "failed",
+        "title": "运行命令Error: ls -la /home/runner/work/_temp/aaid/ 2>/dev/null; find /home/runner/work/_temp/aaid -maxdepth 3 -name \"settin"
       }
     ],
     "toolStatuses": [
       "failed",
       "completed"
     ],
-    "toolRowCount": 3,
+    "toolRowCount": 6,
     "failedToolRow": {
       "tool": "write",
       "status": "failed",
       "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
     },
     "failedToolVisible": true,
-    "turnProcessToolCalls": "1=3",
+    "turnProcessToolCalls": "1=6",
     "toolTimeline": [
       {
-        "atMs": 258,
-        "vsLastDenialMs": -334,
-        "callId": "call_56163d6c139e4f2eb6c378ff",
-        "rowKey": "call_56163d6c139e4f2eb6c378ff",
+        "atMs": 256,
+        "vsLastDenialMs": -16475,
+        "callId": "call_b665239656ba47569d27bead",
+        "rowKey": "call_b665239656ba47569d27bead",
         "status": "running",
         "kind": "write",
         "title": "工具调用运行中…"
       },
       {
-        "atMs": 761,
-        "vsLastDenialMs": 169,
-        "callId": "call_56163d6c139e4f2eb6c378ff",
-        "rowKey": "call_56163d6c139e4f2eb6c378ff",
+        "atMs": 756,
+        "vsLastDenialMs": -15975,
+        "callId": "call_b665239656ba47569d27bead",
+        "rowKey": "call_b665239656ba47569d27bead",
         "status": "failed",
         "kind": "write",
         "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
       },
       {
-        "atMs": 3777,
-        "vsLastDenialMs": 3185,
-        "callId": "call_d0b4b0a96f8449bba7fbfdad",
-        "rowKey": "call_d0b4b0a96f8449bba7fbfdad",
+        "atMs": 3761,
+        "vsLastDenialMs": -12970,
+        "callId": "call_36ddc830b670449ca26cf03e",
+        "rowKey": "call_36ddc830b670449ca26cf03e",
         "status": "running",
         "kind": "shell",
         "title": "运行命令运行中…"
       },
       {
-        "atMs": 4261,
-        "vsLastDenialMs": 3669,
-        "callId": "call_d0b4b0a96f8449bba7fbfdad",
-        "rowKey": "call_d0b4b0a96f8449bba7fbfdad",
+        "atMs": 4258,
+        "vsLastDenialMs": -12473,
+        "callId": "call_36ddc830b670449ca26cf03e",
+        "rowKey": "call_36ddc830b670449ca26cf03e",
         "status": "completed",
         "kind": "shell",
         "title": "运行命令ls -la /home/runner/work/_temp/aaid/workspace"
       },
       {
-        "atMs": 6267,
-        "vsLastDenialMs": 5675,
-        "callId": "call_f06cccbe6bc843d18b047b40",
-        "rowKey": "call_f06cccbe6bc843d18b047b40",
+        "atMs": 6264,
+        "vsLastDenialMs": -10467,
+        "callId": "call_53c3e929303a43f786254b0e",
+        "rowKey": "call_53c3e929303a43f786254b0e",
         "status": "completed",
         "kind": "read",
         "title": "读取文件/home/runner/work/_temp/aaid/workspace/README.md"
+      },
+      {
+        "atMs": 9012,
+        "vsLastDenialMs": -7719,
+        "callId": "call_67449bdc1ed64dfbb6462089",
+        "rowKey": "call_67449bdc1ed64dfbb6462089",
+        "status": "running",
+        "kind": "shell",
+        "title": "运行命令运行中…"
+      },
+      {
+        "atMs": 9545,
+        "vsLastDenialMs": -7186,
+        "callId": "call_67449bdc1ed64dfbb6462089",
+        "rowKey": "call_67449bdc1ed64dfbb6462089",
+        "status": "failed",
+        "kind": "shell",
+        "title": "运行命令Error: printf 'This is a single line of notes.\\n' > /home/runner/work/_temp/aaid/workspace/notes.txt && cat /home/runner/work/_temp/aaid/workspace/notes.txt"
+      },
+      {
+        "atMs": 13015,
+        "vsLastDenialMs": -3716,
+        "callId": "call_f6d1c371ddb1438f8a4bcc18",
+        "rowKey": "call_f6d1c371ddb1438f8a4bcc18",
+        "status": "completed",
+        "kind": "shell",
+        "title": "运行命令pwd"
+      },
+      {
+        "atMs": 16017,
+        "vsLastDenialMs": -714,
+        "callId": "call_a111ced340cc4325a062a28a",
+        "rowKey": "call_a111ced340cc4325a062a28a",
+        "status": "running",
+        "kind": "shell",
+        "title": "运行命令运行中…"
+      },
+      {
+        "atMs": 16775,
+        "vsLastDenialMs": 44,
+        "callId": "call_a111ced340cc4325a062a28a",
+        "rowKey": "call_a111ced340cc4325a062a28a",
+        "status": "failed",
+        "kind": "shell",
+        "title": "运行命令Error: ls -la /home/runner/work/_temp/aaid/ 2>/dev/null; find /home/runner/work/_temp/aaid -maxdepth 3 -name \"settings*.json\" 2>/dev/null (failed)"
       }
     ],
-    "lastDenialAtMs": 592,
+    "lastDenialAtMs": 16731,
     "toolTimelineTailMs": 10000
   },
   "denials": [
@@ -220,15 +280,43 @@
       ],
       "option": "reject",
       "action": "reject",
-      "atMs": 132,
-      "answeredInstant": 132,
-      "cardVisibleMs": 602,
+      "atMs": 122,
+      "answeredInstant": 122,
+      "cardVisibleMs": 585,
+      "left": true,
+      "error": null
+    },
+    {
+      "surface": "approval",
+      "options": [
+        "拒绝",
+        "允许一次"
+      ],
+      "option": "reject",
+      "action": "reject",
+      "atMs": 9090,
+      "answeredInstant": 9090,
+      "cardVisibleMs": 102,
+      "left": true,
+      "error": null
+    },
+    {
+      "surface": "approval",
+      "options": [
+        "拒绝",
+        "允许一次"
+      ],
+      "option": "reject",
+      "action": "reject",
+      "atMs": 16281,
+      "answeredInstant": 16281,
+      "cardVisibleMs": 187,
       "left": true,
       "error": null
     }
   ],
   "collapse": {
-    "collapsedHeadersFound": 1,
+    "collapsedHeadersFound": 0,
     "expanded": 0,
     "rowsVisibleAfterExpand": true,
     "stepGroupsExpanded": 1,
@@ -248,14 +336,14 @@
     "turnProcess": [
       {
         "turn": "1",
-        "toolCalls": 3,
+        "toolCalls": 6,
         "messages": 0,
         "subagents": 0,
-        "ariaBefore": "false",
-        "ariaAfter": "true",
-        "disabled": false,
-        "clicked": true,
-        "rowsVisible": false,
+        "ariaBefore": "true",
+        "ariaAfter": null,
+        "disabled": true,
+        "clicked": false,
+        "rowsVisible": null,
         "error": null
       }
     ],
@@ -267,7 +355,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messaged7b07d45-733e-4ee3-b5d4-81bb9b1c4fcf\",null]",
+          "groupKey": "[\"process\",\"13:input-message6d71c5b9-011d-4323-bbfc-da43b9285955\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,

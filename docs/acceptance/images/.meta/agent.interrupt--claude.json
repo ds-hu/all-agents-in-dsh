@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.interrupt--claude.png",
-  "runId": "48464574378",
+  "runId": "48467873780",
   "runAttempt": "1",
-  "headSha": "0f28f4b4c912f160b84757bdc25ef46164aeff25",
+  "headSha": "a6f413031d38e0965492866f0353e906dd2c432d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T03:39:51.649Z",
-  "durationMs": 10884,
+  "capturedAt": "2026-12-10T04:05:28.803Z",
+  "durationMs": 9568,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:39155/?token=***",
+  "url": "http://127.0.0.1:38193/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -48,7 +48,7 @@
     {
       "kind": "text",
       "target": "streamed text before stop",
-      "value": "92 chars",
+      "value": "56 chars",
       "ok": true,
       "required": true
     },
@@ -62,14 +62,14 @@
     {
       "kind": "status",
       "target": "badge idle after stop",
-      "value": "idle; assistant rows 2→2, text 92→122, reasoning 284→284, empty rows after=1",
+      "value": "idle; assistant rows 2→2, text 56→59, reasoning 220→220, empty rows after=1",
       "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "target": "partial text retained",
-      "value": "≥1 char on text or reasoning; before=text 92 / reasoning 284, after=text 122 / reasoning 284, stopped marker=present",
+      "value": "≥1 char on text or reasoning; before=text 56 / reasoning 220, after=text 59 / reasoning 220, stopped marker=present",
       "ok": true,
       "required": true
     },
@@ -87,16 +87,16 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-10T03:39:51.171Z"
+    "at": "2026-12-10T04:05:28.365Z"
   },
   "interrupt": {
     "signal": "data-streaming",
     "rowsBeforeStop": 2,
     "rowsAfterStop": 2,
-    "textBeforeStop": 92,
-    "textAfterStop": 122,
-    "reasoningBeforeStop": 284,
-    "reasoningAfterStop": 284,
+    "textBeforeStop": 56,
+    "textAfterStop": 59,
+    "reasoningBeforeStop": 220,
+    "reasoningAfterStop": 220,
     "emptyRowsAfterStop": 1,
     "stoppedMarker": true,
     "surfaces": [

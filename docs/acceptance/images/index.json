@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-10T03:51:20.738Z",
+  "generatedAt": "2026-12-10T04:16:53.605Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48464574378",
+  "runId": "48467873780",
   "runAttempt": "1",
-  "headSha": "0f28f4b4c912f160b84757bdc25ef46164aeff25",
+  "headSha": "a6f413031d38e0965492866f0353e906dd2c432d",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:39155/?token=***",
+  "safeUrl": "http://127.0.0.1:38193/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -68,9 +68,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:37:00.490Z"
+        "at": "2026-12-10T04:02:33.789Z"
       },
-      "durationMs": 1311
+      "durationMs": 1618
     },
     {
       "id": "composer.agent-model--codex",
@@ -85,7 +85,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1254
+      "durationMs": 1212
     },
     {
       "id": "agent.select--codex",
@@ -104,9 +104,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:31:07.793Z"
+        "at": "2026-12-10T03:56:42.802Z"
       },
-      "durationMs": 2098
+      "durationMs": 2126
     },
     {
       "id": "agent.stream--codex",
@@ -125,9 +125,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:31:28.290Z"
+        "at": "2026-12-10T03:57:03.120Z"
       },
-      "durationMs": 1353
+      "durationMs": 1545
     },
     {
       "id": "agent.tools--codex",
@@ -138,7 +138,7 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)), shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)",
+      "error": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)",
       "assertionFailures": [
         "status:badge idle after tools turn",
         "selector:completed tool cards"
@@ -149,9 +149,9 @@
         "settled": false,
         "runningSeen": true,
         "notice": "turn did not settle within 90s (stopped by the driver)",
-        "at": "2026-12-10T03:35:19.462Z"
+        "at": "2026-12-10T04:00:58.883Z"
       },
-      "durationMs": 213830
+      "durationMs": 218875
     },
     {
       "id": "agent.permission--codex",
@@ -170,9 +170,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:36:01.058Z"
+        "at": "2026-12-10T04:01:37.098Z"
       },
-      "durationMs": 27834
+      "durationMs": 24536
     },
     {
       "id": "agent.interrupt--codex",
@@ -191,9 +191,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:36:40.902Z"
+        "at": "2026-12-10T04:02:14.406Z"
       },
-      "durationMs": 15163
+      "durationMs": 12652
     },
     {
       "id": "agent.select--claude",
@@ -210,11 +210,11 @@
       "turn": {
         "status": "idle",
         "settled": true,
-        "runningSeen": false,
+        "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:37:42.422Z"
+        "at": "2026-12-10T04:03:16.353Z"
       },
-      "durationMs": 2038
+      "durationMs": 3930
     },
     {
       "id": "agent.stream--claude",
@@ -233,9 +233,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:38:05.369Z"
+        "at": "2026-12-10T04:03:38.504Z"
       },
-      "durationMs": 3717
+      "durationMs": 3481
     },
     {
       "id": "agent.tools--claude",
@@ -254,9 +254,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:38:30.438Z"
+        "at": "2026-12-10T04:04:03.573Z"
       },
-      "durationMs": 13562
+      "durationMs": 13623
     },
     {
       "id": "agent.permission--claude",
@@ -275,9 +275,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:39:15.611Z"
+        "at": "2026-12-10T04:04:59.175Z"
       },
-      "durationMs": 26331
+      "durationMs": 31810
     },
     {
       "id": "agent.error--codex",
@@ -297,7 +297,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34320
+      "durationMs": 34090
     },
     {
       "id": "agent.interrupt--claude",
@@ -316,9 +316,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:39:51.171Z"
+        "at": "2026-12-10T04:05:28.365Z"
       },
-      "durationMs": 10884
+      "durationMs": 9568
     },
     {
       "id": "agent.select--echo",
@@ -337,9 +337,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:40:14.098Z"
+        "at": "2026-12-10T04:05:51.631Z"
       },
-      "durationMs": 3964
+      "durationMs": 3755
     },
     {
       "id": "agent.stream--echo",
@@ -358,9 +358,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:40:36.622Z"
+        "at": "2026-12-10T04:06:13.682Z"
       },
-      "durationMs": 3789
+      "durationMs": 3381
     },
     {
       "id": "agent.tools--echo",
@@ -379,9 +379,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:40:59.517Z"
+        "at": "2026-12-10T04:06:36.224Z"
       },
-      "durationMs": 11394
+      "durationMs": 11110
     },
     {
       "id": "agent.permission--echo",
@@ -400,9 +400,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:41:32.163Z"
+        "at": "2026-12-10T04:07:08.690Z"
       },
-      "durationMs": 13759
+      "durationMs": 13622
     },
     {
       "id": "agent.error--claude",
@@ -422,7 +422,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34596
+      "durationMs": 34271
     },
     {
       "id": "agent.interrupt--echo",
@@ -441,9 +441,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:42:25.384Z"
+        "at": "2026-12-10T04:08:01.812Z"
       },
-      "durationMs": 28558
+      "durationMs": 28432
     },
     {
       "id": "agent.model-seat--echo",
@@ -458,7 +458,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1286
+      "durationMs": 1201
     },
     {
       "id": "agent.mode-seat--echo",
@@ -477,9 +477,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:43:50.140Z"
+        "at": "2026-12-10T04:09:26.270Z"
       },
-      "durationMs": 46903
+      "durationMs": 46753
     },
     {
       "id": "agent.todo--echo",
@@ -496,11 +496,11 @@
       "turn": {
         "status": "idle",
         "settled": true,
-        "runningSeen": false,
+        "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:44:55.557Z"
+        "at": "2026-12-10T04:10:33.596Z"
       },
-      "durationMs": 48001
+      "durationMs": 49058
     },
     {
       "id": "agent.usage--echo",
@@ -517,11 +517,11 @@
       "turn": {
         "status": "idle",
         "settled": true,
-        "runningSeen": false,
+        "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:45:15.824Z"
+        "at": "2026-12-10T04:10:55.265Z"
       },
-      "durationMs": 3430
+      "durationMs": 3503
     },
     {
       "id": "agent.commands--echo",
@@ -545,9 +545,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:45:40.202Z"
+        "at": "2026-12-10T04:11:17.072Z"
       },
-      "durationMs": 18539
+      "durationMs": 18268
     },
     {
       "id": "agent.attachments--echo",
@@ -565,7 +565,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 20031
+      "durationMs": 20039
     },
     {
       "id": "agent.queue--echo",
@@ -583,7 +583,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 32420
+      "durationMs": 32333
     },
     {
       "id": "agent.rewind--echo",
@@ -602,9 +602,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T03:47:47.020Z"
+        "at": "2026-12-10T04:13:22.534Z"
       },
-      "durationMs": 4013
+      "durationMs": 3623
     },
     {
       "id": "agent.error--echo",
@@ -624,7 +624,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34254
+      "durationMs": 34159
     },
     {
       "id": "settings.enable-agent--all",
@@ -639,7 +639,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3440
+      "durationMs": 3147
     },
     {
       "id": "composer.inherit-agent--all",
@@ -658,9 +658,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T03:48:08.317Z"
+        "at": "2026-12-10T04:13:43.499Z"
       },
-      "durationMs": 23140
+      "durationMs": 21936
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -675,7 +675,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3184
+      "durationMs": 3160
     },
     {
       "id": "install.card--all",
@@ -690,17 +690,17 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1187
+      "durationMs": 1328
     }
   ],
   "runs": [
     {
-      "key": "48464574378:1:A",
+      "key": "48467873780:1:A",
       "phase": "A",
-      "runId": "48464574378",
+      "runId": "48467873780",
       "runAttempt": "1",
-      "headSha": "0f28f4b4c912f160b84757bdc25ef46164aeff25",
-      "capturedAt": "2026-12-10T03:48:16.214Z",
+      "headSha": "a6f413031d38e0965492866f0353e906dd2c432d",
+      "capturedAt": "2026-12-10T04:13:50.187Z",
       "verdict": "fail",
       "required": [
         "agent.select",
@@ -748,7 +748,7 @@
         "agent.queue--echo"
       ],
       "errors": {
-        "agent.tools--codex": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)), shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)"
+        "agent.tools--codex": "status badge idle after tools turn (expected running); also failed: selector completed tool cards (expected none; rendered tool rows: shell:failed (运行命令Error: uname -s (failed)); collapse.failed: no failed unfold attempt); turn failed: turn did not settle within 90s (stopped by the driver)"
       },
       "skipped": [
         "agent.commands--echo",
@@ -761,12 +761,12 @@
       ]
     },
     {
-      "key": "48464574378:1:B",
+      "key": "48467873780:1:B",
       "phase": "B",
-      "runId": "48464574378",
+      "runId": "48467873780",
       "runAttempt": "1",
-      "headSha": "0f28f4b4c912f160b84757bdc25ef46164aeff25",
-      "capturedAt": "2026-12-10T03:51:20.738Z",
+      "headSha": "a6f413031d38e0965492866f0353e906dd2c432d",
+      "capturedAt": "2026-12-10T04:16:53.604Z",
       "verdict": "pass",
       "required": [
         "agent.error"
@@ -784,12 +784,12 @@
     }
   ],
   "latestRun": {
-    "key": "48464574378:1:B",
+    "key": "48467873780:1:B",
     "phase": "B",
-    "runId": "48464574378",
+    "runId": "48467873780",
     "runAttempt": "1",
-    "headSha": "0f28f4b4c912f160b84757bdc25ef46164aeff25",
-    "capturedAt": "2026-12-10T03:51:20.738Z",
+    "headSha": "a6f413031d38e0965492866f0353e906dd2c432d",
+    "capturedAt": "2026-12-10T04:16:53.604Z",
     "verdict": "pass",
     "required": [
       "agent.error"
