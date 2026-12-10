@@ -182,6 +182,7 @@ export class AaidHostService extends Service {
     this.registerSilentAdapterNow()
     this.startTransport()
     this.watchVolatile()
+    this.watchTurnState()
     this.ctx.effect(() => () => { void this.stop() }, 'aaid: lifetime')
     if (this.settingsState.connectOnStart) void this.ensureConnected().catch((error: unknown) => this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`))
     const interaction = new InteractionBridge({ ctx: this.ctx, logger: this.log, agentFor: (id) => this.ctx.agents.get(id as never) as Agent | undefined })
@@ -417,6 +418,17 @@ export class AaidHostService extends Service {
     if (url.length > 0) this.settingsState.daemonUrl = url
     this.settingsState.enabledAgents = volatileList(this.config.enabledAgents)
   }
+  /** Broadcast the coarse live/idle turn state for a bound Session. */
+  private watchTurnState(): void {
+    const source = this.ctx as unknown as { on(name: string, listener: (payload: { agent: Agent; status: string }) => void): () => void }
+    this.unsubscribers.push(source.on('agent/status', ({ agent, status }) => {
+      const sessionId = agent.session.id
+      if (this.bindings.get(sessionId) === undefined) return
+      const turnState = status === 'running' ? 'streaming' : 'idle'
+      this.transport?.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch: { turnState } })
+    }))
+  }
+
   private watchVolatile(): void {
     const source = this.ctx as unknown as { on(name: string, listener: (paths: readonly (readonly string[])[]) => void): () => void }
     const off = source.on('loader/volatile-update', (paths) => {
