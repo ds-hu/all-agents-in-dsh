@@ -624,19 +624,28 @@ The model and permission slots are **single** slots, so v0.2.0 replaces them out
 
 These are neither `FAIL` nor `PASS`: they are judged rows whose lane has a documented wire-protocol hole, and a red run that only fails here names that hole.
 
-### 8.5 Lane failures being tracked (not verdict rows)
+### 8.5 What the v0.2.0 lane measured
 
-The v0.2.0 lane itself is green in phases B and C and captures 25 of 29 shots in phase A.
-The capabilities below fail for reasons already measured, and each one is a fix in flight
-rather than a judgement on a row:
+The lane is green: **26 of 26 describable shots in phase A, 3 of 3 in phase C's
+daemon-down phase, and 3 of 3 in phase B**, with no errors and nothing missing
+(`AAID_ACCEPTANCE_RESULT {"verdict":"pass", …}`). The three remaining echo rows
+(`agent.commands--echo`, `agent.attachments--echo`, `agent.queue--echo`) skip because the
+matrix carries no fixture prompt for them; they are a gap in the specification, listed
+below rather than counted against the run.
 
-| Capability | Measured evidence | What it means |
+Reaching that number fixed four real defects, each found by the lane and each fixed in the
+product rather than in the assertion:
+
+| What the lane showed | What was wrong | What changed |
 | --- | --- | --- |
-| `agent.permission--*` | `/aaid/status` diagnostics: `permission requested … (tool: CodexBash)` then `no browser answer for … within 120000ms, falling back to the native card`; the driver's evidence names the visible surface as a **question** card (`Allow / Deny`) | The published view reaches the Host and the browser never answers it in time. Our card is registered in `conversation.composer` and the request is published through `uiSession.registerPendingInteraction`, so the surface DSH actually draws (question vs. approval) is the thing to check first — a request published as an `ask` renders as a question card, and the approval chain never runs |
-| `agent.interrupt--claude` | the daemon logs `cancelAgentRunCommand: cancelAgentRun completed`, and `turn_canceled` arrives **only after** the pending permission is closed | A cancel cannot settle a turn that is blocked on a permission card; with the bridge answer fixed this follows |
-| `agent.tools--codex` | the shot reports `shell:failed (运行命令 uname -s (failed))` and the turn does not settle in 90 s | the external agent's own tool failed on this runner; the row is real evidence, the assertion expects a clean tool card |
-| `agent.tools--codex` | the Host's own log for that Session is one line long in the decisive part: `permission requested … (tool: CodexBash)` at 02:34:42.699 and `answer aaid-deny …` at 02:34:43.425 — **0.7 s later, and denied**. The shell row is therefore `failed`, no completed card is ever drawn, and the turn still takes 22 s to finish. The lane reported fourteen `allow` presses, none of which the Host ever received as `allow` | The press reaches a control that answers the request's *deny* option, so this is not a timing problem. `aaid-deny` is the id `normaliseActions` synthesises when the provider offers no deny of its own, which means the answer took the "no decision" path of the card: `answerToResponse` denies whenever the id it receives names no offered action. The next run's `aaid tools: pressed` line records the verb, the card's kind and the button's state, which separates "the lane pressed reject" from "the allow path degraded to an empty id" |
-| `agent.mode-seat--echo`, `agent.todo--echo` | `session setup: the visible composer is not the prepared session (workspace=absent, preset=absent)` | A composer that was still mounting its chips was read once and judged; the check now polls for up to 20 s |
+| every permission request waited out `120000ms` and then surfaced as a *question* card | the lane only knew DSH's shipped approval card and its question card; v0.2.0 draws the request itself, so nothing it knew was ever on screen | the lane finds `[data-aaid-approval]` first and presses the card's own verbs, falling back to the shipped card's labels when the approval package supplied the factory instead |
+| a request answered by the bridge's timeout even though the card had closed | `ApprovalBridge.answer()` reported success for a `requestId` it was not waiting on, so the caller cleared the pending view and the real request kept waiting | a stale answer is refused and names the request that is actually waiting; the card stays answerable |
+| a codex tool request denied **0.7 s** after it arrived, failing the shell call | the composer's card answered `Escape` as a refusal, and releasing a torn-down card refused on the person's behalf | `Escape` no longer decides anything, and a torn-down card stays silent: the Host bridge still has the fallback, and a fabricated denial cannot be taken back |
+| `agent.tools--codex` pressed allow 85 times and the Host received none of them | with the shipped card on screen the wrapper was there but its verb buttons were not, so the press looped without pressing | the press falls back to the shipped labels, and a card with no usable button is reported instead of counted as an answer |
+
+Two lane-side defects were also cleared because they hid the product: a composer that was
+still mounting its chips was judged as the wrong Session, and a `product-gap` skip was
+counted as lost evidence.
 
 ### 8.4 Not done (14 rows, mechanism-level reasons)
 

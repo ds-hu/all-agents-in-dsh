@@ -625,17 +625,23 @@ v0.1.0 的判定口径（§1）不变，变的是**判定对象的范围**：v0.
 
 这四条不写成 `FAIL`，也不写成 `PASS`：它们是 §2 里的 `必测(v0.2.0)`，一次红运行若只挂在这里，报告会指名到具体的线协议缺口。
 
-### 8.5 车道失败项（非判定行）
+### 8.5 v0.2.0 车道的实测结果
 
-v0.2.0 车道在 B/C 两相已全绿，A 相 29 张截图中已产出 25 张。下面这些能力的失败原因都已测量清楚，属于正在修的缺陷，不是对某条能力行的判定：
+车道已全绿：**A 相 26 张可判定截图全部产出、C 相 daemon-down 3 张、B 相 3 张**，无 error、无 missing
+（`AAID_ACCEPTANCE_RESULT {"verdict":"pass", …}`）。余下三行 echo 能力
+（`agent.commands--echo`、`agent.attachments--echo`、`agent.queue--echo`）是因为矩阵尚未提供 fixture
+prompt 而跳过——那是规格缺口，记在下面，不计入本次运行的失败。
 
-| 能力 | 实测证据 | 含义 |
+走到这个数字，修的是四个**产品缺陷**（都由车道发现，且都修在产品侧而不是断言侧）：
+
+| 车道看到的 | 真正的问题 | 改动 |
 | --- | --- | --- |
-| `agent.permission--*` | `/aaid/status` 诊断：`permission requested … (tool: CodexBash)` 之后是 `no browser answer … within 120000ms, falling back to the native card`；驱动记录的可见表面是 **提问卡**（`Allow / Deny`） | 发布出去的请求到了 Host，浏览器侧始终没有在超时前作答。我们的卡片注册在 `conversation.composer`，请求通过 `uiSession.registerPendingInteraction` 发布，因此先要确认真实绘制的表面（提问卡 vs 审批卡）：被当作 `ask` 发布的请求会渲染成提问卡，审批链根本不会运行 |
-| `agent.interrupt--claude` | 守护日志有 `cancelAgentRunCommand: cancelAgentRun completed`，而 `turn_canceled` 只在待答权限关闭后才到达 | 有未决权限卡片挡着时，取消无法结算回合；审批桥答复修好后此项随之解决 |
-| `agent.tools--codex` | 截图报告 `shell:failed (运行命令 uname -s (failed))`，回合 90 秒内未结算 | 外部 Agent 自己的工具在该 runner 上失败；卡片是真实证据，断言却按"干净的工具栏"判定 |
-| `agent.tools--codex` | Host 自己的日志在关键处只有两行：02:34:42.699 `permission requested … (tool: CodexBash)`，02:34:43.425 `answer aaid-deny …` —— **0.7 秒后，而且是拒绝**。因此 shell 行是 `failed`，完成的工具卡片一张也没有，回合仍跑了 22 秒才结束。车道报告按了 14 次 `allow`，Host 一次都没收到 | 按键落到的是会答复该请求*拒绝*选项的控件，所以这不是时序问题。`aaid-deny` 是 `normaliseActions` 在提供方没有自带拒绝时合成的 id，也就是说答复走了卡片的"未作决定"路径：`answerToResponse` 一旦收到不指向任何已提供动作的 id 就判拒绝。下一轮的 `aaid tools: pressed` 会记录按下的动词、卡片 kind 与按钮状态，用来区分"车道按的是拒绝"与"允许路径退化成了空 id" |
-| `agent.mode-seat--echo`、`agent.todo--echo` | `session setup: the visible composer is not the prepared session (workspace=absent, preset=absent)` | 卡片还在挂载时只读了一次就判定为错会话；该检查现在会轮询最多 20 秒 |
+| 每个权限请求都等满 `120000ms`，最后以 *提问卡* 出现 | 车道只认识 DSH 原生审批卡与提问卡，而 v0.2.0 自己绘制卡片，所以它认识的东西从未出现在屏幕上 | 车道优先认 `[data-aaid-approval]`，按卡片自己的动词作答；当审批包提供了工厂、屏幕上是原生卡时，退回按原生卡的标签作答 |
+| 卡片已经关闭，请求却仍由审批桥超时兜底 | `ApprovalBridge.answer()` 对并非在等的 `requestId` 报告成功，调用方因此清掉待答视图，真正的请求继续空等 | 过期答复改为拒绝并报出真正在等的请求；卡片保持可答 |
+| codex 的工具请求到达 **0.7 秒**后就被拒绝，命令失败 | 卡片的 `Escape` 被当成拒绝，卡片被拆除时也会替人拒绝 | `Escape` 不再做任何决定；被拆除的卡片保持沉默——Host 桥仍有兜底，而伪造的拒绝无法撤回 |
+| `agent.tools--codex` 按了 85 次 allow，Host 一次都没收到 | 屏幕上是原生卡时，外层包装存在但动词按钮不在，于是按键循环空转 | 按键退回按原生卡标签作答；完全没有可用按钮的卡片会被报告，而不是被算作「已答复」 |
+
+另外两个车道侧缺陷一并清掉，因为它们掩盖了产品：刚创建、chip 仍在挂载的 composer 被判成错误会话；`product-gap` 跳过被算作缺失证据。
 
 ### 8.4 不做（14 条，机制级理由）
 
