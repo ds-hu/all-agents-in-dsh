@@ -86,9 +86,6 @@ const DEFAULT_MARKERS = {
   queued: 'AAID_QUEUED_PROMPT',
 }
 
-/** Native tool wire names whose cards this lane asserts. */
-const NATIVE_TOOL_NAMES = ['bash', 'read', 'edit', 'write', 'grep', 'glob', 'todo_write']
-
 /** Paseo-only tool wire names. */
 const PASEO_TOOL_NAMES = ['paseo_subagent', 'paseo_worktree_setup', 'paseo_plan', 'paseo_mcp', 'paseo_tool']
 
@@ -619,6 +616,16 @@ async function ensurePreset(page, run, log) {
 /** Start a blank session from the sidebar. */
 async function startNewSession(page, run, log) {
   await quiescePage(page, run, 'starting a new session')
+  // The home draft has no Session yet, so a second "new session" click would
+  // stay on the same draft. Come back through a real Session first; that path
+  // creates the blank Session whose AAID composer controls can be prepared.
+  if (!(await visible(page, P0.composerControls))) {
+    const recent = page.locator(P1.sessionRow).first()
+    if (await recent.isVisible().catch(() => false)) {
+      await recent.click()
+      await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+    }
+  }
   const trigger = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
   if (await trigger.isVisible().catch(() => false)) await trigger.click()
   else log.warn('new-session trigger not found; assuming the current screen is already a blank session')
@@ -992,16 +999,15 @@ async function revealFinishedTurn(page) {
   }
 }
 
-/** Visible native tool names, and settled ones. */
+/** Visible tool cards (any wire name), and the settled ones. */
 async function readNativeToolKinds(page) {
-  const present = []
-  const settled = []
-  for (const name of NATIVE_TOOL_NAMES) {
-    const card = page.locator(P1.toolCard(name))
-    if (await card.first().isVisible().catch(() => false)) present.push(name)
-    const ok = page.locator(P1.toolOk(name))
-    if (await ok.first().isVisible().catch(() => false)) settled.push(name)
-  }
+  const cards = await page.locator('[data-tool]').evaluateAll((nodes) => nodes
+    .filter(node => node.getClientRects().length > 0)
+    .map(node => ({ name: node.getAttribute('data-tool') ?? '', state: node.getAttribute('data-state') ?? '' })))
+  const present = [...new Set(cards.map(card => card.name).filter(name => name.length > 0))]
+  const settled = [...new Set(cards
+    .filter(card => ['ok', 'completed', 'success', 'succeeded'].includes(card.state))
+    .map(card => card.name))]
   return { present, settled }
 }
 
@@ -1047,7 +1053,7 @@ async function openSettings(page, run, log) {
   } else {
     // The account menu entry is the settings control on layouts where the gear
     // is collapsed; fall back to the shortcut only after trying it.
-    const account = page.locator('button[aria-label="更多"], button[aria-label="More"]').last()
+    const account = page.locator('button[aria-haspopup="menu"][data-signed-out]').first()
     if (await account.isVisible().catch(() => false)) {
       await account.click()
       const item = page.locator('[role="menuitem"]').filter({ hasText: /设置|Settings/ }).first()
