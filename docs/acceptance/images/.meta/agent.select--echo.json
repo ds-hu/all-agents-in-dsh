@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.select--echo.png",
-  "runId": "48478588745",
+  "runId": "48484681430",
   "runAttempt": "1",
-  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
+  "headSha": "577c2d1c74172e177ad52490b517a2a1e7eb1bb8",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T05:27:35.584Z",
-  "durationMs": 2734,
+  "capturedAt": "2026-12-10T06:15:17.611Z",
+  "durationMs": 2543,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:40251/?token=***",
+  "url": "http://127.0.0.1:46295/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -66,7 +66,7 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T05:27:33.626Z"
+    "at": "2026-12-10T06:15:15.709Z"
   },
   "ok": true,
   "skipped": null,
