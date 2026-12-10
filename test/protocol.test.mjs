@@ -167,13 +167,50 @@ test('malformed response envelopes are rejected', () => {
   for (const value of bad) assert.equal(isAaidRpcResponse(value), false, JSON.stringify(value))
 })
 
+/** Minimal valid session view carrying rewind/fork turn boundaries. */
+const sessionViewWithBoundaries = {
+  sessionId: SESSION,
+  preset: 'aaid',
+  bindingState: 'bound',
+  turnState: 'idle',
+  started: true,
+  currentModel: 'claude-sonnet',
+  controls: [],
+  thinkingOptions: [],
+  queue: [],
+  queueHeld: false,
+  subagents: [],
+  background: [],
+  pending: null,
+  turnBoundaries: [
+    { dshTurn: 1, turnEndSeq: 41 },
+    { dshTurn: 2, turnEndSeq: 87 },
+  ],
+  canRewind: true,
+  canFork: true,
+}
+
+test('session response payload carries turnBoundaries (no runtime view validator)', () => {
+  // Protocol.ts has no isAaidSessionView validator today, so only the
+  // envelope + sample shape are pinned here (malformed-boundary rejection
+  // stays with host binding sanitisation, not this trust boundary).
+  const response = rpcOk('session.get', { session: sessionViewWithBoundaries }, 'rb-1')
+  assert.equal(isAaidRpcResponse(response), true)
+  assert.deepEqual(response.value.session.turnBoundaries, [
+    { dshTurn: 1, turnEndSeq: 41 },
+    { dshTurn: 2, turnEndSeq: 87 },
+  ])
+  const patchFrame = { type: 'session-patch', seq: 42, sessionId: SESSION, patch: { turnBoundaries: sessionViewWithBoundaries.turnBoundaries } }
+  assert.equal(isAaidStreamFrame(patchFrame), true)
+})
+
 /** One valid frame per type. */
 function sampleFrames() {
   return [
     { type: 'ready', seq: 0, status: { connection: 'connected', connected: true, daemonUrl: 'x', providers: [], diagnostics: [] } },
     { type: 'connection', seq: 1, connection: 'connected', connected: true },
     { type: 'catalog', seq: 2, providers: [] },
-    { type: 'session-patch', seq: 3, sessionId: SESSION, patch: { turnState: 'streaming' } },
+    { type: 'session-patch', seq: 3, sessionId: SESSION, patch: { turnState: 'streaming', turnBoundaries: [{ dshTurn: 2, turnEndSeq: 87 }] } },
     { type: 'pending', seq: 4, sessionId: SESSION, pending: null },
     { type: 'queue', seq: 5, sessionId: SESSION, queue: [], held: false },
     { type: 'background', seq: 6, sessionId: SESSION, background: [] },

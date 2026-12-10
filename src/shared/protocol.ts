@@ -301,6 +301,12 @@ export interface AaidPendingView {
   readonly interactionState?: InteractionState
 }
 
+/** One completed-turn boundary the browser may target for rewind/fork. */
+export interface AaidTurnBoundaryView {
+  readonly dshTurn: number
+  readonly turnEndSeq: number
+}
+
 /** Everything one Session's controls read (live view; patches carry subsets). */
 export interface AaidSessionView {
   readonly sessionId: string
@@ -330,6 +336,8 @@ export interface AaidSessionView {
   readonly background: readonly AaidBackgroundItemView[]
   readonly usage?: AaidUsageView
   readonly pending: AaidPendingView | null
+  /** Completed-turn boundaries, oldest first; the client targets the latest for rewind/fork. */
+  readonly turnBoundaries: readonly AaidTurnBoundaryView[]
   readonly canRewind: boolean
   readonly canFork: boolean
   readonly error?: string

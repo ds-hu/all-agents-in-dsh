@@ -54,6 +54,7 @@ function sessionView(overrides = {}) {
     subagents: [],
     background: [],
     pending: null,
+    turnBoundaries: [],
     canRewind: true,
     canFork: true,
     ...overrides,
@@ -631,6 +632,32 @@ test('session actions while detached resolve UNKNOWN_SESSION and never reject', 
   const r2 = await store.queueWithdraw('q1')
   assert.equal(r2.ok, false)
   await store.refresh()
+})
+
+test('session.get applies turnBoundaries; latest boundary targets rewind/fork', async () => {
+  const boundaries = [
+    { dshTurn: 1, turnEndSeq: 41 },
+    { dshTurn: 2, turnEndSeq: 87 },
+  ]
+  const { transport } = fakeTransport((action, payload) => {
+    if (action === 'session.get') {
+      return rpcOk(action, { session: sessionView({ sessionId: payload.sessionId, turnBoundaries: boundaries }) })
+    }
+    if (action === 'rewind.apply') return rpcOk(action, { session: sessionView({ sessionId: payload.sessionId }) })
+    return rpcErr(action, AAID_ERROR_CODES.Internal, `unhandled ${action}`)
+  })
+  const store = new AaidSessionStore(transport)
+  store.attach(SESSION)
+  await flush()
+  assert.equal(store.getSnapshot().view.turnBoundaries.length, 2)
+  assert.deepEqual(store.getSnapshot().view.turnBoundaries, boundaries)
+  // latestTurnOf semantics: the last boundary is the rewind/fork target.
+  const view = store.getSnapshot().view
+  const latest = view.turnBoundaries[view.turnBoundaries.length - 1]
+  assert.equal(latest?.dshTurn, 2)
+  const rewind = await store.applyRewind(latest.dshTurn, 'conversation')
+  assert.equal(rewind.ok, true)
+  store.detach()
 })
 
 test('session subscribe/getSnapshot contract matches useSyncExternalStore shape', async () => {

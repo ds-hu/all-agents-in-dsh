@@ -30,7 +30,7 @@ import {
 } from './transport.js'
 import { InteractionBridge } from './runtime/interaction-bridge.js'
 import { TurnDriver } from './runtime/turn-driver.js'
-import { SubagentMirror, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
+import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
 
 /** Input of one preset-scope `agent/pre-step` drive (CONTRACTS §2). */
@@ -182,7 +182,7 @@ export class AaidHostService extends Service {
     const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: this.config, idleTimeoutMs: this.settingsState.turnIdleTimeoutMs })
     this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id) })
     this.interactionBridge = interaction; this.turnDriver = driver
-    const mirror = new SubagentMirror({ ctx: this.ctx as unknown as SubagentMirrorContext, adapter: this.paseo, bindings: this.bindings, logger: this.log })
+    const mirror = new SubagentMirror({ ctx: this.ctx as unknown as SubagentMirrorContext, adapter: this.paseo as unknown as SubagentMirrorAdapter, bindings: this.bindings, logger: this.log })
     this.mirror = mirror
     this.attachSubagentMirror({
       openSubagent: async (sessionId, descriptor) => {
@@ -454,7 +454,7 @@ export class AaidHostService extends Service {
     }
   }
   private unboundView(sessionId: string): AaidSessionView {
-    return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, canRewind: false, canFork: false }
+    return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, turnBoundaries: [], canRewind: false, canFork: false }
   }
   /** Sync view from the durable binding; live queue/subagents ride their own RPCs. */
   private sessionViewOf(sessionId: string, binding: PersistedSessionBinding): AaidSessionView {
@@ -474,6 +474,7 @@ export class AaidHostService extends Service {
       currentThinkingOptionId: binding.thinkingOptionId, currentModeId: binding.modeId,
       controls, thinkingOptions: provider?.models.find((m) => m.id === binding.modelId)?.thinkingOptions ?? [],
       queue: [], queueHeld: false, subagents: [], background: [], pending: null,
+      turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
       canRewind: caps !== undefined && (caps.supportsRewindConversation || caps.supportsRewindFiles || caps.supportsRewindBoth),
       canFork: binding.paseoAgentId !== null,
     }

@@ -55,6 +55,7 @@ import { AAID_TOOL_VIEWS } from './tools/index.js'
 import { NS, en, zh, type AaidKey } from './ui/locales.js'
 import { injectAaidStyles } from './ui/styles.js'
 import type { StagedVerdict } from './verdict.js'
+import type { AaidSessionView } from '../shared/protocol.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -95,11 +96,17 @@ function slashTriggersOf(ctx: Context): SlashTriggers | undefined {
 
 /**
  * The latest completed-turn boundary a header action may name, read off the
- * session view. The view carries no turn counter today, so this returns
- * `undefined` until the host projects one -- callers then hide rewind/fork
- * rather than guessing a turn the daemon would refuse.
+ * session view. The host projects completed-turn boundaries oldest first;
+ * the last one is the rewind/fork target. The legacy `turn` field is kept as
+ * a tolerant fallback. Callers hide rewind/fork rather than guessing a turn
+ * the daemon would refuse when neither source yields a valid turn.
  */
-function latestTurnOf(view: object): number | undefined {
+function latestTurnOf(view: AaidSessionView): number | undefined {
+  const boundaries = view.turnBoundaries
+  if (Array.isArray(boundaries)) {
+    const turn = boundaries[boundaries.length - 1]?.dshTurn
+    if (typeof turn === 'number' && Number.isInteger(turn) && turn >= 1) return turn
+  }
   const turn = (view as Record<string, unknown>)['turn']
   return typeof turn === 'number' && Number.isInteger(turn) && turn >= 1 ? turn : undefined
 }
