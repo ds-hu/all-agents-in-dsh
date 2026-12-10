@@ -277,6 +277,8 @@ test('request abort closes the stream and drops the subscriber', async () => {
   const response = await transport.handleSse(sseRequest('', undefined, controller.signal))
   const reader = response.body.getReader()
   assert.equal(transport.subscriberCount, 1)
+  const flushed = await reader.read()
+  if (!flushed.done) assert.match(decode.decode(flushed.value), /^: connected\n\n$/)
   controller.abort()
   assert.equal((await reader.read()).done, true)
   assert.equal(transport.subscriberCount, 0)

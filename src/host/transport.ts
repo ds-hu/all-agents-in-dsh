@@ -304,7 +304,7 @@ export class AaidTransport {
         // Flush response headers immediately; some proxies/curl wait for the first
         // byte before surfacing `text/event-stream`, and an idle 15s heartbeat is
         // longer than a health probe's budget.
-        subscriber.queue.push(': connected\n\n')
+        if (lastEventId === undefined) subscriber.queue.push(': connected\n\n')
         this.seedReplay(subscriber, lastEventId)
         this.pump(subscriber)
         this.startHeartbeat(subscriber)
