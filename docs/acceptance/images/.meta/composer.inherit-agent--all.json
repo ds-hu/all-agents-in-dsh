@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "composer.inherit-agent--all.png",
-  "runId": "48510433753",
+  "runId": "48525567803",
   "runAttempt": "1",
-  "headSha": "0a390256ddc5c60730daef79c396a614588a69e3",
+  "headSha": "9d8407afae8c7d4afd7050da7e5f4aaaff4aaf0d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T09:21:44.681Z",
-  "durationMs": 182370,
+  "capturedAt": "2026-12-10T10:49:13.867Z",
+  "durationMs": 182310,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:36875/?token=***",
+  "url": "http://127.0.0.1:35815/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.input.model\"]",
     "assert": "[data-aad-badge][data-aad-agent], [data-slot=\"conversation.input.model\"]"

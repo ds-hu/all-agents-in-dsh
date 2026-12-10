@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.permission--echo.png",
-  "runId": "48510433753",
+  "runId": "48525567803",
   "runAttempt": "1",
-  "headSha": "0a390256ddc5c60730daef79c396a614588a69e3",
+  "headSha": "9d8407afae8c7d4afd7050da7e5f4aaaff4aaf0d",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T09:12:28.560Z",
-  "durationMs": 13587,
+  "capturedAt": "2026-12-10T10:39:59.130Z",
+  "durationMs": 13560,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:36875/?token=***",
+  "url": "http://127.0.0.1:35815/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -122,7 +122,7 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T09:12:21.756Z"
+    "at": "2026-12-10T10:39:52.317Z"
   },
   "denial": {
     "clicked": true,
@@ -153,7 +153,7 @@
     "toolTimeline": [
       {
         "atMs": 256,
-        "vsLastDenialMs": -283,
+        "vsLastDenialMs": -279,
         "callId": "perm-echo-1-1",
         "rowKey": "perm-echo-1-1",
         "status": "running",
@@ -161,7 +161,7 @@
         "title": "工具调用运行中…"
       },
       {
-        "atMs": 534,
+        "atMs": 530,
         "vsLastDenialMs": -5,
         "callId": "perm-echo-1-1",
         "rowKey": "perm-echo-1-1",
@@ -170,7 +170,7 @@
         "title": "修改文件Error: notes.txt (failed)"
       }
     ],
-    "lastDenialAtMs": 539,
+    "lastDenialAtMs": 535,
     "toolTimelineTailMs": 10000
   },
   "denials": [
@@ -183,9 +183,9 @@
       ],
       "option": "reject",
       "action": "reject",
-      "atMs": 99,
-      "answeredInstant": 99,
-      "cardVisibleMs": 548,
+      "atMs": 107,
+      "answeredInstant": 107,
+      "cardVisibleMs": 542,
       "left": true,
       "error": null
     }
@@ -230,7 +230,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagee9d09c95-d704-43d4-8184-37771e3645c8\",null]",
+          "groupKey": "[\"process\",\"13:input-message4aef35be-8ee0-4dcb-bb03-dd34489d505f\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,
