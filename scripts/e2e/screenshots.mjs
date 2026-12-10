@@ -5534,8 +5534,11 @@ async function captureAgentCommands(ctx) {
   // The glyph is a child of the platform's row, so the click has to land on the row that
   // owns it: clicking the icon itself reports "nothing happened" for a row that is there.
   const plusRow = page.locator(A.plusRow).first()
-  const owningRow = plusRow.locator('xpath=ancestor-or-self::*[@role="option" or @role="menuitem" or self::button][1]')
-  const clickTarget = (await owningRow.count()) > 0 ? owningRow.first() : plusRow
+  // The row that contains this glyph, found by containment rather than by walking up the
+  // tree: the menu's option rows are the platform's, and an ancestor walk from an icon
+  // inside one of them can land on the group that holds several rows.
+  const owningRow = page.locator('[role="option"], [role="menuitem"]', { has: page.locator(A.plusRow) }).first()
+  const clickTarget = (await owningRow.count()) > 0 ? owningRow : plusRow
   const rowText = await clickTarget.innerText().catch(() => '')
   log.info(`agent.commands: "+" row = ${JSON.stringify(rowText.replace(/\s+/g, ' ').trim().slice(0, 60))}`)
   await clickTarget.click({ timeout: 10_000 }).catch(() => undefined)
