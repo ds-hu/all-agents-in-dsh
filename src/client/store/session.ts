@@ -127,7 +127,13 @@ export class AaidSessionStore {
       [AAID_STREAM_TYPES.SessionPatch]: (frame) => { this.applyPatch(frame.sessionId, frame.patch) },
       [AAID_STREAM_TYPES.Pending]: (frame) => {
         if (frame.sessionId !== this.sessionId) return
-        this.commit({ pendingInteractions: frame.pending })
+        const view = this.state.view
+        this.commit({
+          pendingInteractions: frame.pending,
+          ...(view !== undefined && view.pending !== frame.pending
+            ? { view: { ...view, pending: frame.pending } }
+            : {}),
+        })
       },
       [AAID_STREAM_TYPES.Queue]: (frame) => {
         if (frame.sessionId !== this.sessionId) return
