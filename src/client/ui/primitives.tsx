@@ -1,7 +1,7 @@
 /**
  * Zero-internal-dependency React primitives for the AAID browser half.
  *
- * Replaces every `@deepseek-ai/dsh-client-ui-primitives` import: these
+ * Replaces every legacy UI-primitives import: these
  * components draw the DSH-native look from the single `.aaid-*` stylesheet
  * (see `ui/styles.ts`) and import nothing but `react` (plus `ui/icons.tsx`).
  * Overlays are positioned `fixed` from their trigger's rect instead of
