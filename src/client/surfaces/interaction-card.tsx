@@ -110,7 +110,7 @@ function QuestionGroup(props: {
       <legend>
         {header !== undefined && <span>{header}: </span>}
         {question}
-        {multiSelect ? <span> ({/* TODO(locale): interaction.multiHint */}select all that apply)</span> : null}
+        {multiSelect ? <span> ({t('interaction.multiHint')})</span> : null}
       </legend>
       {detail !== undefined && <p className="aaid-note">{detail}</p>}
       <div className="aaid-card-actions" role={multiSelect ? undefined : 'radiogroup'}>
@@ -230,6 +230,7 @@ function InteractionCardBody(props: {
       {showQuestions && questions.map((question) => (
         <QuestionGroup
           key={question.id}
+          t={t}
           questionId={question.id}
           question={question.question}
           header={question.header}

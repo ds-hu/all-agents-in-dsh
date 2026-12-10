@@ -14,7 +14,7 @@
  *
  * Mirrors the host locale surface: `key` is a dotted `aaid` dictionary key
  * and `params` fills `{placeholder}` interpolations. Surfaces must only
- * pass keys that exist in `ui/locales.ts`; a gap is marked inline with
- * `// TODO(locale): <key>` and falls back to English until the key lands.
+ * pass keys that exist in `ui/locales.ts`; a gap is marked inline with an
+ * explanatory comment (never a user-visible English fallback).
  */
 export type T = (key: string, params?: Readonly<Record<string, string | number>>) => string

@@ -94,29 +94,25 @@ export function PaseoToolView(props: PaseoToolViewProps): ReactNode {
         </Section>
       )}
       {args !== undefined && (
-        <Section label={t('tool.generic')}>
-          {/* TODO(locale): tool.args */}
+        <Section label={t('tool.args')}>
           <pre style={PRE_STYLE}>{summarizeJson(args, 4000)}</pre>
         </Section>
       )}
       {structured ? (
         <>
           {metaInput !== undefined && (
-            <Section label={t('tool.generic')}>
-              {/* TODO(locale): tool.input */}
+            <Section label={t('tool.input')}>
               <pre style={PRE_STYLE}>{summarizeJson(metaInput, 4000)}</pre>
             </Section>
           )}
           {metaOutput !== undefined && (
-            <Section label={t('tool.generic')}>
-              {/* TODO(locale): tool.output */}
+            <Section label={t('tool.output')}>
               <pre style={PRE_STYLE}>{summarizeJson(metaOutput, 8000)}</pre>
             </Section>
           )}
         </>
       ) : metaDetail !== undefined ? (
-        <Section label={t('tool.generic')}>
-          {/* TODO(locale): tool.detail */}
+        <Section label={t('tool.detail')}>
           <pre style={PRE_STYLE}>{summarizeJson(metaDetail, 8000)}</pre>
         </Section>
       ) : bodyText !== undefined ? (

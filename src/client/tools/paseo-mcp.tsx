@@ -121,14 +121,12 @@ export function PaseoMcpView(props: PaseoToolViewProps): ReactNode {
         <p className="aaid-error-text">{firstLineOf(resultText)}</p>
       )}
       {input !== undefined && (
-        <Section label={t('tool.mcp')}>
-          {/* TODO(locale): tool.input */}
+        <Section label={t('tool.input')}>
           <pre style={PRE_STYLE}>{summarizeJson(input, 4000)}</pre>
         </Section>
       )}
       {output !== undefined && (
-        <Section label={t('tool.mcp')}>
-          {/* TODO(locale): tool.output */}
+        <Section label={t('tool.output')}>
           <pre style={PRE_STYLE}>{summarizeJson(output, 8000)}</pre>
         </Section>
       )}

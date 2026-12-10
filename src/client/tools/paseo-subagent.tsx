@@ -115,16 +115,14 @@ export function PaseoSubagentView(props: PaseoToolViewProps): ReactNode {
       expandable={expandable}
     >
       {description !== undefined && (
-        <Section label={description}>
-          {/* TODO(locale): tool.prompt */}
+        <Section label={t('tool.prompt')}>
           <p className="aaid-note">{t('tool.subagent')}</p>
           <pre style={PRE_STYLE}>{summarizeJson(description, 4000)}</pre>
         </Section>
       )}
       {subAgentType !== undefined && (
         <p className="aaid-note">
-          {/* TODO(locale): tool.subagentType */}
-          {subAgentType}
+          {t('tool.subagentType', { name: subAgentType })}
         </p>
       )}
       {log !== undefined && (

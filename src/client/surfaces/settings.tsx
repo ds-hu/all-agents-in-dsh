@@ -91,8 +91,7 @@ export function SettingsSection({ store, t }: SettingsSectionProps): ReactNode {
         {status?.daemonUrl ?? ''}{status?.daemonVersion === undefined ? '' : ` · ${status.daemonVersion}`}
       </p>
       <p className="aaid-note" data-aaid-provider-count>
-        {/* TODO(locale): settings.providerCount — "{count}" not in ui/locales.ts yet; literal until added. */}
-        {String(providerCount)} · {t('settings.providers')}
+        {t('settings.providerCount', { count: providerCount })}
       </p>
       {status?.error === undefined ? null : <p className="aaid-error-text" role="alert">{status.error}</p>}
       {state.lastError === undefined || state.lastError === status?.error ? null : <p className="aaid-error-text" role="alert">{state.lastError}</p>}
@@ -102,9 +101,8 @@ export function SettingsSection({ store, t }: SettingsSectionProps): ReactNode {
         ) : (
           <Button variant="primary" size="sm" disabled={status === undefined} onClick={() => { void store.connect() }}>{t('settings.connect')}</Button>
         )}
-        <Button variant="ghost" size="sm" aria-label={t('settings.title')} onClick={() => { window.dispatchEvent(new CustomEvent(AAID_OPEN_SETTINGS_EVENT)) }}>
-          {/* TODO(locale): settings.openDetails — text not in ui/locales.ts yet; literal until added. */}
-          Open details
+        <Button variant="ghost" size="sm" aria-label={t('settings.openDetails')} onClick={() => { window.dispatchEvent(new CustomEvent(AAID_OPEN_SETTINGS_EVENT)) }}>
+          {t('settings.openDetails')}
         </Button>
       </div>
     </section>
@@ -170,8 +168,7 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
       defaultModes: draft.defaultAgent !== '' && draft.defaultMode !== '' ? { [draft.defaultAgent]: draft.defaultMode } : (settings.defaultModes ?? {}),
       activeTurnBehavior: draft.activeTurnBehavior,
     }
-    // TODO(locale): settings.saveFailed — not in ui/locales.ts yet; literal fallback until added.
-    void onSave(patch).then(() => { setSaving(false) }).catch((cause: unknown) => { setSaving(false); setError(messageOf(cause, 'Could not save settings.')) })
+    void onSave(patch).then(() => { setSaving(false) }).catch((cause: unknown) => { setSaving(false); setError(messageOf(cause, t('settings.saveFailed'))) })
   }
   /** Copy the visible diagnostics tail to the clipboard. */
   const copyDiagnostics = (): void => { if (diagnostics.length > 0) void navigator.clipboard?.writeText(diagnostics.join('\n')).catch(() => undefined) }
@@ -205,10 +202,8 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
         {settings?.enabledAgentsMode === undefined && settings?.enabledAgents === undefined ? null : (
           <div className="aaid-settings-switchrow"><span>{t('settings.enabledModes')}</span>
             <Segmented aria-label={t('settings.enabledModes')} value={draft.enabledAgentsMode} onChange={v => { setDraft({ ...draft, enabledAgentsMode: v === 'selected' ? 'selected' : 'all-ready' }) }} options={[
-              // TODO(locale): settings.enabledModeAllReady — not in ui/locales.ts yet; literal until added.
-              { value: 'all-ready', label: 'All ready agents' },
-              // TODO(locale): settings.enabledModeSelected — not in ui/locales.ts yet; literal until added.
-              { value: 'selected', label: 'Selected agents' },
+              { value: 'all-ready', label: t('settings.enabledModeAllReady') },
+              { value: 'selected', label: t('settings.enabledModeSelected') },
             ]} />
           </div>
         )}
@@ -242,10 +237,8 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
         <div className="aaid-settings-switchrow"><span>{t('settings.defaultBehavior')}</span>
           <Segmented aria-label={t('settings.defaultBehavior')} value={draft.activeTurnBehavior} onChange={v => { setDraft({ ...draft, activeTurnBehavior: v === 'queue' || v === 'interrupt' ? v : 'steer' }) }} options={[
             { value: 'steer', label: t('settings.behaviorSteer') },
-            // TODO(locale): settings.behaviorQueue — not in ui/locales.ts yet; literal until added.
-            { value: 'queue', label: 'Queue while running' },
-            // TODO(locale): settings.behaviorInterrupt — not in ui/locales.ts yet; literal until added.
-            { value: 'interrupt', label: 'Send now (interrupt)' },
+            { value: 'queue', label: t('settings.behaviorQueue') },
+            { value: 'interrupt', label: t('settings.behaviorInterrupt') },
           ]} />
         </div>
       </section>

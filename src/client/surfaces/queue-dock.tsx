@@ -101,7 +101,7 @@ function QueueRow(props: {
         </span>
       )}
       <span className="aaid-label" title={preview}>{preview}</span>
-      {/* TODO(locale): queue.dispatchTime — AaidQueueRowView carries no timestamp yet; seq is the only order marker. */}
+      {/* AaidQueueRowView carries no timestamp yet; seq is the only order marker. */}
       <span className="aaid-note">#{row.seq}</span>
       <IconButton label={t('queue.withdraw')} size="sm" disabled={disabled} onClick={() => { onWithdraw(row) }}>
         <CloseIcon width={14} height={14} />

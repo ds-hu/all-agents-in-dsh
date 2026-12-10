@@ -20,9 +20,9 @@
  * out stays listed and the Host's own check remains the final word.
  * Unsupported modes are hidden, never disabled into a dead row.
  *
- * The confirmation modal carries the per-mode hint (`rewind.hintConversation`
- * exists; the files/both hints and the generic rewind/fork failure keys
- * do not yet — see the `TODO(locale)` markers) and a destructive button.
+ * The confirmation modal carries the per-mode hint (`rewind.hintConversation`,
+ * `rewind.hintFiles`, `rewind.hintBoth`, plus the `rewind.note` line and the
+ * rewind/fork failure keys) and a destructive button.
  * There is no timeout anywhere: DSH's transcript is append-only, so the
  * rewind cannot be undone by waiting either.
  *
@@ -139,8 +139,8 @@ function modeLabel(mode: RewindMode, t: T): string {
 /**
  * Localized hint of one rewind mode (the confirmation's one line).
  *
- * Only `rewind.hintConversation` exists in `ui/locales.ts`; the files and
- * both hints fall back to English until their keys land.
+ * All three hints live in `ui/locales.ts` (`rewind.hintConversation`,
+ * `rewind.hintFiles`, `rewind.hintBoth`).
  *
  * @param mode - the rewind scope.
  * @param t - namespace translator.
@@ -149,8 +149,8 @@ function modeLabel(mode: RewindMode, t: T): string {
 function modeHint(mode: RewindMode, t: T): string {
   switch (mode) {
     case 'conversation': return t('rewind.hintConversation')
-    case 'files': return t('rewind.hintFiles') // TODO(locale): rewind.hintFiles
-    case 'both': return t('rewind.hintBoth') // TODO(locale): rewind.hintBoth
+    case 'files': return t('rewind.hintFiles')
+    case 'both': return t('rewind.hintBoth')
   }
 }
 
@@ -232,10 +232,10 @@ export function RewindMenu(props: RewindMenuProps): ReactNode {
         )}
       >
         {confirmMode !== undefined && <p className="aaid-note">{modeHint(confirmMode, t)}</p>}
-        {/* TODO(locale): rewind.note — "This rewinds the external agent only; the DSH transcript keeps its history." */}
+        <p className="aaid-note">{t('rewind.note')}</p>
         {error !== undefined && (
           <p className="aaid-error-text" role="alert">
-            {t('rewind.failed', { message: error })} {/* TODO(locale): rewind.failed */}
+            {t('rewind.failed', { message: error })}
           </p>
         )}
       </Modal>
@@ -304,10 +304,10 @@ export function ForkButton(props: ForkButtonProps): ReactNode {
           </>
         )}
       >
-        {/* TODO(locale): fork.confirm — "A new Session is derived from this turn; nothing is sent yet." */}
+        <p className="aaid-note">{t('fork.confirm')}</p>
         {error !== undefined && (
           <p className="aaid-error-text" role="alert">
-            {t('fork.failed', { message: error })} {/* TODO(locale): fork.failed */}
+            {t('fork.failed', { message: error })}
           </p>
         )}
       </Modal>

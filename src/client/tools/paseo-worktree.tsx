@@ -135,7 +135,7 @@ export function PaseoWorktreeView(props: PaseoToolViewProps): ReactNode {
               <StateDot state={commandDot(command.status)} />
               <span className="aaid-label">{command.command}</span>
               {command.exitCode !== null && command.exitCode !== 0 && (
-                <span className="aaid-error-text">{`exit ${command.exitCode}`}</span>
+                <span className="aaid-error-text">{t('tool.exit', { code: command.exitCode })}</span>
               )}
               {command.durationMs !== undefined && (
                 <span className="aaid-note">{`${Math.round(command.durationMs)}ms`}</span>
@@ -146,8 +146,7 @@ export function PaseoWorktreeView(props: PaseoToolViewProps): ReactNode {
       )}
       {truncated && (
         <p className="aaid-note">
-          {/* TODO(locale): tool.truncated */}
-          {t('tool.worktreeSetup')}
+          {t('tool.truncated')}
         </p>
       )}
     </PaseoToolCardShell>

@@ -58,8 +58,8 @@ function dotState(status: AaidSubagentRowView['status']): AaidStateDotState {
 /**
  * Localized word for one provider status (also the dot's accessible name).
  *
- * `subagent.statusRunning` exists; the other three statuses have no key
- * yet, so they fall back to English words until their keys land.
+ * All four statuses live in `ui/locales.ts` (`subagent.statusRunning`,
+ * `subagent.statusCompleted`, `subagent.statusFailed`, `subagent.statusCanceled`).
  *
  * @param status - provider lifecycle state.
  * @param t - namespace translator.
@@ -68,9 +68,9 @@ function dotState(status: AaidSubagentRowView['status']): AaidStateDotState {
 function statusWord(status: AaidSubagentRowView['status'], t: T): string {
   switch (status) {
     case 'running': return t('subagent.statusRunning')
-    case 'completed': return t('subagent.statusCompleted') // TODO(locale): subagent.statusCompleted
-    case 'failed': return t('subagent.statusFailed') // TODO(locale): subagent.statusFailed
-    case 'canceled': return t('subagent.statusCanceled') // TODO(locale): subagent.statusCanceled
+    case 'completed': return t('subagent.statusCompleted')
+    case 'failed': return t('subagent.statusFailed')
+    case 'canceled': return t('subagent.statusCanceled')
   }
 }
 
@@ -106,8 +106,8 @@ function rowLabel(row: AaidSubagentRowView): string {
  * @returns the meta text, or undefined when the row carries no kind info.
  */
 function rowMeta(row: AaidSubagentRowView, t: T): string | undefined {
-  if (row.mode === 'continuable' || row.managed === true) return t('subagent.kindManaged') // TODO(locale): subagent.kindManaged
-  if (row.mode === 'one-shot') return t('subagent.kindOneShot') // TODO(locale): subagent.kindOneShot
+  if (row.mode === 'continuable' || row.managed === true) return t('subagent.kindManaged')
+  if (row.mode === 'one-shot') return t('subagent.kindOneShot')
   return undefined
 }
 
@@ -191,7 +191,7 @@ export function SubagentFooter(props: SubagentFooterProps): ReactNode {
                     <button
                       type="button"
                       className="aaid-iconbtn"
-                      aria-label={t('subagent.menu')} // TODO(locale): subagent.menu
+                      aria-label={t('subagent.menu')}
                       title={t('subagent.menu')}
                       disabled={busyId === row.id}
                     >
@@ -217,7 +217,7 @@ export function SubagentFooter(props: SubagentFooterProps): ReactNode {
       </ul>
       {error !== undefined && (
         <p className="aaid-error-text" role="alert">
-          {t('subagent.failed', { message: error })} {/* TODO(locale): subagent.failed */}
+          {t('subagent.failed', { message: error })}
         </p>
       )}
     </div>
