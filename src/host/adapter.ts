@@ -169,6 +169,9 @@ export class AaidLlmAdapter extends LlmAdapter {
     const agent = kind === undefined ? undefined : this.deps.catalog.agent(kind)
     const known = agent?.models.find(candidate => candidate.id === model)
     const contextWindow = known?.contextWindowMaxTokens ?? FALLBACK_CONTEXT_WINDOW
+    // What this route told DSH it accepts, at the moment DSH resolved the model: the
+    // composer's decision to keep an image as a block is made from this answer.
+    this.deps.log.add('debug', `aaid: resolved ${provider}/${model} modalities=${INPUT_MODALITIES.join(',')}`)
     return {
       provider,
       id: model,
