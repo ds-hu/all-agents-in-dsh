@@ -178,7 +178,7 @@ export type AaidButtonVariant = 'primary' | 'outline' | 'ghost' | 'danger'
 export type AaidButtonSize = 'sm' | 'md'
 
 /** Props of {@link Button}: native button attributes plus variant/size/icon. */
-export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> {
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Visual variant (default `outline`). */
   readonly variant?: AaidButtonVariant
   /** Size (default `md`). */
@@ -211,7 +211,7 @@ export function Button({ variant = 'outline', size = 'md', icon, children, class
 }
 
 /** Props of {@link IconButton}. */
-export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> {
+export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Accessible label — required, this button has no visible text. */
   readonly label: string
   /** Size: `sm` 24px square, `md` 28px composer square (default `sm`). */
