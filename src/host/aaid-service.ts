@@ -450,7 +450,7 @@ export class AaidHostService extends Service {
         let cancelled = false
         void registerAaidTransport(scope as unknown as AaidTransportHostContext, {
           dispatch: this.dispatch,
-          ...(owner === undefined ? {} : { owner }),
+          ...(owner === undefined ? { forceRpcHandle: true } : { owner }),
           onTransport: (transport) => { this.transport = transport },
         }).then((d) => {
           if (cancelled) { void d().catch(() => undefined); return }

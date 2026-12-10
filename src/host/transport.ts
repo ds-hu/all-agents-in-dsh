@@ -115,6 +115,8 @@ export interface AaidTransportOptions extends AaidTransportConstructorOptions {
   readonly dispatch: AaidDispatch
   /** Receives the transport before registration (e.g. so the service can broadcast). */
   readonly onTransport?: (transport: AaidTransport) => void
+  /** Skip the owner-explicit private `register` probe and use `rpc.handle` (headless profiles). */
+  readonly forceRpcHandle?: boolean
 }
 
 /** Minimal host context {@link registerAaidTransport} needs. */
@@ -497,7 +499,10 @@ export async function registerAaidTransport(
   ctx: AaidTransportHostContext,
   options: AaidTransportOptions,
 ): Promise<AaidTransportDisposer> {
-  const transport = new AaidTransport(ctx.connection, options.dispatch, { ...options, owner: options.owner ?? ctx })
+  const transport = new AaidTransport(ctx.connection, options.dispatch, {
+    ...options,
+    owner: options.forceRpcHandle === true ? undefined : (options.owner ?? ctx),
+  })
   options.onTransport?.(transport)
   return transport.register()
 }
