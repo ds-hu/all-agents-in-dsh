@@ -1064,6 +1064,8 @@ async function openSettings(page, run, log) {
     }
   }
   await page.locator(P1.settingsRoot).first().waitFor({ state: 'visible', timeout: 15_000 })
+  const nav = page.getByRole('button', { name: /全部 Agent in DSH|All Agents in DSH/ }).first()
+  if (await nav.isVisible().catch(() => false)) await nav.click()
   await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
   log.info('settings dialog opened')
 }
@@ -1195,6 +1197,11 @@ async function captureAgentTools(ctx) {
     const marker = matrix.markers.tools
     const seen = await waitForMarker(page, marker, 20_000)
     assertions.push(assertion('text', `reply contains ${marker}`, String(seen), seen, false))
+  }
+  if (kinds.present.length === 0) {
+    const html = await page.locator(P1.chatFlow).first().innerHTML().catch(() => '')
+    await writeFile(join(ctx.outDir, 'tools-dom.html'), html)
+    log.info(`agent.tools: no tool hook; chat-flow DOM saved (${String(html.length)} chars)`)
   }
   const planTool = agent.planTool ?? null
   assertions.push(assertion('assert.plan-tool', 'matrix declares a plan tool', String(planTool), true,

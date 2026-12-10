@@ -434,6 +434,9 @@ export function apply(ctx: Context): void {
       {
         name: 'settings.section',
         id: 'aaid-settings',
+        // A root section without a label is not projected into the settings
+        // nav, so the card could never be reached from the dialog.
+        label: () => fallbackT('settings.title'),
         locale: NS,
         inject: () => ({ store: global, transport, t: fallbackT }),
       },
