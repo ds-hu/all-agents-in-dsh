@@ -352,9 +352,16 @@ export function apply(ctx: Context): void {
       SubagentFooter as unknown as SlotComponent,
       (id) => ({
         ...sessionInject(id),
-        // No clean navigate API is exposed to this bundle; dispatch the
-        // documented event and let the host shell open the child Session.
+        // Prefer the shell's own navigation service; the event is the
+        // fallback for hosts that do not expose `uiWorkspace` to bundles.
         onOpen: (childSessionId: string) => {
+          const workspace = ctx.get('uiWorkspace') as unknown as
+            | { openSession?: (target: unknown) => void }
+            | undefined
+          if (typeof workspace?.openSession === 'function') {
+            workspace.openSession(childSessionId)
+            return
+          }
           window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: childSessionId }))
         },
       }),
