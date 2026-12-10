@@ -119,7 +119,7 @@ The screenshots that back the acceptance document are produced by `acceptance.ym
 
 **Not included by design** (ADR-009, with the v0.2.0 reasoning in ADR-012 … ADR-016 and §8.4 of the acceptance document): Paseo's workbench — parallel agent grid, terminals, worktrees, archiving — MCP injection into external agents, extra system prompts, rich attachment shapes DSH does not model (folder drops, pasted image sets), per-call abort of a tool that already ran, and an approval-history list. Each is listed in the acceptance document with a mechanism-level reason rather than a vague "later".
 
-**Honest limits.** Four capabilities are implemented but cannot be photographed on the current CI lane, because the ACP wire carries no such event (provider feature controls, provider sub-agents, background tasks) or because the evidence would be the vendor CLI's own rendering rather than DSH's (an attachment's appearance inside Codex). The acceptance document names them instead of hiding them behind a green check.
+**Honest limits.** Three capabilities are implemented but cannot be photographed on the current CI lane, because the ACP wire carries no such event: provider feature controls, provider sub-agents, background tasks. The prompt queue is implemented as well but has nothing to photograph here: for every ACP agent the daemon answers `queue: 0 item(s), held=false`, so the track this bundle draws cannot exist on this lane. The acceptance document names them instead of hiding them behind a green check.
 
 ## License
 
