@@ -208,7 +208,12 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
   const lockTitle = locked ? t('composer.locked') : started ? t('composer.hintStarted') : undefined
 
   return (
-    <>
+    <span
+      data-aaid-composer-controls
+      data-aaid-provider={selectedProvider?.id ?? ''}
+      data-aaid-model={currentModelId}
+      style={{ display: 'contents' }}
+    >
       <Menu
         placement="top-end"
         open={agentOpen}
@@ -240,14 +245,15 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
                 ? t('composer.emptyModels')
                 : provider.description
           return (
-            <MenuItem
-              key={provider.id}
-              label={provider.label}
-              hint={hint}
-              checked={provider.id === selectedProvider?.id}
-              disabled={disabledAll || !usable || otherStarted}
-              onSelect={() => { pickProvider(provider) }}
-            />
+            <span key={provider.id} data-aaid-provider-option={provider.id} style={{ display: 'contents' }}>
+              <MenuItem
+                label={provider.label}
+                hint={hint}
+                checked={provider.id === selectedProvider?.id}
+                disabled={disabledAll || !usable || otherStarted}
+                onSelect={() => { pickProvider(provider) }}
+              />
+            </span>
           )
         })}
         <MenuSeparator />
@@ -256,14 +262,15 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
           <MenuItem disabled label={t('composer.emptyModels')} />
         )}
         {(selectedProvider?.models ?? []).map((model) => (
-          <MenuItem
-            key={model.id}
-            label={model.name}
-            hint={model.description}
-            checked={model.id === currentModelId}
-            disabled={disabledAll || selectedProvider?.status !== 'ready'}
-            onSelect={() => { pickModel(model) }}
-          />
+          <span key={model.id} data-aaid-model-option={model.id} style={{ display: 'contents' }}>
+            <MenuItem
+              label={model.name}
+              hint={model.description}
+              checked={model.id === currentModelId}
+              disabled={disabledAll || selectedProvider?.status !== 'ready'}
+              onSelect={() => { pickModel(model) }}
+            />
+          </span>
         ))}
         {started && (
           <MenuItem disabled label={t('composer.hintStarted')} />
@@ -293,14 +300,15 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
             onSelect={() => { pickThinking(null) }}
           />
           {thinkingOptions.map((option) => (
-            <MenuItem
-              key={option.id}
-              label={option.name}
-              hint={option.description}
-              checked={option.id === currentThinkingId}
-              disabled={disabledAll}
-              onSelect={() => { pickThinking(option.id) }}
-            />
+            <span key={option.id} data-aaid-thinking-option={option.id} style={{ display: 'contents' }}>
+              <MenuItem
+                label={option.name}
+                hint={option.description}
+                checked={option.id === currentThinkingId}
+                disabled={disabledAll}
+                onSelect={() => { pickThinking(option.id) }}
+              />
+            </span>
           ))}
         </Menu>
       )}
@@ -308,6 +316,6 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
       {failure !== undefined && (
         <span className="aaid-error-text" role="alert">{failure}</span>
       )}
-    </>
+    </span>
   )
 }

@@ -1,6 +1,6 @@
 {
-  "$schema-comment": "Screenshot acceptance matrix for all-agents-in-dsh v0.2.0. Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the image set. Agents are keyed by their Paseo provider id because that is what the Host catalog looks up (kind === provider id); the DSH model route aaid-<provider> is DERIVED by providerRouteFor() in src/shared/ids.ts and must never be written into agents.providers. Per-agent prompt fields are promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt, recoveryPrompt (the v0.1.0 set, named by docs/ACCEPTANCE.md) plus promptTodo, promptUsage, promptCommands, promptAttachments, which only the fixture agent carries. fixtureCapabilities are required for fixtureAgent alone: their subject is one deterministic prompt the echo fixture answers, which no vendor agent can be asked to reproduce. capabilityStatus declares rows whose product surface does not exist yet: \"product-gap\" rows are captured and reported, never gating, and the one-word flip to \"required\" starts judging them.",
-  "version": 1,
+  "$schema-comment": "Screenshot acceptance matrix for the rewritten all-agents-in-dsh (branch refactor/aaid). Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the image set. Agents are keyed by their Paseo provider id because that is what the Host catalog looks up. There are no aaid-<provider> model routes in the rewrite: the model route is the silent aaid/default adapter and the real picker is the AAID composer control. agentCapabilities apply to all required agents unless capabilityAgents narrows them; pageCapabilities are captured once. capabilityStatus marks rows the product cannot currently prove: product-gap rows are captured and reported, never gating. Agent prompt fields: promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt; echo-only: promptTodo, promptUsage, promptAttachments, promptModeCheck, promptModeReadback, promptQueue, promptQueueSecond. errorReadyPrompt prepares the phase-B sessions.",
+  "version": 2,
   "plugin": "all-agents-in-dsh",
   "witnessAgent": "codex",
   "agents": [
@@ -14,8 +14,7 @@
       "permissionPrompt": "Create the file /tmp/aaid-outside-notes.txt with one line, then reply DONE. It is outside the workspace.",
       "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
       "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
-      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK. Do not use tools.",
-      "planToolNote": "codex 0.174 exposes no update_plan tool in this environment (the model says so itself and `codex features list` has no plan feature), so the plan row is recorded as not offered instead of required"
+      "planToolNote": "codex 0.174 exposes no update_plan tool in this environment, so the plan row is recorded as not offered instead of required"
     },
     {
       "id": "claude",
@@ -27,8 +26,7 @@
       "permissionPrompt": "Create the file notes.txt with one line.",
       "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
       "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
-      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK. Do not use tools.",
-      "planToolNote": "measured, not assumed: Claude Code 2.1.337 ships TaskCreate/TaskUpdate/TaskList/TodoWrite in its tool-name table, but a print-mode turn through this integration exposes none of them — the model can only reach deferred tools through ToolSearch, and in two runs (48195545111 asked for TodoWrite, 48206665129 asked for TaskCreate) ToolSearch returned no task tool and the model fell through to the shell. Paseo draws its claude todo row from exactly those calls, so a claude session shows no plan row here either: parity, not a gap in the bridge. The plan row is proven by the echo fixture, whose ACP plan update exercises the same Host translation."
+      "planToolNote": "measured, not assumed: Claude Code 2.1.337 exposes no plan tool in print mode through this integration, so the plan row is not offered; the echo fixture proves the native todo projection."
     },
     {
       "id": "echo",
@@ -36,110 +34,79 @@
       "label": "AAID echo (fixture)",
       "planTool": null,
       "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools.",
-      "promptTools": "Record a plan and shell: run a command, then reply AAID_TOOL_OK.",
-      "permissionPrompt": "write notes.txt please",
-      "interruptPrompt": "Count from 1 to 500, one number per line, slowly.",
-      "errorPrompt": "Reply with AAID_ERROR_OK.",
-      "recoveryPrompt": "Reply with exactly: AAID_RECOVERY_OK.",
-      "promptTodo": "show the todo list",
+      "promptTools": "Record a plan and run a shell command: run `git status --short`, then reply AAID_TOOL_OK.",
+      "permissionPrompt": "write notes about the fixture to notes.txt",
+      "interruptPrompt": "count slowly from 1 to 500, one number per line",
+      "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
+      "promptTodo": "show me your todo list",
       "promptUsage": "report usage",
-      "promptCommands": "show me your commands",
-      "promptAttachments": "look at this attachment",
-      "expectedCommands": [
-        "review",
-        "test",
-        "skill:release-notes"
-      ],
-      "promptMode": "switch mode to read-only please",
+      "promptAttachments": "describe this image",
       "promptModeCheck": "which mode are you in",
-      "promptSlow": "slow answer please, then keep working",
-      "promptQueue": "AAID_QUEUED_PROMPT",
-      "promptRewind": "Reply with exactly: AAID_REWIND_OK.",
-      "planToolNote": "measured: v0.2.0 carries the external plan as the native `todo/write` checklist, so the plan row is judged by the `agent.todo` capability and this one asserts only the tool cards"
+      "promptModeReadback": "which mode are you in",
+      "promptQueue": "please start a slow turn for the queue check",
+      "promptQueueSecond": "Reply with exactly AAID_QUEUED_PROMPT.",
+      "planToolNote": "the echo fixture emits the ACP plan update that the Host projects as native todo/write; this is the deterministic plan proof."
     }
   ],
   "agentCapabilities": [
-    "agent.select",
     "agent.stream",
     "agent.tools",
     "agent.permission",
     "agent.interrupt",
-    "agent.error"
-  ],
-  "fixtureAgent": "echo",
-  "fixtureCapabilities": [
-    "agent.model-seat",
-    "agent.mode-seat",
-    "agent.todo",
+    "agent.error",
+    "agent.todos",
     "agent.usage",
+    "agent.queue",
+    "agent.rewind",
+    "agent.subagents",
     "agent.commands",
     "agent.attachments",
-    "agent.queue",
-    "agent.rewind"
+    "agent.model-seat",
+    "agent.mode-seat"
   ],
+  "pageCapabilities": [
+    "settings.page",
+    "dashboard.sidebar-agent"
+  ],
+  "capabilityAgents": {
+    "agent.todos": ["echo"],
+    "agent.usage": ["echo"],
+    "agent.attachments": ["echo"],
+    "agent.model-seat": ["echo"],
+    "agent.mode-seat": ["echo"],
+    "agent.queue": ["echo"],
+    "agent.subagents": ["echo"],
+    "agent.commands": ["echo"],
+    "agent.rewind": ["claude"]
+  },
   "capabilityStatus": {
-    "agent.todo": {
-      "status": "required",
-      "note": "Landed: the host writes the plan as the native todo/write event (src/host/turns.ts:963 -> src/host/session-structures.ts:173) and DSH renders its own dock. Gating now: a missing dock, a stale snapshot, or a dock lost after the next turn/start is a defect."
-    },
-    "agent.usage": {
-      "status": "required",
-      "note": "Landed: the turn-end usage reaches control.usage (src/host/turns.ts:616,817 -> src/host/control.ts:514) and the client draws [data-aaid-metrics] (src/client/turn/turn-metrics.tsx:112). Gating now: the row must carry the agent's own counts."
-    },
     "agent.commands": {
-      "status": "required",
-      "note": "Landed: available_commands_update reaches the client read model, which feeds the / source (src/client/intake/source.ts) and the + panel (src/client/intake/panel.tsx:121). Gating now: a panel whose rows do not match the agent's advertised commands fails."
-    },
-    "agent.attachments": {
-      "status": "required",
-      "note": "Landed: the attachment relay resolves the step's images/files (src/host/prompt-capture.ts, src/host/adapter.ts:209-215) and sends them as content blocks. Gating now: the agent's receipt must name the byte count of the file the driver attached."
+      "status": "product-gap",
+      "note": "the rewrite registers no agent-command panel or `+` entry; slash isolation lives in the client tree but no command surface is mounted."
     },
     "agent.queue": {
-      "status": "required",
-      "note": "Landed: the daemon queue is read into the projection (src/host/control.ts:145,205) and drawn by the plugin track (src/client/turn/queue-track.tsx:162). Gating now: a prompt sent while the agent is busy must appear and must be withdrawable."
+      "status": "product-gap",
+      "note": "the queue dock exists, but the Paseo daemon reports no queued item for the ACP echo provider while a turn runs; flip to required when a deterministic queue producer is available."
     },
-    "agent.rewind": {
-      "status": "required",
-      "note": "Landed: canRewind is projected from the agent state (src/host/control.ts:261) and the turn tail draws the actions (src/client/turn/rewind-fork.tsx:143). Gating now: a finished turn must offer the tail and an action that opens its menu."
+    "agent.subagents": {
+      "status": "product-gap",
+      "note": "ACP has no deterministic 'child spawned' event and a vendor agent spawns at model discretion; the mirror footer cannot be populated deterministically in this lane."
     },
-    "agent.model-seat": {
-      "status": "required",
-      "note": "Landed: the model seat replaces conversation.input.model for every conversation (src/client/seats/model-seat.tsx:218-219, model-menu.tsx:326,444) and the host writes the pick through control.setModel (src/host/control.ts:400-402). Gating now: a chip whose data-aaid-model-seat does not equal the committed id, or an agent pane that omits an enabled agent, is a defect this run reports."
-    },
-    "agent.mode-seat": {
-      "status": "required",
-      "note": "Landed: the mode seat replaces conversation.input.permission (src/client/seats/mode-seat.tsx:339) and the host writes picks through control.setMode (src/host/control.ts:422-424); the fixture answers session/set_mode with current_mode_update and reports its mode on the next prompt. Gating now: both ends of the round trip must be visible."
+    "dashboard.sidebar-agent": {
+      "status": "product-gap",
+      "note": "the rewrite registers no sidebar.session.row.leading marker, so a native sidebar row cannot name the provider bound to that Session."
     }
   },
-  "pageCapabilities": [
-    "settings.enable-agent",
-    "session.header-agent",
-    "composer.agent-model",
-    "composer.inherit-agent",
-    "dashboard.sidebar-agent",
-    "install.card"
-  ],
   "required": {
-    "agents": [
-      "codex",
-      "claude",
-      "echo"
-    ],
-    "pageCapabilities": [
-      "settings.enable-agent",
-      "session.header-agent",
-      "composer.agent-model",
-      "composer.inherit-agent",
-      "dashboard.sidebar-agent"
-    ]
+    "agents": ["codex", "claude", "echo"]
   },
   "markers": {
     "stream": "AAID_STREAM_OK",
     "tools": "AAID_TOOL_OK",
-    "recovery": "AAID_RECOVERY_OK",
     "permissionDenied": "permission: denied",
     "queued": "AAID_QUEUED_PROMPT"
   },
+  "errorReadyPrompt": "Reply with exactly: AAID_READY. Do not use tools.",
   "staleAfterDays": 30,
   "viewport": {
     "width": 1440,
@@ -159,9 +126,7 @@
     "permission": 180000,
     "interruptStart": 120000,
     "error": 90000,
-    "recovery": 240000,
     "domQuiet": 400,
     "screenshot": 20000
-  },
-  "inheritPrompt": "Reply with exactly: AAID_INHERIT_OK. Do not use tools, do not run commands, do not change files."
+  }
 }

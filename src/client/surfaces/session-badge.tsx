@@ -103,13 +103,19 @@ export function SessionBadge({ store, t, onCancel }: SessionBadgeProps): ReactNo
   }
 
   return (
-    <span data-aaid-session-badge data-aaid-turn-state={view.turnState} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+    <span
+      data-aaid-session-badge
+      data-aaid-turn-state={view.turnState}
+      {...(view.error === undefined || view.error === '' ? {} : { 'data-aaid-error': view.error })}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+    >
       <span className="aaid-badge" data-aaid-badge-state={presentation.key}>
         <StateDot state={presentation.dot} label={label} />
         <span className="aaid-label">{label}</span>
       </span>
       {active && cancel !== undefined && (
         <IconButton
+          data-aaid-cancel
           label={canceling ? t('badge.canceling') : t('badge.cancel')}
           size="sm"
           disabled={canceling}

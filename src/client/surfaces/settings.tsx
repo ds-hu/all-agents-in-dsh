@@ -101,7 +101,7 @@ export function SettingsSection({ store, t }: SettingsSectionProps): ReactNode {
         ) : (
           <Button variant="primary" size="sm" disabled={status === undefined} onClick={() => { void store.connect() }}>{t('settings.connect')}</Button>
         )}
-        <Button variant="ghost" size="sm" aria-label={t('settings.openDetails')} onClick={() => { window.dispatchEvent(new CustomEvent(AAID_OPEN_SETTINGS_EVENT)) }}>
+        <Button data-aaid-open-settings variant="ghost" size="sm" aria-label={t('settings.openDetails')} onClick={() => { window.dispatchEvent(new CustomEvent(AAID_OPEN_SETTINGS_EVENT)) }}>
           {t('settings.openDetails')}
         </Button>
       </div>

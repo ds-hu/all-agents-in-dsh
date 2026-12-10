@@ -197,7 +197,12 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
       : t('composer.hintStartedMode')
 
   return (
-    <span data-aaid-mode-controls role="group" aria-label={t('composer.mode')}>
+    <span
+      data-aaid-mode-controls
+      data-aaid-mode={currentModeId ?? ''}
+      role="group"
+      aria-label={t('composer.mode')}
+    >
       {modes.length > 0 && (
         <Menu
           placement="top-start"
@@ -217,8 +222,8 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
         >
           <MenuHeading>{t('composer.mode')}</MenuHeading>
           {modes.map((mode) => (
+            <span key={mode.id} data-aaid-mode-option={mode.id} style={{ display: 'contents' }}>
             <MenuItem
-              key={mode.id}
               label={mode.label}
               hint={mode.description ?? (mode.unattended === true ? t('composer.permFullAccess') : undefined)}
               checked={mode.id === currentModeId}
@@ -240,6 +245,7 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
                 <span className="aaid-menu-item-check"><CheckIcon width={14} height={14} /></span>
               )}
             </MenuItem>
+            </span>
           ))}
           {started && currentModeId !== null && (
             <>
@@ -305,14 +311,15 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
                   <MenuItem disabled label={t('composer.emptyModels')} />
                 )}
                 {options.map((option) => (
-                  <MenuItem
-                    key={option.id}
-                    label={option.label}
-                    hint={option.description}
-                    checked={option.id === control.value}
-                    disabled={disabledAll}
-                    onSelect={() => { pickOption(control, option.id) }}
-                  />
+                  <span key={option.id} data-aaid-feature-option={option.id} style={{ display: 'contents' }}>
+                    <MenuItem
+                      label={option.label}
+                      hint={option.description}
+                      checked={option.id === control.value}
+                      disabled={disabledAll}
+                      onSelect={() => { pickOption(control, option.id) }}
+                    />
+                  </span>
                 ))}
                 <MenuSeparator />
                 <MenuItem
