@@ -3328,7 +3328,13 @@ async function answerOwnApproval(page, { allow }) {
   if (!(await card.isVisible().catch(() => false))) return { answered: false, option: null }
   const verbs = allow ? ['allow', 'always'] : ['reject']
   for (const verb of verbs) {
-    const button = card.locator(A.approvalVerb(verb)).first()
+    // The plugin draws its own card only when DSH's approval package offers it a factory;
+    // when the shipped card is the one on screen the wrapper is there but the verb buttons
+    // are not, and the card is answered by the shipped labels instead.
+    const verbButton = card.locator(A.approvalVerb(verb)).first()
+    const button = (await verbButton.count()) > 0
+      ? verbButton
+      : card.getByRole('button', { name: labelContains(verb === 'reject' ? TEXT.reject : TEXT.allow) }).first()
     if (!(await button.isVisible().catch(() => false))) continue
     // A card whose answer is refused stays on screen; pressing the same button again
     // cannot help, and a click that times out says the button was not actionable. Read
@@ -4241,7 +4247,11 @@ async function answerToolApprovals(page, run, log) {
       if (allowed.answered) options.push(allowed.option ?? 'allow')
       quiet = 0
       sawTurn = true
-      log.info(`agent.tools: answered a tool approval with "${allowed.option ?? 'allow'}"`)
+      // A card that offers neither the plugin's verbs nor the shipped labels keeps the
+      // loop honest: it is reported rather than counted as an answer.
+      log.info(allowed.answered
+        ? `agent.tools: answered a tool approval with "${allowed.option ?? 'allow'}"`
+        : 'agent.tools: the approval card offered no allow button')
       continue
     }
     // The plugin's card is the only surface this capability answers. DSH's own question
