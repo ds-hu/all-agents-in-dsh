@@ -35,8 +35,11 @@ import {
 import type { AaidModeView, AaidModelView, AaidThinkingOptionView } from '../../shared/protocol.js'
 import type { ConnectionState } from '../../shared/state-machines.js'
 
+/** Follow-up read while a provider catalog probe is still settling. */
+const PASEO_CATALOG_SETTLE_RETRY_MS = 2_000
+
 /** How long a live per-host catalog is trusted before `refresh()` re-asks the pool. */
-export const PASEO_CATALOG_TTL_MS = 20_000
+const PASEO_CATALOG_TTL_MS = 20_000
 
 /** Provider health as the daemon reports it. */
 export type PaseoCatalogProviderStatus = 'ready' | 'loading' | 'error' | 'unavailable'
@@ -181,6 +184,7 @@ export class PaseoCatalog {
   private readonly cache = new Map<string, HostCacheEntry>()
   private readonly listeners = new Set<PaseoCatalogListener>()
   private unsubscribePool: (() => void) | undefined
+  private settleTimer: ReturnType<typeof setTimeout> | undefined
   private inflight: Promise<PaseoCatalogSnapshot> | undefined
   private lastError: string | undefined
   private published: PaseoCatalogSnapshot
@@ -203,6 +207,7 @@ export class PaseoCatalog {
   close(): void {
     this.unsubscribePool?.()
     this.unsubscribePool = undefined
+    this.clearSettleRetry()
     this.listeners.clear()
   }
 
@@ -315,7 +320,9 @@ export class PaseoCatalog {
       }
     }))
     this.lastError = firstError
-    return this.publish(freezeSnapshot(this.build()))
+    const snapshot = this.publish(freezeSnapshot(this.build()))
+    this.scheduleSettleRetry()
+    return snapshot
   }
 
   /** Pure build: cache + live config + live pool status → plain-JSON snapshot. */
@@ -401,12 +408,35 @@ export class PaseoCatalog {
   /** Pool change: reconnect → refresh (TTL-guarded); disconnect → republish as stale. */
   private onPoolChanged(status: PaseoPoolStatus): void {
     if (status.connected) {
-      void this.refresh().catch((error: unknown) => {
+      // Paseo pushes provider snapshots as their catalog probes settle. The TTL
+      // must not swallow those pushes: a provider stuck at `loading` otherwise
+      // stays disabled in the UI until a manual refresh.
+      void this.refresh(undefined, true).catch((error: unknown) => {
         this.log('warn', `aaid: catalog refresh after reconnect failed: ${errorMessage(error)}`)
       })
     } else {
       this.publish(freezeSnapshot(this.build()))
     }
+  }
+
+  /** One follow-up read when any provider is still probing; stops once nothing is loading. */
+  private scheduleSettleRetry(): void {
+    if (this.settleTimer !== undefined || !this.ports.pool.status().connected) return
+    const loading = [...this.cache.values()].some((entry) => entry.entries.some((provider) => provider.status === 'loading'))
+    if (!loading) return
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = undefined
+      void this.refresh(undefined, true).catch((error: unknown) => {
+        this.log('debug', `aaid: catalog settle retry failed: ${errorMessage(error)}`)
+      })
+    }, PASEO_CATALOG_SETTLE_RETRY_MS)
+  }
+
+  /** Release the follow-up timer (close/reopen). */
+  private clearSettleRetry(): void {
+    if (this.settleTimer === undefined) return
+    clearTimeout(this.settleTimer)
+    this.settleTimer = undefined
   }
 
   /** Store + notify when `next` differs from the last published snapshot (JSON-deep-equal). */

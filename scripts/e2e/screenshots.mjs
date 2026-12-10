@@ -1042,10 +1042,13 @@ async function useCapabilityViewport(page, run) {
 async function openSettings(page, run, log) {
   await ensureNoBlockingOverlay(page, run, 'opening settings')
   const trigger = page.getByRole('button', { name: exact(TEXT.settings) }).first()
-  if (!(await trigger.isVisible().catch(() => false))) {
-    throw new Error('the settings trigger is not visible')
+  if (await trigger.isVisible().catch(() => false)) {
+    await trigger.click()
+  } else {
+    // The account menu entry is the only exposed settings control on some
+    // layouts; the shipped shortcut is the stable way in either way.
+    await page.keyboard.press('Control+,')
   }
-  await trigger.click()
   await page.locator(P1.settingsRoot).first().waitFor({ state: 'visible', timeout: 15_000 })
   await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
   log.info('settings dialog opened')
