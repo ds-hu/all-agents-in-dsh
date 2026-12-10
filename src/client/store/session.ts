@@ -260,7 +260,10 @@ export class AaidSessionStore {
       try {
         const response = await this.rpc('session.get', { sessionId })
         if (generation !== this.generation || this.sessionId !== sessionId) return
-        if (response.ok) this.applyView(response.value.session)
+        if (response.ok) {
+          this.applyView(response.value.session)
+          this.refreshSlices(generation)
+        }
         else {
           this.commit({
             error: response.error,
@@ -617,6 +620,23 @@ export class AaidSessionStore {
       subagents: merged.subagents,
       usage: merged.usage,
       error: 'error' in patch ? merged.error : this.state.error,
+    })
+    if (patch.turnState !== undefined && merged.turnState === 'idle') this.refreshSlices(this.generation)
+  }
+
+  /** Refetch the live slices the view does not push as frames (queue, background, subagents). */
+  private refreshSlices(generation: number): void {
+    const sessionId = this.sessionId
+    if (sessionId === undefined || generation !== this.generation) return
+    const alive = (): boolean => sessionId === this.sessionId && generation === this.generation
+    void this.refreshQueue().catch(() => undefined).then((response) => {
+      if (alive() && !response.ok) this.logger?.warn?.('aaid session store: queue refresh failed', response.error)
+    })
+    void this.refreshBackground().catch(() => undefined).then((response) => {
+      if (alive() && !response.ok) this.logger?.warn?.('aaid session store: background refresh failed', response.error)
+    })
+    void this.refreshSubagents().catch(() => undefined).then((response) => {
+      if (alive() && !response.ok) this.logger?.warn?.('aaid session store: subagents refresh failed', response.error)
     })
   }
 
