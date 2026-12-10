@@ -44,10 +44,12 @@ export function useAaidSession(
   sessionId: string,
 ): AaidSessionState {
   const cacheRef = useRef<{ readonly sessionId: string; readonly store: AaidSessionStore } | undefined>(undefined)
-  if (cacheRef.current === undefined || cacheRef.current.sessionId !== sessionId) {
-    cacheRef.current = { sessionId, store: storeFactory(sessionId) }
+  let entry = cacheRef.current
+  if (entry === undefined || entry.sessionId !== sessionId) {
+    entry = { sessionId, store: storeFactory(sessionId) }
+    cacheRef.current = entry
   }
-  const store = cacheRef.current.store
+  const store = entry.store
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => {
     store.attach(sessionId)

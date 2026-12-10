@@ -144,9 +144,10 @@ export function installAaidPreset(ctx: Context): () => void {
 
     // Serial + awaited: binding here covers resumed agents that already hold
     // queued input before any inbox event can fire (S19).
-    offs.push(ctx.on('agent/created', ({ agent }) => {
-      if (!isAaidAgent(ctx, agent) || aaidService(ctx) === undefined) return
+    offs.push(ctx.on('agent/created', ({ agent }): undefined => {
+      if (!isAaidAgent(ctx, agent) || aaidService(ctx) === undefined) return undefined
       ensureSilentModel(agent)
+      return undefined
     }))
 
     // `inserted` fires synchronously inside `send`, before `wakeDriver`;
