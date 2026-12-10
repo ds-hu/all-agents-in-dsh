@@ -1718,6 +1718,10 @@ function evaluate(run) {
   const captured = run.entries.filter(entry => entry.ok).map(shotId)
   const errors = {}
   for (const entry of run.entries) {
+    // A declared gap that fails or is skipped is reported under `pending`; it
+    // must not leak into the workflow's error list and fail an otherwise valid
+    // lane (the gap is already explained in the matrix).
+    if (run.productGap.has(entry.capability)) continue
     if (entry.error !== null && entry.error !== undefined) errors[shotId(entry)] = entry.error
   }
   const missing = []
