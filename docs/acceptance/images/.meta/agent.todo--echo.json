@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.todo--echo.png",
-  "runId": "48548270544",
+  "runId": "48555916062",
   "runAttempt": "1",
-  "headSha": "40cae664c4d4ead1082ede96cbfb8cb748c7e295",
+  "headSha": "bcfaf5e11c442609a267d6b905d38da1ed2d07a1",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T12:55:03.903Z",
-  "durationMs": 49218,
+  "capturedAt": "2026-12-10T13:38:04.206Z",
+  "durationMs": 49048,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:46593/?token=***",
+  "url": "http://127.0.0.1:44455/?token=***",
   "selectors": {
     "root": "[data-testid=\"todo-panel\"]",
     "rows": "[data-testid=\"todo-panel\"] li[data-status]"
@@ -87,7 +87,7 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-10T12:55:03.392Z"
+    "at": "2026-12-10T13:38:03.695Z"
   },
   "ok": true,
   "skipped": null,

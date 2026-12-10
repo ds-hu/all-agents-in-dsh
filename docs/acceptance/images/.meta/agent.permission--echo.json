@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.permission--echo.png",
-  "runId": "48548270544",
+  "runId": "48555916062",
   "runAttempt": "1",
-  "headSha": "40cae664c4d4ead1082ede96cbfb8cb748c7e295",
+  "headSha": "bcfaf5e11c442609a267d6b905d38da1ed2d07a1",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T12:51:45.361Z",
-  "durationMs": 13520,
+  "capturedAt": "2026-12-10T13:34:45.164Z",
+  "durationMs": 13541,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:46593/?token=***",
+  "url": "http://127.0.0.1:44455/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -76,7 +76,7 @@
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 4518ms",
+      "value": "1 denial(s); last card left; turn idle after 4543ms",
       "ok": true,
       "required": true
     },
@@ -122,12 +122,12 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T12:51:38.545Z"
+    "at": "2026-12-10T13:34:38.345Z"
   },
   "denial": {
     "clicked": true,
     "cardGone": true,
-    "settleMs": 4518,
+    "settleMs": 4543,
     "count": 1,
     "exhausted": false,
     "status": "idle",
@@ -152,8 +152,8 @@
     "turnProcessToolCalls": "1=1",
     "toolTimeline": [
       {
-        "atMs": 257,
-        "vsLastDenialMs": -238,
+        "atMs": 256,
+        "vsLastDenialMs": -248,
         "callId": "perm-echo-1-1",
         "rowKey": "perm-echo-1-1",
         "status": "running",
@@ -162,7 +162,7 @@
       },
       {
         "atMs": 508,
-        "vsLastDenialMs": 13,
+        "vsLastDenialMs": 4,
         "callId": "perm-echo-1-1",
         "rowKey": "perm-echo-1-1",
         "status": "failed",
@@ -170,7 +170,7 @@
         "title": "修改文件Error: notes.txt (failed)"
       }
     ],
-    "lastDenialAtMs": 495,
+    "lastDenialAtMs": 504,
     "toolTimelineTailMs": 10000
   },
   "denials": [
@@ -183,9 +183,9 @@
       ],
       "option": "reject",
       "action": "reject",
-      "atMs": 83,
-      "answeredInstant": 83,
-      "cardVisibleMs": 508,
+      "atMs": 89,
+      "answeredInstant": 89,
+      "cardVisibleMs": 510,
       "left": true,
       "error": null
     }
@@ -230,7 +230,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-message37b13201-2541-4ad7-8b46-14cbf312db31\",null]",
+          "groupKey": "[\"process\",\"13:input-message8700df9b-0e39-4213-bc5c-163d1b20d7e8\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,
