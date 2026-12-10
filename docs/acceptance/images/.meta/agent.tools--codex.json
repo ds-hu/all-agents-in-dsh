@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.tools--codex.png",
-  "runId": "48471201366",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1913fc261086cd4391c8ac20f67ec04b764f01b2",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:23:49.247Z",
-  "durationMs": 16711,
+  "capturedAt": "2026-12-10T04:46:32.949Z",
+  "durationMs": 15627,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:45243/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -80,7 +80,7 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T04:23:41.930Z"
+    "at": "2026-12-10T04:46:25.632Z"
   },
   "approvals": 1,
   "plan": "not offered by codex",
@@ -108,7 +108,7 @@
       {
         "turn": "1",
         "toolCalls": 1,
-        "messages": 1,
+        "messages": 0,
         "subagents": 0,
         "ariaBefore": "false",
         "ariaAfter": "true",
@@ -126,7 +126,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"9:tool-callcall_0edbcad6d9dc48699dc2800d\",null]",
+          "groupKey": "[\"process\",\"13:input-message95f3a8c8-191a-4d33-8f13-8d31451b5c3d\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,

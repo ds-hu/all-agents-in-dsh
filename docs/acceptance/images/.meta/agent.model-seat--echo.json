@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.model-seat--echo.png",
-  "runId": "48471201366",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1913fc261086cd4391c8ac20f67ec04b764f01b2",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:31:00.774Z",
-  "durationMs": 1265,
+  "capturedAt": "2026-12-10T04:53:34.732Z",
+  "durationMs": 1246,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:45243/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "chip": "[data-aaid-model-seat]",
     "agentRow": "[data-aaid-model-agent]",

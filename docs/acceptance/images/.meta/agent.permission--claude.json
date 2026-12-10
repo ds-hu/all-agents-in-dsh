@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.permission--claude.png",
-  "runId": "48471201366",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1913fc261086cd4391c8ac20f67ec04b764f01b2",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:27:38.600Z",
-  "durationMs": 19174,
+  "capturedAt": "2026-12-10T04:50:14.046Z",
+  "durationMs": 18906,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:45243/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -76,7 +76,7 @@
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 9008ms",
+      "value": "1 denial(s); last card left; turn idle after 8457ms",
       "ok": true,
       "required": true
     },
@@ -122,12 +122,12 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T04:27:31.792Z"
+    "at": "2026-12-10T04:50:07.231Z"
   },
   "denial": {
     "clicked": true,
     "cardGone": true,
-    "settleMs": 9008,
+    "settleMs": 8457,
     "count": 1,
     "exhausted": false,
     "status": "idle",
@@ -152,25 +152,25 @@
     "turnProcessToolCalls": "1=1",
     "toolTimeline": [
       {
-        "atMs": 258,
-        "vsLastDenialMs": -342,
-        "callId": "call_75206915dd4a4b37a284d63d",
-        "rowKey": "call_75206915dd4a4b37a284d63d",
+        "atMs": 255,
+        "vsLastDenialMs": -305,
+        "callId": "call_aa912dd81a7c4b39a3764dca",
+        "rowKey": "call_aa912dd81a7c4b39a3764dca",
         "status": "running",
         "kind": "write",
         "title": "工具调用运行中…"
       },
       {
-        "atMs": 767,
-        "vsLastDenialMs": 167,
-        "callId": "call_75206915dd4a4b37a284d63d",
-        "rowKey": "call_75206915dd4a4b37a284d63d",
+        "atMs": 547,
+        "vsLastDenialMs": -13,
+        "callId": "call_aa912dd81a7c4b39a3764dca",
+        "rowKey": "call_aa912dd81a7c4b39a3764dca",
         "status": "failed",
         "kind": "write",
         "title": "写入文件Error: /home/runner/work/_temp/aaid/workspace/notes.txt (failed)"
       }
     ],
-    "lastDenialAtMs": 600,
+    "lastDenialAtMs": 560,
     "toolTimelineTailMs": 10000
   },
   "denials": [
@@ -182,9 +182,9 @@
       ],
       "option": "reject",
       "action": "reject",
-      "atMs": 144,
-      "answeredInstant": 144,
-      "cardVisibleMs": 605,
+      "atMs": 118,
+      "answeredInstant": 118,
+      "cardVisibleMs": 590,
       "left": true,
       "error": null
     }
@@ -211,7 +211,7 @@
       {
         "turn": "1",
         "toolCalls": 1,
-        "messages": 1,
+        "messages": 0,
         "subagents": 0,
         "ariaBefore": "false",
         "ariaAfter": "true",
@@ -229,7 +229,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"9:tool-callcall_75206915dd4a4b37a284d63d\",null]",
+          "groupKey": "[\"process\",\"13:input-messagea0da53dc-d998-4df7-98b2-5364341f76fc\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,

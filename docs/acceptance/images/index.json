@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-10T04:39:51.822Z",
+  "generatedAt": "2026-12-10T05:02:09.652Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48471201366",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1913fc261086cd4391c8ac20f67ec04b764f01b2",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:45243/?token=***",
+  "safeUrl": "http://127.0.0.1:34117/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -68,9 +68,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:25:21.850Z"
+        "at": "2026-12-10T04:48:01.178Z"
       },
-      "durationMs": 1256
+      "durationMs": 1191
     },
     {
       "id": "composer.agent-model--codex",
@@ -85,7 +85,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1230
+      "durationMs": 1253
     },
     {
       "id": "agent.select--codex",
@@ -104,9 +104,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:22:52.815Z"
+        "at": "2026-12-10T04:45:38.068Z"
       },
-      "durationMs": 2002
+      "durationMs": 2027
     },
     {
       "id": "agent.stream--codex",
@@ -125,9 +125,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:23:12.957Z"
+        "at": "2026-12-10T04:45:58.470Z"
       },
-      "durationMs": 1266
+      "durationMs": 1235
     },
     {
       "id": "agent.tools--codex",
@@ -146,9 +146,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:23:41.930Z"
+        "at": "2026-12-10T04:46:25.632Z"
       },
-      "durationMs": 16711
+      "durationMs": 15627
     },
     {
       "id": "agent.permission--codex",
@@ -167,9 +167,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:24:24.214Z"
+        "at": "2026-12-10T04:47:05.983Z"
       },
-      "durationMs": 23442
+      "durationMs": 21516
     },
     {
       "id": "agent.interrupt--codex",
@@ -188,9 +188,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:25:02.275Z"
+        "at": "2026-12-10T04:47:41.706Z"
       },
-      "durationMs": 13379
+      "durationMs": 10977
     },
     {
       "id": "agent.select--claude",
@@ -209,9 +209,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:26:05.000Z"
+        "at": "2026-12-10T04:48:43.825Z"
       },
-      "durationMs": 4066
+      "durationMs": 4212
     },
     {
       "id": "agent.stream--claude",
@@ -230,9 +230,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:26:28.086Z"
+        "at": "2026-12-10T04:49:05.582Z"
       },
-      "durationMs": 3619
+      "durationMs": 3033
     },
     {
       "id": "agent.tools--claude",
@@ -251,9 +251,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:26:53.823Z"
+        "at": "2026-12-10T04:49:29.584Z"
       },
-      "durationMs": 13497
+      "durationMs": 12535
     },
     {
       "id": "agent.permission--claude",
@@ -272,9 +272,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:27:31.792Z"
+        "at": "2026-12-10T04:50:07.231Z"
       },
-      "durationMs": 19174
+      "durationMs": 18906
     },
     {
       "id": "agent.error--codex",
@@ -294,7 +294,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 35197
+      "durationMs": 34203
     },
     {
       "id": "agent.interrupt--claude",
@@ -313,9 +313,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:28:06.280Z"
+        "at": "2026-12-10T04:50:40.812Z"
       },
-      "durationMs": 9786
+      "durationMs": 8941
     },
     {
       "id": "agent.select--echo",
@@ -334,9 +334,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:28:29.268Z"
+        "at": "2026-12-10T04:51:03.676Z"
       },
-      "durationMs": 4091
+      "durationMs": 4052
     },
     {
       "id": "agent.stream--echo",
@@ -355,9 +355,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:28:51.444Z"
+        "at": "2026-12-10T04:51:25.958Z"
       },
-      "durationMs": 3476
+      "durationMs": 3602
     },
     {
       "id": "agent.tools--echo",
@@ -376,9 +376,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:29:14.220Z"
+        "at": "2026-12-10T04:51:48.458Z"
       },
-      "durationMs": 11267
+      "durationMs": 11128
     },
     {
       "id": "agent.permission--echo",
@@ -397,9 +397,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:29:46.668Z"
+        "at": "2026-12-10T04:52:21.504Z"
       },
-      "durationMs": 13594
+      "durationMs": 13515
     },
     {
       "id": "agent.error--claude",
@@ -419,7 +419,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 35260
+      "durationMs": 34421
     },
     {
       "id": "agent.interrupt--echo",
@@ -438,9 +438,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:30:40.679Z"
+        "at": "2026-12-10T04:53:14.807Z"
       },
-      "durationMs": 28649
+      "durationMs": 28676
     },
     {
       "id": "agent.model-seat--echo",
@@ -455,7 +455,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1265
+      "durationMs": 1246
     },
     {
       "id": "agent.mode-seat--echo",
@@ -474,9 +474,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:32:05.311Z"
+        "at": "2026-12-10T04:54:39.396Z"
       },
-      "durationMs": 46868
+      "durationMs": 47093
     },
     {
       "id": "agent.todo--echo",
@@ -495,9 +495,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:33:12.956Z"
+        "at": "2026-12-10T04:55:46.541Z"
       },
-      "durationMs": 49325
+      "durationMs": 48926
     },
     {
       "id": "agent.usage--echo",
@@ -516,9 +516,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:33:34.727Z"
+        "at": "2026-12-10T04:56:08.415Z"
       },
-      "durationMs": 3577
+      "durationMs": 3702
     },
     {
       "id": "agent.commands--echo",
@@ -542,9 +542,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:33:56.849Z"
+        "at": "2026-12-10T04:56:31.183Z"
       },
-      "durationMs": 18533
+      "durationMs": 18540
     },
     {
       "id": "agent.attachments--echo",
@@ -562,7 +562,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 20031
+      "durationMs": 20050
     },
     {
       "id": "agent.queue--echo",
@@ -580,7 +580,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 32333
+      "durationMs": 32324
     },
     {
       "id": "agent.rewind--echo",
@@ -599,9 +599,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T04:36:02.848Z"
+        "at": "2026-12-10T04:58:36.950Z"
       },
-      "durationMs": 3989
+      "durationMs": 3932
     },
     {
       "id": "agent.error--echo",
@@ -621,7 +621,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34546
+      "durationMs": 34365
     },
     {
       "id": "settings.enable-agent--all",
@@ -636,7 +636,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3448
+      "durationMs": 3354
     },
     {
       "id": "composer.inherit-agent--all",
@@ -655,9 +655,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T04:36:25.073Z"
+        "at": "2026-12-10T04:58:58.168Z"
       },
-      "durationMs": 23888
+      "durationMs": 23272
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -672,7 +672,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 16189
+      "durationMs": 3204
     },
     {
       "id": "install.card--all",
@@ -687,18 +687,18 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1208
+      "durationMs": 1169
     }
   ],
   "runs": [
     {
-      "key": "48471201366:1:A",
+      "key": "48474071224:1:A",
       "phase": "A",
-      "runId": "48471201366",
+      "runId": "48474071224",
       "runAttempt": "1",
-      "headSha": "1913fc261086cd4391c8ac20f67ec04b764f01b2",
-      "capturedAt": "2026-12-10T04:36:45.938Z",
-      "verdict": "fail",
+      "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+      "capturedAt": "2026-12-10T04:59:06.231Z",
+      "verdict": "pass",
       "required": [
         "agent.select",
         "agent.stream",
@@ -739,11 +739,7 @@
         "composer.inherit-agent--all",
         "dashboard.sidebar-agent--all"
       ],
-      "missing": [
-        "agent.commands--echo",
-        "agent.attachments--echo",
-        "agent.queue--echo"
-      ],
+      "missing": [],
       "errors": {},
       "skipped": [
         "agent.commands--echo",
@@ -756,12 +752,12 @@
       ]
     },
     {
-      "key": "48471201366:1:B",
+      "key": "48474071224:1:B",
       "phase": "B",
-      "runId": "48471201366",
+      "runId": "48474071224",
       "runAttempt": "1",
-      "headSha": "1913fc261086cd4391c8ac20f67ec04b764f01b2",
-      "capturedAt": "2026-12-10T04:39:51.821Z",
+      "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+      "capturedAt": "2026-12-10T05:02:09.652Z",
       "verdict": "pass",
       "required": [
         "agent.error"
@@ -779,12 +775,12 @@
     }
   ],
   "latestRun": {
-    "key": "48471201366:1:B",
+    "key": "48474071224:1:B",
     "phase": "B",
-    "runId": "48471201366",
+    "runId": "48474071224",
     "runAttempt": "1",
-    "headSha": "1913fc261086cd4391c8ac20f67ec04b764f01b2",
-    "capturedAt": "2026-12-10T04:39:51.821Z",
+    "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+    "capturedAt": "2026-12-10T05:02:09.652Z",
     "verdict": "pass",
     "required": [
       "agent.error"
@@ -805,11 +801,7 @@
     "ok": 29,
     "skipped": 3,
     "failed": 0,
-    "missingRequired": [
-      "agent.commands--echo",
-      "agent.attachments--echo",
-      "agent.queue--echo"
-    ],
+    "missingRequired": [],
     "pending": []
   },
   "dismissed": [
@@ -818,5 +810,5 @@
   "consoleProblems": [
     "pageerror: cannot get property \"remote.permissionPresets\" without inject"
   ],
-  "verdict": "fail"
+  "verdict": "pass"
 }
