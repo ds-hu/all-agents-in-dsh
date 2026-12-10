@@ -336,7 +336,7 @@ export class AgentControlPlane {
       // The queue track is drawn from this list, so "no track" has two very different
       // causes: the daemon never queued the prompt, or this read lost it. One debug line
       // per read separates them without touching the projection.
-      this.env.log.add('debug', `aaid: queue for ${agentId}: ${String(value.length)} item(s)`)
+      this.env.log.add('debug', `aaid: queue for ${agentId}: ${String(value.items.length)} item(s), held=${String(value.held)}`)
     } catch (error) {
       this.env.log.add('debug', `aaid: queue read failed for ${agentId}: ${errorMessage(error)}`)
     }
