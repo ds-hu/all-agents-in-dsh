@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.rewind--echo.png",
-  "runId": "48449026658",
+  "runId": "48456555274",
   "runAttempt": "1",
-  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
+  "headSha": "a9cbb5fbbd82fe6ff3c734be315301e0e8c2150c",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T01:50:43.272Z",
-  "durationMs": 4071,
+  "capturedAt": "2026-12-10T02:47:19.688Z",
+  "durationMs": 4221,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:35219/?token=***",
+  "url": "http://127.0.0.1:41045/?token=***",
   "selectors": {
     "root": "[data-aaid-rewind]"
   },
@@ -65,7 +65,7 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-10T01:50:42.460Z"
+    "at": "2026-12-10T02:47:18.875Z"
   },
   "ok": true,
   "skipped": null,

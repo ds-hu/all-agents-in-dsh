@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "composer.inherit-agent--all.png",
-  "runId": "48449026658",
+  "runId": "48456555274",
   "runAttempt": "1",
-  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
+  "headSha": "a9cbb5fbbd82fe6ff3c734be315301e0e8c2150c",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T01:51:08.820Z",
-  "durationMs": 24291,
+  "capturedAt": "2026-12-10T02:47:45.385Z",
+  "durationMs": 24446,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:35219/?token=***",
+  "url": "http://127.0.0.1:41045/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.input.model\"]",
     "assert": "[data-aad-badge][data-aad-agent], [data-slot=\"conversation.input.model\"]"
@@ -62,7 +62,7 @@
     {
       "kind": "attribute",
       "target": "second blank session inherits the step-1 model",
-      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"Codex · DeepSeek-V4.1-Flash\" (waited 16ms, no picker interaction); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
+      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"Codex · DeepSeek-V4.1-Flash\" (waited 47ms, no picker interaction); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": true
     },
@@ -108,7 +108,7 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T01:51:05.004Z"
+    "at": "2026-12-10T02:47:41.714Z"
   },
   "inherit": {
     "expectedProvider": "aaid-codex",

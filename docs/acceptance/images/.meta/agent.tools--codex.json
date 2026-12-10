@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.tools--codex.png",
-  "runId": "48449026658",
+  "runId": "48456555274",
   "runAttempt": "1",
-  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
+  "headSha": "a9cbb5fbbd82fe6ff3c734be315301e0e8c2150c",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T01:38:04.971Z",
-  "durationMs": 213915,
+  "capturedAt": "2026-12-10T02:34:13.279Z",
+  "durationMs": 214170,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:35219/?token=***",
+  "url": "http://127.0.0.1:41045/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -80,7 +80,7 @@
     "settled": false,
     "runningSeen": true,
     "notice": "turn did not settle within 90s (stopped by the driver)",
-    "at": "2026-12-10T01:38:02.654Z"
+    "at": "2026-12-10T02:34:10.973Z"
   },
   "approvals": 0,
   "plan": "not offered by codex",
@@ -113,7 +113,7 @@
       {
         "turn": "1",
         "toolCalls": 2,
-        "messages": 1,
+        "messages": 0,
         "subagents": 0,
         "ariaBefore": "true",
         "ariaAfter": null,
@@ -131,7 +131,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"9:tool-callcall_60ea42ec30e04ad0bddf4b04\",null]",
+          "groupKey": "[\"process\",\"13:input-message78b24846-012e-44cd-b57d-4f6df6befcf3\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,

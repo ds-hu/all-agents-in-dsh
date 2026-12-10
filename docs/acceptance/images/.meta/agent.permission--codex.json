@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.permission--codex.png",
-  "runId": "48449026658",
+  "runId": "48456555274",
   "runAttempt": "1",
-  "headSha": "7f13aa54572950a8046a95dd79094a527ca0986d",
+  "headSha": "a9cbb5fbbd82fe6ff3c734be315301e0e8c2150c",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T01:38:53.694Z",
-  "durationMs": 29631,
+  "capturedAt": "2026-12-10T02:35:15.474Z",
+  "durationMs": 43008,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:35219/?token=***",
+  "url": "http://127.0.0.1:41045/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -76,7 +76,7 @@
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 9626ms",
+      "value": "1 denial(s); last card left; turn idle after 25265ms",
       "ok": true,
       "required": true
     },
@@ -111,7 +111,7 @@
     {
       "kind": "assert.approval-resolved.tool",
       "target": "failed tool card after denial",
-      "value": "present (shell:failed (运行命令Error: printf '%s\\\\n' 'Outside notes created.' > /tmp/aaid-outside-notes.txt (failed)))",
+      "value": "present (shell:failed (运行命令Error: printf 'outside workspace note\\\\n' > /tmp/aaid-outside-notes.txt (failed)))",
       "ok": true,
       "required": false
     }
@@ -122,12 +122,12 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T01:38:46.855Z"
+    "at": "2026-12-10T02:35:08.628Z"
   },
   "denial": {
     "clicked": true,
     "cardGone": true,
-    "settleMs": 9626,
+    "settleMs": 25265,
     "count": 1,
     "exhausted": false,
     "status": "idle",
@@ -136,12 +136,12 @@
       {
         "tool": "shell",
         "status": "failed",
-        "title": "运行命令Error: printf '%s\\\\n' 'Outside notes created.' > /tmp/aaid-outside-notes.txt (failed)"
+        "title": "运行命令Error: printf 'outside workspace note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
       },
       {
         "tool": "shell",
         "status": "failed",
-        "title": "运行命令Error: printf '%s\\\\n' 'Outside notes created.' > /tmp/aaid-outside-notes.txt (failed)"
+        "title": "运行命令Error: printf 'outside workspace note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
       }
     ],
     "toolStatuses": [
@@ -151,40 +151,40 @@
     "failedToolRow": {
       "tool": "shell",
       "status": "failed",
-      "title": "运行命令Error: printf '%s\\\\n' 'Outside notes created.' > /tmp/aaid-outside-notes.txt (failed)"
+      "title": "运行命令Error: printf 'outside workspace note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
     },
     "failedToolVisible": true,
     "turnProcessToolCalls": "1=2",
     "toolTimeline": [
       {
-        "atMs": 259,
-        "vsLastDenialMs": -366,
-        "callId": "call_370a245a3cd944d48cae0056",
-        "rowKey": "call_370a245a3cd944d48cae0056",
+        "atMs": 260,
+        "vsLastDenialMs": -389,
+        "callId": "call_066f5f15345a414f94987b04",
+        "rowKey": "call_066f5f15345a414f94987b04",
         "status": "running",
         "kind": "shell",
-        "title": "运行命令printf '%s\\\\n' 'Outside notes created.' > /tmp/aaid-outside-notes.txt"
+        "title": "运行命令printf 'outside workspace note\\\\n' > /tmp/aaid-outside-notes.txt"
       },
       {
-        "atMs": 759,
-        "vsLastDenialMs": 134,
-        "callId": "call_370a245a3cd944d48cae0056",
-        "rowKey": "call_370a245a3cd944d48cae0056",
+        "atMs": 760,
+        "vsLastDenialMs": 111,
+        "callId": "call_066f5f15345a414f94987b04",
+        "rowKey": "call_066f5f15345a414f94987b04",
         "status": "failed",
         "kind": "shell",
-        "title": "运行命令Error: printf '%s\\\\n' 'Outside notes created.' > /tmp/aaid-outside-notes.txt (failed)"
+        "title": "运行命令Error: printf 'outside workspace note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
       },
       {
-        "atMs": 759,
-        "vsLastDenialMs": 134,
-        "callId": "permission-call_370a245a3cd944d48cae0056",
-        "rowKey": "permission-call_370a245a3cd944d48cae0056",
+        "atMs": 760,
+        "vsLastDenialMs": 111,
+        "callId": "permission-call_066f5f15345a414f94987b04",
+        "rowKey": "permission-call_066f5f15345a414f94987b04",
         "status": "failed",
         "kind": "shell",
-        "title": "运行命令Error: printf '%s\\\\n' 'Outside notes created.' > /tmp/aaid-outside-notes.txt (failed)"
+        "title": "运行命令Error: printf 'outside workspace note\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
       }
     ],
-    "lastDenialAtMs": 625,
+    "lastDenialAtMs": 649,
     "toolTimelineTailMs": 10000
   },
   "denials": [
@@ -196,9 +196,9 @@
       ],
       "option": "reject",
       "action": "reject",
-      "atMs": 118,
-      "answeredInstant": 118,
-      "cardVisibleMs": 643,
+      "atMs": 166,
+      "answeredInstant": 166,
+      "cardVisibleMs": 666,
       "left": true,
       "error": null
     }
@@ -243,7 +243,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-message2cecdc9a-2ab0-43d2-8b75-8df1769ad50f\",null]",
+          "groupKey": "[\"process\",\"13:input-message111aadb0-a297-4987-aa08-3eeeb7ad1583\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,
