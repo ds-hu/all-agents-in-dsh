@@ -102,9 +102,23 @@ export function registerIntake(ctx: Context, store: AaidClientStore): void {
   const commands = commandUiOf(ctx)
   if (commands !== undefined) {
     ctx.effect(
-      () => commands.register(agentCommandContribution(store, intake, t)),
+      () => {
+        try {
+          const dispose = commands.register(agentCommandContribution(store, intake, t))
+          // The `+` entry is the only row this bundle adds to the shipped command menu, and
+          // a registration that is silently refused looks exactly like a menu that never
+          // offers it. One line per page load keeps the two apart.
+          console.info(`aaid intake: registered /${PLUS_COMMAND_NAME} as the "+" entry`)
+          return dispose
+        } catch (error) {
+          console.info(`aaid intake: could not register /${PLUS_COMMAND_NAME}: ${String((error as Error)?.message ?? error)}`)
+          return () => undefined
+        }
+      },
       `all-agents-in-dsh: /${PLUS_COMMAND_NAME} command`,
     )
+  } else {
+    console.info('aaid intake: no commandUi service, so the "+" entry is not registered')
   }
 
   const slots = slotsOf(ctx)

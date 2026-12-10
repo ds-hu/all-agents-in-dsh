@@ -5521,6 +5521,11 @@ async function captureAgentCommands(ctx) {
   await plusButton.click({ timeout: 10_000 }).catch(() => undefined)
   facts.plusRowVisible = await appearsVisible(page, A.plusRow, 10_000)
   if (!facts.plusRowVisible) {
+    const menuRows = await page.locator('[role="menu"] [role="menuitem"], [role="listbox"] [role="option"], [role="dialog"] li')
+      .evaluateAll(nodes => nodes.filter(node => node.getClientRects().length > 0)
+        .map(node => (node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)))
+      .catch(() => [])
+    log.info(`agent.commands: the "+" menu offered ${JSON.stringify(menuRows).slice(0, 700)}`)
     await page.keyboard.press('Escape').catch(() => undefined)
     throw new SkippedCapability('product-gap',
       `agent.commands: the "+" menu did not show this bundle's row (${A.plusRow})`
@@ -6078,7 +6083,10 @@ async function runEntry(run, spec, fn, log) {
   await writeMeta(run, entry, metaExtra)
   run.entries.push(entry)
   const verdict = entry.skipped !== null ? 'skipped' : entry.ok ? 'ok' : 'FAILED'
-  log.info(`${spec.capability}${spec.agent === null ? '' : `--${spec.agent.id}`}: ${verdict}`)
+  // A skip carries the reason it skipped for; printing only the word costs the reader
+  // the whole run, because the detail is otherwise visible only in the committed index.
+  const detail = entry.skipped === null ? '' : ` — ${entry.skipped.detail}`
+  log.info(`${spec.capability}${spec.agent === null ? '' : `--${spec.agent.id}`}: ${verdict}${detail}`)
 }
 
 /**
