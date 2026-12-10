@@ -262,7 +262,7 @@ export const AAID_CSS = `
   opacity: 0.6;
 }
 
-/* Icon-only button: 24px square (28px in the composer row via `data-aaid-size`). */
+/* Icon-only button: 24px square (28px in the composer row via data-aaid-size). */
 .aaid-iconbtn {
   display: inline-flex;
   align-items: center;
