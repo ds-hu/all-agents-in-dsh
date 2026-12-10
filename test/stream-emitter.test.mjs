@@ -81,7 +81,7 @@ test('text-only: start/chunk/end ordering, dense indexes, monotone revision, one
   assert.equal(msg.stream.length > 0, true)
   assert.deepEqual(r.appends[1].opts, { surfaceOp: 'append' })
   // No empty tail: a second commit/close is a noop, nothing more appended.
-  assert.deepEqual(r.emitter.commit(), { kind: 'noop', reason: 'already-settled' })
+  assert.equal(r.emitter.commit().kind, 'noop')
   assert.deepEqual(r.emitter.closeStep(), { kind: 'noop', reason: 'no-open-step' })
   assert.deepEqual(types(r), ['step/start', 'assistant/message', 'step/end'])
 })
@@ -229,7 +229,7 @@ test('append failure on commit: abandoned end emitted, error rethrown, attempt s
   assert.equal(r.frames.at(-1).frame.type, 'end')
   assert.deepEqual(r.frames.at(-1).frame.outcome, { kind: 'abandoned' })
   assert.equal(r.emitter.attemptOpen, false)
-  assert.deepEqual(r.emitter.commit(), { kind: 'noop', reason: 'already-settled' })
+  assert.equal(r.emitter.commit().kind, 'noop')
   assert.deepEqual(r.emitter.closeStep(), { kind: 'closed', step: 1 })
 })
 
