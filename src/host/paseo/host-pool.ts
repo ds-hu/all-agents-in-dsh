@@ -280,10 +280,13 @@ export class PaseoHostPool {
   }
   /** Fetcher → configured env → `AAID_PASEO_TOKEN` → local file (client callback). */
   private async resolvePassword(host: HostRecord): Promise<{ value: string | undefined; source: string }> {
-    const fetched = await this.options.fetchCredentials?.(host.hostId).catch((e: unknown) => {
-      this.log('warn', `paseo[${host.hostId}]: credential fetcher failed: ${errorMessage(e)}`)
-      return undefined
-    })
+    const fetcher = this.options.fetchCredentials
+    const fetched = fetcher === undefined
+      ? undefined
+      : await Promise.resolve(fetcher(host.hostId)).catch((e: unknown) => {
+        this.log('warn', `paseo[${host.hostId}]: credential fetcher failed: ${errorMessage(e)}`)
+        return undefined
+      })
     if (fetched !== undefined && fetched.length > 0) return { value: fetched, source: 'credentials' }
     const name = (this.options.config.daemonPasswordEnv ?? '').trim() || 'PASEO_PASSWORD'
     const fromEnv = readEnvPassword(name)
