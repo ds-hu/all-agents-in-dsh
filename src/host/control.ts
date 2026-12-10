@@ -377,7 +377,12 @@ export class AgentControlPlane {
   async loadCommands(sessionId: string, force = false): Promise<void> {
     const agentId = this.env.bindingOf(sessionId)?.paseoAgentId
     if (agentId === undefined) {
-      this.commands.set(sessionId, { at: Date.now(), status: 'ready', rows: [] })
+      // Nothing has started an agent for this Session yet, so there is no catalog to
+      // read — but answering "ready, zero rows" caches that emptiness, and the panel
+      // then stays blank for a Session that is about to have commands. The state goes
+      // back to `idle`, which is what "not asked yet" means, and the next open retries.
+      this.commands.delete(sessionId)
+      this.env.log.add('debug', `aaid: command catalog for ${sessionId} is not readable yet (no agent is bound)`)
       this.env.publish(sessionId)
       return
     }

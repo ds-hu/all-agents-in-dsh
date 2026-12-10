@@ -211,6 +211,13 @@ export class AaidLlmAdapter extends LlmAdapter {
       return finishOnly({ kind: 'error', failure: { message: `Unknown provider route ${options.provider}`, code: 'AAID_UNKNOWN_PROVIDER' } })
     }
     if (options.purpose !== undefined) return auxiliaryStream(options)
+    // The step's message shapes, at the one place that sees what DSH actually hands the
+    // route: an attachment path that starts here and finds nothing is a different defect
+    // from one that never gets this far.
+    const shapes = options.messages
+      .map(message => `${message.role}:${message.content.map(block => String((block as { type?: unknown }).type ?? '?')).join('+')}`)
+      .join(' | ')
+    this.deps.log.add('debug', `aaid: step ${options.provider} blocks ${shapes}`)
     const turns = this.deps.turns()
     const capture = this.deps.capture
     if (capture === undefined) return turns.step(options, kind)
