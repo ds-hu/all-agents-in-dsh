@@ -5622,8 +5622,11 @@ async function captureAgentAttachments(ctx) {
       `agent.attachments: the composer has no file input (${P2.fileInput});`
       + ` file inputs on the page: ${JSON.stringify(inputs)}`)
   }
-  // The rail lists the attachment by name once the Host accepted the upload; waiting
-  // for it is what makes the send below a send *with* the file attached.
+  // Whether the composer *draws* the attachment is the host's business — a thumbnail, a
+  // name, a count, or nothing at all. What this capability is about is whether the file
+  // reaches the agent, so the drawing is recorded as evidence and the send happens either
+  // way. Blocking here made the lane report "the upload path refused it" for a screen it
+  // simply does not read that way.
   facts.composerListed = await waitFor(page, ({ name }) => {
     const card = document.querySelector('[data-composer-card]')
     return card !== null && (card.textContent ?? '').includes(name)
@@ -5632,11 +5635,12 @@ async function captureAgentAttachments(ctx) {
     label: `the composer to list the attached file ${ATTACHMENT_FILE_NAME}`,
     arg: { name: ATTACHMENT_FILE_NAME },
   }).then(() => true).catch(() => false)
-  if (!facts.composerListed) {
-    throw new SkippedCapability('product-gap',
-      `agent.attachments: the composer never listed ${ATTACHMENT_FILE_NAME} after it was attached`
-      + ' (the Host upload path refused or ignored it)')
-  }
+  facts.composerMarks = await page.locator('[data-composer-card] img, [data-composer-card] [title], [data-composer-card] [data-testid]')
+    .evaluateAll(nodes => nodes.filter(node => node.getClientRects().length > 0)
+      .map(node => `${String(node.tagName).toLowerCase()}${node.getAttribute('data-testid') === null ? '' : `#${String(node.getAttribute('data-testid'))}`}`
+        + `${node.getAttribute('title') === null ? '' : `:${String(node.getAttribute('title')).slice(0, 24)}`}`))
+    .catch(() => [])
+  log.info(`agent.attachments: composer showed the file=${String(facts.composerListed)}; marks=${JSON.stringify(facts.composerMarks).slice(0, 400)}`)
   await sendPrompt(page, fixturePrompt(ctx, 'agent.attachments'), run)
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
   assertions.push(assertion('status', 'badge idle after the attachment turn',
@@ -5651,6 +5655,10 @@ async function captureAgentAttachments(ctx) {
   }
   assertions.push(assertion('content', `the agent received the image bytes (${facts.marker})`,
     facts.reply.slice(-240), true))
+  // Evidence, not acceptance: the composer's own rendering of the attachment is the
+  // host's, and a shot is not worth failing over it once the agent has the bytes.
+  assertions.push(assertion('content', 'the composer drew the attached file',
+    `listed=${String(facts.composerListed)} marks=${JSON.stringify(facts.composerMarks).slice(0, 120)}`, true, false))
   assertions.push(assertion('content', 'the agent counted exactly one attachment', facts.reply.slice(-240),
     /attachments: 1 received/.test(facts.reply)))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
