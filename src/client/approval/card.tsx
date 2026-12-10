@@ -217,7 +217,9 @@ function DegradedCard({ input, view, seat, t }: {
             type="button"
             className="aaid-approval-button"
             data-aaid-approval-verb="reject"
-            onClick={() => { void input.onReject().catch(() => {}) }}
+            onClick={() => { void input.onReject().catch((error: unknown) => {
+              console.info(`aaid approval: reject refused: ${String((error as Error)?.message ?? error)}`)
+            }) }}
           >
             {t('fallback.reject')}
           </button>
@@ -225,7 +227,9 @@ function DegradedCard({ input, view, seat, t }: {
             type="button"
             className="aaid-approval-button"
             data-aaid-approval-verb="allow"
-            onClick={() => { void input.onAllow().catch(() => {}) }}
+            onClick={() => { void input.onAllow().catch((error: unknown) => {
+              console.info(`aaid approval: allow refused: ${String((error as Error)?.message ?? error)}`)
+            }) }}
           >
             {input.allowLabel ?? t('fallback.allow')}
           </button>

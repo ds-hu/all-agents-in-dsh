@@ -191,11 +191,16 @@ export class ApprovalBridge implements PermissionGate, PendingInteractionPort {
   answer(sessionId: string, pending: AaidPendingView, answer: AaidPendingAnswer): Promise<void> {
     const published = this.published.get(sessionId)
     if (published === undefined || published.requestId !== pending.requestId) {
+      // Reporting success here lied: the caller cleared the pending view, the card
+      // closed, and the request the person meant to answer went on waiting for the
+      // deadline. A refusal keeps the card open and is the only outcome that lets the
+      // next attempt aim at the request that is actually waiting.
+      const waiting = published === undefined ? 'nothing' : published.requestId
       this.env.log.add(
-        'debug',
-        `aaid: ignoring answer for stale permission ${pending.requestId} on ${sessionId}`,
+        'warn',
+        `aaid: refused answer for ${pending.requestId} on ${sessionId}: ${waiting} is the request waiting`,
       )
-      return Promise.resolve()
+      throw new Error(`this request is no longer waiting (${waiting === 'nothing' ? 'the Host settled it' : `${waiting} is waiting`})`)
     }
     this.env.log.add(
       'info',

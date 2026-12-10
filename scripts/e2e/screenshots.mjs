@@ -1626,13 +1626,31 @@ async function assertComposerPrepared(page, run, expectedModel) {
   }
   const expectedAgent = run.sessionFacts?.agent
   const problems = []
-  if (!workspaceMatches(chips.workspace, run.workspace)) {
-    problems.push(`the workspace chip does not name "${workspaceBasename(run.workspace)}"`)
+  // The workspace and preset chips belong to the HERO (a conversation that has not
+  // started): `conversation.hero.agentPreset` and the choose-workspace control are the
+  // only places they exist, and DSH drops both once a Session is committed — which is
+  // correct, a session's preset and workspace are not switchable. A capability whose
+  // session already has rows therefore cannot show them, so they are required only when
+  // the hero is what is on screen; when neither is there the model chip and the session
+  // header are what identify the session, and those are still asserted.
+  const heroVisible = chips.workspace !== null || chips.preset !== null
+  if (!heroVisible) {
+    const heroGone = 'the hero chips are absent (a committed Session keeps neither the workspace nor the preset)'
+    if (!modelChipMatches(chips, expectedModel)) {
+      problems.push(`the composer shows no workspace/preset chip and the model chip is not "${expectedModel}" (${heroGone})`)
+    }
+    if (!header.present) {
+      problems.push(`the composer shows no workspace/preset chip and the session header carries no agent badge (${heroGone})`)
+    }
+  } else {
+    if (!workspaceMatches(chips.workspace, run.workspace)) {
+      problems.push(`the workspace chip does not name "${workspaceBasename(run.workspace)}"`)
+    }
+    if (chips.preset === null || !chips.preset.includes(PRESET_NAME)) {
+      problems.push(`the preset chip is not "${PRESET_NAME}"`)
+    }
   }
-  if (chips.preset === null || !chips.preset.includes(PRESET_NAME)) {
-    problems.push(`the preset chip is not "${PRESET_NAME}"`)
-  }
-  if (!modelChipMatches(chips, expectedModel)) {
+  if (heroVisible && !modelChipMatches(chips, expectedModel)) {
     problems.push(`the model chip is not "${expectedModel}"`)
   }
   if (header.present && expectedAgent !== undefined && header.agent !== expectedAgent) {
