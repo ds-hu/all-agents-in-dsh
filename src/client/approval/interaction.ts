@@ -251,8 +251,10 @@ export class AaidPendingDomain {
     const { sessionId } = interaction
     const requestId = interaction.view.requestId
     if (this.inFlight.has(sessionId)) {
+      console.info(`aaid approval: submit ${answer.optionId} for ${requestId} refused: ${String(this.inFlight.get(sessionId))} is still on its way`)
       throw new Error('another answer of this Session is still on its way')
     }
+    console.info(`aaid approval: submit ${answer.optionId} for ${requestId} on ${sessionId}`)
     this.settled.set(sessionId, requestId)
     this.inFlight.set(sessionId, requestId)
     try {
@@ -262,7 +264,10 @@ export class AaidPendingDomain {
         ...(answer.text === undefined ? {} : { text: answer.text }),
         ...(answer.selections === undefined ? {} : { selections: answer.selections }),
       })
-      if (!result.ok) throw new Error(result.error ?? result.code ?? 'the Host refused the answer')
+      if (!result.ok) {
+        console.info(`aaid approval: submit ${answer.optionId} for ${requestId} failed: ${String(result.code ?? '')} ${String(result.error ?? '')}`)
+        throw new Error(result.error ?? result.code ?? 'the Host refused the answer')
+      }
       this.stop(sessionId)
     } catch (error) {
       // Still open on the Host: the card has to accept another attempt.

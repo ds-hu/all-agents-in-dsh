@@ -3347,7 +3347,7 @@ async function answerOwnApproval(page, { allow }) {
       clickError = String(error?.message ?? error).split('\n')[0].slice(0, 160)
     }
     const gone = await waitForDetached(page, A.approval, CARD_DISMISS_MS)
-    console.info(`agent.tools: pressed "${verb}" (${JSON.stringify(state)})`
+    console.info(`aaid tools: pressed "${verb}" (${JSON.stringify(state)})`
       + ` clickError=${clickError === null ? 'none' : JSON.stringify(clickError)} closed=${String(gone)}`)
     return { answered: clickError === null, option: clickError === null ? verb : null, closed: gone, clickError }
   }
