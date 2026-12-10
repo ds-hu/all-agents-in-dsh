@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.permission--echo.png",
-  "runId": "48460926798",
+  "runId": "48464574378",
   "runAttempt": "1",
-  "headSha": "d0bccdfb82be1b7cf8cb0bc458ac1e0553c431ec",
+  "headSha": "0f28f4b4c912f160b84757bdc25ef46164aeff25",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T03:14:08.936Z",
-  "durationMs": 13802,
+  "capturedAt": "2026-12-10T03:41:38.982Z",
+  "durationMs": 13759,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:43167/?token=***",
+  "url": "http://127.0.0.1:39155/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -76,7 +76,7 @@
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 4612ms",
+      "value": "1 denial(s); last card left; turn idle after 4581ms",
       "ok": true,
       "required": true
     },
@@ -122,12 +122,12 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T03:14:02.118Z"
+    "at": "2026-12-10T03:41:32.163Z"
   },
   "denial": {
     "clicked": true,
     "cardGone": true,
-    "settleMs": 4612,
+    "settleMs": 4581,
     "count": 1,
     "exhausted": false,
     "status": "idle",
@@ -152,8 +152,8 @@
     "turnProcessToolCalls": "1=1",
     "toolTimeline": [
       {
-        "atMs": 259,
-        "vsLastDenialMs": -356,
+        "atMs": 256,
+        "vsLastDenialMs": -311,
         "callId": "perm-echo-1-1",
         "rowKey": "perm-echo-1-1",
         "status": "running",
@@ -161,8 +161,8 @@
         "title": "工具调用运行中…"
       },
       {
-        "atMs": 760,
-        "vsLastDenialMs": 145,
+        "atMs": 757,
+        "vsLastDenialMs": 190,
         "callId": "perm-echo-1-1",
         "rowKey": "perm-echo-1-1",
         "status": "failed",
@@ -170,7 +170,7 @@
         "title": "修改文件Error: notes.txt (failed)"
       }
     ],
-    "lastDenialAtMs": 615,
+    "lastDenialAtMs": 567,
     "toolTimelineTailMs": 10000
   },
   "denials": [
@@ -183,9 +183,9 @@
       ],
       "option": "reject",
       "action": "reject",
-      "atMs": 124,
-      "answeredInstant": 124,
-      "cardVisibleMs": 640,
+      "atMs": 111,
+      "answeredInstant": 111,
+      "cardVisibleMs": 583,
       "left": true,
       "error": null
     }
@@ -230,7 +230,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagebe408a3e-7b7b-4016-8916-b4aa191a117e\",null]",
+          "groupKey": "[\"process\",\"13:input-message9cda4a3a-5ffb-42c2-8315-b760e63a4258\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,

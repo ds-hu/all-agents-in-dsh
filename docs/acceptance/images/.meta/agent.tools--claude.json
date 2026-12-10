@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.tools--claude.png",
-  "runId": "48460926798",
+  "runId": "48464574378",
   "runAttempt": "1",
-  "headSha": "d0bccdfb82be1b7cf8cb0bc458ac1e0553c431ec",
+  "headSha": "0f28f4b4c912f160b84757bdc25ef46164aeff25",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T03:11:02.014Z",
-  "durationMs": 13851,
+  "capturedAt": "2026-12-10T03:38:37.788Z",
+  "durationMs": 13562,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:43167/?token=***",
+  "url": "http://127.0.0.1:39155/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -80,7 +80,7 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T03:10:54.613Z"
+    "at": "2026-12-10T03:38:30.438Z"
   },
   "approvals": 0,
   "plan": "not offered by claude",
@@ -126,7 +126,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagea3759f97-ce7b-41ad-b493-63bfa48ef2ee\",null]",
+          "groupKey": "[\"process\",\"13:input-messaged2114937-f5c8-4c74-bafd-2b906666cad8\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,
