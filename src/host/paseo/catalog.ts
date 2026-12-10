@@ -307,6 +307,7 @@ export class PaseoCatalog {
       try {
         const entries = providerEntriesOf(await this.ports.pool.providers(id, force))
         this.cache.set(id, { at: this.now(), entries })
+        this.log('debug', `aaid: catalog host ${id}: ${entries.map((entry) => `${entry.provider}=${entry.status}${entry.enabled === false ? '(disabled)' : ''}${entry.error === undefined ? '' : `(${entry.error})`}`).join(', ') || '(no providers)'}`)
       } catch (error) {
         const message = errorMessage(error)
         if (firstError === undefined) firstError = message
