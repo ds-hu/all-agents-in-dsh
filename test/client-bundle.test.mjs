@@ -22,10 +22,7 @@ const PLATFORM_REQUIRES = new Set([
   'react-dom',
   'react-dom/client',
   '@deepseek-ai/cordis',
-  '@deepseek-ai/dsh-client-store',
-  '@deepseek-ai/dsh-client-ui-primitives',
   '@deepseek-ai/dsh-client-ui-slots',
-  '@deepseek-ai/dsh-client-ui-dockkit',
   'zod',
 ])
 
@@ -68,6 +65,24 @@ test('every require resolves through the platform table', () => {
       'JSX in the bundle must resolve React through the host require table',
     )
   }
+})
+
+test('the bundle owns its UI: no primitive or store package is required', () => {
+  const banned = [
+    '@deepseek-ai/dsh-client-ui-primitives',
+    '@deepseek-ai/dsh-client-store',
+    '@deepseek-ai/dsh-client-ui-dockkit',
+  ]
+  const required = new Set([...bundle.matchAll(/require\(\s*["']([^"']+)["']\s*\)/g)].map(match => match[1]))
+  for (const name of banned) {
+    assert.ok(!required.has(name), `bundle must not require: ${name}`)
+    assert.ok(!bundle.includes(name), `bundle text must not mention: ${name}`)
+  }
+})
+
+test('the bundle is the new client tree, not the deleted v1', () => {
+  assert.ok(bundle.includes('all-agents-in-dsh/ui'), 'missing AAID style marker (src/client/ui/styles.ts)')
+  assert.ok(bundle.includes('composer.agent'), 'missing aaid locale key composer.agent (src/client/ui/locales.ts)')
 })
 
 test('no Node builtin leaks into the browser bundle', () => {

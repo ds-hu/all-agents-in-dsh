@@ -3,11 +3,13 @@
  *
  * DSH's client-modules runtime is a lazy CJS loader: the artifact registers
  * itself through `window.__ModuleLoader__.load({ id, factory })` instead of
- * shipping bare ESM. `require` answers the host's platform singletons
- * (react, react/jsx-runtime, @deepseek-ai/cordis, @deepseek-ai/dsh-client-ui-
- * primitives, @deepseek-ai/dsh-client-ui-slots, @deepseek-ai/dsh-client-store,
- * zod, …), so those stay external — bundling a second copy would duplicate
- * React or the design system and render two different-looking hosts.
+ * shipping bare ESM. `require` answers the host's platform singletons, and
+ * the platform table is now only the modules the bundle actually requires
+ * (react, react/jsx-runtime, react-dom, react-dom/client,
+ * @deepseek-ai/cordis, @deepseek-ai/dsh-client-ui-slots, zod), so those
+ * stay external — bundling a second copy would duplicate React and break
+ * hooks. The bundle owns its UI: no primitive, store, or dockkit package
+ * is required, so none of them may appear in the external table.
  *
  * Everything else (our own modules, imported icon data, pure helpers) is
  * bundled inline. The bundle id must equal this package's name: the client
@@ -24,10 +26,7 @@ const EXTERNAL = [
   'react-dom',
   'react-dom/client',
   '@deepseek-ai/cordis',
-  '@deepseek-ai/dsh-client-store',
-  '@deepseek-ai/dsh-client-ui-primitives',
   '@deepseek-ai/dsh-client-ui-slots',
-  '@deepseek-ai/dsh-client-ui-dockkit',
   'zod',
 ]
 

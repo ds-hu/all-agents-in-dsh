@@ -48,6 +48,7 @@ function sampleRequest(action) {
     'session.setThinking': { sessionId: SESSION, thinkingOptionId: 'high' },
     'session.setMode': { sessionId: SESSION, modeId: 'plan' },
     'session.setOption': { sessionId: SESSION, controlId: 'plan_mode', value: true },
+    'turn.cancel': { sessionId: SESSION },
     'queue.get': { sessionId: SESSION },
     'queue.withdraw': { sessionId: SESSION, queueItemId: 'q1' },
     'queue.promote': { sessionId: SESSION, queueItemId: 'q1' },
@@ -70,7 +71,7 @@ function sampleRequest(action) {
 }
 
 test('action names are unique, stable, and match their keys', () => {
-  assert.equal(AAID_ACTION_LIST.length, 30)
+  assert.equal(AAID_ACTION_LIST.length, 31)
   assert.equal(new Set(AAID_ACTION_LIST).size, AAID_ACTION_LIST.length)
   for (const [key, name] of Object.entries(AAID_ACTIONS)) {
     assert.match(name, /^[a-z]+\.[a-zA-Z]+$/, `${key} -> ${name}`)
