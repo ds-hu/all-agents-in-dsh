@@ -431,15 +431,16 @@ export function apply(ctx: Context): void {
   // with the bound fallback from inject.
   ctx.effect(
     () => slots.inject('settings.section', () => slots.register(
+      // A root section without a label is not projected into the settings
+      // nav, so the card could never be reached from the dialog. The narrow
+      // structural facade does not model `label`; the host registry reads it.
       {
         name: 'settings.section',
         id: 'aaid-settings',
-        // A root section without a label is not projected into the settings
-        // nav, so the card could never be reached from the dialog.
         label: () => fallbackT('settings.title'),
         locale: NS,
         inject: () => ({ store: global, transport, t: fallbackT }),
-      },
+      } as unknown as SlotRegisterOptions,
       SettingsEntry as unknown as SlotComponent,
     )),
     'all-agents-in-dsh: settings section',
