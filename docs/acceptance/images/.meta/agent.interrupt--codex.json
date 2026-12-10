@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.interrupt--codex.png",
-  "runId": "48563977704",
+  "runId": "48572457023",
   "runAttempt": "1",
-  "headSha": "f10698ca2787fb6bbebc9bf26a3f660734a7f736",
+  "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T14:12:38.552Z",
-  "durationMs": 467,
+  "capturedAt": "2026-12-10T14:58:07.468Z",
+  "durationMs": 62049,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:36711/?token=***",
+  "url": "http://127.0.0.1:34997/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -35,5 +35,5 @@
   "turn": null,
   "ok": false,
   "skipped": null,
-  "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))"
+  "error": "no interruptible stream appeared within 45s after the prompt row appeared (promptRow=visible, badge=error, stop=false, card=false; no assistant answer row appeared either)"
 }

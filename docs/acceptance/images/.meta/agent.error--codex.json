@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.error--codex.png",
-  "runId": "48563977704",
+  "runId": "48572457023",
   "runAttempt": "1",
-  "headSha": "f10698ca2787fb6bbebc9bf26a3f660734a7f736",
+  "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T14:47:30.966Z",
-  "durationMs": 182358,
+  "capturedAt": "2026-12-10T15:17:15.049Z",
+  "durationMs": 35151,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,23 +25,70 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:36711/?token=***",
+  "url": "http://127.0.0.1:34997/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.chat.flow\"]",
     "assert": "[data-aad-notice]"
   },
   "assertions": [
     {
+      "kind": "selector",
+      "target": "[data-aad-notice][data-aad-notice-level=\"error\"]",
+      "value": "header=1 flow=1",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "[data-aad-badge][data-aad-status=\"error\"]",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "native turn-error row",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "composer still accepts input",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
       "kind": "recovery",
-      "target": "composer usable after restore",
-      "value": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)",
-      "ok": false,
+      "target": "badge returns to idle after restore",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "recovery",
+      "target": "reply contains AAID_RECOVERY_OK",
+      "value": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "recovery",
+      "target": "model selection recovered",
+      "value": "DeepSeek-V4.1-Flash",
+      "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "turn": null,
-  "ok": false,
+  "turn": {
+    "status": "error",
+    "settled": true,
+    "notice": "连接中断",
+    "expected": true
+  },
+  "ok": true,
   "skipped": null,
-  "error": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)"
+  "error": null
 }
