@@ -291,7 +291,13 @@ export class PromptCapture {
       // The whole attachment path hangs off this one read: when it finds nothing the prompt
       // still goes out, so silence here is indistinguishable from an adapter that never
       // declared it accepts images. One line per step names the blocks that were seen.
-      this.deps.log.add('debug', `aaid: step for ${sessionId} carries no attachment block`)
+      // The block *types* are the interesting part: a client that receives pictures under a
+      // shape this loop does not know looks exactly like a client that received none.
+      const shapes = options.messages
+        .filter(message => message.role === 'user')
+        .map(message => message.content.map(block => String((block as { type?: unknown }).type ?? '?')).join('+'))
+        .join(' | ')
+      this.deps.log.add('debug', `aaid: step for ${sessionId} carries no attachment block (user content: ${shapes})`)
       this.steps.delete(sessionId)
       return
     }

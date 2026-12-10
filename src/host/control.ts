@@ -389,6 +389,10 @@ export class AgentControlPlane {
     const load = (async () => {
       try {
         const result = await this.env.link.commands(agentId)
+        // The panel draws its rows from this list, so an empty panel and a catalog the
+        // agent never published look the same on screen; the log separates them.
+        this.env.log.add('debug', `aaid: command catalog for ${agentId}: ${String(result.commands.length)} row(s)`
+          + `${result.error === undefined ? '' : `, error: ${result.error}`}`)
         this.commands.set(sessionId, {
           at: Date.now(),
           status: 'ready',
