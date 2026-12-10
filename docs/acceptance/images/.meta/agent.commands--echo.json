@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.commands--echo.png",
-  "runId": "48533444985",
+  "runId": "48540799469",
   "runAttempt": "1",
-  "headSha": "06d10e6eb2aa544de22220801cac33893c622031",
+  "headSha": "210ae3529012c63e33f685354b3f1b6c6f07a666",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T11:29:19.625Z",
-  "durationMs": 18729,
+  "capturedAt": "2026-12-10T12:12:43.921Z",
+  "durationMs": 4079,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,26 +25,72 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:33755/?token=***",
+  "url": "http://127.0.0.1:38031/?token=***",
   "selectors": {
-    "root": "[data-slot=\"conversation.view\"]",
-    "assert": "[data-aad-badge]"
+    "row": "[data-aaid-command-row]",
+    "plus": "[data-aaid-plus-agent-command]",
+    "slash": "[role=\"listbox\"]"
   },
-  "assertions": [],
-  "dismissed": [
-    "Agent 命令与 Skill"
+  "assertions": [
+    {
+      "kind": "status",
+      "target": "badge idle after the command turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the panel lists the agent command \"review\"",
+      "value": "review, test, skill:release-notes",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the panel lists the agent command \"test\"",
+      "value": "review, test, skill:release-notes",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the panel lists the agent command \"skill:release-notes\"",
+      "value": "review, test, skill:release-notes",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "the skill-shaped row is carried with its name",
+      "value": "{\"name\":\"skill:release-notes\",\"kind\":\"command\",\"text\":\"/skill:release-notes Write release notes for the changes in this workspace 命令\"}",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "every advertised row is a command (ACP has no skill flag)",
+      "value": "command,command,command",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the \"/\" list also offers the agent commands",
+      "value": "文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP | Agent 命令 aaid-agents 列出外部 Agent 自己发布的命令与 Skill | 智能体 agent 切换外部智能体，并选择它的模型 | review <path> · 命令 · Review the current workspace diff and report findings | test 命令 · Run the fixture test suite and report the result | skill:release-notes 命令 · Write release notes for the changes in this workspace",
+      "ok": true,
+      "required": false
+    }
   ],
+  "dismissed": [],
   "turn": {
     "status": "idle",
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-10T11:29:04.019Z"
+    "at": "2026-12-10T12:12:42.969Z"
   },
-  "ok": false,
-  "skipped": {
-    "reason": "product-gap",
-    "detail": "agent.commands: typing /aaid-agents and pressing Enter did not open the agent-command panel ([data-aaid-command-row]); suggestion list=true; open dialogs: [\"Agent 命令与 Skill这些命令由外部 Agent 自己发布。选中后会插入\",\"Agent 命令与 Skill\",\"\"]"
-  },
+  "ok": true,
+  "skipped": null,
   "error": null
 }

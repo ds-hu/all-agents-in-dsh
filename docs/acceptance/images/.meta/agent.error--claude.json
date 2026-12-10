@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.error--claude.png",
-  "runId": "48533444985",
+  "runId": "48540799469",
   "runAttempt": "1",
-  "headSha": "06d10e6eb2aa544de22220801cac33893c622031",
+  "headSha": "210ae3529012c63e33f685354b3f1b6c6f07a666",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T11:55:12.326Z",
-  "durationMs": 183159,
+  "capturedAt": "2026-12-10T12:38:42.065Z",
+  "durationMs": 183125,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:33755/?token=***",
+  "url": "http://127.0.0.1:38031/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.chat.flow\"]",
     "assert": "[data-aad-notice]"
@@ -34,7 +34,7 @@
     {
       "kind": "recovery",
       "target": "composer usable after restore",
-      "value": "agent route never published models: claude (status=unavailable, loading for 180s, models=0)",
+      "value": "agent route never published models: claude (status=unavailable, loading for 181s, models=0)",
       "ok": false,
       "required": true
     }
