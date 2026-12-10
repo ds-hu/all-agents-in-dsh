@@ -54,8 +54,8 @@ scope column says otherwise.
 | Row | Scope | Proof in the new UI | Status |
 |-----|-------|---------------------|--------|
 | `agent.stream` | codex, claude, echo | A user row in `[data-chat-flow-kind="user"]`, the agent's exact marker in `[data-slot="conversation.chat.flow"]`, assistant text rendered, composer returns to idle | required |
-| `agent.tools` | codex, claude, echo | Native card `[data-tool="<wire name>"]` with `data-state="ok"` after expanding the turn/step disclosures; the echo row also renders native `todo_write`. Paseo-only cards are recorded when observed, never fabricated | required |
-| `agent.permission` | codex, claude, echo | The Host bridge routes the ACP permission into `ctx.userQuestions`; the native card `[data-question-key]` mounts, an option row `[data-option-row]` is chosen, the request is submitted, and the agent reports the denial in its reply | required |
+| `agent.tools` | codex, claude, echo | Native card `[data-tool="<wire name>"]` with `data-state="ok"` after expanding the turn/step disclosures; the echo row's plan update is separately covered by the native todo dock. Paseo-only cards are recorded when observed, never fabricated | required |
+| `agent.permission` | codex, claude, echo | The Host bridge routes the ACP permission into `ctx.userQuestions`; the native card `[data-question-key]` mounts, an option row `[data-option-row]` is chosen, and the request is submitted; the echo fixture also reports the denial in its reply | required |
 | `agent.error` | codex, claude, echo | Phase B with the daemon stopped: the shipped turn-error row is rendered **or** the AAID badge carries `data-aaid-error` / `data-aaid-turn-state="failed"`; the composer remains usable | required |
 | `agent.todos` | echo | Native checklist dock `[data-testid="todo-panel"]`; three `li[data-status]` rows; the second plan snapshot reads completed, pending, pending | required |
 | `agent.usage` | echo | `[data-aaid-context-meter]` with `[data-aaid-context-bar]` carrying `aria-valuenow=12345` and `aria-valuemax=200000`, plus the formatted counts | required |
@@ -158,7 +158,7 @@ declared gaps. The driver never hardcodes a capability list.
 
 | Key | Meaning |
 |-----|---------|
-| `agents[]` | Paseo provider id, label, and prompt fields: `promptStream`, `promptTools`, `permissionPrompt`, `interruptPrompt`, `errorPrompt`; echo-only `promptTodo`, `promptUsage`, `promptAttachments`, `promptModeCheck`, `promptModeReadback`, `promptQueue`, `promptQueueSecond` |
+| `agents[]` | Paseo provider id, label, and prompt fields: `promptStream`, `promptTools`, `permissionPrompt`, `interruptPrompt`, `errorPrompt`; echo-only `promptTodo`, `promptUsage`, `promptAttachments`, `promptModeCheck`, `promptModeReadback`, `promptQueue`, `promptQueueSecond`, and optional `permissionDeniedMarker` (echo) |
 | `agentCapabilities[]` | All agent rows; `agent.error` is captured only in phase B |
 | `pageCapabilities[]` | Page rows captured once |
 | `capabilityAgents` | Narrows a row (the echo-only rows, rewind on claude) |

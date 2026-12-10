@@ -359,12 +359,14 @@ export const NOTES = {
     'The composer editor is Lexical. Type with real key events (pressSequentially, chunked); '
     + 'protocol-level insertText is a fallback only for an empty draft.',
   turnState:
-    'The header badge carries data-aaid-turn-state from the shared state machine: active states are '
-    + 'opening/sending/streaming/awaiting-tools/settling, terminal states are completed/aborted/failed. '
-    + 'A turn is settled when the badge reaches a terminal state; agent.interrupt asserts aborted.',
+    'The header badge carries data-aaid-turn-state. The Host patches it from agent/status: running '
+    + 'maps to streaming (active) and idle maps to idle. The badge drives the cancel control; there is '
+    + 'no per-turn completed/aborted/failed patch, so settlement uses the shipped stop control and the '
+    + 'interrupt row asserts that the badge leaves the active state, not a specific terminal value.',
   interrupt:
     'The rewrite cancels through turn.cancel (store.cancelTurn), surfaced as the badge cancel control '
-    + '[data-aaid-cancel]. There is no native stop-button contract for an AAID turn; the badge is the proof.',
+    + '[data-aaid-cancel], which renders only while the badge is active. The proof is the control '
+    + 'appearing, being clicked, and the badge leaving the active state.',
   todo:
     'The TODO capability is native-first: the Host writes todo/write and DSH\'s own dock '
     + '([data-testid="todo-panel"]) renders it. The fixture sends the same three rows twice '
@@ -400,6 +402,6 @@ export const NOTES = {
   error:
     'agent.error is the two-phase capability: phase A leaves a prepared AAID Session per required '
     + 'agent (its sidebar row key is written to .meta/error-sessions.json), then the workflow stops '
-    + 'the daemon and phase B reopens that Session and sends the error prompt. The badge must reach '
-    + 'data-aaid-turn-state="failed" (or carry data-aaid-error) while the composer stays usable.',
+    + 'the daemon and phase B reopens that Session and sends the error prompt. The shipped turn-error '
+    + 'row is the proof (or the AAID badge carries data-aaid-error / failed); the composer must stay usable.',
 }

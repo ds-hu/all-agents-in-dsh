@@ -213,7 +213,7 @@ jobs:
             missing=1
           fi
           if [ ! -f "$GITHUB_WORKSPACE/test/fixtures/acp-echo/agent.mjs" ]; then
-            echo "::error title=missing-acp-fixture::test/fixtures/acp-echo/agent.mjs is missing (contract: docs/ACCEPTANCE.md §4.2)."
+            echo "::error title=missing-acp-fixture::test/fixtures/acp-echo/agent.mjs is missing (contract: docs/ACCEPTANCE.md §7)."
             missing=1
           fi
           if [ ! -f "$GITHUB_WORKSPACE/$AAID_MATRIX" ]; then
@@ -831,7 +831,8 @@ jobs:
             --url "$DSH_URL" \
             --out docs/acceptance/images \
             --matrix "$AAID_MATRIX" \
-            --only "$AAID_ONLY_LIVE" 2>&1 | tee "$AAID_LOGS/capture.log"
+            --only "$AAID_ONLY_LIVE" \
+            --agents "${AAID_VENDOR_AGENTS},echo" 2>&1 | tee "$AAID_LOGS/capture.log"
           rc=${PIPESTATUS[0]}
           set -e
           echo "capture phase A exit code: $rc"
@@ -849,14 +850,13 @@ jobs:
         if: always()
         run: |
           set -uo pipefail
-          origin="${DSH_URL%%/?token=*}"
-          curl -sS --max-time 10 "$origin/aaid/status" > "$AAID_REPORT/host-status-after-a.json" || true
-          node -e '
-            const fs = require("node:fs")
-            let status
-            try { status = JSON.parse(fs.readFileSync(process.argv[1], "utf8")) } catch { process.exit(0) }
-            for (const line of status.diagnostics ?? []) console.log(line)
-          ' "$AAID_REPORT/host-status-after-a.json"
+          # There is no `/aaid/status` route in the rewrite. The Host writes its
+          # diagnostics to the DSH process log, and the sidecars name the failing
+          # P0 hook; print the tail so the cause is in the job log as well.
+          tail -n 200 "$AAID_LOGS/dsh.log" || true
+          if [ -d docs/acceptance/images/.meta ]; then
+            ls -1 docs/acceptance/images/.meta | tail -n 20 || true
+          fi
 
       # The daemon-down error state is captured last: once the daemon is stopped the
       # page cannot go back to a connected state without restarting it.
@@ -892,7 +892,8 @@ jobs:
             --url "$DSH_URL" \
             --out docs/acceptance/images \
             --matrix "$AAID_MATRIX" \
-            --only "$AAID_ONLY_ERROR" 2>&1 | tee "$AAID_LOGS/capture-error.log"
+            --only "$AAID_ONLY_ERROR" \
+            --agents "${AAID_VENDOR_AGENTS},echo" 2>&1 | tee "$AAID_LOGS/capture-error.log"
           rc=${PIPESTATUS[0]}
           set -e
           echo "capture phase B exit code: $rc"
@@ -1011,7 +1012,7 @@ jobs:
             '',
             `- agents: matrix \`${process.env.AAID_MATRIX}\` · required capability×agent pairs: **${required}** · captured: **${captured}**`,
             `- url: \`${safeUrl || '(masked)'}\``,
-            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept v0.2.0**') : '**every required screenshot was captured**'}`,
+            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept the rewrite**') : '**every required screenshot was captured**'}`,
             `- images: \`docs/acceptance/images/<capability>--<agent>.png\`; branch runs commit them back, so a broken image in \`docs/ACCEPTANCE.md\` means that capability is unverified`,
             '',
             '| Phase | Driver verdict | Required | Captured | Missing | Errors |',

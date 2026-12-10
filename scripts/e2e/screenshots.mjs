@@ -30,13 +30,12 @@
  * @module all-agents-in-dsh/scripts/e2e/screenshots
  */
 
-import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  P0, P1, P2, TEXT, PRESET_NAME, attrValue, labelContains,
+  P0, P1, P2, TEXT, PRESET_NAME, labelContains,
 } from './selectors.mjs'
 import { describeBlockingOverlay, dismissBlockingOverlays } from './overlays.mjs'
 
@@ -205,22 +204,6 @@ function exact(labels) {
 async function sleep(page, ms) {
   if (page === null || page === undefined) return new Promise(resolve => setTimeout(resolve, ms))
   await page.waitForTimeout(ms).catch(() => undefined)
-}
-
-/**
- * Poll a page predicate.
- * @param {import('playwright').Page} page - page.
- * @param {(arg:any)=>boolean|Promise<boolean>} predicate - predicate.
- * @param {{timeout:number,label:string,arg?:any}} options - wait options.
- * @returns {Promise<void>} resolves when true.
- */
-async function waitFor(page, predicate, { timeout, label, arg }) {
-  const deadline = Date.now() + timeout
-  while (Date.now() < deadline) {
-    if (await Promise.resolve(predicate(arg)).catch(() => false)) return
-    await sleep(page, POLL_MS)
-  }
-  throw new Error(`timed out after ${String(timeout)}ms waiting for ${label}`)
 }
 
 /** Poll an attribute in the browser until it equals `value`. */
@@ -1094,12 +1077,13 @@ async function captureSettings(ctx) {
 
   const pageText = collapseText(await settingsPage.innerText().catch(() => ''))
   const rows = []
-  for (const agent of matrix.agents) {
+  const wantedAgents = matrix.agents.filter(agent => run.selectedAgents.has(agent.id))
+  for (const agent of wantedAgents) {
     const row = page.locator(`${P0.settingsPage} ${P0.provider(agent.provider)}`).first()
     if (await row.isVisible().catch(() => false)) rows.push(agent.provider)
   }
-  assertions.push(assertion('assert.provider-row', 'one settings row per matrix agent', rows.join(',') || 'none',
-    rows.length === matrix.agents.length))
+  assertions.push(assertion('assert.provider-row', 'one settings row per selected agent', rows.join(',') || 'none',
+    rows.length === wantedAgents.length))
   assertions.push(assertion('text', 'connection state is rendered', pageText.includes('Paseo') || pageText.length > 0, pageText.length > 0))
   assertions.push(assertion('text', 'provider count is rendered',
     await page.locator(P0.providerCount).first().innerText().catch(() => ''),
@@ -1151,7 +1135,6 @@ async function captureAgentStream(ctx) {
   const { page, run, agent, matrix, log } = ctx
   const assertions = []
   await sendPrompt(page, agent.promptStream, run)
-  const settlement = await settleTurn(page, run, { timeout: run.timeoutsMs.reply })
   const marker = matrix.markers?.stream ?? DEFAULT_MARKERS.stream
   const seen = await waitForMarker(page, marker, 15_000)
   const text = await flowText(page)
@@ -1175,9 +1158,16 @@ async function captureAgentTools(ctx) {
   await sendPrompt(page, agent.promptTools, run)
   const settlement = await settleTurn(page, run, { timeout: run.timeoutsMs.tools })
   assertions.push(assertion('status', 'turn settled', String(settlement.state), settlement.settled))
-  await revealFinishedTurn(page)
-  const kinds = await readNativeToolKinds(page)
-  const paseoKinds = await readPaseoToolKinds(page)
+  let kinds = { present: [], settled: [] }
+  let paseoKinds = []
+  const toolDeadline = Date.now() + 20_000
+  while (Date.now() < toolDeadline) {
+    await revealFinishedTurn(page)
+    kinds = await readNativeToolKinds(page)
+    paseoKinds = await readPaseoToolKinds(page)
+    if (kinds.present.length > 0) break
+    await sleep(page, 500)
+  }
   assertions.push(assertion('selector', 'at least one native tool card is visible', kinds.present.join(',') || 'none',
     kinds.present.length > 0))
   assertions.push(assertion('selector', 'at least one native tool card settled ok', kinds.settled.join(',') || 'none',
@@ -1229,9 +1219,11 @@ async function captureAgentPermission(ctx) {
   const submit = page.getByRole('button', { name: exact(TEXT.submit) }).first()
   if (await submit.isVisible().catch(() => false)) await submit.click({ timeout: 10_000 }).catch(() => undefined)
   await card.waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined)
-  const marker = agent.permissionDeniedMarker ?? 'permission: denied'
-  const denied = await waitForMarker(page, marker, 30_000)
-  assertions.push(assertion('text', `reply contains ${marker}`, String(denied), denied))
+  const marker = agent.permissionDeniedMarker ?? null
+  if (marker !== null) {
+    const denied = await waitForMarker(page, marker, 30_000)
+    assertions.push(assertion('text', `reply contains ${marker}`, String(denied), denied))
+  }
   const settlement = await settleTurn(page, run, { timeout: run.timeoutsMs.permission })
   assertions.push(assertion('status', 'turn settled after the denial', String(settlement.state), settlement.settled, false))
   log.info(`agent.permission ok=${assertions.every(item => item.ok)}`)
@@ -1353,7 +1345,7 @@ async function captureAgentAttachments(ctx) {
 
 /** `agent.model-seat`: the AAID composer provider/model control. */
 async function captureAgentModelSeat(ctx) {
-  const { page, run, agent, matrix, log } = ctx
+  const { page, run, agent, log } = ctx
   const assertions = []
   const provider = await readComposerProvider(page)
   const model = await readComposerModel(page)
@@ -1364,7 +1356,7 @@ async function captureAgentModelSeat(ctx) {
   const menu = page.locator(P2.menuSurface).first()
   await menu.waitFor({ state: 'visible', timeout: 10_000 })
   const providerRows = await countOf(page, '[data-aaid-provider-option]')
-  assertions.push(assertion('selector', 'provider rows in the composer menu', String(providerRows), providerRows >= matrix.agents.length))
+  assertions.push(assertion('selector', 'provider rows in the composer menu', String(providerRows), providerRows >= run.selectedAgents.size))
   const modelRows = await countOf(page, '[data-aaid-model-option]')
   assertions.push(assertion('selector', 'model rows for the selected provider', String(modelRows), modelRows > 0))
   assertions.push(assertion('selector', P0.providerOption(agent.provider), String(await countOf(page, P0.providerOption(agent.provider))),
@@ -1508,7 +1500,7 @@ async function captureAgentError(ctx) {
     typeof errorText === 'string' && errorText.trim().length > 0, false))
   const composer = page.locator(P2.editor).first()
   const usable = await composer.isEnabled().catch(() => false)
-  assertions.push(assertion('status', 'composer still accepts input', String(usable), usable, false))
+  assertions.push(assertion('status', 'composer still accepts input', String(usable), usable))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.error ok=${assertions.every(item => item.ok)} native=${String(nativeError)} badge=${String(badgeFailure)}`)
   return {
@@ -1518,6 +1510,318 @@ async function captureAgentError(ctx) {
       selectors: { root: P1.chatFlow, assert: 'native turn-error row / AAID badge error' },
     },
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Run policy and manifest
+// ---------------------------------------------------------------------------
+
+/** Load and minimally validate the matrix. */
+async function loadMatrix(path) {
+  const matrix = JSON.parse(await readFile(path, 'utf8'))
+  if (!Array.isArray(matrix.agents) || matrix.agents.length === 0) throw new Error('matrix: agents[] is required')
+  if (!Array.isArray(matrix.agentCapabilities)) throw new Error('matrix: agentCapabilities[] is required')
+  if (!Array.isArray(matrix.pageCapabilities)) throw new Error('matrix: pageCapabilities[] is required')
+  for (const agent of matrix.agents) {
+    if (typeof agent.id !== 'string' || typeof agent.provider !== 'string') {
+      throw new Error('matrix: every agent needs string id/provider')
+    }
+  }
+  return matrix
+}
+
+/** Build the capture/required pair policy from the matrix and CLI filters. */
+function buildPolicy(matrix, args) {
+  const allAgentIds = matrix.agents.map(agent => agent.id)
+  const requiredAgents = new Set(matrix.required?.agents ?? allAgentIds)
+  const selectedAgents = new Set(args.agents === undefined ? allAgentIds : [...args.agents])
+  const scopeOf = (capability) => matrix.capabilityAgents?.[capability] ?? allAgentIds
+  const status = matrix.capabilityStatus ?? {}
+  const productGap = new Map(
+    Object.entries(status)
+      .filter(([, value]) => value?.status === 'product-gap')
+      .map(([capability, value]) => [capability, value.note ?? 'declared product gap']),
+  )
+  const selectedCaps = new Set(args.only === undefined
+    ? [...matrix.agentCapabilities, ...matrix.pageCapabilities]
+    : [...args.only])
+  const capturePairs = []
+  const requiredPairs = []
+  for (const capability of matrix.agentCapabilities) {
+    if (!selectedCaps.has(capability)) continue
+    if (capability === 'agent.error' && !(args.only !== undefined && args.only.has('agent.error'))) continue
+    for (const agent of matrix.agents) {
+      if (!selectedAgents.has(agent.id)) continue
+      if (!scopeOf(capability).includes(agent.id)) continue
+      const pair = { capability, agent: agent.id, provider: agent.provider }
+      capturePairs.push(pair)
+      if (!productGap.has(capability) && requiredAgents.has(agent.id)) requiredPairs.push(pair)
+    }
+  }
+  for (const capability of matrix.pageCapabilities) {
+    if (!selectedCaps.has(capability)) continue
+    const pair = { capability, agent: null, provider: null }
+    capturePairs.push(pair)
+    if (!productGap.has(capability)) requiredPairs.push(pair)
+  }
+  return {
+    capturePairs,
+    requiredPairs,
+    productGap,
+    selectedCaps,
+    selectedAgents,
+    requiredAgents,
+    phase: args.only !== undefined && args.only.size === 1 && args.only.has('agent.error') ? 'B' : 'A',
+  }
+}
+
+/** Build the run record. */
+function createRun(args, matrix) {
+  const redact = makeRedactor(args.url)
+  const policy = buildPolicy(matrix, args)
+  return {
+    url: args.url,
+    safeUrl: redactUrl(args.url),
+    redact,
+    workspace: process.env.AAID_WORKSPACE ?? join(REPO_ROOT, 'dist-acceptance-workspace'),
+    outDir: resolve(args.out),
+    matrix,
+    timeoutsMs: { ...DEFAULT_TIMEOUTS, ...(matrix.timeoutsMs ?? {}) },
+    turnSettleMs: Number(process.env.AAID_TURN_SETTLE_MS) > 0
+      ? Number(process.env.AAID_TURN_SETTLE_MS)
+      : TURN_SETTLE_MS,
+    viewport: matrix.viewport ?? { width: 1440, height: 900, deviceScaleFactor: 2 },
+    pageViewport: matrix.pageViewport ?? { width: 1440, height: 1200, deviceScaleFactor: 2 },
+    only: args.only,
+    agentsFilter: args.agents,
+    keepOpen: args.keepOpen,
+    phase: policy.phase,
+    capturePairs: policy.capturePairs,
+    requiredPairs: policy.requiredPairs,
+    productGap: policy.productGap,
+    selectedCaps: policy.selectedCaps,
+    selectedAgents: policy.selectedAgents,
+    requiredAgents: policy.requiredAgents,
+    entries: [],
+    problems: [],
+    dismissedOverlays: [],
+    pendingOverlays: [],
+    log: null,
+    sessionFacts: null,
+  }
+}
+
+/** Write one meta sidecar. */
+async function writeMeta(run, entry, extra) {
+  const path = join(run.outDir, '.meta', `${shotId(entry)}.json`)
+  const meta = {
+    id: shotId(entry),
+    capability: entry.capability,
+    agent: entry.agent,
+    provider: entry.paseoProviderId ?? null,
+    file: entry.file,
+    required: entry.required,
+    ok: entry.ok,
+    skipped: entry.skipped,
+    error: entry.error === null || entry.error === undefined ? null : run.redact(entry.error),
+    assertions: entry.assertions,
+    dismissed: entry.dismissed ?? [],
+    startedAt: entry.startedAt,
+    durationMs: entry.durationMs,
+    runId: process.env.GITHUB_RUN_ID ?? null,
+    runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+    headSha: process.env.GITHUB_SHA ?? null,
+    workflow: process.env.GITHUB_WORKFLOW ?? 'local',
+    safeUrl: run.safeUrl,
+    versions: {
+      dsh: process.env.AAID_DSH_VERSION ?? null,
+      paseo: process.env.AAID_PASEO_VERSION ?? null,
+      plugin: process.env.AAID_PLUGIN_VERSION ?? null,
+      codex: process.env.AAID_CODEX_VERSION ?? null,
+      claude: process.env.AAID_CLAUDE_CODE_VERSION ?? null,
+    },
+    gateway: {
+      base: process.env.AAID_GATEWAY_BASE ?? null,
+      model: process.env.AAID_GATEWAY_MODEL ?? null,
+    },
+    viewport: {
+      width: run.viewport.width,
+      height: run.viewport.height,
+      dpr: run.viewport.deviceScaleFactor,
+    },
+    ...(extra ?? {}),
+  }
+  await writeJson(path, meta)
+}
+
+/** Turn one capture attempt into a meta record + manifest entry; never throws. */
+async function runEntry(run, spec, fn, log) {
+  const startedAt = new Date()
+  const entry = {
+    id: spec.capability,
+    capability: spec.capability,
+    agent: spec.agent?.id ?? null,
+    paseoProviderId: spec.agent?.provider ?? null,
+    file: spec.file,
+    required: spec.required,
+    ok: false,
+    skipped: null,
+    error: null,
+    assertions: [],
+    startedAt: startedAt.toISOString(),
+    durationMs: 0,
+    dismissed: [],
+  }
+  let metaExtra = spec.extra ?? {}
+  try {
+    const result = await fn({ run, ...spec, ...metaExtra, log })
+    if (result.meta !== undefined && result.meta !== null) metaExtra = { ...metaExtra, ...result.meta }
+    entry.assertions = result.assertions ?? []
+    entry.ok = entry.assertions.filter(item => item.required !== false).every(item => item.ok)
+    if (!entry.ok) entry.error = failureSummary(entry.assertions)
+  } catch (error) {
+    if (error instanceof SkippedCapability) {
+      entry.skipped = { reason: error.reason, detail: error.message }
+    } else {
+      entry.error = run.redact(error instanceof Error ? error.message : String(error))
+      await captureFailure(run, spec).catch(() => undefined)
+    }
+    entry.ok = false
+  }
+  if (spec.page !== null && spec.page !== undefined) {
+    await quiescePage(spec.page, run, `after ${spec.capability}`).catch(error => {
+      log.warn(`cleanup after ${spec.capability} failed: ${run.redact(String(error?.message ?? error))}`)
+    })
+  }
+  entry.durationMs = Date.now() - startedAt.getTime()
+  entry.dismissed = run.pendingOverlays.splice(0)
+  await writeMeta(run, entry, metaExtra)
+  run.entries.push(entry)
+  const verdict = entry.skipped !== null ? 'skipped' : entry.ok ? 'ok' : 'FAILED'
+  const detail = entry.error === null ? '' : ` — ${entry.error}`
+  log.info(`${shotId(entry)}: ${verdict}${detail}`)
+}
+
+/** Capture the failure scene so a thrown capability still has a picture. */
+async function captureFailure(run, spec) {
+  if (spec.page === null || spec.page === undefined) return
+  if (typeof spec.page.isClosed === 'function' && spec.page.isClosed()) return
+  await spec.page.screenshot({
+    path: join(run.outDir, spec.file), timeout: FAILURE_SHOT_TIMEOUT_MS, animations: 'disabled',
+  }).catch(() => undefined)
+}
+
+/** Evaluate the run against its required pairs. */
+function evaluate(run) {
+  const captured = run.entries.filter(entry => entry.ok).map(shotId)
+  const errors = {}
+  for (const entry of run.entries) {
+    if (entry.error !== null && entry.error !== undefined) errors[shotId(entry)] = entry.error
+  }
+  const missing = []
+  const pending = []
+  const judge = (entry) => {
+    const id = shotId(entry)
+    if (run.productGap.has(entry.capability)) {
+      pending.push({
+        id,
+        reason: entry.skipped?.reason ?? (entry.ok ? 'captured' : 'failed'),
+        note: run.productGap.get(entry.capability),
+      })
+      return
+    }
+    if (entry.skipped !== null) { missing.push(`${id} (${entry.skipped.detail})`); return }
+    if (!entry.ok) { missing.push(id); return }
+    if (!existsSync(join(run.outDir, entry.file))) missing.push(`${id}:no-png`)
+  }
+  for (const pair of run.requiredPairs) {
+    const candidates = run.entries.filter(entry => entry.capability === pair.capability
+      && (pair.agent === null ? entry.agent === null : entry.agent === pair.agent))
+    if (candidates.length === 0) {
+      const id = pair.agent === null ? pair.capability : `${pair.capability}--${pair.agent}`
+      if (!run.productGap.has(pair.capability)) missing.push(id)
+      continue
+    }
+    for (const entry of candidates) judge(entry)
+  }
+  for (const pair of run.capturePairs) {
+    const note = run.productGap.get(pair.capability)
+    if (note === undefined) continue
+    const id = pair.agent === null ? pair.capability : `${pair.capability}--${pair.agent}`
+    const hasEntry = run.entries.some(entry => entry.capability === pair.capability
+      && (pair.agent === null ? entry.agent === null : entry.agent === pair.agent))
+    if (!hasEntry) pending.push({ id, reason: 'not-captured', note })
+  }
+  for (const capability of run.productGap.keys()) {
+    if (!run.selectedCaps.has(capability)) continue
+    for (const entry of run.entries.filter(item => item.capability === capability)) {
+      pending.push({
+        id: shotId(entry),
+        reason: entry.skipped?.reason ?? (entry.ok ? 'captured' : 'failed'),
+        note: run.productGap.get(capability),
+      })
+    }
+  }
+  return {
+    pass: missing.length === 0,
+    captured,
+    missing,
+    errors,
+    pending,
+  }
+}
+
+/** Write the cumulative manifest. */
+async function writeIndex(run, verdict) {
+  const indexPath = join(run.outDir, 'index.json')
+  // Phase A starts a fresh manifest: stale rows from an older run must not leak
+  // into this run's verdict. Phase B merges the phase-A manifest it just read.
+  let previous = null
+  if (run.phase !== 'A' && existsSync(indexPath)) {
+    previous = JSON.parse(await readFile(indexPath, 'utf8').catch(() => 'null'))
+  }
+  const cumulative = new Map((previous?.entries ?? []).map(entry => [entry.id, entry]))
+  for (const entry of run.entries) {
+    cumulative.set(shotId(entry), {
+      id: shotId(entry),
+      capability: entry.capability,
+      agent: entry.agent,
+      provider: entry.paseoProviderId ?? null,
+      file: entry.file,
+      required: entry.required,
+      ok: entry.ok,
+      skipped: entry.skipped,
+      error: entry.error === null || entry.error === undefined ? null : run.redact(entry.error),
+      assertions: entry.assertions,
+      durationMs: entry.durationMs,
+    })
+  }
+  const entries = [...cumulative.values()].sort((a, b) => a.id.localeCompare(b.id))
+  const pendingById = new Map()
+  for (const item of [...(previous?.pending ?? []), ...verdict.pending]) {
+    if (item !== null && typeof item === 'object' && typeof item.id === 'string') pendingById.set(item.id, item)
+  }
+  const stalePreviousMissing = (previous?.missing ?? []).filter((id) => {
+    const key = String(id).split(' (')[0].split(':no-png')[0]
+    const entry = cumulative.get(key)
+    return entry === undefined || entry.ok !== true
+  })
+  const missing = [...new Set([...stalePreviousMissing, ...verdict.missing])]
+  const index = {
+    generatedAt: new Date().toISOString(),
+    plugin: run.matrix.plugin ?? 'all-agents-in-dsh',
+    safeUrl: run.safeUrl,
+    phase: run.phase,
+    entries,
+    pending: [...pendingById.values()],
+    missing,
+    errors: { ...(previous?.errors ?? {}), ...verdict.errors },
+    dismissed: [...new Set([...(previous?.dismissed ?? []), ...run.dismissedOverlays])],
+    consoleProblems: [...new Set([...(previous?.consoleProblems ?? []), ...run.problems.map(run.redact)])].slice(-100),
+    verdict: verdict.pass && missing.length === 0 ? 'pass' : 'fail',
+  }
+  await writeJson(indexPath, index)
 }
 
 // ---------------------------------------------------------------------------
@@ -1577,7 +1881,6 @@ async function phaseAgent(run, browser, matrix, agent, log) {
   if (pairs.length === 0) return
   const opened = await openApp(browser, run, log)
   run.problems.push(...opened.problems)
-  let setupFailure = null
   try {
     for (const pair of pairs) {
       const fn = CAPTURE_FUNCTIONS[pair.capability]
@@ -1594,15 +1897,10 @@ async function phaseAgent(run, browser, matrix, agent, log) {
         required: run.requiredPairs.some(item => item.capability === pair.capability && item.agent === agent.id),
         extra: { matrix, selectors: { composer: P0.composerControls, badge: P0.sessionBadge } },
       }, async ctx => {
-        if (setupFailure !== null) {
-          throw new Error(`not attempted: session preparation failed before ${pair.capability} (${run.redact(String(setupFailure?.message ?? setupFailure))})`)
-        }
-        try {
-          await beginCapabilitySession(ctx.page, ctx.run, agent, log)
-        } catch (error) {
-          setupFailure = error
-          throw error
-        }
+        // Each row gets its own prepared Session. A failure here fails only this
+        // row; the next row retries setup rather than cascading one flake across
+        // every remaining capability for the agent.
+        await beginCapabilitySession(ctx.page, ctx.run, agent, log)
         return fn(ctx)
       }, log)
     }
@@ -1626,7 +1924,7 @@ function errorAgentsOf(matrix) {
 async function prepareErrorSessions(run, browser, matrix, log) {
   if (run.productGap.has('agent.error')) return
   if (!matrix.agentCapabilities.includes('agent.error')) return
-  const agents = errorAgentsOf(matrix)
+  const agents = errorAgentsOf(matrix).filter(agent => run.selectedAgents.has(agent.id))
   if (agents.length === 0) return
   const opened = await openApp(browser, run, log)
   run.problems.push(...opened.problems)
@@ -1711,7 +2009,7 @@ async function main() {
   try {
     args = parseArgs(process.argv.slice(2))
   } catch (error) {
-    process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify({ verdict: 'fail', error: String(error?.message ?? error) })}\n`)
+    process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify({ verdict: 'fail', errors: [String(error?.message ?? error)], error: String(error?.message ?? error) })}\n`)
     process.stderr.write(`screenshots: ${String(error?.message ?? error)}\n`)
     process.exitCode = 1
     return
@@ -1725,7 +2023,7 @@ async function main() {
     await writeJson(join(resolve(args.out), 'index.json'), {
       generatedAt: new Date().toISOString(), safeUrl: redactUrl(args.url), error: message, verdict: 'fail', entries: [],
     }).catch(() => undefined)
-    process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify({ verdict: 'fail', error: message })}\n`)
+    process.stdout.write(`AAID_ACCEPTANCE_RESULT ${JSON.stringify({ verdict: 'fail', errors: [message], error: message })}\n`)
     process.stderr.write(`screenshots: ${message}\n`)
     process.exitCode = 1
     return

@@ -75,6 +75,7 @@ guard accepts only that row and only in that phase.
 | `capabilityStatus` | `{ "<capability>": { status: "product-gap", note } }` |
 | `required.agents[]` | Agents that gate the run |
 | `markers` | `stream`, `tools`, `permissionDenied`, `queued` |
+| `permissionDeniedMarker` | optional per-agent exact denial receipt (echo only; vendor agents surface the denial through the native card) |
 | `errorReadyPrompt` | Phase A's prompt to leave a bound Session for phase B |
 | `viewport`, `pageViewport` | Capability vs page-level screenshot size |
 | `timeoutsMs` | `appReady`, `badge`, `reply`, `tools`, `permission`, `interruptStart`, `error`, `domQuiet`, `screenshot` |

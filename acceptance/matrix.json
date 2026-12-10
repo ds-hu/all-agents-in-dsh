@@ -45,6 +45,7 @@
       "promptModeReadback": "which mode are you in",
       "promptQueue": "please start a slow turn for the queue check",
       "promptQueueSecond": "Reply with exactly AAID_QUEUED_PROMPT.",
+      "permissionDeniedMarker": "permission: denied",
       "planToolNote": "the echo fixture emits the ACP plan update that the Host projects as native todo/write; this is the deterministic plan proof."
     }
   ],
