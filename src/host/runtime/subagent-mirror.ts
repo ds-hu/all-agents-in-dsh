@@ -255,6 +255,7 @@ export class SubagentMirror {
     const preset = directParent.session.header.agentPreset
     const options: CreateAgentOptions = {
       sessionId,
+      agentOptions: { provider: SILENT_SOURCE.provider, model: SILENT_SOURCE.model },
       meta: {
         origin: 'subagent',
         parentSession: directParent.session.id,
@@ -274,6 +275,7 @@ export class SubagentMirror {
     const childSessionId = handle.agent.session.id
     try {
       appendLogEvent(handle.agent.session, 'subagent/descriptor', descriptorEventOf(mode, provider, label))
+      appendLogEvent(handle.agent.session, 'session/title' as never, { title: label, messageSeqs: [], source: { kind: 'user' } } as never)
       await this.options.bindings.setSubagent(state.parentSessionId, descriptor.id, childSessionId)
       appendLogEvent(directParent.session, 'subagent/catalog', catalogEventOf(mode, childSessionId, handle.agent.session.header.createdAt, label, nameOf(directParent.session, descriptor.id)))
     } catch (error) {
