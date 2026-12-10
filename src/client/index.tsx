@@ -107,8 +107,8 @@ function latestTurnOf(view: AaidSessionView): number | undefined {
     const turn = boundaries[boundaries.length - 1]?.dshTurn
     if (typeof turn === 'number' && Number.isInteger(turn) && turn >= 1) return turn
   }
-  const turn = (view as Record<string, unknown>)['turn']
-  return typeof turn === 'number' && Number.isInteger(turn) && turn >= 1 ? turn : undefined
+  const legacy = (view as unknown as { readonly turn?: unknown }).turn
+  return typeof legacy === 'number' && Number.isInteger(legacy) && legacy >= 1 ? legacy : undefined
 }
 
 /**
