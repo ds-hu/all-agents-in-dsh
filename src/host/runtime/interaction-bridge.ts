@@ -173,19 +173,6 @@ function classify(request: PaseoPermissionRequestRow): Prepared {
       if (intentValid(questions)) return { route: 'plan', actions, specs, questions }
     }
   }
-  if (request.kind === 'tool') {
-    const approval = approvalOf(actions); const detail = detailText(request)
-    if (approval !== undefined && detail.length > 0) {
-      const subject = subjectOf(request)
-      const questions: AskUserQuestionItem[] = [{
-        id: `aaid-perm:${request.id}`, question: headingOf(request), detail,
-        options: actions.map(a => ({ label: a.label })),
-        // No `callId`, no `wait`: the client's factory card owns presentation.
-        intent: { kind: 'approval', approve: approval.approve.label, reject: approval.reject.label, ...(approval.always === undefined ? {} : { always: approval.always.label }), ...(subject === undefined ? {} : { subject }) },
-      }]
-      if (intentValid(questions)) return { route: 'tool', actions, specs, questions }
-    }
-  }
   return { route: 'generic', actions, specs, questions: [genericItemOf(request, actions)] }
 }
 
@@ -216,27 +203,11 @@ function planPairOf(actions: readonly PaseoPermissionActionRow[]): { approve: Pa
   return approve === undefined || reject === undefined || approve.label === reject.label ? undefined : { approve, reject }
 }
 
-/** Reduce tool actions to `{ approve, reject, always? }`, or `undefined` when not reducible. */
-function approvalOf(actions: readonly PaseoPermissionActionRow[]): { approve: PaseoPermissionActionRow; reject: PaseoPermissionActionRow; always?: PaseoPermissionActionRow | undefined } | undefined {
-  const allows = actions.filter(a => a.behavior === 'allow'); const denies = actions.filter(a => a.behavior === 'deny')
-  const reject = denies.length === 1 ? denies[0] : undefined
-  if (reject === undefined || allows.length === 0 || allows.length > 2) return undefined
-  const approve = allows.find(a => !isPersistent(a))
-  if (approve === undefined) return undefined
-  const always = allows.find(a => a !== approve)
-  // A second allow that is not a persistent grant is a distinct mode, not `always`.
-  if (always !== undefined && !isPersistent(always)) return undefined
-  return { approve, reject, always }
-}
-
 /** Provider actions with a usable label, in provider order (deduplicated by label). */
 function usableActions(request: PaseoPermissionRequestRow): PaseoPermissionActionRow[] {
   const seen = new Set<string>()
   return (request.actions ?? []).filter((action) => { const label = action.label.trim(); if (label.length === 0 || seen.has(label)) return false; seen.add(label); return true })
 }
-
-/** Whether one allow action reads as a persistent ("always") grant. */
-function isPersistent(action: PaseoPermissionActionRow): boolean { return action.id.toLowerCase().includes('always') || /always/i.test(action.label) }
 
 /* -------------------------------------------------------------------------- */
 /* Answer decoding                                                             */

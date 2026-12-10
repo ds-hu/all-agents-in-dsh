@@ -33,7 +33,6 @@ import { createToolResultEvent, toolCallContent, type ToolCallTimelineItem } fro
 import { isRecord, permissionRequestOf, stringField, timelineItemOf, usageOf, type PaseoPermissionRequestRow } from '../paseo/normalizer.js'
 import type { PaseoPermissionResponse, PaseoSendOptions, PaseoStreamEvent, PaseoTaskItem, PaseoUsage } from '../paseo/model.js'
 import { todoWritePayload, type TodoItem } from '../native-events.js'
-import { presetVerdict, type PresetVerdict } from '../../shared/state-machines.js'
 /**
  * `@deepseek-ai/dsh-compaction` is intentionally not a dependency; these are copies of its installed
  * `0.2.2-rc.5` event shapes, like `native-events.ts` does for `todo/write`.
@@ -140,7 +139,9 @@ export class TurnDriver {
   /** Drive one pre-step payload to Paseo settlement. */
   async drive(input: TurnDriveInput): Promise<TurnDriveOutcome> {
     const sessionId = String(input.session.id)
-    if (presetVerdict(input.session.header.agentPreset) === 'other') return 'delegated'
+    // The preset listener is the authority on whose turn this is; the session
+    // header can be absent on resumed/registry-composed sessions, and reading it
+    // here made a real AAID turn fall through to the silent native model.
     const binding = this.deps.bindings.get(sessionId)
     if (binding === undefined || binding.agentKind.trim() === '') return 'delegated'
     const local = new AbortController()
@@ -555,7 +556,6 @@ export class TurnDriver {
 /** Content extracted from exactly this turn's claimed messages. */
 interface ExtractedInput { readonly admitted: number; readonly claimed: number; readonly text: string; readonly images: PaseoWireImage[]; readonly attachments: PaseoWireAttachment[]; readonly failures: string[]; readonly firstMessageId?: string }
 /** Whether a preset verdict is ours (exported for the preset and tests). */
-export function isAaidSession(verdict: PresetVerdict): boolean { return verdict === 'aaid' }
 /** Read a message source kind without trusting the merge-extended declaration. */
 function messageSourceKind(message: UserMessage): string | undefined {
   const source = (message as unknown as { source?: { kind?: unknown } }).source; return typeof source?.kind === 'string' ? source.kind : undefined

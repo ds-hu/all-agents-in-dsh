@@ -1045,9 +1045,17 @@ async function openSettings(page, run, log) {
   if (await trigger.isVisible().catch(() => false)) {
     await trigger.click()
   } else {
-    // The account menu entry is the only exposed settings control on some
-    // layouts; the shipped shortcut is the stable way in either way.
-    await page.keyboard.press('Control+,')
+    // The account menu entry is the settings control on layouts where the gear
+    // is collapsed; fall back to the shortcut only after trying it.
+    const account = page.getByRole('button', { name: /^(更多|More)$/ }).first()
+    if (await account.isVisible().catch(() => false)) {
+      await account.click()
+      const item = page.locator('[role="menuitem"]').filter({ hasText: /设置|Settings/ }).first()
+      if (await item.isVisible().catch(() => false)) await item.click()
+      else await page.keyboard.press('Control+,')
+    } else {
+      await page.keyboard.press('Control+,')
+    }
   }
   await page.locator(P1.settingsRoot).first().waitFor({ state: 'visible', timeout: 15_000 })
   await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
