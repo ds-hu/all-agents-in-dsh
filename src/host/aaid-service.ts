@@ -29,6 +29,7 @@ import {
   type AaidDispatch, type AaidTransport, type AaidTransportDisposer, type AaidTransportHostContext,
 } from './transport.js'
 import { InteractionBridge } from './runtime/interaction-bridge.js'
+import { SilentAaidAdapter } from './runtime/silent-adapter.js'
 import { TurnDriver } from './runtime/turn-driver.js'
 import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
@@ -138,7 +139,12 @@ export class AaidHostService extends Service {
   constructor(ctx: Context, private readonly config: Config, options: AaidHostServiceOptions = {}) {
     super(ctx, 'aaid')
     this.log = options.logger ?? new DiagnosticLog(500)
-    this.silentAdapter = options.silentAdapter
+    this.silentAdapter = options.silentAdapter ?? new SilentAaidAdapter({
+      logger: {
+        debug: (message) => this.log.add('debug', message),
+        warn: (message) => this.log.add('warn', message),
+      },
+    })
     this.settingsState = {
       daemonUrl: volatileString(config.daemonUrl) || '127.0.0.1:6767', enabledAgents: volatileList(config.enabledAgents),
       enabledAgentsMode: config.enabledAgentsMode === 'selected' ? 'selected' : 'all-ready', activeTurnBehavior: config.activeTurnBehavior,
