@@ -634,7 +634,7 @@ v0.2.0 车道在 B/C 两相已全绿，A 相 29 张截图中已产出 25 张。�
 | `agent.permission--*` | `/aaid/status` 诊断：`permission requested … (tool: CodexBash)` 之后是 `no browser answer … within 120000ms, falling back to the native card`；驱动记录的可见表面是 **提问卡**（`Allow / Deny`） | 发布出去的请求到了 Host，浏览器侧始终没有在超时前作答。我们的卡片注册在 `conversation.composer`，请求通过 `uiSession.registerPendingInteraction` 发布，因此先要确认真实绘制的表面（提问卡 vs 审批卡）：被当作 `ask` 发布的请求会渲染成提问卡，审批链根本不会运行 |
 | `agent.interrupt--claude` | 守护日志有 `cancelAgentRunCommand: cancelAgentRun completed`，而 `turn_canceled` 只在待答权限关闭后才到达 | 有未决权限卡片挡着时，取消无法结算回合；审批桥答复修好后此项随之解决 |
 | `agent.tools--codex` | 截图报告 `shell:failed (运行命令 uname -s (failed))`，回合 90 秒内未结算 | 外部 Agent 自己的工具在该 runner 上失败；卡片是真实证据，断言却按"干净的工具栏"判定 |
-| `agent.tools--codex` | 同一回合里车道把插件自己的卡片答了 5 次，shell 行仍以 `failed` 结束；随后出现 `PendingQuestion`（DSH 自己的提问类型），说明仍有一个请求落到了兜底路径 | 至少有一个请求的答复被拒但卡片没关，于是循环反复按键；按钮路径上 `submit()` 把这次拒绝吞掉了。下一步先让它显形，再查明 Host 为何拒绝（很可能是被新请求替换掉的 requestId 竞态） |
+| `agent.tools--codex` | Host 自己的日志在关键处只有两行：02:34:42.699 `permission requested … (tool: CodexBash)`，02:34:43.425 `answer aaid-deny …` —— **0.7 秒后，而且是拒绝**。因此 shell 行是 `failed`，完成的工具卡片一张也没有，回合仍跑了 22 秒才结束。车道报告按了 14 次 `allow`，Host 一次都没收到 | 按键落到的是会答复该请求*拒绝*选项的控件，所以这不是时序问题。`aaid-deny` 是 `normaliseActions` 在提供方没有自带拒绝时合成的 id，也就是说答复走了卡片的"未作决定"路径：`answerToResponse` 一旦收到不指向任何已提供动作的 id 就判拒绝。下一轮的 `aaid tools: pressed` 会记录按下的动词、卡片 kind 与按钮状态，用来区分"车道按的是拒绝"与"允许路径退化成了空 id" |
 | `agent.mode-seat--echo`、`agent.todo--echo` | `session setup: the visible composer is not the prepared session (workspace=absent, preset=absent)` | 卡片还在挂载时只读了一次就判定为错会话；该检查现在会轮询最多 20 秒 |
 
 ### 8.4 不做（14 条，机制级理由）
