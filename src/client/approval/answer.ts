@@ -214,6 +214,9 @@ export function useApprovalAnswer(
   }, [draft, send, t, view])
 
   const reject = useCallback(async (): Promise<void> => {
+    // A refusal is an external decision, so every one names itself: a run that showed a
+    // request denied 0.7 s after it arrived had no other way to say who refused it.
+    console.info(`aaid approval: reject pressed for ${view.requestId} (${view.kind})`)
     await send({ optionId: denyOptionOf(view)?.id ?? '' })
   }, [send, view])
 

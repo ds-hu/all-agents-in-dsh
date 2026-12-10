@@ -4104,7 +4104,9 @@ async function captureAgentTools(ctx) {
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.tools })
   assertions.push(assertion('status', 'badge idle after tools turn', settlement.status, settlement.settled && settlement.status === 'idle'))
   assertions.push(assertion('status', 'tool approval answered',
-    approvals.answered === 0 ? 'none needed' : approvals.options.join(', '), true, false))
+    approvals.answered === 0
+      ? `none needed${approvals.foreignCard ? ' (a bridge fallback card was left untouched)' : ''}`
+      : approvals.options.join(', '), true, false))
   // A closed Turn folds its process rows behind the native `data-turn-process`
   // disclosure: the rows stay in the DOM without client rects, so visible() is
   // false, the screenshot shows `已完成，用时 …`, and a naive read calls them
@@ -4227,6 +4229,7 @@ async function captureAgentTools(ctx) {
  * @returns {Promise<{answered:number,options:string[]}>} approval evidence.
  */
 async function answerToolApprovals(page, run, log) {
+  let approvalsSawForeignCard = false
   const started = Date.now()
   const deadline = started + Math.min(run.timeoutsMs.tools, 120_000)
   const options = []
@@ -4241,12 +4244,14 @@ async function answerToolApprovals(page, run, log) {
       log.info(`agent.tools: answered a tool approval with "${allowed.option ?? 'allow'}"`)
       continue
     }
+    // The plugin's card is the only surface this capability answers. DSH's own question
+    // card belongs to the bridge's fallback and to other plugins, and pressing an option
+    // there drove a real denial in an earlier run — a tool call failed on a decision the
+    // lane never meant to make. Seeing one here is evidence, not a thing to click.
     if (await visible(page, P1.questionCard)) {
-      const result = await answerQuestionCard(page, run, { allow: true })
-      if (result.answered && result.option !== null) options.push(result.option)
-      quiet = 0
-      sawTurn = true
-      log.info(`agent.tools: answered a tool approval with "${result.option}"`)
+      approvalsSawForeignCard = true
+      log.warn('agent.tools: a question card is open; it belongs to the bridge fallback, not to this lane, so it is left alone')
+      await sleep(page, 500)
       continue
     }
     const badge = await readBadge(page).catch(() => null)
@@ -4269,7 +4274,7 @@ async function answerToolApprovals(page, run, log) {
     }
     await sleep(page, POLL_MS)
   }
-  return { answered: options.length, options }
+  return { answered: options.length, options, foreignCard: approvalsSawForeignCard }
 }
 
 /**
