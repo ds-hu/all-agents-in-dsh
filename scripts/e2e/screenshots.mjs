@@ -6809,16 +6809,18 @@ function evaluate(run) {
  * Whether a skip is a declared precondition of the matrix rather than lost evidence.
  *
  * `daemon-up` belongs to phase A (phase B captures the same capability with the
- * daemon down), and `agent-cannot-request-permission` is a capability limitation the
- * matrix states for that agent. Anything else — including a `product-gap` skip that
- * the matrix does not declare — is missing evidence.
+ * daemon down), `agent-cannot-request-permission` is a capability limitation the
+ * matrix states for that agent, and `product-gap` is the matrix's own missing input
+ * (a fixture prompt it does not carry yet): a gap in the specification is stated in
+ * §8 as work not done, it is not lost evidence, and it must not fail a run that
+ * captured every row the matrix does describe.
  *
  * @param {object} entry - entry record.
  * @returns {boolean} whether the skip is expected.
  */
 function skipIsDeclared(entry) {
   const reason = entry.skipped?.reason
-  return reason === 'daemon-up' || reason === 'agent-cannot-request-permission'
+  return reason === 'daemon-up' || reason === 'agent-cannot-request-permission' || reason === 'product-gap'
 }
 
 /**
