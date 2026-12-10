@@ -174,6 +174,9 @@ const PAGE_CAPABILITIES = [
  * one, so the sentence a screenshot shows is the sentence a reader can find in
  * `acceptance/matrix.json` (and in the fixture README's trigger table).
  */
+/** The client command this bundle contributes to the `/` list and the `+` menu. */
+const PLUS_COMMAND_NAME = 'aaid-agents'
+
 const FIXTURE_PROMPT_FIELDS = {
   'agent.todo': 'promptTodo',
   'agent.usage': 'promptUsage',
@@ -5531,41 +5534,28 @@ async function captureAgentCommands(ctx) {
       `agent.commands: the "+" menu did not show this bundle's row (${A.plusRow})`
       + ` (the "/" list had: ${slashText === '' ? 'nothing' : slashText})`)
   }
-  // Three ways to reach the same row, tried in the order a person would trust them: the
-  // row's accessible name, then the option that contains this bundle's glyph, then typing
-  // the name into the menu that filters as you type. Only the outcome is asserted; which
-  // route worked is recorded, because a row that is only reachable one way is a finding.
-  const byName = page.getByRole('option', { name: /aaid-agents/ }).first()
-  const byGlyph = page.locator('[role="option"], [role="menuitem"]', { has: page.locator(A.plusRow) }).first()
-  let reached = 'none'
-  const attempts = [
-    ['option-name', byName],
-    ['option-with-glyph', byGlyph],
-  ]
-  for (const [label, target] of attempts) {
-    if ((await target.count()) === 0) continue
-    await target.click({ timeout: 10_000 }).catch(() => undefined)
-    if (await appearsVisible(page, A.commandRow, 8_000)) { reached = label; break }
-    await page.keyboard.press('Escape').catch(() => undefined)
-  }
-  if (reached === 'none' && (await visible(page, A.plusRow))) {
-    // Typing filters the open menu, and the row carries this bundle's own command name.
-    await page.keyboard.type('aaid-agents', { delay: 20 }).catch(() => undefined)
-    await page.keyboard.press('Enter').catch(() => undefined)
-    if (await appearsVisible(page, A.commandRow, 10_000)) reached = 'typed-name'
-  }
-  const panelVisible = await appearsVisible(page, A.commandRow, 5_000)
-  const rowText = await byName.innerText().catch(() => '')
-  log.info(`agent.commands: "+" row reached by ${reached} (${JSON.stringify(rowText.replace(/\s+/g, ' ').trim().slice(0, 60))})`)
-  if (!panelVisible) {
+  // The row is drawn by the platform and its text, role and position are the platform's to
+  // change, so the lane calls the command the same way a person can: type its name and press
+  // Enter. The `+` entry is still reported as evidence — it is the discoverable half — but
+  // the panel opening is what the capability is about.
+  await page.keyboard.press('Escape').catch(() => undefined)
+  const composerEditor = visibleComposer(page).locator(P2.editorChild).first()
+  await composerEditor.click({ timeout: 10_000 }).catch(() => undefined)
+  await clearDraft(page, composerEditor).catch(() => undefined)
+  await typeDraft(page, composerEditor, `/${PLUS_COMMAND_NAME}`)
+  const suggestionOpen = await appearsVisible(page, P2.commandList, 10_000).catch(() => false)
+  await page.keyboard.press('Enter').catch(() => undefined)
+  const reached = await appearsVisible(page, A.commandRow, 15_000) ? 'command-line' : 'none'
+  log.info(`agent.commands: "+" glyph present=${String(facts.plusRowVisible)}; /${PLUS_COMMAND_NAME}`
+    + ` opened the suggestion list=${String(suggestionOpen)}; panel opened via ${reached}`)
+  if (reached === 'none') {
     const overlays = await page.locator('[role="dialog"] h2, [role="dialog"] [data-aaid-intake-search], [role="dialog"]')
       .evaluateAll(nodes => nodes.filter(node => node.getClientRects().length > 0)
         .map(node => (node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)))
       .catch(() => [])
     throw new SkippedCapability('product-gap',
-      `agent.commands: the "+" row did not open the agent-command panel (${A.commandRow})`
-      + ` (reached by ${reached}; row ${JSON.stringify(rowText.replace(/\s+/g, ' ').trim().slice(0, 40))};`
-      + ` open dialogs: ${JSON.stringify(overlays)})`)
+      `agent.commands: typing /${PLUS_COMMAND_NAME} and pressing Enter did not open the agent-command`
+      + ` panel (${A.commandRow}); suggestion list=${String(suggestionOpen)}; open dialogs: ${JSON.stringify(overlays)}`)
   }
   facts.panelRows = await page.locator(A.commandRow).evaluateAll(nodes => nodes.map(node => ({
     name: node.getAttribute('data-aaid-command-name'),

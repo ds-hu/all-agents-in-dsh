@@ -288,9 +288,14 @@ export class PromptCapture {
       if (block.type === 'file') files.push(block)
     }
     if (images.length === 0 && files.length === 0) {
+      // The whole attachment path hangs off this one read: when it finds nothing the prompt
+      // still goes out, so silence here is indistinguishable from an adapter that never
+      // declared it accepts images. One line per step names the blocks that were seen.
+      this.deps.log.add('debug', `aaid: step for ${sessionId} carries no attachment block`)
       this.steps.delete(sessionId)
       return
     }
+    this.deps.log.add('debug', `aaid: step for ${sessionId} carries ${String(images.length)} image(s), ${String(files.length)} file(s)`)
     this.steps.set(sessionId, { at: Date.now(), images, files })
     this.prune()
   }
