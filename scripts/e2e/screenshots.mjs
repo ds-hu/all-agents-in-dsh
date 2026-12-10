@@ -619,10 +619,14 @@ async function startNewSession(page, run, log) {
   // The home draft has no Session yet, so a second "new session" click would
   // stay on the same draft. Come back through a real Session first; that path
   // creates the blank Session whose AAID composer controls can be prepared.
-  if (!(await visible(page, P0.composerControls))) {
+  const controlsBefore = await visible(page, P0.composerControls)
+  if (!controlsBefore) {
     const recent = page.locator(P1.sessionRow).first()
-    if (await recent.isVisible().catch(() => false)) {
+    const recentVisible = await recent.isVisible().catch(() => false)
+    log.info(`new session from the home draft (recent row visible=${String(recentVisible)})`)
+    if (recentVisible) {
       await recent.click()
+      await page.waitForTimeout(1_500)
       await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
     }
   }
@@ -1001,9 +1005,11 @@ async function revealFinishedTurn(page) {
 
 /** Visible tool cards (any wire name), and the settled ones. */
 async function readNativeToolKinds(page) {
-  const cards = await page.locator('[data-tool]').evaluateAll((nodes) => nodes
+  // DSH 0.2.2 renders the native card as `[data-sample="<wire name>"]`;
+  // older builds used `[data-tool]`. Read either, scoped to the chat flow.
+  const cards = await page.locator(`${P1.chatFlow} [data-sample], ${P1.chatFlow} [data-tool]`).evaluateAll((nodes) => nodes
     .filter(node => node.getClientRects().length > 0)
-    .map(node => ({ name: node.getAttribute('data-tool') ?? '', state: node.getAttribute('data-state') ?? '' })))
+    .map(node => ({ name: node.getAttribute('data-sample') ?? node.getAttribute('data-tool') ?? '', state: node.getAttribute('data-state') ?? '' })))
   const present = [...new Set(cards.map(card => card.name).filter(name => name.length > 0))]
   const settled = [...new Set(cards
     .filter(card => ['ok', 'completed', 'success', 'succeeded'].includes(card.state))
