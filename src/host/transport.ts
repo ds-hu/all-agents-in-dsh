@@ -497,7 +497,7 @@ export async function registerAaidTransport(
   ctx: AaidTransportHostContext,
   options: AaidTransportOptions,
 ): Promise<AaidTransportDisposer> {
-  const transport = new AaidTransport(ctx.connection, options.dispatch, { ...options, owner: ctx })
+  const transport = new AaidTransport(ctx.connection, options.dispatch, { ...options, owner: options.owner ?? ctx })
   options.onTransport?.(transport)
   return transport.register()
 }

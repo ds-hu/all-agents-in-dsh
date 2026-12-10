@@ -441,12 +441,16 @@ export class AaidHostService extends Service {
 
   // -- Transport ----------------------------------------------------------------
   private startTransport(): void {
-    this.ctx.inject(['connection'], (scope) => {
+    // The owner scope must inject `webServer`: Connection resolves that service through
+    // the explicit owner when it mounts the SSE route. A headless profile has no
+    // webServer; there the transport falls back to `connection.rpc.handle` (owner omitted).
+    const run = (scope: Context, owner: Context | undefined): void => {
       scope.effect(() => {
         let dispose: AaidTransportDisposer | undefined
         let cancelled = false
         void registerAaidTransport(scope as unknown as AaidTransportHostContext, {
           dispatch: this.dispatch,
+          ...(owner === undefined ? {} : { owner }),
           onTransport: (transport) => { this.transport = transport },
         }).then((d) => {
           if (cancelled) { void d().catch(() => undefined); return }
@@ -454,7 +458,12 @@ export class AaidHostService extends Service {
         }).catch((error: unknown) => this.log.add('warn', `aaid: transport registration failed: ${errorMessage(error)}`))
         return () => { cancelled = true; void dispose?.().catch(() => undefined) }
       }, 'aaid: transport')
-    })
+    }
+    if (this.ctx.get('webServer') !== undefined) {
+      this.ctx.inject(['connection', 'webServer'], (scope) => run(scope, scope as Context))
+    } else {
+      this.ctx.inject(['connection'], (scope) => run(scope, undefined))
+    }
   }
   private subscribePoolChanges(): void { this.unsubscribers.push(this.pool.onChange((status) => this.onPoolChange(status))) }
   private nextSeq(): number { this.seq += 1; return this.seq }
