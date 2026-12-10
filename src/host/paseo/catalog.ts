@@ -429,7 +429,10 @@ export class PaseoCatalog {
   /** Live enabled list (volatile `get()` or plain array); never cached across builds. */
   private enabledAgents(): readonly string[] {
     const value = this.ports.config.enabledAgents
-    return Array.isArray(value) ? value : value.get()
+    if (typeof (value as { get?: unknown }).get === 'function') {
+      return (value as { get(): readonly string[] }).get()
+    }
+    return value as readonly string[]
   }
 
   private newestCacheAt(): number | undefined {
