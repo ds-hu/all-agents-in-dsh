@@ -344,6 +344,7 @@ export class TurnDriver {
         return
       case 'reasoning': if (item.text.length > 0) ctx.emitter.pushReasoning(item.text); return
       case 'tool_call': {
+        this.deps.logger.add('debug', `aaid: tool_call ${item.callId} ${item.name} status=${item.status} detail=${item.detail.kind}`)
         const call: ToolCallTimelineItem = item.status === 'failed' && isRecord(raw) && raw['error'] !== undefined ? { ...item, error: raw['error'] } : item
         this.handleToolCall(ctx, call); return
       }
@@ -386,6 +387,7 @@ export class TurnDriver {
     const step = commit.kind === 'noop' ? ctx.emitter.step : commit.step
     if (step === undefined) throw harnessError('tool-call step was not opened', 'AAID_TOOL_STEP_MISSING')
     if (commit.kind === 'committed') ctx.assistantMessages += 1
+    this.deps.logger.add('debug', `aaid: tool/call ${block.id} name=${block.name} step=${String(step)}`)
     ctx.session.append('tool/call', { turn: ctx.turn, step, callId: block.id, name: block.name, arguments: block.arguments })
     ctx.emitter.closeStep(); ctx.openToolCalls.set(item.callId, { item, step })
   }

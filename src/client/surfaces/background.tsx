@@ -94,7 +94,9 @@ function BackgroundRow(props: {
  */
 export function BackgroundPill({ store, t }: BackgroundPillProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-  const items = state.background
+  // The background slice is filled lazily by the session refresh; a dock can
+  // render one frame before that lands, so read an absent slice as empty.
+  const items = state.background ?? []
   const [open, setOpen] = useState(false)
   const [armedId, setArmedId] = useState<string | undefined>(undefined)
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())

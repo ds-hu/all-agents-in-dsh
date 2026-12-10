@@ -1052,9 +1052,9 @@ async function openSettings(page, run, log) {
       await account.click()
       const item = page.locator('[role="menuitem"]').filter({ hasText: /设置|Settings/ }).first()
       if (await item.isVisible().catch(() => false)) await item.click()
-      else await page.keyboard.press('Control+,')
+      else await page.keyboard.press('Control+Alt+,')
     } else {
-      await page.keyboard.press('Control+,')
+      await page.keyboard.press('Control+Alt+,')
     }
   }
   await page.locator(P1.settingsRoot).first().waitFor({ state: 'visible', timeout: 15_000 })
