@@ -5505,6 +5505,19 @@ async function captureAgentCommands(ctx) {
   // command menu's listbox (`InputBar.tsx:508-521`); every other control there opens a
   // dialog or a menu, so the attribute is the discriminator, not the label.
   const plusButton = page.locator(`${P2.composerCard} button[aria-haspopup="listbox"]`).first()
+  // The composer's controls are the host's, so the probe records what is actually there
+  // before anything is clicked: a lane that says "the menu did not open" cannot tell a
+  // changed attribute from a button that never existed.
+  const composerControls = await page.locator(`${P2.composerCard} button, ${P2.composerCard} [role="button"]`)
+    .evaluateAll(nodes => nodes.map(node => ({
+      label: (node.getAttribute('aria-label') ?? node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24),
+      popup: node.getAttribute('aria-haspopup'),
+      expanded: node.getAttribute('aria-expanded'),
+      testid: node.getAttribute('data-testid'),
+      visible: node.getClientRects().length > 0,
+    })).filter(entry => entry.visible))
+    .catch(() => [])
+  log.info(`agent.commands: composer controls ${JSON.stringify(composerControls).slice(0, 900)}`)
   await plusButton.click({ timeout: 10_000 }).catch(() => undefined)
   facts.plusRowVisible = await appearsVisible(page, A.plusRow, 10_000)
   if (!facts.plusRowVisible) {
@@ -5580,7 +5593,14 @@ async function captureAgentAttachments(ctx) {
   const attached = await input.setInputFiles(join(run.workspace, ATTACHMENT_FILE_NAME), { timeout: 15_000 })
     .then(() => true).catch(() => false)
   if (!attached) {
-    throw new SkippedCapability('product-gap', `agent.attachments: the composer has no file input (${P2.fileInput})`)
+    const inputs = await page.locator('input[type="file"]').evaluateAll(nodes => nodes.map(node => ({
+      inComposer: node.closest('[data-composer-card]') !== null,
+      accept: node.getAttribute('accept'),
+      multiple: node.getAttribute('multiple') !== null,
+    }))).catch(() => [])
+    throw new SkippedCapability('product-gap',
+      `agent.attachments: the composer has no file input (${P2.fileInput});`
+      + ` file inputs on the page: ${JSON.stringify(inputs)}`)
   }
   // The rail lists the attachment by name once the Host accepted the upload; waiting
   // for it is what makes the send below a send *with* the file attached.
