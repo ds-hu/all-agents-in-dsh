@@ -473,6 +473,8 @@ export class AaidHostService extends Service {
       bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? '',
       currentModeId: binding.modeId, currentThinkingOptionId: binding.thinkingOptionId,
       ...(binding.paseoAgentId === null && binding.modelId === null ? {} : { binding: { providerId: binding.agentKind, modelId: binding.modelId ?? '', modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId, ...(binding.paseoAgentId === null ? {} : { paseoAgentId: binding.paseoAgentId }) } }),
+      turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
+      ...rewindFlagsOf(this.paseoCatalog.agent(binding.agentKind)?.capabilities, binding.paseoAgentId !== null),
     }
     this.transport?.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch })
   }
@@ -504,6 +506,14 @@ export class AaidHostService extends Service {
   private unboundView(sessionId: string): AaidSessionView {
     return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, turnBoundaries: [], canRewind: false, canFork: false }
   }
+/** Rewind/fork flags shared by the full view and the incremental patch. */
+function rewindFlagsOf(caps: { readonly supportsRewindConversation?: boolean; readonly supportsRewindFiles?: boolean; readonly supportsRewindBoth?: boolean } | undefined, forked: boolean): { canRewind: boolean; canFork: boolean } {
+  return {
+    canRewind: caps !== undefined && (caps.supportsRewindConversation === true || caps.supportsRewindFiles === true || caps.supportsRewindBoth === true),
+    canFork: forked,
+  }
+}
+
   /** Sync view from the durable binding; live queue/subagents ride their own RPCs. */
   private sessionViewOf(sessionId: string, binding: PersistedSessionBinding): AaidSessionView {
     const provider = this.paseoCatalog.agent(binding.agentKind); const caps = provider?.capabilities
@@ -523,8 +533,7 @@ export class AaidHostService extends Service {
       controls, thinkingOptions: provider?.models.find((m) => m.id === binding.modelId)?.thinkingOptions ?? [],
       queue: [], queueHeld: false, subagents: [], background: [], pending: null,
       turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
-      canRewind: caps !== undefined && (caps.supportsRewindConversation || caps.supportsRewindFiles || caps.supportsRewindBoth),
-      canFork: binding.paseoAgentId !== null,
+      ...rewindFlagsOf(caps, binding.paseoAgentId !== null),
     }
   }
 
