@@ -9,7 +9,14 @@
  * @module all-agents-in-dsh/shared/ids
  */
 
-/** Prefix of every DSH provider route this plugin registers (`aaid-<agent>`). */
+/**
+ * Prefix of every DSH provider route this plugin registers (`aaid-<agent>`).
+ *
+ * Legacy-only: the rewritten plugin registers no global provider routes
+ * (the silent `aaid` adapter advertises zero models), so new code must
+ * not use this prefix or {@link providerRouteFor}. They survive only so
+ * old Sessions and old code keep resolving.
+ */
 export const PROVIDER_PREFIX = 'aaid-'
 
 /** Agent-preset identity selectable in the composer's new-session chooser. */
@@ -17,6 +24,21 @@ export const PRESET_ID = 'aaid'
 
 /** Path prefix of the plugin's own HTTP API on the DSH web server. */
 export const API_PREFIX = '/aaid/api'
+
+/** Invisible provider id of the silent adapter (`listModels` always returns `[]`). */
+export const SILENT_PROVIDER = 'aaid'
+
+/** `ctx.connection` RPC channel of the new authenticated Host↔Client RPC. */
+export const RPC_CHANNEL = '/aaid'
+
+/** Authenticated SSE stream path registered via `ctx.connection.fetch`. */
+export const API_SSE_PATH = '/api/aaid/stream'
+
+/** Prefix of every authenticated `/api/aaid/*` route (new code uses this, not {@link API_PREFIX}). */
+export const NEW_API_PREFIX = '/api/aaid'
+
+/** Filename of the single-writer v2 bindings store under {@link STATE_DIRNAME}. */
+export const BINDINGS_FILENAME = 'bindings.v2.json'
 
 /** Namespace every plugin-owned Session event type lives in (`aaid/<name>`). */
 export const EVENT_NAMESPACE = 'aaid'
@@ -27,7 +49,12 @@ export const STATE_DIRNAME = 'all-agents-in-dsh'
 /** Default Paseo daemon listen address used when the user configured none. */
 export const DEFAULT_DAEMON_URL = '127.0.0.1:6767'
 
-/** Provider route for one Paseo agent kind. */
+/**
+ * Provider route for one Paseo agent kind.
+ *
+ * Legacy-only: new code must use the Paseo provider id directly and
+ * never mint `aaid-<kind>` routes (see {@link PROVIDER_PREFIX}).
+ */
 export function providerRouteFor(agentKind: string): string {
   return `${PROVIDER_PREFIX}${agentKind}`
 }

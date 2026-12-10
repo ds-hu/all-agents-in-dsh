@@ -34,6 +34,12 @@ export interface Config {
    */
   daemonUrl: Volatile<string>
   /**
+   * Additional Paseo daemon addresses, in the same forms as `daemonUrl`.
+   * Empty means the Host pool uses only `daemonUrl`; a non-empty list is the
+   * full set of additional hosts to keep connected (multi-host deployments).
+   */
+  hosts: string[]
+  /**
    * Environment variable holding the daemon password. Empty means "no
    * password"; a local daemon authenticates with its own credential file
    * instead, which the plugin reads from the Paseo home directory.
@@ -47,24 +53,50 @@ export interface Config {
   /**
    * External agent kinds this installation offers, by Paseo provider id
    * (`codex`, `claude`, `opencode`, `pi`, `omp`, `copilot`, `muse`, …).
-   * Empty offers every provider the daemon reports as ready.
+   *
+   * Read together with `enabledAgentsMode`: in `'all-ready'` mode this list is
+   * ignored and every ready provider is offered; in `'selected'` mode only
+   * these kinds are offered (an empty list offers none — it never falls back
+   * to all-ready).
    *
    * Volatile: this is the one switch the plugin's settings page edits, and it
    * must take effect for the next session without a restart.
    */
   enabledAgents: Volatile<string[]>
   /**
+   * How `enabledAgents` is interpreted: `'all-ready'` offers every provider
+   * the daemon reports as ready and ignores `enabledAgents`; `'selected'`
+   * offers exactly `enabledAgents` (empty offers none).
+   */
+  enabledAgentsMode: 'all-ready' | 'selected'
+  /**
    * Default Paseo mode per agent kind, used when a Session starts a new
    * external agent. A Session's live mode wins after that.
    */
   defaultModes: Record<string, string>
+  /**
+   * What happens to a message sent while the external agent is mid-turn:
+   * `'steer'` folds it into the running turn, `'queue'` waits for the next
+   * turn, `'interrupt'` cancels the running turn and sends it immediately.
+   */
+  activeTurnBehavior: 'steer' | 'queue' | 'interrupt'
+  /**
+   * Allow switching the provider of a session that already has an external
+   * agent (the Paseo provider-switch handoff). Default `false`: mid-chat
+   * provider switches stay disabled unless the deployment opts in.
+   */
+  allowMidChatProviderSwitch: boolean
   /** Connect to the daemon at Host start instead of on the first Session. */
   connectOnStart: boolean
   /** How long a single external turn may stay silent before the Host reports it as stalled, in milliseconds. */
   turnIdleTimeoutMs: number
   /**
-   * How long a published pending card may hold a request before DSH's own
-   * question card takes over, in milliseconds; `0` waits for the browser forever.
+   * Kept for compatibility with older profiles; the current interaction
+   * bridge (`ctx.userQuestions.ask`) has no timeout and never switches a
+   * pending card over to another card on its own, so this value no longer
+   * changes behaviour. Historically: how long a published pending card may
+   * hold a request before DSH's own question card takes over, in
+   * milliseconds; `0` waits for the browser forever.
    */
   pendingAnswerTimeoutMs: number
   /** Maximum parallel synthetic tool executions DSH may schedule for one batch. */
@@ -101,10 +133,14 @@ function parseAgentList(value: string | undefined): string[] {
 /** Runtime schema: every field has a default so an empty patch row is usable. */
 const schema = z.object({
   daemonUrl: z.string().default(process.env[ENV_DAEMON_URL] ?? '127.0.0.1:6767').volatile(),
+  hosts: z.array(z.string()).default([]),
   daemonPasswordEnv: z.string().default('PASEO_PASSWORD'),
   paseoHome: z.string().default(''),
   enabledAgents: z.array(z.string()).default(parseAgentList(process.env[ENV_ENABLED_AGENTS])).volatile(),
+  enabledAgentsMode: z.union(['all-ready', 'selected']).default('all-ready'),
   defaultModes: z.dict(z.string()).default({}),
+  activeTurnBehavior: z.union(['steer', 'queue', 'interrupt']).default('queue'),
+  allowMidChatProviderSwitch: z.boolean().default(false),
   connectOnStart: z.boolean().default(true),
   turnIdleTimeoutMs: z.number().step(1).min(1_000).default(15 * 60 * 1_000),
   pendingAnswerTimeoutMs: z.number().step(1).min(0).default(120_000),

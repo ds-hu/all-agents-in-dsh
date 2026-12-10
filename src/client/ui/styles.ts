@@ -129,7 +129,7 @@ export const AAID_CSS = `
   cursor: pointer;
 }
 
-.aaid-chip[datavariant='plain'] {
+.aaid-chip[data-aaid-variant='plain'] {
   max-width: 220px;
 }
 

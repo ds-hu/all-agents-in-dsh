@@ -1,87 +1,167 @@
 /**
- * Per-Session diagnostics, never model-visible.
+ * Per-Session diagnostics, never model-visible, pulled on demand.
  *
  * The Host logger already carries stack traces where they belong; this module
  * exists so the browser half can show *why* an agent is unavailable without
- * exposing a Node stack to a plugin page. Every entry is bounded so a broken
- * daemon that repeats itself cannot grow the plugin's memory without limit.
+ * exposing a Node stack to a plugin page. It is a bounded ring: a broken
+ * daemon repeating itself cannot grow plugin memory without limit.
+ *
+ * Pull, never broadcast: `add()` only appends to the ring (and to the optional
+ * mirrors below). Nothing here pushes to a client or fires an event per
+ * operation. A consumer that wants fresh lines polls `since(revision)` and
+ * receives exactly the entries newer than the revision it last saw, which is
+ * how the settings page replaces its old whole-log re-reads.
  *
  * @module all-agents-in-dsh/host/log
  */
 
 import { appendFileSync } from 'node:fs'
 
-/** One bounded diagnostic ring shared by the Host and the settings page. */
+/** Severity of one diagnostic line; mirrors the Host logger's levels. */
+export type DiagnosticLevel = 'debug' | 'info' | 'warn' | 'error'
+
+/** One retained diagnostic line with its monotone revision. */
+export interface DiagnosticEntry {
+  /** Monotone 1-based revision assigned on append; unique and increasing. */
+  readonly revision: number
+  /** Severity passed to {@link DiagnosticLog.add}. */
+  readonly level: DiagnosticLevel
+  /** Message passed to {@link DiagnosticLog.add}, unchanged. */
+  readonly message: string
+  /** ISO timestamp captured on append. */
+  readonly at: string
+  /** Formatted line `` `${at} ${level} ${message}` ``, as returned by `list()`. */
+  readonly line: string
+}
+
+/** Result of a {@link DiagnosticLog.since} pull. */
+export interface DiagnosticSince {
+  /** Current head revision; pass it back to `since()` on the next poll. */
+  readonly revision: number
+  /** Retained entries with `revision > requested`, oldest first. */
+  readonly entries: readonly DiagnosticEntry[]
+  /**
+   * `true` when some requested entries were already evicted from the ring,
+   * so `entries` starts later than requested and the consumer missed lines.
+   */
+  readonly truncated: boolean
+}
+
+/** Default number of retained lines when no capacity is given. */
+const DEFAULT_CAPACITY = 200
+
+/**
+ * Bounded diagnostic ring shared by the Host and the settings page.
+ *
+ * Compatibility note: `add`/`list`/`revision`/`attach`/`attachFile` keep the
+ * exact semantics the current Host code uses (formatted string lines,
+ * newest-last). `since`/`entries` are the new pull API; new code should
+ * prefer them and must not broadcast on every `add`.
+ */
 export class DiagnosticLog {
-  private readonly entries: string[] = []
-  private sequence = 0
-
-  private sink: ((level: 'debug' | 'info' | 'warn' | 'error', message: string) => void) | undefined
-
-  /** Optional append-only mirror; the CI lane points it at an uploaded artifact. */
-  private file: string | undefined
+  private readonly entries: DiagnosticEntry[] = [];
+  private sequence = 0;
+  private sink: ((level: DiagnosticLevel, message: string) => void) | undefined;
+  /** Optional append-only file mirror; disabled silently on any failure. */
+  private file: string | undefined;
 
   /**
-   * @param capacity - number of retained lines.
+   * @param capacity - maximum retained lines; the newest are kept.
    */
-  constructor(private readonly capacity = 200) {}
+  constructor(private readonly capacity: number = DEFAULT_CAPACITY) {}
 
   /**
    * Mirror every later line to the Host logger.
    *
    * Attached after construction because the sink needs a live plugin context,
    * while the log itself has to exist from the first field initialiser on.
+   * A throwing sink is swallowed: diagnostics must never break a conversation.
    *
    * @param sink - receiver of the level and message.
    */
-  attach(sink: (level: 'debug' | 'info' | 'warn' | 'error', message: string) => void): void {
-    this.sink = sink
+  attach(sink: (level: DiagnosticLevel, message: string) => void): void {
+    this.sink = sink;
   }
 
   /**
    * Mirror every later line to an append-only file.
    *
-   * Why a file: the cordis logger in a `dsh web` profile is buffered and never
+   * Why a file: the Cordis logger in a `dsh web` profile is buffered and never
    * printed, so a CI run has no Host-side record at all unless the plugin writes
-   * one. `AAID_LOG_FILE` is a deployment/CI fact like `AAID_PASEO_URL`, not user
-   * state, which is why it is read from the environment rather than configured in
-   * the profile (ADR-010). Any failure disables the mirror instead of breaking the
-   * plugin: diagnostics must never be able to take the conversation down.
+   * one. Any failure (e.g. a missing directory) disables the mirror instead of
+   * throwing: the ring keeps recording regardless.
    *
    * @param file - absolute path to append to.
    */
   attachFile(file: string): void {
-    this.file = file
+    this.file = file;
     try {
-      appendFileSync(file, `# all-agents-in-dsh diagnostics ${new Date().toISOString()}\n`)
+      appendFileSync(file, `# all-agents-in-dsh diagnostics ${new Date().toISOString()}\n`);
     } catch {
-      this.file = undefined
+      this.file = undefined;
     }
   }
 
-  /** Append one line and mirror it to the Host logger. */
-  add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void {
-    const line = `${new Date().toISOString()} ${level} ${message}`
-    this.entries.push(line)
-    if (this.entries.length > this.capacity) this.entries.splice(0, this.entries.length - this.capacity)
-    this.sequence += 1
+  /**
+   * Append one line, evicting the oldest lines beyond capacity, then mirror it
+   * to the file (if attached) and the sink (if attached). Never broadcasts.
+   *
+   * @param level - severity of the line.
+   * @param message - diagnostic text.
+   */
+  add(level: DiagnosticLevel, message: string): void {
+    this.sequence += 1;
+    const at = new Date().toISOString();
+    const entry: DiagnosticEntry = { revision: this.sequence, level, message, at, line: `${at} ${level} ${message}` };
+    this.entries.push(entry);
+    if (this.entries.length > this.capacity) {
+      this.entries.splice(0, this.entries.length - Math.max(0, this.capacity));
+    }
     if (this.file !== undefined) {
       try {
-        appendFileSync(this.file, `${line}\n`)
+        appendFileSync(this.file, `${entry.line}\n`);
       } catch {
-        this.file = undefined
+        this.file = undefined;
       }
     }
-    this.sink?.(level, message)
+    try {
+      this.sink?.(level, message);
+    } catch {
+      // A broken sink must not take the caller down with it.
+    }
   }
 
-  /** Newest-last copy for the settings page. */
+  /** Newest-last formatted lines, for existing callers (settings/catalog status). */
   list(): readonly string[] {
-    return [...this.entries]
+    return this.entries.map((entry) => entry.line);
   }
 
-  /** Monotone counter, so a poller can tell "nothing new" from "same size". */
+  /** All retained entries, oldest first, as independent copies. */
+  entriesList(): readonly DiagnosticEntry[] {
+    return this.entries.map((entry) => ({ ...entry }));
+  }
+
+  /**
+   * Pull every retained entry newer than `revision`, oldest first.
+   *
+   * @param revision - last revision the caller saw (`0` for everything retained).
+   * @returns the newer entries, the current head revision, and whether the
+   *   caller missed evicted lines (`truncated` when the oldest retained
+   *   revision is already past `revision + 1`).
+   */
+  since(revision: number): DiagnosticSince {
+    const after = Number.isFinite(revision) ? Math.max(0, Math.floor(revision)) : 0;
+    const oldest = this.entries[0];
+    const truncated = oldest !== undefined && after > 0 && after + 1 < oldest.revision;
+    return {
+      revision: this.sequence,
+      entries: this.entries.filter((entry) => entry.revision > after).map((entry) => ({ ...entry })),
+      truncated,
+    };
+  }
+
+  /** Monotone head revision, so a poller can tell "nothing new" from "same size". */
   get revision(): number {
-    return this.sequence
+    return this.sequence;
   }
 }

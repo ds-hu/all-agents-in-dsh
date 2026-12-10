@@ -75,12 +75,41 @@ function anchoredStyle(rect: DOMRect, placement: AaidPlacement, width = 280): CS
   return { position: 'fixed', left, top: Math.min(rect.bottom + gap, vh - 48), zIndex: 1000 }
 }
 
-/** Props injected into a Menu/Popover trigger element. */
-interface TriggerProps {
-  readonly onClick?: (event: MouseEvent) => void
-  readonly 'aria-expanded'?: boolean
-  readonly 'aria-haspopup'?: string
-  readonly 'aria-controls'?: string
+/**
+ * Trigger element accepted by Menu/Popover.
+ *
+ * React 19 types `ReactElement` props as `unknown`, so the kit pins the
+ * generic to a record: any button/chip element assignable to
+ * `Record<string, unknown>` props works, and {@link triggerProps} reads its
+ * handlers safely.
+ */
+export type TriggerElement = ReactElement<Record<string, unknown>>
+
+/**
+ * Read a trigger element's props through a safe cast.
+ *
+ * @param trigger - element passed as a Menu/Popover `trigger`.
+ * @returns its props as a string-keyed record (never null at runtime).
+ */
+function triggerProps(trigger: TriggerElement): Record<string, unknown> {
+  return trigger.props as Record<string, unknown>
+}
+
+/**
+ * Compose a trigger's own click handler with the kit's by calling the
+ * former first, then the latter. Behavior is unchanged from the previous
+ * inline composition.
+ *
+ * @param trigger - element whose `onClick` (if any) runs first.
+ * @param handler - kit handler run after the trigger's own.
+ * @returns the composed click handler.
+ */
+function composeTriggerClick(trigger: TriggerElement, handler: (event: MouseEvent) => void): (event: MouseEvent) => void {
+  const own = triggerProps(trigger).onClick as ((event: MouseEvent) => void) | undefined
+  return (event: MouseEvent): void => {
+    own?.(event)
+    handler(event)
+  }
 }
 
 /** Props shared by Chip and the menu/popover triggers. */
@@ -382,7 +411,7 @@ export function MenuHeading({ children }: MenuHeadingProps): ReactNode {
 /** Props of {@link Menu}. */
 export interface MenuProps {
   /** The trigger element; gets `aria-haspopup/expanded/controls` injected. */
-  readonly trigger: ReactElement
+  readonly trigger: TriggerElement
   /** Controlled open state; omit for uncontrolled. */
   readonly open?: boolean
   /** Initial open state when uncontrolled. */
@@ -441,11 +470,11 @@ export function Menu({ trigger, open, defaultOpen = false, onOpenChange, placeme
       next?.focus()
     } else if (event.key === 'Home') { event.preventDefault(); items[0]?.focus() } else if (event.key === 'End') { event.preventDefault(); items[items.length - 1]?.focus() }
   }
-  const triggerEl = cloneElement<TriggerProps>(trigger, {
+  const triggerEl = cloneElement<Record<string, unknown>>(trigger, {
     'aria-haspopup': 'menu',
     'aria-expanded': isOpen,
     'aria-controls': menuId,
-    onClick: (event: MouseEvent) => { trigger.props.onClick?.(event); setOpen(!isOpen) },
+    onClick: composeTriggerClick(trigger, () => { setOpen(!isOpen) }),
   })
   return (
     <span ref={anchorRef} style={{ display: 'inline-flex' }}>
@@ -464,7 +493,7 @@ export function Menu({ trigger, open, defaultOpen = false, onOpenChange, placeme
 /** Props of {@link Popover}. */
 export interface PopoverProps {
   /** The trigger element; gets `aria-haspopup="dialog"` injected. */
-  readonly trigger: ReactElement
+  readonly trigger: TriggerElement
   /** Controlled open state; omit for uncontrolled. */
   readonly open?: boolean
   /** Initial open state when uncontrolled. */
@@ -511,11 +540,11 @@ export function Popover({ trigger, open, defaultOpen = false, onOpenChange, plac
     window.addEventListener('scroll', place, true)
     return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
   }, [isOpen, placement])
-  const triggerEl = cloneElement<TriggerProps>(trigger, {
+  const triggerEl = cloneElement<Record<string, unknown>>(trigger, {
     'aria-haspopup': 'dialog',
     'aria-expanded': isOpen,
     'aria-controls': panelId,
-    onClick: (event: MouseEvent) => { trigger.props.onClick?.(event); setOpen(!isOpen) },
+    onClick: composeTriggerClick(trigger, () => { setOpen(!isOpen) }),
   })
   return (
     <span ref={anchorRef} style={{ display: 'inline-flex' }}>
