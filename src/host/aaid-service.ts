@@ -518,14 +518,6 @@ export class AaidHostService extends Service {
   private unboundView(sessionId: string): AaidSessionView {
     return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, turnBoundaries: [], canRewind: false, canFork: false }
   }
-/** Rewind/fork flags shared by the full view and the incremental patch. */
-function rewindFlagsOf(caps: { readonly supportsRewindConversation?: boolean; readonly supportsRewindFiles?: boolean; readonly supportsRewindBoth?: boolean } | undefined, forked: boolean): { canRewind: boolean; canFork: boolean } {
-  return {
-    canRewind: caps !== undefined && (caps.supportsRewindConversation === true || caps.supportsRewindFiles === true || caps.supportsRewindBoth === true),
-    canFork: forked,
-  }
-}
-
   /** Sync view from the durable binding; live queue/subagents ride their own RPCs. */
   private sessionViewOf(sessionId: string, binding: PersistedSessionBinding): AaidSessionView {
     const provider = this.paseoCatalog.agent(binding.agentKind); const caps = provider?.capabilities
@@ -857,4 +849,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Human-facing message for any thrown value. */
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** Rewind/fork flags shared by the full view and the incremental patch. */
+function rewindFlagsOf(caps: { readonly supportsRewindConversation?: boolean; readonly supportsRewindFiles?: boolean; readonly supportsRewindBoth?: boolean } | undefined, forked: boolean): { canRewind: boolean; canFork: boolean } {
+  return {
+    canRewind: caps !== undefined && (caps.supportsRewindConversation === true || caps.supportsRewindFiles === true || caps.supportsRewindBoth === true),
+    canFork: forked,
+  }
 }
