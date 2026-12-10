@@ -33,7 +33,9 @@ import {
   type AaidNoticeLevel,
   type AaidPlanItem,
 } from '../shared/events.js'
+import type { AaidTurnBoundaryView, AaidTurnMetricView } from '../shared/control.js'
 import type { DiagnosticLog } from './log.js'
+import type { PaseoUsage } from './paseo/model.js'
 import { MAX_BINDINGS, writeState, type AaidStateFile, type PersistedBinding } from './state.js'
 import type { TurnSink } from './turns.js'
 
@@ -44,6 +46,23 @@ interface AgentLike {
 
 /** How long state-file writes are coalesced. */
 const FLUSH_DELAY_MS = 400
+
+/**
+ * The control plane's per-turn projections, as the sink sees them.
+ *
+ * Kept as an optional port because they are the one thing here that is *not*
+ * durable: usage and metric rows describe the last finished turn and live in the
+ * control plane's memory, so the sink forwards them instead of appending anything.
+ * A Host that mounts no control plane (a unit test) simply omits them.
+ */
+export interface TurnProjectionPort {
+  /** Record the last finished turn's usage. */
+  setUsage(sessionId: string, usage: PaseoUsage | undefined): void
+  /** Record the provider's metric rows for the last finished turn. */
+  setMetrics(sessionId: string, rows: readonly AaidTurnMetricView[]): void
+  /** Record the provider-side cut points a rewind or fork may target. */
+  setTurnBoundaries(sessionId: string, rows: readonly AaidTurnBoundaryView[]): void
+}
 
 /**
  * Writes the durable projection of one AAID conversation.
@@ -58,12 +77,14 @@ export class SessionSink implements TurnSink {
    * @param log - diagnostics sink for failed appends and writes.
    * @param resolveAgent - live Agent lookup by Session id.
    * @param onSessionChanged - notifies the browser that a Session's projection changed.
+   * @param projection - the control plane's footer projection, when one is mounted.
    */
   constructor(
     state: AaidStateFile,
     private readonly log: DiagnosticLog,
     private readonly resolveAgent: (sessionId: string) => unknown,
     private readonly onSessionChanged: (sessionId: string) => void,
+    private readonly projection?: TurnProjectionPort | undefined,
   ) {
     this.bindings = { ...state.bindings }
     this.catalog = state.catalog
@@ -144,6 +165,21 @@ export class SessionSink implements TurnSink {
     outcome: 'completed' | 'canceled' | 'failed'
   }): void {
     this.append(sessionId, TURN_RECORD, { ...record, at: Date.now() })
+  }
+
+  /** Forward the last finished turn's usage to the control plane's footer. */
+  setUsage(sessionId: string, usage: PaseoUsage | undefined): void {
+    this.projection?.setUsage(sessionId, usage)
+  }
+
+  /** Forward the provider's metric rows to the control plane's footer. */
+  setMetrics(sessionId: string, rows: readonly AaidTurnMetricView[]): void {
+    this.projection?.setMetrics(sessionId, rows)
+  }
+
+  /** Forward the provider-side cut points to the control plane. */
+  setTurnBoundaries(sessionId: string, rows: readonly AaidTurnBoundaryView[]): void {
+    this.projection?.setTurnBoundaries(sessionId, rows)
   }
 
   /** Publish "something about this Session changed" to the browser. */

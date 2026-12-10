@@ -1,0 +1,87 @@
+{
+  "capability": "agent.usage",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.usage--echo.png",
+  "runId": "48474071224",
+  "runAttempt": "1",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-10T04:56:09.086Z",
+  "durationMs": 3702,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34117/?token=***",
+  "selectors": {
+    "root": "[data-aaid-metrics]"
+  },
+  "assertions": [
+    {
+      "kind": "status",
+      "target": "badge idle after the usage turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the metrics row shows the agent's input tokens (800)",
+      "value": "Model DeepSeek-V4.1-Flash 输入 800 · 缓存 400 · 输出 37",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the metrics row shows the agent's cached tokens (400)",
+      "value": "Model DeepSeek-V4.1-Flash 输入 800 · 缓存 400 · 输出 37",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the metrics row shows the agent's output tokens (37)",
+      "value": "Model DeepSeek-V4.1-Flash 输入 800 · 缓存 400 · 输出 37",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "the metrics row reports a tone",
+      "value": "default",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the native footer also shows the agent's total",
+      "value": "absent",
+      "ok": false,
+      "required": false
+    }
+  ],
+  "dismissed": [],
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": true,
+    "notice": "",
+    "at": "2026-12-10T04:56:08.415Z"
+  },
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

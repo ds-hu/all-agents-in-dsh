@@ -1,10 +1,10 @@
-![All Agents in DSH：在 DSH 原生聊天中与外部编码 Agent 对话](preview.zh.svg)
+![All Agents in DSH：在 DSH 原生聊天中与外部编码 Agent 对话](preview.jpg)
 
 # All Agents in DSH
 
 **在 DSH 自己的 Web 界面里，和 Codex、Claude Code、Antigravity、Cursor 等编码
 Agent 对话。** 不是浏览器里塞一个终端，也不是再开一个聊天应用：外部 Agent 的一个
-回合会被投影到 DSH 的原生组件上——正文、思考、工具卡、计划行、权限提问——DSH 自己的
+回合会被投影到 DSH 的原生组件上——正文、思考、工具卡、原生待办清单、审批卡——DSH 自己的
 模型选择器就是这个 Agent 的选择器。
 
 Host 端插件连一个 [Paseo](https://github.com/getpaseo/paseo) daemon，各家 CLI 的
@@ -18,7 +18,7 @@ Host 端插件连一个 [Paseo](https://github.com/getpaseo/paseo) daemon，各�
    从开始到结束都用它挑的那个 Agent。
 
 然后打字就行。回复流式进入 DSH 的聊天，它的工具调用变成 DSH 的工具卡，它的计划变成
-计划行，它的权限提问变成 DSH 自己的审批卡。外部 Agent 仍在它自己的工作区、用你原本
+原生待办清单，它的权限请求变成 DSH 自己的审批卡。外部 Agent 仍在它自己的工作区、用你原本
 的凭据干活；本插件不代理模型、不注入工具、不改它的提示词。
 
 ## 刻意不做的事

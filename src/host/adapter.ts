@@ -16,6 +16,12 @@
  *   turn in the agent's own transcript and could change its workspace, so they
  *   are answered locally from the request the Host already assembled.
  *
+ * A step also carries the composer's non-text input. DSH gives an adapter only
+ * projected text and image blocks, so the raw attachment references are read one
+ * seam earlier by {@link PromptCapture}; a loop request therefore *resolves* that
+ * step's attachments before the turn bridge starts sending, which is the only
+ * ordering that lets the bridge stay synchronous at its send site.
+ *
  * @module all-agents-in-dsh/host/adapter
  */
 
@@ -33,6 +39,7 @@ import type {
 import type { AgentCatalog } from './catalog.js'
 import { FALLBACK_CONTEXT_WINDOW } from './catalog.js'
 import type { DiagnosticLog } from './log.js'
+import type { PromptCapture } from './prompt-capture.js'
 import { agentKindOf } from '../shared/ids.js'
 import type { TurnRegistry } from './turns.js'
 import { textOfContent } from './turns.js'
@@ -56,6 +63,14 @@ export interface AaidAdapterDeps {
   readonly catalog: AgentCatalog
   readonly turns: () => TurnRegistry
   readonly log: DiagnosticLog
+  /**
+   * Attachment relay for loop requests.
+   *
+   * Optional so a composition without the capture module still serves text
+   * prompts: the relay is an enrichment of one step, never a precondition for
+   * the route to work.
+   */
+  readonly capture?: PromptCapture
 }
 
 /**
@@ -167,6 +182,12 @@ export class AaidLlmAdapter extends LlmAdapter {
   /**
    * Stream one step.
    *
+   * A loop request first resolves this step's attachments, then delegates to the
+   * turn bridge. The resolve happens *here* rather than at the bridge's send call
+   * because the bridge joins the pending prompts and sends them in one call: it
+   * cannot await an upload, and the attachment relay hands it the finished
+   * payload synchronously.
+   *
    * @param options - the Host's request for this step.
    * @returns chunks for exactly one assistant message.
    */
@@ -177,8 +198,40 @@ export class AaidLlmAdapter extends LlmAdapter {
       return finishOnly({ kind: 'error', failure: { message: `Unknown provider route ${options.provider}`, code: 'AAID_UNKNOWN_PROVIDER' } })
     }
     if (options.purpose !== undefined) return auxiliaryStream(options)
-    return this.deps.turns().step(options, kind)
+    const turns = this.deps.turns()
+    const capture = this.deps.capture
+    if (capture === undefined) return turns.step(options, kind)
+    return prepareThenStream(capture, turns, options, kind)
   }
+}
+
+/**
+ * Resolve one step's prompt attachments, then stream the turn.
+ *
+ * `prepare` never rejects for a transport reason (the relay contains its own
+ * failures), but a defect inside it must still not swallow the step: the catch
+ * turns it into a log line and the turn proceeds without attachments.
+ *
+ * @param capture - the attachment relay.
+ * @param turns - the turn bridge.
+ * @param options - the step's request.
+ * @param kind - external agent kind behind the route.
+ * @returns the step's chunks.
+ */
+async function* prepareThenStream(
+  capture: PromptCapture,
+  turns: TurnRegistry,
+  options: GenerateOptions,
+  kind: string,
+): AsyncIterable<StreamChunk> {
+  try {
+    await capture.prepare(options)
+  } catch {
+    // The relay logs its own failures item by item; a throw escaping it means a
+    // programming defect, and losing the prompt over a diagnostic path is worse
+    // than sending it bare.
+  }
+  yield* turns.step(options, kind)
 }
 
 /** One chunk, then the finish. */

@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "session.header-agent--codex.png",
-  "runId": "48220038037",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:24:00.525Z",
-  "durationMs": 1377,
+  "capturedAt": "2026-12-10T04:48:01.630Z",
+  "durationMs": 1191,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.session.header\"]",
     "assert": "[data-aad-badge]"
@@ -66,7 +66,7 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-09T03:24:00.066Z"
+    "at": "2026-12-10T04:48:01.178Z"
   },
   "ok": true,
   "skipped": null,

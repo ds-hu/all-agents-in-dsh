@@ -29,20 +29,47 @@ import type { ComponentType } from 'react'
  */
 export type SlotDisposer = () => void
 
-/** Options carried by a keyed/list registration (the subset this bundle sets). */
+/** One child slot a registration declares (the renderer's `children` option). */
+export interface SlotChildDeclaration {
+  /** Child slot kind: a list admits many entries, a single one renders the first. */
+  readonly kind: 'list' | 'single' | 'chain' | 'keyed'
+  /** Scope the child renders in. */
+  readonly scope?: 'session' | 'root' | 'session-maybe'
+  /** Dispatch key for `keyed` children. */
+  readonly key?: string
+}
+
+/**
+ * Options carried by one registration.
+ *
+ * The subset grows with the surfaces this bundle owns: chat rows and tool cards
+ * only need `key`, while the composer seats need `priority` (a *single* slot
+ * renders its lowest-ranked entry, which is how a plugin replaces a shipped
+ * control), a per-Session `inject`, and, for the composer chain, a `select`
+ * predicate that decides from the owner props whether this entry is the one.
+ */
 export interface SlotRegisterOptions {
   /** Slot name from the shipped slot map (`conversation.chat.node`, …). */
   readonly name: string
-  /** Stable formatter id (list slots). */
+  /** Stable formatter id (list slots; replaces a shipped cell with the same id). */
   readonly id?: string
   /** Dispatch key (keyed slots): the chat node kind or the wire tool name. */
   readonly key?: string
   /** Order within a list slot; lower renders earlier. */
   readonly order?: number
+  /**
+   * Rank within a *single* slot or a chain; lower wins. A duplicate rank throws
+   * at registration, which is the renderer's guard against silent shadowing.
+   */
+  readonly priority?: number
   /** Locale namespace that supplies the `t` seat. */
   readonly locale?: string
-  /** Business face added to the component's props. */
-  readonly inject?: () => object
+  /** Business face added to the component's props (session-scoped slots get the id). */
+  readonly inject?: (sessionId: string) => object
+  /** Child slots this entry renders through `renderSlot`. */
+  readonly children?: Record<string, SlotChildDeclaration>
+  /** Chain election: return the interaction this entry renders, or null to decline. */
+  readonly select?: (owner: object) => unknown
 }
 
 /**
@@ -53,6 +80,19 @@ export interface SlotRegisterOptions {
  * declared props stay checked inside its module.
  */
 export type SlotComponent = ComponentType<never>
+
+/**
+ * Render one *factory* slot by name.
+ *
+ * Injected into every entry; unlike `renderSlot` it needs no `children`
+ * declaration, which is what lets a plugin reuse the shipped approval card for
+ * its own interaction.
+ */
+export type RenderFactorySlot = (
+  name: string,
+  props: object,
+  options?: { slots?: Record<string, unknown>; fallback?: unknown },
+) => unknown
 
 /** Structural face of the shipped `slots` service. */
 export interface AaidSlotsFacade {

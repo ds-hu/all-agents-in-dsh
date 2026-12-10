@@ -26,6 +26,21 @@ import type {
   AaidStatusView,
   AaidThinkingOptionView,
 } from '../shared/api.js'
+import type {
+  AaidBackgroundItemView,
+  AaidCommandView,
+  AaidFeatureOptionView,
+  AaidFeatureValueView,
+  AaidPendingOptionView,
+  AaidPendingQuestionView,
+  AaidPendingView,
+  AaidQueueItemView,
+  AaidSessionControlView,
+  AaidSubagentView,
+  AaidTurnBoundaryView,
+  AaidTurnMetricView,
+  AaidUsageView,
+} from '../shared/control.js'
 
 /** Route prefix served by the Host half (mirrors `src/host/service.ts:41`). */
 export const CLIENT_ROUTE_PREFIX = '/aaid'
@@ -38,14 +53,40 @@ export const SESSION_ROUTE = `${CLIENT_ROUTE_PREFIX}/session`
 /** Connection and turn commands (`src/host/service.ts:45`). */
 export const ACTION_ROUTE = `${CLIENT_ROUTE_PREFIX}/action`
 
-/** Commands the Host accepts on {@link ACTION_ROUTE}. */
-export type AaidAction = 'refresh' | 'connect' | 'disconnect' | 'cancel' | 'setMode'
+/**
+ * Commands the Host accepts on {@link ACTION_ROUTE}.
+ *
+ * Grouped by the surface that sends them: connection/turn commands (v0.1.0),
+ * the composer seats (models, modes, thinking, feature controls, command list),
+ * the queue/background docks, and the pending-interaction card. `forkContext`
+ * is not a fork by itself: the browser creates the derived Session through the
+ * shipped session service and carries the returned transcript tail as the draft.
+ */
+export type AaidAction =
+  | 'refresh'
+  | 'connect'
+  | 'disconnect'
+  | 'cancel'
+  | 'setModel'
+  | 'setMode'
+  | 'setThinking'
+  | 'setFeature'
+  | 'loadCommands'
+  | 'queueWithdraw'
+  | 'queuePromote'
+  | 'backgroundStop'
+  | 'rewind'
+  | 'hideSubagent'
+  | 'answerPending'
+  | 'forkContext'
 
 /** One action's outcome; `error` is Host-authored English (the error-surface policy). */
 export interface AaidActionResult {
   readonly ok: boolean
   readonly code?: string
   readonly error?: string
+  /** Action-specific payload (`forkContext` returns its transcript tail here). */
+  readonly value?: unknown
 }
 
 /**
@@ -286,6 +327,306 @@ function parseBinding(value: unknown): AaidSessionView['binding'] {
  * @param value - wire value (`GET /aaid/session`, or an SSE payload).
  * @returns the projection, or undefined when the value is not one.
  */
+/** Read an array field, or an empty array when the field is not a list. */
+function arrayOf<T>(value: unknown, each: (entry: unknown) => T | undefined): T[] {
+  if (!Array.isArray(value)) return []
+  const rows: T[] = []
+  for (const entry of value) {
+    const parsed = each(entry)
+    if (parsed !== undefined) rows.push(parsed)
+  }
+  return rows
+}
+
+/** Read one feature option. */
+function parseFeatureOption(value: unknown): AaidFeatureOptionView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = stringField(value, 'id')
+  const label = stringField(value, 'label')
+  if (id === undefined || label === undefined) return undefined
+  const description = stringField(value, 'description')
+  return { id, label, ...(description === undefined ? {} : { description }) }
+}
+
+/**
+ * Read one provider feature control.
+ *
+ * A control whose value is neither a boolean nor a string is skipped rather than
+ * coerced: a chip that renders an unknown state as "off" would let the person tap
+ * it and silently write the opposite of what the agent has.
+ */
+function parseFeature(value: unknown): AaidFeatureValueView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = stringField(value, 'id')
+  const label = stringField(value, 'label')
+  const kind = value['kind']
+  const raw = value['value']
+  if (id === undefined || label === undefined) return undefined
+  if (kind !== 'toggle' && kind !== 'select') return undefined
+  if (typeof raw !== 'boolean' && typeof raw !== 'string' && raw !== null) return undefined
+  const description = stringField(value, 'description')
+  const tooltip = stringField(value, 'tooltip')
+  const icon = stringField(value, 'icon')
+  const options = kind === 'select' ? arrayOf(value['options'], parseFeatureOption) : undefined
+  return {
+    id,
+    kind,
+    label,
+    value: raw,
+    ...(description === undefined ? {} : { description }),
+    ...(tooltip === undefined ? {} : { tooltip }),
+    ...(icon === undefined ? {} : { icon }),
+    ...(options === undefined ? {} : { options }),
+  }
+}
+
+/** Read one agent command or skill. */
+function parseCommand(value: unknown): AaidCommandView | undefined {
+  if (!isRecord(value)) return undefined
+  const name = stringField(value, 'name')
+  if (name === undefined) return undefined
+  const kind = value['kind'] === 'skill' ? 'skill' : 'command'
+  return {
+    name,
+    description: stringField(value, 'description') ?? '',
+    argumentHint: stringField(value, 'argumentHint') ?? '',
+    kind,
+  }
+}
+
+/** Read one queued prompt. */
+function parseQueueItem(value: unknown): AaidQueueItemView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = stringField(value, 'id')
+  if (id === undefined) return undefined
+  const sender = value['sender']
+  const state = value['state']
+  const senderLabel = stringField(value, 'senderLabel')
+  return {
+    id,
+    seq: numberField(value, 'seq') ?? 0,
+    text: rawStringField(value, 'text') ?? '',
+    sender: sender === 'user' || sender === 'agent' || sender === 'notification' ? sender : 'other',
+    held: value['held'] === true,
+    state: state === 'dispatching' ? 'dispatching' : 'queued',
+    ...(senderLabel === undefined ? {} : { senderLabel }),
+  }
+}
+
+/** Read one provider sub-agent row. */
+function parseSubagent(value: unknown): AaidSubagentView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = stringField(value, 'id')
+  if (id === undefined) return undefined
+  const status = value['status']
+  const title = stringField(value, 'title')
+  const description = stringField(value, 'description')
+  const subtitle = stringField(value, 'subtitle')
+  const parentId = stringField(value, 'parentId')
+  const toolCallId = stringField(value, 'toolCallId')
+  return {
+    id,
+    status: status === 'completed' || status === 'failed' || status === 'canceled' ? status : 'running',
+    createdAt: numberField(value, 'createdAt') ?? 0,
+    updatedAt: numberField(value, 'updatedAt') ?? 0,
+    hidden: value['hidden'] === true,
+    ...(title === undefined ? {} : { title }),
+    ...(description === undefined ? {} : { description }),
+    ...(subtitle === undefined ? {} : { subtitle }),
+    ...(parentId === undefined ? {} : { parentId }),
+    ...(toolCallId === undefined ? {} : { toolCallId }),
+  }
+}
+
+/** Read one background task. */
+function parseBackground(value: unknown): AaidBackgroundItemView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = stringField(value, 'id')
+  const title = stringField(value, 'title')
+  if (id === undefined || title === undefined) return undefined
+  const description = stringField(value, 'description')
+  const status = stringField(value, 'status')
+  return {
+    id,
+    title,
+    ...(description === undefined ? {} : { description }),
+    ...(status === undefined ? {} : { status }),
+  }
+}
+
+/** Read one usage block. */
+function parseUsage(value: unknown): AaidUsageView | undefined {
+  if (!isRecord(value)) return undefined
+  const usage: AaidUsageView = {
+    ...(numberField(value, 'inputTokens') === undefined ? {} : { inputTokens: numberField(value, 'inputTokens') }),
+    ...(numberField(value, 'cachedInputTokens') === undefined ? {} : { cachedInputTokens: numberField(value, 'cachedInputTokens') }),
+    ...(numberField(value, 'outputTokens') === undefined ? {} : { outputTokens: numberField(value, 'outputTokens') }),
+    ...(numberField(value, 'totalCostUsd') === undefined ? {} : { totalCostUsd: numberField(value, 'totalCostUsd') }),
+    ...(numberField(value, 'contextWindowMaxTokens') === undefined ? {} : { contextWindowMaxTokens: numberField(value, 'contextWindowMaxTokens') }),
+    ...(numberField(value, 'contextWindowUsedTokens') === undefined ? {} : { contextWindowUsedTokens: numberField(value, 'contextWindowUsedTokens') }),
+  }
+  return Object.keys(usage).length === 0 ? undefined : usage
+}
+
+/** Read one turn metric row. */
+function parseMetric(value: unknown): AaidTurnMetricView | undefined {
+  if (!isRecord(value)) return undefined
+  const label = stringField(value, 'label')
+  const text = stringField(value, 'value')
+  if (label === undefined || text === undefined) return undefined
+  const tone = value['tone']
+  return {
+    label,
+    value: text,
+    ...(tone === 'ok' || tone === 'warning' || tone === 'danger' || tone === 'default' ? { tone } : {}),
+  }
+}
+
+/** Read one turn boundary. */
+function parseTurnBoundary(value: unknown): AaidTurnBoundaryView | undefined {
+  if (!isRecord(value)) return undefined
+  const turn = numberField(value, 'turn')
+  const messageId = stringField(value, 'messageId')
+  if (turn === undefined || messageId === undefined) return undefined
+  return { turn, messageId }
+}
+
+/** Read one pending option. */
+function parsePendingOption(value: unknown): AaidPendingOptionView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = stringField(value, 'id')
+  const label = stringField(value, 'label')
+  if (id === undefined || label === undefined) return undefined
+  const description = stringField(value, 'description')
+  const tone = value['tone']
+  return {
+    id,
+    label,
+    ...(description === undefined ? {} : { description }),
+    tone: tone === 'allow' || tone === 'deny' || tone === 'always' ? tone : 'neutral',
+  }
+}
+
+/** Read one pending question. */
+function parsePendingQuestion(value: unknown): AaidPendingQuestionView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = stringField(value, 'id')
+  const question = stringField(value, 'question')
+  if (id === undefined || question === undefined) return undefined
+  const header = stringField(value, 'header')
+  const detail = stringField(value, 'detail')
+  return {
+    id,
+    question,
+    ...(header === undefined ? {} : { header }),
+    ...(detail === undefined ? {} : { detail }),
+    ...(value['multiSelect'] === true ? { multiSelect: true } : {}),
+    optionIds: arrayOf(value['optionIds'], entry => (typeof entry === 'string' ? entry : undefined)),
+  }
+}
+
+/**
+ * Read the interaction the agent is blocked on.
+ *
+ * A pending view with no usable option is dropped: the card would render a
+ * permission request the person cannot answer, and the Host's fallback card is
+ * the honest thing to show instead.
+ */
+function parsePending(value: unknown): AaidPendingView | null {
+  if (!isRecord(value)) return null
+  const requestId = stringField(value, 'requestId')
+  const title = stringField(value, 'title')
+  if (requestId === undefined || title === undefined) return null
+  const options = arrayOf(value['options'], parsePendingOption)
+  if (options.length === 0) return null
+  const kind = value['kind']
+  const description = stringField(value, 'description')
+  const detail = stringField(value, 'detail')
+  const planMarkdown = stringField(value, 'planMarkdown')
+  const toolName = stringField(value, 'toolName')
+  const warning = value['warning']
+  const subject = value['subject']
+  const questions = value['questions']
+  return {
+    requestId,
+    kind: kind === 'plan' || kind === 'question' || kind === 'mode' || kind === 'other' ? kind : 'tool',
+    title,
+    options,
+    ...(description === undefined ? {} : { description }),
+    ...(detail === undefined ? {} : { detail }),
+    ...(planMarkdown === undefined ? {} : { planMarkdown }),
+    ...(toolName === undefined ? {} : { toolName }),
+    ...(isRecord(warning)
+      ? {
+        warning: {
+          label: stringField(warning, 'label') ?? '',
+          title: stringField(warning, 'title') ?? '',
+          detail: stringField(warning, 'detail') ?? '',
+        },
+      }
+      : {}),
+    ...(isRecord(subject) && stringField(subject, 'name') !== undefined
+      ? {
+        subject: {
+          name: stringField(subject, 'name') ?? '',
+          ...(stringField(subject, 'icon') === undefined ? {} : { icon: stringField(subject, 'icon') ?? '' }),
+        },
+      }
+      : {}),
+    ...(Array.isArray(questions) ? { questions: arrayOf(questions, parsePendingQuestion) } : {}),
+  }
+}
+
+/**
+ * Read one Session's control projection.
+ *
+ * Fields the composer cannot work without (`started`, `currentModel`) decide
+ * whether the projection is usable at all; everything else defaults to the
+ * empty/neutral value, so a Host that starts sending a field later does not need
+ * a client change, and a field the Host drops cannot crash a seat.
+ *
+ * @param value - wire value.
+ * @returns the projection, or undefined when the value is not a control view.
+ */
+export function parseControl(value: unknown): AaidSessionControlView | undefined {
+  if (!isRecord(value)) return undefined
+  const started = booleanField(value, 'started')
+  const currentModel = rawStringField(value, 'currentModel')
+  if (started === undefined || currentModel === undefined) return undefined
+  const thinkingOptionId = rawStringField(value, 'currentThinkingOptionId')
+  const modeId = rawStringField(value, 'currentModeId')
+  const commandsError = stringField(value, 'commandsError')
+  const usage = parseUsage(value['usage'])
+  const error = stringField(value, 'error')
+  const pending = parsePending(value['pending'])
+  const status = value['commandsStatus']
+  return {
+    started,
+    currentModel,
+    ...(thinkingOptionId === undefined ? {} : { currentThinkingOptionId: thinkingOptionId }),
+    ...(modeId === undefined ? {} : { currentModeId: modeId }),
+    features: arrayOf(value['features'], parseFeature),
+    thinkingOptions: arrayOf(value['thinkingOptions'], parseThinkingOption),
+    commands: arrayOf(value['commands'], parseCommand),
+    commandsStatus:
+      status === 'loading' || status === 'ready' || status === 'error' ? status : 'idle',
+    ...(commandsError === undefined ? {} : { commandsError }),
+    queue: arrayOf(value['queue'], parseQueueItem),
+    queueHeld: value['queueHeld'] === true,
+    subagents: arrayOf(value['subagents'], parseSubagent),
+    background: arrayOf(value['background'], parseBackground),
+    ...(usage === undefined ? {} : { usage }),
+    metrics: arrayOf(value['metrics'], parseMetric),
+    ...(Array.isArray(value['turnBoundaries'])
+      ? { turnBoundaries: arrayOf(value['turnBoundaries'], parseTurnBoundary) }
+      : {}),
+    pending,
+    canRewind: value['canRewind'] === true,
+    canFork: value['canFork'] === true,
+    ...(error === undefined ? {} : { error }),
+  }
+}
+
 export function parseSession(value: unknown): AaidSessionView | undefined {
   if (!isRecord(value)) return undefined
   const sessionId = stringField(value, 'sessionId')
@@ -293,6 +634,9 @@ export function parseSession(value: unknown): AaidSessionView | undefined {
   if (sessionId === undefined || aaid === undefined) return undefined
   const binding = parseBinding(value['binding'])
   const error = stringField(value, 'error')
+  // Every native seat reads this: without it the composer shows the AAID branch
+  // but has no model, mode, queue or pending card to draw.
+  const control = parseControl(value['control'])
   return {
     sessionId,
     aaid,
@@ -300,6 +644,7 @@ export function parseSession(value: unknown): AaidSessionView | undefined {
     status: sessionState(value['status']),
     ...(error === undefined ? {} : { error }),
     pendingToolCalls: numberField(value, 'pendingToolCalls') ?? 0,
+    ...(control === undefined ? {} : { control }),
   }
 }
 
@@ -364,10 +709,12 @@ export async function requestAction(
     if (!isRecord(parsed)) return { ok: false, error: `HTTP ${response.status}` }
     const code = stringField(parsed, 'code')
     const error = stringField(parsed, 'error')
+    const value = parsed['value']
     return {
       ok: parsed['ok'] === true,
       ...(code === undefined ? {} : { code }),
       ...(error === undefined ? {} : { error }),
+      ...(value === undefined ? {} : { value }),
     }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }

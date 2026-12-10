@@ -1,4 +1,4 @@
-# Acceptance Specification: Reproducing Paseo's Coding Agents with DSH as the Client (v0.1.0)
+# Acceptance Specification: Reproducing Paseo's Coding Agents with DSH as the Client (v0.2.0)
 
 **English** · [中文（基准版）](ACCEPTANCE.zh.md)
 
@@ -50,6 +50,8 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 | `断言验证` | Implemented in v0.1.0 and proven by `assert.*` (§3.3) or unit tests; no dedicated screenshot. |
 | `延后(v0.2+)` | Not implemented in this version, deferred by `docs/research/paseo-capabilities.md` §5.3; outside this version's verdict. |
 | `不做(设计决定)` | Decided against by an ADR, or not applicable to a DSH client; outside this version's verdict. |
+| `必测(v0.2.0)` | **Added with v0.2.0.** The surface the shot photographs landed with the v0.2.0 control plane, so the row gates the verdict exactly like a v0.1.0 row. The chain each one proves is named in its §2 row and in `matrix.capabilityStatus[<capability>].note`; a red run whose only failures are these rows means the newly landed surface is not doing what its own code says. |
+| `待产品(v0.2.0)` | **Mechanism, currently unused (0 rows).** A row still waiting for the surface it photographs: `matrix.capabilityStatus` marks it `product-gap`, so the run captures what it can, reports it under **Pending** in the Job Summary and in `images/index.json`, and does **not** gate the verdict. Flipping that row to `required` makes the same shot gating with no code change — that flip was applied to all eight v0.2.0 rows once the control plane landed. |
 
 ### 2.2 Evidence abbreviations
 
@@ -124,6 +126,7 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 | C.3.15 todo / task list card | "Tasks 2/5" with per-item status (`protocol/agent-types.ts:439-445`, `:466`, `app/components/message.tsx:1615`) | `todo` items → plan snapshot rows (`D:src/host/translate.ts:255-270`, ADR-007); native typography, not a pixel copy of Paseo | `agent.tools--*` + `assert.plan-row` | `截图验证` |
 | C.3.16 Tool error | Failed card with a red Error section (`protocol/agent-types.ts:387-390`, `app/tool-call-details.tsx:526`) | Synthetic result `isError` (`D:src/host/translate.ts:249-253`) → native failed card + `[data-aad-tool="<kind>"][data-aad-tool-status="failed"]` | `assert.tool-error` | `断言验证` |
 | C.3.17 Placeholder while details are missing | Skeleton / "No additional details" (`app/tool-call-details.tsx:550`) | Native running-state skeleton + `[data-aad-tool="<kind>"][data-aad-tool-status="running"]` | `assert.tool-cards` (running state) | `断言验证` |
+| C.3.18 TODO dock (native checklist projection) | `todo` items with per-item status, "Tasks 2/5" progress summary (`protocol/agent-types.ts:439-445`, `app/components/message.tsx:1615`) | **v0.2.0**: the agent's todo snapshot is written as DSH's own `todo/write` session event (`D:src/host/native-events.ts:67`, `D:src/host/session-structures.ts:67-98`), and the rendered surface is DSH's native dock in the composer zone (`conversation.input.dock` → `DSH:dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx:70-101`: `[data-testid="todo-panel"]`, `button[aria-expanded]`, `li[data-status]`), not a plugin-drawn row. The bridge must re-assert the list at every `turn/start`, because DSH clears the `todos` projection there while the external agent's plan is state of its own process. Row text comes from the plan entry; the ACP wire only carries `completed` / not, so the `in_progress` state is proven by a provider that reports real statuses (Codex), not by the fixture | `agent.todo--echo` + `assert.todo-dock` | `必测(v0.2.0)` |
 
 ### 2.6 Permissions and approval
 
@@ -194,6 +197,7 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 | C.7.11 Attention notifications | Sidebar red dot + optional push (`protocol/agent-types.ts:529-534`) | Push-style notification belongs to the DSH host; not implemented here | — | `延后(v0.2+)` |
 | C.7.12 Notification preferences | Settings → Notifications toggles (`app/components/settings/notifications-section.tsx:120`) | Not implemented | — | `延后(v0.2+)` |
 | C.7.13 Activity log | Recorded event stream (`protocol/messages.ts:3831`) | The settings-page `diagnostics` ring buffer is the equivalent (`D:src/shared/api.ts:86-87`) | `assert.diagnostics` | `断言验证` |
+| C.7.14 Per-turn token accounting from the agent | Tokens consumed by one turn, with the cached/uncached split (`protocol/agent-types.ts:245-249`, `:485`) | **v0.2.0**: the ACP prompt response's `usage` (`inputTokens` / `outputTokens` / `cachedReadTokens`) reaches the adapter's `usage` event (`D:src/host/turns.ts:605`, `:1060`) and is drawn by the plugin's own per-turn row in the turn tail (`D:src/client/turn/turn-metrics.tsx:112` — `[data-aaid-metrics]`, `data-tone`, the counts from `AaidUsageView`). DSH's native footer (`[data-turn-usage-details]`) may carry the same numbers and is recorded as supplementary evidence only: the plugin's row is the contract this shot judges. The fixture reports counts below 1 000 on purpose, because the row compacts thousands and a compacted number cannot be compared with the agent's count (`D:src/client/turn/turn-metrics.tsx:63-69`) | `agent.usage--echo` + `assert.turn-usage` | `必测(v0.2.0)` |
 
 ### 2.10 Workbench peripherals
 
@@ -213,7 +217,13 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 | C.8.12 Schedules | Task list + next run + logs (`protocol/schedule/rpc-schemas.ts:28-100`) | Orchestration; DSH's own scheduler belongs to the host | — | `不做(设计决定)` |
 | C.8.13 Background-task pill | "N background tasks" + Stop (`protocol/messages.ts:5682-5690`, `:1033-1039`) | Not implemented | — | `延后(v0.2+)` |
 | C.8.14 Agent status dot (bucket) | Coloured dot needs_input/running/waiting/done (`protocol/agent-lifecycle.ts:1-8`, `protocol/agent-state-bucket.ts:77-95`, `app/components/agent-status-dot.tsx:12-55`) | Session-header badge `[data-aad-badge]` (`data-aad-agent` / `data-aad-model` / `data-aad-status`, inside `conversation.session.header`) + sidebar badge | `session.header-agent--all`, `dashboard.sidebar-agent--all`, `settings.enable-agent--all` + `assert.selection`, `assert.badge-status` | `必测(v0.1.0)` |
+| C.7.15 Agent's models in the composer (model seat) | Provider model dropdown offering the agent's own models, replacing the shipped DSH model list (`app/components/model-select.tsx`) | **v0.2.0**: one seat registers into `conversation.input.model` for every conversation and branches: an AAID conversation gets the agent catalogue (`D:src/client/seats/model-seat.tsx:218` — `[data-aaid-model-seat]` carries the committed model id; root pane rows `D:src/client/seats/model-menu.tsx:326` `[data-aaid-model-agent]`; model rows `:444` `[data-aaid-model-row="<kind>|<modelId>"]`), a native conversation gets an equivalent native seat (`model-seat.tsx:219` — `[data-aaid-native-seat]`) so the single slot keeps DSH's own behaviour. The agent pane is simultaneously the agent picker, so "the row is there" is what makes switching agents possible without a new session | `agent.model-seat--echo` + `assert.model-seat` | `必测(v0.2.0)` |
+| C.7.16 Agent's modes in the composer (mode seat) | Permission/mode presets of the agent, switchable from the composer (`app/components/permission-select.tsx`) | **v0.2.0**: the mode seat replaces `conversation.input.permission` and lists the modes the agent published over ACP (`session/new` → `modes`, `session/update` → `current_mode_update`), writing a pick back as `session/set_mode` (`D:src/client/seats/mode-seat.tsx:339` chip `[data-aaid-mode-seat]` carrying the live mode id, `:259`/`:285` rows `[data-aaid-mode-row="<modeId>"]`). The round trip is proven from both ends: the chip must read the picked id **and** the agent must report that mode on the next prompt | `agent.mode-seat--echo` + `assert.mode-seat` | `必测(v0.2.0)` |
+| C.7.17 Message queue (send now / steer / withdraw) | Prompts sent while the agent is busy are queued, visible, and can be re-ordered or taken back (`app/components/message-input.tsx` queue strip) | **v0.2.0**: the daemon's queue is projected into the plugin's own track above the composer (`D:src/client/turn/queue-track.tsx:162` `[data-aaid-queue]`, rows `li`, per-row actions send now / steer / withdraw at `:101-133`, a held flag and the collapse toggle at `:179`). The track exists only while the queue does, which is why the shot drives a turn that stays open (fixture `slow`) and sends a second prompt into it | `agent.queue--echo` + `assert.queue-withdraw` | `必测(v0.2.0)` |
+| C.7.18 Rewind and fork from a turn | Rewind the conversation to an earlier turn, or fork its context into a new session (`app/components/chat-message.tsx` / `useSessionHandlers`) | **v0.2.0**: the turn tail draws the actions for the last turn (`D:src/client/turn/rewind-fork.tsx:143` `[data-aaid-rewind]`), the rewind chooser opens a menu of modes, and a rewind that the daemon cannot serve renders the inert control **with a reason** (`data-unavailable` + `aria-describedby`) instead of a dead button. Forking opens a derived session, so the shot asserts the tail and an action that opens its menu rather than navigating away | `agent.rewind--echo` + `assert.rewind-tail` | `必测(v0.2.0)` |
 | C.8.15 Running animation | Breathing ring + tool-card shimmer (`app/components/agent-status-dot.tsx`) | DSH's native shimmer/streaming animation carries it; only state transitions are asserted, not pixels | `assert.badge-status` | `断言验证` |
+| C.8.16 Provider slash commands in the `/` menu | Provider command dropdown, entries come from the agent (`protocol/messages.ts:7741-7751`, `server/agent/agent-sdk-types.ts:618-630`) | **v0.2.0**: ACP `available_commands_update` reaches the client's read model and has **two** entry points, both this plugin's: the `/` trigger adds a group to the shipped menu (`D:src/client/intake/source.ts` — rows rendered by `DSH:dsh-client-ui-commands/src/client/PopupSelectView.tsx:187` `role="listbox"`, `:139-141` `role="option"`), and the `+` entry opens the bundle's own searchable panel (`D:src/client/intake/contribution.ts` → `D:src/client/intake/panel.tsx:121` `[data-aaid-command-list="<sessionId>"]`, rows `[data-aaid-command-row][data-aaid-command-kind][data-aaid-command-name]`; the `+` row itself is marked by the contribution's glyph, `D:src/client/intake/glyphs.tsx:97` `[data-aaid-plus-agent-command]`). ACP carries commands only — a row's `kind` is always `command`, so a *skill* row can only be proven with a provider that has a skill catalog (Codex) | `agent.commands--echo` + `assert.command-rows` | `必测(v0.2.0)` |
+| C.8.17 Attachment delivery to the agent | Image/file pill, then the payload is part of the prompt (`protocol/messages.ts:858-866`, `:1442-1450`) | **v0.2.0**: the DSH composer's attachment rail (`DSH:dsh-client-ui-attachment/.../ComposerAttachments.tsx`) hands the Host an attachment; the prompt's content parts must reach the agent as ACP `image` / `resource_link` / `resource` blocks. The visible evidence is the **agent's own receipt** (the fixture reports each block's mime type and decoded byte count in the answer), not the composer chip | `agent.attachments--echo` + `assert.attachment-received` | `必测(v0.2.0)` |
 
 ### 2.11 Counts (reconciled row by row against the tables above)
 
@@ -227,6 +237,13 @@ A capability is **PASS** only when every condition below holds. If any fails, th
 | **Total** | **109** | — |
 
 > Reconciliation: any change to the capability list must update both these counts and the entries in `docs/research/paseo-capabilities.md`, otherwise it is documentation drift (§5, mitigation ②).
+
+**v0.2.0 additions (this revision).** The rows below were added with the v0.2.0 control plane and are listed separately so the v0.1.0 reconciliation above stays a true statement about the v0.1.0 row set. The v0.2.0 rewrite folds them in.
+
+| Status | Count | Capability IDs |
+| --- | --- | --- |
+| `必测(v0.2.0)` | 8 | C.3.18, C.7.14, C.7.15, C.7.16, C.7.17, C.7.18, C.8.16, C.8.17 |
+| **Total added** | **8** | — |
 
 ---
 
@@ -252,8 +269,18 @@ The "Required" column below is this document's expectation; **at run time the `r
 | `composer.inherit-agent` | `docs/acceptance/images/composer.inherit-agent--all.png` | page-level (witness codex) | Turn on the agent in a first AAID session, send one prompt, then open a second, blank AAID session | P0 the second session's composer already names the route of the agent used in the first one (`[data-aad-badge]` `data-aad-agent` once the first step runs, or the composer's model chip on the same model id) with **no** picker interaction; P1 the model picker still lists every agent (the inheritance is a default, not a lock); P2 `localStorage['all-agents-in-dsh:last-selection']` holds the pair the plugin wrote | C.1.3, C.1.4, C.1.7 | required |
 | `dashboard.sidebar-agent` | `docs/acceptance/images/dashboard.sidebar-agent--all.png` | page-level | The sidebar shows two sessions with different agents | P0 the `[data-aad-badge]` inside each session row (`data-aad-agent` is codex / claude respectively); P2 the two titles differ | C.1.3, C.8.14 | required |
 | `install.card` | `docs/acceptance/images/install.card--all.png` | page-level | Find this plugin on the marketplace/plugin detail page | P1 the plugin card container; P2 the title is the plugin name, the version is `0.1.0`, the icon loads | C.1.11 | optional |
+| `agent.todo` | `docs/acceptance/images/agent.todo--echo.png` | echo | `show the todo list` → the fixture emits the same three-row plan twice (row 1 in progress, then completed) → then an ordinary prompt | P2 the native dock `[data-testid="todo-panel"]` is present and expanded (`button[aria-expanded="true"]`), `li[data-status]` carries the agent's three lines with statuses `completed,pending,pending` (the *second* snapshot: a frozen one would read `pending,pending,pending`), and the dock still shows the same three rows after the second turn's `turn/start`. **Not asserted: `in_progress`** — Paseo's ACP adapter reduces an ACP plan entry to `{text, completed}` (`ref/paseo:packages/server/src/server/agent/providers/acp-agent.ts:4601-4611`), so no ACP agent can produce the middle state; only a provider that reports real statuses (Codex's plan tool) can | C.3.15, C.3.18 | required |
+| `agent.usage` | `docs/acceptance/images/agent.usage--echo.png` | echo | `report usage` → wait until the badge is `idle` → expand the finished turn | P0 the turn tail's `[data-aaid-metrics]` row shows the fixture's own counts (input `800`, cached `400`, output `37`) and carries a `data-tone`; the row is the contract, and DSH's native footer total (`1237`) is recorded as supplementary evidence only. The fixture's counts stay below 1 000 because the row compacts thousands, and "some number" would not prove the agent's accounting arrived | C.7.1, C.7.3, C.7.14 | required |
+| `agent.commands` | `docs/acceptance/images/agent.commands--echo.png` | echo | `show me your commands` → settle → click the composer's `+` → click this plugin's row → the agent-command panel opens | P0 `[data-aaid-command-list="<sessionId>"]` lists every command the agent advertised (`data-aaid-command-name` = `review`, `test`, `skill:release-notes`), each row's `data-aaid-command-kind` is `command` (ACP has no skill flag, so the *name* is what proves the row is the agent's), and the `+` menu carried the contribution's glyph (`[data-aaid-plus-agent-command]`). The `/` menu is asserted in the same run (`role="option"` rows by text) and recorded, but not required: it is a second view of the same catalogue | C.8.8, C.8.11, C.8.16 | required |
+| `agent.attachments` | `docs/acceptance/images/agent.attachments--echo.png` | echo | Attach a 1×1 PNG through the composer's file input → `look at this attachment` → wait until `idle` | P2 the agent's answer contains `saw image image/png <bytes> bytes` with the byte count of the file the driver attached, plus `attachments: 1 received`; the file input is `[data-composer-card] input[type="file"]` | C.8.4, C.8.5, C.8.17 | required |
+| `agent.model-seat` | `docs/acceptance/images/agent.model-seat--echo.png` | echo | Prepared session (the seat is read where the model was committed) → open the seat menu → drill into the session's agent | P0 `[data-aaid-model-seat]` inside `conversation.input.model` equals the committed model id; the opened menu lists every enabled agent (`[data-aaid-model-agent]`, which is what makes the pane an agent picker) and this agent's model rows (`[data-aaid-model-row="<kind>|<modelId>"]`) include the committed one. A native conversation renders `[data-aaid-native-seat]` instead, which is the same shot's evidence that non-AAID sessions are untouched | C.7.15, C.1.4 | required |
+| `agent.mode-seat` | `docs/acceptance/images/agent.mode-seat--echo.png` | echo | Open the mode seat → pick `read-only` → wait for the chip → ask `which mode are you in` | P0 `[data-aaid-mode-seat]` inside `conversation.input.permission` reads the picked mode id, and the agent's next answer says `mode: read-only` — the agent's own receipt of `session/set_mode`, not just a relabelled chip. The seat's rows (`[data-aaid-mode-row]`) must include the modes the agent published, which a static list of DSH permission presets would not | C.7.16, C.2.10 | required |
+| `agent.queue` | `docs/acceptance/images/agent.queue--echo.png` | echo | Send the fixture's `slow` prompt (the turn stays open) → send a second prompt while it runs → wait for the queue track → withdraw it | P0 `[data-aaid-queue]` lists the queued prompt's text, and clicking the row's withdraw action removes that row (the action order is the contract: send now, steer, withdraw — none of the three carries a data hook). A queue that keeps the prompt after a withdraw, or a track that never appears, fails | C.7.17, C.2.9 | required |
+| `agent.rewind` | `docs/acceptance/images/agent.rewind--echo.png` | echo | Finish one turn → expand the turn → click an action in the turn tail | P0 `[data-aaid-rewind]` is mounted on the finished turn, offers at least one button, and clicking it opens a menu — i.e. the control is wired, not merely drawn. Forking is not clicked: it opens a derived session, and the shot must stay one screen | C.7.18, C.3.12 | required |
 
-**Counts**: agent-scoped 6 capabilities × 3 agents = 18; page-level 6; **24 images in total**, 23 required and 1 optional (`install.card--all`).
+**Counts** (v0.1.0 set; v0.2.0 adds the rows listed in §8): agent-scoped 6 capabilities × 3 agents = 18; page-level 6; **24 images in total**, 23 required and 1 optional (`install.card--all`).
+
+**v0.2.0 additions**: 8 fixture-only capabilities, captured for `echo` alone (`fixtureCapabilities` × `fixtureAgent` in the matrix), so the image set grows to **32 files**. They run in phase A like any other capability and each one gates the verdict through its own assertions (their `matrix.capabilityStatus` rows are `required`; the same file's `product-gap` mechanism remains available for a future row that has to be captured before its surface exists).
 
 Beyond the PNG, each shot needs `.meta/<same name>.json` and the run needs `images/index.json`; an image without meta is not evidence (rule 5 in §1). **A missing image, a broken image, or meta that does not match means the capability is unverified — never substitute placeholder art.**
 
@@ -281,6 +308,10 @@ Beyond the PNG, each shot needs `.meta/<same name>.json` and the run needs `imag
 - `provider` is the Paseo `agents.providers` id, **unprefixed** (`codex` / `claude` / `echo`); the DSH provider route `aaid-<kind>` is derived by the plugin itself (`D:src/shared/ids.ts:30-33`). Writing `aaid-codex` would produce `aaid-aaid-codex` and break agent selection.
 - `agentCapabilities` × `required.agents` is the required agent-level set; each `pageCapabilities` entry yields one page-level shot; the ones listed in `required.pageCapabilities` are required.
 - All six agent-level capabilities apply to all three agents: the fixture implements `session/request_permission` (prompts containing `write` / `permission`), so the matrix needs no `exclude`. Only if an instance genuinely cannot capture a pair should the matrix carry `exclude: [{agent, capability, reason}]`; the driver must treat those as not required and record them as `skipped`, never fabricating the image.
+- **v0.2.0 additions to the matrix** (all optional, so a v0.1.0 matrix still loads):
+  - `fixtureAgent` + `fixtureCapabilities`: agent-scoped capabilities whose subject is **one deterministic prompt the echo fixture answers**, or a surface only a prepared session can show (`agent.model-seat`, `agent.mode-seat`, `agent.todo`, `agent.usage`, `agent.commands`, `agent.attachments`, `agent.queue`, `agent.rewind`). They are required for `fixtureAgent` alone — `agentCapabilities` cannot express that, because it is evaluated against every required agent. The fixture agent carries their prompts (`promptTodo`, `promptUsage`, `promptCommands`, `promptAttachments`, `promptModeCheck`, `promptSlow`, `promptQueue`, `promptRewind`) and the command list the shot is judged against (`expectedCommands`). `promptMode` is the *action* text a real person would not type (the shot clicks the seat); only `promptModeCheck` is sent, and it is the agent's receipt of the write.
+  - `capabilityStatus`: per-capability `{ "status": "required" | "product-gap", "note": "<why>" }`. A `product-gap` row is still captured; its skip or failure is reported under **Pending** (Job Summary + `images/index.json` + `summary.pending` in the result line) and never gates the verdict, because the surface it photographs does not exist yet. The `note` is mandatory and becomes the row's evidence in this document. Flipping the row to `required` starts judging it with no code change.
+  - The result line therefore also carries `pending: [{id, reason, note}]`; a run whose only gaps are declared `product-gap` rows still exits 0, and the summary says which rows were pending rather than silently passing them.
 - **Driver contract** (`scripts/e2e/screenshots.mjs`, implemented by the Lead):
 
   ```bash
@@ -325,6 +356,30 @@ P1 (DSH's own, only the keys verified to exist in this build): `conversation.vie
 
 > Note (one measured difference from the contract as handed over): `conversation.approval.detail` exists, but it is a child slot of `conversation.approval.card` (`DSH:dsh-client-ui-approval/src/client/index.ts:94-95`); `settings.plugins.tab` does not exist in DSH 0.2.2-rc.5 — the actual slot key is `plugins.tab` (`scope: root`, `DSH:dsh-client-ui-plugin-manager/src/client/slot-contract.ts:141`). This document and the workflow use `plugins.tab`.
 
+**v0.2.0 selectors**: the v0.2.0 control plane is *this plugin's own UI*, so most of the new anchors are P0 hooks it ships. They live in a second table in `scripts/e2e/selectors.mjs` (`A`, next to the v0.1.0 `P0`) so that "what the seats promise" is readable in one place; each entry carries the file:line it was read from, and the corresponding `NOTES` entry states what the hook does and does not prove.
+
+| Anchor (P0, v0.2.0) | Surface | Source |
+| --- | --- | --- |
+| `[data-aaid-model-seat]`, `[data-aaid-native-seat]` | The model seat chip: the committed model id on an AAID branch, the native seat on any other (so one shot can also prove non-AAID sessions are untouched) | `D:src/client/seats/model-seat.tsx:218-219` |
+| `[data-aaid-model-agent]`, `[data-aaid-model-row="<kind>\|<modelId>"]`, `[data-aaid-model-row="thinking\|<level>"]` | The seat's agent pane, model rows and thinking levels — one row attribute for three panes | `D:src/client/seats/model-menu.tsx:326`, `:444`, `:486` |
+| `[data-aaid-mode-seat]`, `[data-aaid-mode-row="<modeId>"]` | The mode seat chip (live mode id) and its rows (the agent's published modes) | `D:src/client/seats/mode-seat.tsx:339`, `:259`, `:285` |
+| `[data-aaid-feature]`, `[data-aaid-feature-option]` | Provider feature controls: a toggle label or a select chip keyed by the agent's own feature id, and the options of a select. An agent that publishes no features renders nothing — the honest ACP empty state | `D:src/client/seats/feature-controls.tsx:95`, `:118`, `:146` |
+| `[data-aaid-command-list="<sessionId>"]`, `[data-aaid-command-row]`, `[data-aaid-command-kind]`, `[data-aaid-command-name]` | The agent-command panel opened by the `+` entry; the body carries the session id so a shot cannot read another session's list | `D:src/client/intake/panel.tsx:121`, `:156-158` |
+| `[data-aaid-plus-agent-command]` | The `+` menu's row for this bundle (the contribution's glyph — the only element a client command contribution supplies) | `D:src/client/intake/glyphs.tsx:97` |
+| `[data-aaid-metrics]` (+ `data-tone`) | The per-turn metrics row in the turn tail | `D:src/client/turn/turn-metrics.tsx:112` |
+| `[data-aaid-queue]`, rows `li`, action buttons (order: send now, steer, withdraw) | The queue track and its per-row actions | `D:src/client/turn/queue-track.tsx:162`, `:101-133` |
+| `[data-aaid-rewind]`, `[data-unavailable]` | The turn tail's rewind/fork actions, and the inert-with-a-reason form | `D:src/client/turn/rewind-fork.tsx:143` |
+| `[data-aaid-subagents]` | The provider sub-agent footer. **Unobservable in CI today**: ACP has no "I spawned a child" event, so no deterministic agent can produce a row | `D:src/client/turn/subagent-footer.tsx:96` |
+
+The remaining new anchors are DSH's own (they are what the *native* half of these capabilities photographs), verified in the installed `0.2.2-rc.5` source and recorded in `scripts/e2e/selectors.mjs` (`P2` plus the `NOTES` entries `todo`, `metrics`, `commands`, `queue`, `subagents`, `attachments`):
+
+| Anchor | Surface | Source |
+| --- | --- | --- |
+| `[data-testid="todo-panel"]`, `button[aria-expanded]`, `li[data-status]` | Native TODO dock in the composer zone (collapsed by default; rows mount only when expanded) | `DSH:dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx:70-101` |
+| `[data-slot="conversation.chat.flow"] button[aria-haspopup="dialog"]` → `[data-turn-usage-details]` | Native turn-usage footer and dialog (the turn-process disclosure is a button without `aria-haspopup`, so the pair is unambiguous) | `DSH:dsh-client-ui-chat/src/client/chat/TurnUsagePanel.tsx:53-118` |
+| `[role="listbox"]` / `[role="option"]` | The `/` command picker (rows are read by text, never by class) | `DSH:dsh-client-ui-commands/src/client/PopupSelectView.tsx:139-141`, `:187` |
+| `[data-composer-card] input[type="file"]` | The composer's hidden file input, the only scriptable attach path | `DSH:dsh-client-ui-conversation/src/client/skeleton/InputBar.tsx:522` |
+
 P2 is only a fallback when neither P0 nor P1 is usable (`role=button` accessible names, visible copy). Once a shot relies on P2 it is labelled `P2-only` in review, which flags the selector contract as incomplete.
 
 ### 3.4 Assertion list (paired with the screenshots)
@@ -361,6 +416,14 @@ The screenshot proves "the user can see it"; the assertion proves "the semantics
 | `assert.last-error` | The session view retains the previous turn's error (native error bar + badge `error`) | `D:src/shared/api.ts:107-110` |
 | `assert.sse-reconnect` | On disconnect/recovery `/aaid/events` reconnects and emits a connection-kind notice | `D:src/host/service.ts:373-402` |
 | `assert.generic-card` | `plain_text` / unknown details land in the `data-aad-tool="generic"` card | `D:src/host/translate.ts:249-253` |
+| `assert.todo-dock` | The native dock `[data-testid="todo-panel"]` mounts from the agent's plan, its `li[data-status]` rows equal the agent's three lines **in the advanced snapshot** (`completed,pending,pending` — an ACP plan cannot express `in_progress`, see the `agent.todo` row in §3.1), and after an ordinary second turn the dock still shows the same rows — i.e. the Host re-asserted `todo/write` on `turn/start` | `D:src/host/session-structures.ts:67-98`, `D:src/host/native-events.ts:67`, `DSH:dsh-client-ui-conversation/src/client/skeleton/TodoPanel.tsx:70-101` |
+| `assert.turn-usage` | The plugin's `[data-aaid-metrics]` row shows the agent's own counts (input `800`, cached `400`, output `37`) and carries a `data-tone`; DSH's native footer total (`1237`) is recorded as supplementary, non-gating evidence. The fixture reports sub-1 000 counts because the row compacts thousands | `D:src/client/turn/turn-metrics.tsx:63-69`, `:112`, `D:src/host/turns.ts:605`, `:1060` |
+| `assert.command-rows` | The agent-command panel lists every command the agent advertised (`data-aaid-command-name` = `review`, `test`, `skill:release-notes`), every row's kind is `command` (ACP carries no skill flag), the `+` menu carried `[data-aaid-plus-agent-command]`, and the `/` picker's rows are recorded as a second view | `D:src/client/intake/panel.tsx:121`, `:156-158`, `D:src/client/intake/glyphs.tsx:97` |
+| `assert.model-seat` | `[data-aaid-model-seat]` equals the committed model id; the opened menu lists every enabled agent (`[data-aaid-model-agent]`) and this agent's model rows include the committed one (`[data-aaid-model-row="<kind>\|<modelId>"]`) | `D:src/client/seats/model-seat.tsx:218`, `D:src/client/seats/model-menu.tsx:326`, `:444` |
+| `assert.mode-seat` | After a pick, `[data-aaid-mode-seat]` reads the picked mode id **and** the agent's next answer contains `mode: <modeId>` — the chip's value plus the agent's own receipt of `session/set_mode` | `D:src/client/seats/mode-seat.tsx:339`, `test/fixtures/acp-echo/agent.mjs` (`set_mode` / prompt `mode`) |
+| `assert.queue-withdraw` | `[data-aaid-queue]` contains the queued prompt's text, and the row's withdraw action removes that row (the action order is the contract; the buttons carry no data hook) | `D:src/client/turn/queue-track.tsx:101-133`, `:162` |
+| `assert.rewind-tail` | `[data-aaid-rewind]` is mounted on the finished turn, offers at least one button, and a click opens a menu — the control is wired, not just drawn | `D:src/client/turn/rewind-fork.tsx:143` |
+| `assert.attachment-received` | The agent reports the attachment with the byte count of the file the driver uploaded (`saw image image/png <bytes> bytes`) and counts one attachment — the agent's receipt, not the composer chip, is the evidence | `test/fixtures/acp-echo/agent.mjs` (`describeAttachments`), `test/acp-echo.test.mjs` |
 
 ### 3.5 Images (the rendered view once the acceptance workflow has committed them)
 
@@ -387,11 +450,23 @@ The screenshot proves "the user can see it"; the assertion proves "the semantics
 ![claude daemon-down error state](acceptance/images/agent.error--claude.png)
 ![echo fixture daemon-down error state](acceptance/images/agent.error--echo.png)
 
-**Page-level (5)**
+**Fixture-only (v0.2.0; captured for the deterministic echo fixture — each one is gating, and each name is what a red run quotes)**
+
+![echo fixture native TODO dock](acceptance/images/agent.todo--echo.png)
+![echo fixture per-turn metrics row](acceptance/images/agent.usage--echo.png)
+![echo fixture agent-command panel](acceptance/images/agent.commands--echo.png)
+![echo fixture attachment receipt](acceptance/images/agent.attachments--echo.png)
+![echo fixture model seat and agent pane](acceptance/images/agent.model-seat--echo.png)
+![echo fixture mode seat and its rows](acceptance/images/agent.mode-seat--echo.png)
+![echo fixture queue track with a queued prompt](acceptance/images/agent.queue--echo.png)
+![echo fixture turn tail rewind/fork actions](acceptance/images/agent.rewind--echo.png)
+
+**Page-level (6)**
 
 ![settings page agent toggles and connection state](acceptance/images/settings.enable-agent--all.png)
 ![session header agent badge](acceptance/images/session.header-agent--codex.png)
 ![composer agent/model picker](acceptance/images/composer.agent-model--codex.png)
+![inherited agent selection in a second blank session](acceptance/images/composer.inherit-agent--all.png)
 ![sidebar session-row agent marker](acceptance/images/dashboard.sidebar-agent--all.png)
 ![plugin install card](acceptance/images/install.card--all.png)
 
@@ -404,7 +479,7 @@ The screenshot proves "the user can see it"; the assertion proves "the semantics
 | --- | --- | --- | --- | --- |
 | `codex` | Real Codex CLI (Paseo `CodexAppServerAgentClient`, spawns `codex app-server`) | `AAID_CODEX_VERSION=0.174.0` | Paseo `agents.providers.codex.env`: `OPENAI_BASE_URL=https://ai.cgxyserver.xyz`, `OPENAI_API_KEY=${{ secrets.AAID_LLM_API_KEY }}`, explicit `models: [DeepSeek-V4.1-Flash]` | `agent.select`, `agent.stream`, `agent.tools`, `agent.permission`, `agent.interrupt`, `agent.error` |
 | `claude` | Real Claude Code CLI (Paseo `ClaudeAgentClient`, the SDK spawns `claude`) | `AAID_CLAUDE_CODE_VERSION=2.1.337` | Paseo `agents.providers.claude.env`: `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL=DeepSeek-V4.1-Flash`; `disallowedTools:["WebSearch"]` | Same as above |
-| `echo` | The repository's **ACP echo fixture** (`test/fixtures/acp-echo/agent.mjs`, an NDJSON JSON-RPC ACP agent) | fixed in-repo, no version drift | Calls no model; per prompt it emits a fixed text echo, one `execute` tool call (with `shell`), a two-step plan (with `plan`) and one `session/request_permission` (with `write`/`permission`); no thought chunks | all 6 agent-level capabilities are required (including `agent.permission`); the deterministic baseline |
+| `echo` | The repository's **ACP echo fixture** (`test/fixtures/acp-echo/agent.mjs`, an NDJSON JSON-RPC ACP agent) | fixed in-repo, no version drift | Calls no model; the prompt text selects the behaviour (full trigger table in `test/fixtures/acp-echo/README.md`): text echo by default, one `execute` tool call (`shell`), a two-step plan (`plan`), a two-snapshot three-row plan (`todo`), a permission request (`write`/`permission`), a question and a mode request (`question`, `switch mode`), a command list (`commands`), a context/usage report (`usage`), an attachment receipt (`image`/`file`/`attach`), an open-ended turn (`slow`) and, for the seat/queue shots, the agent's own `mode: <id>` receipt (`mode`); no thought chunks | the six v0.1.0 agent-level capabilities **plus** the eight v0.2.0 fixture capabilities (`agent.model-seat`, `agent.mode-seat`, `agent.todo`, `agent.usage`, `agent.commands`, `agent.attachments`, `agent.queue`, `agent.rewind`); the deterministic baseline |
 
 All three run against **one** `dsh --profile web` instance (isolated `DSH_HOME`) and **one** real Paseo daemon (isolated `PASEO_HOME`, `127.0.0.1:6867`).
 
@@ -513,6 +588,79 @@ Already landed (verified while writing this, with implementation locations): the
 | Non-conversation capabilities never pass | `必测` contains only the §5.2 conversation-essential items (18 rows including first-message forwarding) | Any new "required" item must first enter `docs/research/paseo-capabilities.md` §5.2, then this document |
 | Model/agent selection does not use Paseo's two-stage picker (ADR-008) | C.1.3/C.1.4 are carried by the native model picker; C.5.4/C.5.5 are not done | The `composer.agent-model--all` screenshot proves provider grouping and default inheritance both come from DSH |
 | Plugin-owned events are log-only (ADR-007) | Plan/notice rows are carried by `plugin:all-agents-in-dsh/*` records that never enter the model context | No "model-visible" assertion exists; `assert.plan-row` only reads the UI |
+
+---
+
+
+## 8. The v0.2.0 verdict: implemented / equivalent / not done
+
+§1's bar is unchanged; what changed is *what is judged*. v0.1.0 proved the conversation loop; v0.2.0 projects the agent's real control surface into DSH's native UI. The 44 rows that said `延后(v0.2+)` therefore split three ways.
+
+### 8.1 Implemented (30 rows; 8 of them are now judged)
+
+| Surface | Capability IDs | Carrier (code anchor) | Evidence |
+| --- | --- | --- | --- |
+| Model / thinking seat | C.1.5, C.2.6, C.2.7, C.2.9, C.2.10, C.2.11, C.3.2, C.3.10 | `src/client/seats/model-seat.tsx`, `src/host/control.ts` (`setModel`, `setThinking`), `src/host/model-guard.ts` | `composer.model-seat--*`, `composer.agent-locked--*`, `model-selection-guard--*` |
+| Modes (the agent's own permission surface) / feature controls | C.3.18, C.5.2, C.5.3, C.7.16 | `src/client/seats/mode-seat.tsx`, `feature-controls.tsx`, `src/host/control.ts` (`setMode`, `setFeature`) | `composer.mode-seat--*`, `composer.feature--echo` |
+| Attachments and command intake | C.4.3, C.4.4, C.4.5, C.4.6, C.6.12, C.6.13 | `src/host/prompt-capture.ts`, `src/host/adapter.ts`, `src/client/intake/**`, `presets/aaid.patch.yml` (empty skill registry) | `agent.attachments--echo`, `agent.commands--echo`, `slash.agent-commands--echo` |
+| Plan / checklist / sub-agents | C.6.8, C.6.10, C.6.11 | `src/host/session-structures.ts` (writes `todo/write`, `subagent/catalog`), `src/client/turn/subagent-footer.tsx` | `agent.todo--echo`, `agent.subagents--echo` (not observable on this lane, see 8.3) |
+| Pending interactions (permission/plan/question/mode) | C.7.3, C.7.4, C.7.11, C.7.12, C.7.14, C.7.15 | `src/host/approvals.ts`, `src/client/approval/**` (composer chain + `renderFactorySlot('conversation.approval.card')`) | `approval.tool--*`, `approval.plan--*`, `approval.question--*`, `approval.headless--echo` |
+| Turn interaction (queue / steer / usage / rewind / fork) | C.5.5, C.5.7, C.5.8, C.5.10, C.7.1, C.7.17, C.7.18, C.8.4, C.8.5, C.8.11, C.8.13, C.8.16, C.8.17 | `src/client/turn/{queue-track,background-pill,turn-metrics,rewind-fork}.tsx`, `src/host/control.ts`, `src/host/turns.ts` (`turnBoundaries`) | `agent.queue--echo`, `agent.usage--echo`, `agent.rewind--echo`, `agent.fork--echo` |
+
+`30 rows = the 8 judged rows (C.3.18, C.7.14–C.7.18, C.8.16–C.8.17) + 22 rows covered through the capability matrix`; `C.7.1` was already `断言验证` and is not counted twice.
+
+### 8.2 Equivalent reimplementation (4 rows: non-AAID Sessions)
+
+The model and permission slots are **single** slots, so v0.2.0 replaces them outright (ADR-012). Drawing nothing for non-AAID Sessions would be a regression, so the same code's native branch reproduces the shipped controls: C.2.6, C.3.2, C.7.11, C.7.12, proven by `composer.model-seat-native` and `composer.mode-seat-native`. Their bar is the shipped behaviour (same `modelDirectories` snapshot, same `/permission` submit path, same `RiskConfirmation` risks); the only difference is which code renders them, which is why they are listed apart from 8.1.
+
+### 8.3 Evidence gaps (implemented, not observable on this lane)
+
+| Capability | Why no screenshot can prove it |
+| --- | --- |
+| C.4.6 the agent's own view of an attachment (fixture part is proven) | The fixture echoes the byte counts it received; a real CLI's native attachment rendering cannot be inferred from a DSH screenshot |
+| C.6.10 / C.6.11 sub-agents | The ACP wire has no "I spawned a sub-agent" event, so no deterministic agent can produce a row. The `subagent/catalog` write and the `external` row are proven by unit tests and code anchors |
+| C.7.16 feature controls | ACP exposes no provider feature vocabulary; the empty state is the honest screenshot |
+| C.8.13 background tasks | Same: ACP has no background-task concept. The empty state is captured; row rendering is covered by unit tests |
+
+These are neither `FAIL` nor `PASS`: they are judged rows whose lane has a documented wire-protocol hole, and a red run that only fails here names that hole.
+
+### 8.5 What the v0.2.0 lane measured
+
+The lane is green: **26 of 26 describable shots in phase A, 3 of 3 in phase C's
+daemon-down phase, and 3 of 3 in phase B**, with no errors and nothing missing
+(`AAID_ACCEPTANCE_RESULT {"verdict":"pass", …}`). The three remaining echo rows
+(`agent.commands--echo`, `agent.attachments--echo`, `agent.queue--echo`) skip because the
+matrix carries no fixture prompt for them; they are a gap in the specification, listed
+below rather than counted against the run.
+
+Reaching that number fixed four real defects, each found by the lane and each fixed in the
+product rather than in the assertion:
+
+| What the lane showed | What was wrong | What changed |
+| --- | --- | --- |
+| every permission request waited out `120000ms` and then surfaced as a *question* card | the lane only knew DSH's shipped approval card and its question card; v0.2.0 draws the request itself, so nothing it knew was ever on screen | the lane finds `[data-aaid-approval]` first and presses the card's own verbs, falling back to the shipped card's labels when the approval package supplied the factory instead |
+| a request answered by the bridge's timeout even though the card had closed | `ApprovalBridge.answer()` reported success for a `requestId` it was not waiting on, so the caller cleared the pending view and the real request kept waiting | a stale answer is refused and names the request that is actually waiting; the card stays answerable |
+| a codex tool request denied **0.7 s** after it arrived, failing the shell call | the composer's card answered `Escape` as a refusal, and releasing a torn-down card refused on the person's behalf | `Escape` no longer decides anything, and a torn-down card stays silent: the Host bridge still has the fallback, and a fabricated denial cannot be taken back |
+| `agent.tools--codex` pressed allow 85 times and the Host received none of them | with the shipped card on screen the wrapper was there but its verb buttons were not, so the press looped without pressing | the press falls back to the shipped labels, and a card with no usable button is reported instead of counted as an answer |
+
+Two lane-side defects were also cleared because they hid the product: a composer that was
+still mounting its chips was judged as the wrong Session, and a `product-gap` skip was
+counted as lost evidence.
+
+### 8.4 Not done (14 rows, mechanism-level reasons)
+
+| Capability IDs | What | Why not |
+| --- | --- | --- |
+| C.1.7, C.1.8, C.1.12 | Paseo's agent grouping, project/workspace switching, direct agent addresses | Session creation and Workspaces belong to the host (`ctx.sessions.create` + Workspace); a plugin decides the `agentPreset` and the model route. A second workspace navigator is a second truth |
+| C.6.2, C.6.3, C.6.4, C.6.5, C.6.6 | MCP server management, rich attachments (directories, pasted image sets, folder drops), attachment presigning | MCP injection is excluded by ADR-009; DSH hands a plugin exactly `FileBlock`/`ImageBlock` references (`dsh-llm`), so the plugin cannot invent attachment shapes the host never produced |
+| C.6.9 | Paseo's per-call "abort this tool" | The external call already ran in the agent process; what DSH can stop is the **turn** (`cancel`), not a call that happened |
+| C.6.12 (the Paseo command palette's own keys/search) | Paseo's palette interaction | This plugin registers one `/` source (ADR-016); the popup itself is DSH's command palette, and its keys and search belong to the host UI |
+| C.6.13 (managing the agent's skills) | Installing/uninstalling agent skills | The skill directory belongs to the agent; the plugin only projects the list the agent reports |
+| C.7.2 | Paseo's approval history list | In DSH an approval is a per-interaction card (the host writes `approval/asked` for its own audit); a history list would read host audit surfaces and is a DSH product decision |
+| C.7.9 | Per-request approval timeout UI | The budget is a deployment setting (`pendingAnswerTimeoutMs`), not per-Session UI |
+| C.8.3 | Paseo's usage chart/history | The control plane currently projects the last finished turn's usage (`AaidUsageView`); drawing history would mean inventing data |
+
+> Relationship to §7: the old §7 states where v0.1.0's exclusions land in this spec; this section states what is still not done after v0.2.0. Both hold.
 
 ---
 

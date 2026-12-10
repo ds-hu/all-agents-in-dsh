@@ -11,7 +11,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import { ROOT, readRepoFile } from './helpers.mjs'
@@ -51,7 +51,10 @@ function patchRows(text) {
 test('the package is the unscoped name the user installs', () => {
   assert.equal(manifest.name, 'all-agents-in-dsh')
   assert.equal(manifest.type, 'module')
-  assert.match(manifest.version, /^0\.1\.0/)
+  // The release line this manifest belongs to. Bumping the major/minor is a
+  // deliberate act: it changes the acceptance document's title and the tag the
+  // publish workflow expects, so the test names the line instead of allowing any.
+  assert.match(manifest.version, /^0\.2\.0/)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })
@@ -108,6 +111,10 @@ test('the preset patch declares the AAID preset and its tool plane', async () =>
   const names = rows.map(row => row.name)
   assert.deepEqual(names, [
     '@deepseek-ai/dsh-agent-preset',
+    // An empty scoped skill registry: it makes the browser's skill list resolve
+    // inside this preset (so DSH's packaged office skills never reach an AAID
+    // conversation's `/` menu) without mounting any DSH provider.
+    '@deepseek-ai/dsh-skill',
     '@deepseek-ai/dsh-persona',
     'all-agents-in-dsh/preset',
   ])
@@ -152,22 +159,25 @@ test('the locale documents point at detail pages that are shipped', async () => 
     assert.equal(typeof locale.meta?.description, 'string')
     assert.equal(locale.meta.detail, detail, language)
     const detailBody = await readRepoFile(detail)
-    assert.match(detailBody, /!\[[^\]]*\]\(preview(\.[a-z]+)?\.svg\)/, `${detail} must embed its preview`)
+    assert.match(detailBody, /!\[[^\]]*\]\(preview\.(?:png|jpe?g|webp|svg)\)/, `${detail} must embed its preview`)
     assert.ok(manifest.files.includes('docs/*.md'))
-    assert.ok(manifest.files.includes('docs/*.svg'))
+    assert.ok(manifest.files.includes('docs/*.jpg'))
   }
 })
 
-test('the plugin icon is a shipped SVG within the registry limit', async () => {
-  assert.equal(manifest.icon, 'icon.svg')
-  const info = await stat(join(ROOT, 'icon.svg'))
+test('the plugin icon is a shipped raster image within the registry limit', async () => {
+  // The manifest admits SVG, PNG, JPEG and WebP; this icon is the artwork itself, so
+  // it ships as a PNG and the registry reads it back as a data URL.
+  assert.equal(manifest.icon, 'icon.png')
+  assert.equal(manifest.exports['./icon'], './icon.png')
+  const info = await stat(join(ROOT, 'icon.png'))
   assert.ok(info.size > 0 && info.size <= 256 * 1024, `${info.size} bytes`)
-  const svg = await readRepoFile('icon.svg')
-  assert.match(svg, /^<svg[\s>]/)
+  const bytes = await readFile(join(ROOT, 'icon.png'))
+  assert.deepEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 })
 
 test('the tarball globs cover every runtime artifact', async () => {
-  for (const required of ['lib', 'presets', 'locale', 'cordis.patch.yml', 'icon.svg', 'LICENSE', 'NOTICE']) {
+  for (const required of ['lib', 'presets', 'locale', 'cordis.patch.yml', 'icon.png', 'LICENSE', 'NOTICE']) {
     assert.ok(manifest.files.includes(required), required)
   }
   for (const built of ['lib/index.js', 'lib/client.js', 'lib/preset/index.js']) {

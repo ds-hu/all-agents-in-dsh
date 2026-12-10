@@ -1,0 +1,81 @@
+{
+  "capability": "agent.mode-seat",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.mode-seat--echo.png",
+  "runId": "48474071224",
+  "runAttempt": "1",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-10T04:54:39.871Z",
+  "durationMs": 47093,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34117/?token=***",
+  "selectors": {
+    "chip": "[data-aaid-mode-seat]",
+    "row": "[data-aaid-mode-row=\"read-only\"]"
+  },
+  "assertions": [
+    {
+      "kind": "status",
+      "target": "badge idle after the session-starting turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the seat lists the modes the agent published",
+      "value": "default, read-only",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "[data-aaid-mode-seat] names the picked mode",
+      "value": "read-only",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "badge idle after the mode-check turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the agent reports the mode the seat wrote",
+      "value": "mode: read-only",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": true,
+    "notice": "",
+    "at": "2026-12-10T04:54:39.396Z"
+  },
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

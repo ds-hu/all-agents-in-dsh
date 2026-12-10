@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "composer.agent-model--codex.png",
-  "runId": "48220038037",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:24:10.125Z",
-  "durationMs": 6444,
+  "capturedAt": "2026-12-10T04:48:21.294Z",
+  "durationMs": 1253,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.input.model\"]",
     "assert": "[role=\"menuitemradio\"]:has([data-provider-id])"
@@ -33,22 +33,22 @@
   "assertions": [
     {
       "kind": "selector",
-      "target": "[data-slot=\"conversation.input.model\"] provider mark aaid-codex",
-      "value": "true",
+      "target": "[data-aaid-model-agent] rows for codex, claude, echo",
+      "value": "echo, claude, codex",
       "ok": true,
       "required": true
     },
     {
       "kind": "selector",
-      "target": "selected model row aaid-codex/DeepSeek-V4.1-Flash",
+      "target": "selected model row [data-aaid-model-row=\"codex|DeepSeek-V4.1-Flash\"]",
       "value": "true",
       "ok": true,
       "required": true
     },
     {
       "kind": "attribute",
-      "target": "selected row aria-checked",
-      "value": "true",
+      "target": "the seat chip names the committed model",
+      "value": "DeepSeek-V4.1-Flash",
       "ok": true,
       "required": true
     }

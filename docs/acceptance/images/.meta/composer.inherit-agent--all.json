@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "composer.inherit-agent--all.png",
-  "runId": "48220038037",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:26:31.161Z",
-  "durationMs": 12266,
+  "capturedAt": "2026-12-10T04:59:02.001Z",
+  "durationMs": 23272,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.input.model\"]",
     "assert": "[data-aad-badge][data-aad-agent], [data-slot=\"conversation.input.model\"]"
@@ -34,7 +34,7 @@
     {
       "kind": "attribute",
       "target": "first session model chip",
-      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"DeepSeek-V4.1-Flash\"",
+      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": true
     },
@@ -55,21 +55,21 @@
     {
       "kind": "storage",
       "target": "all-agents-in-dsh:last-selection remembers the step-1 pair",
-      "value": "{\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"",
+      "value": "{\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": true
     },
     {
       "kind": "attribute",
       "target": "second blank session inherits the step-1 model",
-      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"DeepSeek-V4.1-Flash\" (waited 13ms, no picker interaction); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
+      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"Codex · DeepSeek-V4.1-Flash\" (waited 14ms, no picker interaction); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": true
     },
     {
       "kind": "status",
       "target": "second session is still blank",
-      "value": "0 conversation row(s); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
+      "value": "0 conversation row(s); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": true
     },
@@ -83,21 +83,21 @@
     {
       "kind": "selector",
       "target": "model picker still lists every enabled agent",
-      "value": "expected=[aaid-echo,aaid-claude,aaid-codex] actual=[acceptance-gateway,aaid-codex,aaid-claude,aaid-echo] status=ok; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
+      "value": "expected=[aaid-echo,aaid-claude,aaid-codex] actual=[aaid-echo,aaid-claude,aaid-codex] status=ok; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": true
     },
     {
       "kind": "attribute",
-      "target": "inherited row is checked in the picker",
-      "value": "aaid-codex/DeepSeek-V4.1-Flash checked=true; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
+      "target": "the inherited selection is committed on the second session",
+      "value": "aaid-codex expected=DeepSeek-V4.1-Flash; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": true
     },
     {
       "kind": "attribute",
       "target": "model chip unchanged after the picker probe",
-      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"DeepSeek-V4.1-Flash\"; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"DeepSeek-V4.1-Flash\"; secondChip=\"DeepSeek-V4.1-Flash\"",
+      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"Codex · DeepSeek-V4.1-Flash\"; storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": false
     }
@@ -108,7 +108,7 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-09T03:26:22.545Z"
+    "at": "2026-12-10T04:58:58.168Z"
   },
   "inherit": {
     "expectedProvider": "aaid-codex",
@@ -119,17 +119,16 @@
     },
     "storageRaw": "{\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}",
     "storageError": null,
-    "firstSessionChip": "DeepSeek-V4.1-Flash",
-    "secondSessionChip": "DeepSeek-V4.1-Flash",
+    "firstSessionChip": "Codex · DeepSeek-V4.1-Flash",
+    "secondSessionChip": "Codex · DeepSeek-V4.1-Flash",
     "pickerOpened": false,
     "pickerProbedAfterInheritance": true,
     "headerPresent": false,
     "headerAgent": null,
     "routes": [
-      "acceptance-gateway",
-      "aaid-codex",
+      "aaid-echo",
       "aaid-claude",
-      "aaid-echo"
+      "aaid-codex"
     ]
   },
   "ok": true,

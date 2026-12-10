@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.permission--codex.png",
-  "runId": "48220038037",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:23:39.753Z",
-  "durationMs": 21001,
+  "capturedAt": "2026-12-10T04:47:12.807Z",
+  "durationMs": 21516,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -41,27 +41,27 @@
     {
       "kind": "assert.approval-card.body",
       "target": "[data-approval-key]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-card.detail",
-      "target": "[data-slot=\"conversation.approval.detail\"]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.question-card",
-      "target": "[data-question-key]",
       "value": "true",
       "ok": true,
       "required": false
     },
     {
+      "kind": "assert.approval-card.detail",
+      "target": "[data-slot=\"conversation.approval.detail\"]",
+      "value": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.question-card",
+      "target": "[data-question-key]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
       "kind": "assert.pending-decision-surface",
-      "target": "question ([data-question-key])",
+      "target": "approval ([data-aaid-approval])",
       "value": true,
       "ok": true,
       "required": true
@@ -69,14 +69,14 @@
     {
       "kind": "action.deny",
       "target": "deny every pending card (1 card(s))",
-      "value": "1:option \"Deny\"",
+      "value": "1:reject \"reject\"",
       "ok": true,
       "required": true
     },
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 5925ms",
+      "value": "1 denial(s); last card left; turn idle after 6112ms",
       "ok": true,
       "required": true
     },
@@ -111,7 +111,7 @@
     {
       "kind": "assert.approval-resolved.tool",
       "target": "failed tool card after denial",
-      "value": "present (shell:failed (运行命令Error: printf 'outside notes\\\\n' > /tmp/aaid-outside-notes.txt (failed)))",
+      "value": "present (shell:failed (运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)))",
       "ok": true,
       "required": false
     }
@@ -122,12 +122,12 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-09T03:23:32.942Z"
+    "at": "2026-12-10T04:47:05.983Z"
   },
   "denial": {
     "clicked": true,
     "cardGone": true,
-    "settleMs": 5925,
+    "settleMs": 6112,
     "count": 1,
     "exhausted": false,
     "status": "idle",
@@ -136,12 +136,12 @@
       {
         "tool": "shell",
         "status": "failed",
-        "title": "运行命令Error: printf 'outside notes\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+        "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
       },
       {
         "tool": "shell",
         "status": "failed",
-        "title": "运行命令Error: printf 'outside notes\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+        "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
       }
     ],
     "toolStatuses": [
@@ -151,54 +151,54 @@
     "failedToolRow": {
       "tool": "shell",
       "status": "failed",
-      "title": "运行命令Error: printf 'outside notes\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+      "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
     },
     "failedToolVisible": true,
     "turnProcessToolCalls": "1=2",
     "toolTimeline": [
       {
         "atMs": 257,
-        "vsLastDenialMs": -373,
-        "callId": "call_ee6f78d48edb47c8bfe100d1",
-        "rowKey": "call_ee6f78d48edb47c8bfe100d1",
+        "vsLastDenialMs": -290,
+        "callId": "call_c68aa515834f420fa7772c17",
+        "rowKey": "call_c68aa515834f420fa7772c17",
         "status": "running",
         "kind": "shell",
-        "title": "运行命令printf 'outside notes\\\\n' > /tmp/aaid-outside-notes.txt"
+        "title": "运行命令printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt"
       },
       {
-        "atMs": 760,
-        "vsLastDenialMs": 130,
-        "callId": "call_ee6f78d48edb47c8bfe100d1",
-        "rowKey": "call_ee6f78d48edb47c8bfe100d1",
+        "atMs": 758,
+        "vsLastDenialMs": 211,
+        "callId": "call_c68aa515834f420fa7772c17",
+        "rowKey": "call_c68aa515834f420fa7772c17",
         "status": "failed",
         "kind": "shell",
-        "title": "运行命令Error: printf 'outside notes\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+        "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
       },
       {
-        "atMs": 1008,
-        "vsLastDenialMs": 378,
-        "callId": "permission-call_ee6f78d48edb47c8bfe100d1",
-        "rowKey": "permission-call_ee6f78d48edb47c8bfe100d1",
+        "atMs": 758,
+        "vsLastDenialMs": 211,
+        "callId": "permission-call_c68aa515834f420fa7772c17",
+        "rowKey": "permission-call_c68aa515834f420fa7772c17",
         "status": "failed",
         "kind": "shell",
-        "title": "运行命令Error: printf 'outside notes\\\\n' > /tmp/aaid-outside-notes.txt (failed)"
+        "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
       }
     ],
-    "lastDenialAtMs": 630,
+    "lastDenialAtMs": 547,
     "toolTimelineTailMs": 10000
   },
   "denials": [
     {
-      "surface": "question",
+      "surface": "approval",
       "options": [
-        "Allow",
-        "Deny"
+        "拒绝",
+        "允许一次"
       ],
-      "option": "Deny",
-      "action": "option",
-      "atMs": 102,
-      "answeredInstant": 102,
-      "cardVisibleMs": 662,
+      "option": "reject",
+      "action": "reject",
+      "atMs": 97,
+      "answeredInstant": 97,
+      "cardVisibleMs": 575,
       "left": true,
       "error": null
     }
@@ -243,7 +243,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-message7b0845b3-3d33-4410-8284-7044d5cda8ff\",null]",
+          "groupKey": "[\"process\",\"13:input-messagecea32724-e0d6-49c0-80a5-c35dd3ec4795\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,

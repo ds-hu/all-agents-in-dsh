@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.permission--echo.png",
-  "runId": "48220038037",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:26:11.828Z",
-  "durationMs": 13823,
+  "capturedAt": "2026-12-10T04:52:28.306Z",
+  "durationMs": 13515,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -41,27 +41,27 @@
     {
       "kind": "assert.approval-card.body",
       "target": "[data-approval-key]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-card.detail",
-      "target": "[data-slot=\"conversation.approval.detail\"]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.question-card",
-      "target": "[data-question-key]",
       "value": "true",
       "ok": true,
       "required": false
     },
     {
+      "kind": "assert.approval-card.detail",
+      "target": "[data-slot=\"conversation.approval.detail\"]",
+      "value": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.question-card",
+      "target": "[data-question-key]",
+      "value": "false",
+      "ok": false,
+      "required": false
+    },
+    {
       "kind": "assert.pending-decision-surface",
-      "target": "question ([data-question-key])",
+      "target": "approval ([data-aaid-approval])",
       "value": true,
       "ok": true,
       "required": true
@@ -69,14 +69,14 @@
     {
       "kind": "action.deny",
       "target": "deny every pending card (1 card(s))",
-      "value": "1:option \"Deny\"",
+      "value": "1:reject \"reject\"",
       "ok": true,
       "required": true
     },
     {
       "kind": "assert.approval-resolved",
       "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 4614ms",
+      "value": "1 denial(s); last card left; turn idle after 4526ms",
       "ok": true,
       "required": true
     },
@@ -122,12 +122,12 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-09T03:26:05.023Z"
+    "at": "2026-12-10T04:52:21.504Z"
   },
   "denial": {
     "clicked": true,
     "cardGone": true,
-    "settleMs": 4614,
+    "settleMs": 4526,
     "count": 1,
     "exhausted": false,
     "status": "idle",
@@ -152,8 +152,8 @@
     "turnProcessToolCalls": "1=1",
     "toolTimeline": [
       {
-        "atMs": 256,
-        "vsLastDenialMs": -516,
+        "atMs": 255,
+        "vsLastDenialMs": -273,
         "callId": "perm-echo-1-1",
         "rowKey": "perm-echo-1-1",
         "status": "running",
@@ -161,8 +161,8 @@
         "title": "工具调用运行中…"
       },
       {
-        "atMs": 775,
-        "vsLastDenialMs": 3,
+        "atMs": 530,
+        "vsLastDenialMs": 2,
         "callId": "perm-echo-1-1",
         "rowKey": "perm-echo-1-1",
         "status": "failed",
@@ -170,22 +170,22 @@
         "title": "修改文件Error: notes.txt (failed)"
       }
     ],
-    "lastDenialAtMs": 772,
+    "lastDenialAtMs": 528,
     "toolTimelineTailMs": 10000
   },
   "denials": [
     {
-      "surface": "question",
+      "surface": "approval",
       "options": [
-        "Allow once",
-        "Always allow",
-        "Deny"
+        "拒绝",
+        "允许一次",
+        "始终允许"
       ],
-      "option": "Deny",
-      "action": "option",
-      "atMs": 163,
-      "answeredInstant": 163,
-      "cardVisibleMs": 778,
+      "option": "reject",
+      "action": "reject",
+      "atMs": 108,
+      "answeredInstant": 108,
+      "cardVisibleMs": 537,
       "left": true,
       "error": null
     }
@@ -230,7 +230,7 @@
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"13:input-message043ac052-fa4b-45c3-a861-7571bf6ec7d9\",null]",
+          "groupKey": "[\"process\",\"13:input-message2d4c35ef-9d69-4837-b25b-36c48090095e\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,

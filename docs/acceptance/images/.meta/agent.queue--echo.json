@@ -1,0 +1,42 @@
+{
+  "capability": "agent.queue",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.queue--echo.png",
+  "runId": "48474071224",
+  "runAttempt": "1",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-10T04:58:15.495Z",
+  "durationMs": 32324,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34117/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.view\"]",
+    "assert": "[data-aad-badge]"
+  },
+  "assertions": [],
+  "dismissed": [],
+  "turn": null,
+  "ok": false,
+  "skipped": {
+    "reason": "product-gap",
+    "detail": "agent.queue: the queue track ([data-aaid-queue]) never appeared after a second prompt was sent while the agent was busy"
+  },
+  "error": null
+}

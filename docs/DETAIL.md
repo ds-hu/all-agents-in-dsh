@@ -1,11 +1,11 @@
-![All Agents in DSH: external coding agents inside DSH's native chat](preview.svg)
+![All Agents in DSH: external coding agents inside DSH's native chat](preview.jpg)
 
 # All Agents in DSH
 
 **Talk to Codex, Claude Code, Antigravity, Cursor and other coding agents inside
 DSH's own Web UI.** Not a terminal in a browser tab, and not a second chat app:
 the external agent's turn is projected onto DSH's native components — assistant
-text, reasoning, tool cards, plan rows, permission prompts — and DSH's own model
+text, reasoning, tool cards, the native checklist, approval cards — and DSH's own model
 picker becomes the agent picker.
 
 The Host half talks to a [Paseo](https://github.com/getpaseo/paseo) daemon, which
@@ -20,7 +20,7 @@ surfaces DSH has no native equivalent for.
    choice is remembered, and a Session keeps the agent it started with.
 
 Then type. The reply streams into DSH's chat, its tool calls appear as DSH tool
-cards, its plan as a plan row, and its permission questions as DSH's own approval
+cards, its plan as DSH's native checklist, and its permission questions as DSH's own approval
 card. The external agent keeps working in its own workspace with its own
 credentials; this plugin never proxies the model, never injects tools, and never
 edits the agent's prompt.

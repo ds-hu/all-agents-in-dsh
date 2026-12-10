@@ -90,7 +90,9 @@ jobs:
   e2e:
     name: real instances → native-UI screenshots
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Phase A prepares three real Sessions before it captures anything, so a lane that
+    # is slow (not stuck) must still reach its own verdict and artifacts.
+    timeout-minutes: 100
     # Fork PRs cannot read secrets, so they can never produce real evidence; skip them
     # instead of failing with a misleading "missing secret".
     if: >-
@@ -502,7 +504,12 @@ jobs:
             console.error('::error title=matrix-schema::acceptance/matrix.json must carry agentCapabilities[] and pageCapabilities[] (docs/ACCEPTANCE.md §3.2)')
             process.exit(1)
           }
-          const all = [...matrix.agentCapabilities, ...matrix.pageCapabilities]
+          // `fixtureCapabilities` (optional) are the v0.2.0 rows the echo fixture drives
+          // with a deterministic prompt; they are captured in phase A like any other
+          // agent capability, so they must reach `--only` or the driver would filter
+          // them out of its own selection.
+          const fixture = Array.isArray(matrix.fixtureCapabilities) ? matrix.fixtureCapabilities : []
+          const all = [...matrix.agentCapabilities, ...fixture, ...matrix.pageCapabilities]
           const live = all.filter((capability) => capability !== 'agent.error')
           const lines = [
             `AAID_ONLY_LIVE=${live.join(',')}`,
@@ -960,6 +967,7 @@ jobs:
           const missing = []
           const errors = []
           const noResult = []
+          const pending = []
           let required = 0
           let captured = 0
           let safeUrl = ''
@@ -995,6 +1003,14 @@ jobs:
             captured += phaseCaptured
             missing.push(...phaseMissing.map((entry) => `${phase.name}: ${entry}`))
             errors.push(...phaseErrors.map((entry) => `${phase.name}: ${entry}`))
+            // Declared product gaps are reported, never judged: the row exists in the
+            // manifest with its own reason, and the matrix decides when it starts
+            // gating (flip capabilityStatus to "required").
+            for (const item of Array.isArray(result.pending) ? result.pending : []) {
+              const id = item !== null && typeof item === 'object' ? String(item.id) : String(item)
+              const note = item !== null && typeof item === 'object' && typeof item.note === 'string' ? item.note : ''
+              pending.push(`${id}${note === '' ? '' : ` — ${note}`}`)
+            }
             if (result.safeUrl) safeUrl = String(result.safeUrl)
             rows.push(`| ${phase.name} | \`${result.verdict ?? 'unknown'}\` | ${phaseRequired} | ${phaseCaptured} | ${phaseMissing.length} | ${phaseErrors.length} |`)
           }
@@ -1006,13 +1022,17 @@ jobs:
             '',
             `- agents: matrix \`${process.env.AAID_MATRIX}\` · required capability×agent pairs: **${required}** · captured: **${captured}**`,
             `- url: \`${safeUrl || '(masked)'}\``,
-            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept v0.1.0**') : '**every required screenshot was captured**'}`,
+            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept v0.2.0**') : '**every required screenshot was captured**'}`,
             `- images: \`docs/acceptance/images/<capability>--<agent>.png\`; branch runs commit them back, so a broken image in \`docs/ACCEPTANCE.md\` means that capability is unverified`,
             '',
             '| Phase | Driver verdict | Required | Captured | Missing | Errors |',
             '| --- | --- | --- | --- | --- | --- |',
             ...rows,
           ]
+          if (pending.length > 0) {
+            lines.push('', `**Pending (declared product gaps, ${pending.length})** — captured but not gating; \`acceptance/matrix.json\` \`capabilityStatus\` owns the switch:`,
+              ...pending.map((entry) => `- ${entry}`))
+          }
           if (missing.length > 0) lines.push('', `**Missing**: ${missing.map((entry) => `\`${entry}\``).join(', ')}`)
           if (errors.length > 0) lines.push('', `**Errors**: ${errors.map((entry) => `\`${entry}\``).join(', ')}`)
           if (noResult.length > 0) lines.push('', `**Driver produced no verdict**: ${noResult.map((entry) => `\`${entry}\``).join(', ')}`)

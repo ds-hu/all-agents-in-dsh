@@ -1,0 +1,50 @@
+{
+  "capability": "agent.commands",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.commands--echo.png",
+  "runId": "48474071224",
+  "runAttempt": "1",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-10T04:56:46.640Z",
+  "durationMs": 18540,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34117/?token=***",
+  "selectors": {
+    "root": "[data-slot=\"conversation.view\"]",
+    "assert": "[data-aad-badge]"
+  },
+  "assertions": [],
+  "dismissed": [
+    "Agent 命令与 Skill"
+  ],
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": true,
+    "notice": "",
+    "at": "2026-12-10T04:56:31.183Z"
+  },
+  "ok": false,
+  "skipped": {
+    "reason": "product-gap",
+    "detail": "agent.commands: the \"+\" row did not open the agent-command panel ([data-aaid-command-row])"
+  },
+  "error": null
+}

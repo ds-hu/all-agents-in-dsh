@@ -1,0 +1,69 @@
+{
+  "capability": "agent.model-seat",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.model-seat--echo.png",
+  "runId": "48474071224",
+  "runAttempt": "1",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-10T04:53:34.732Z",
+  "durationMs": 1246,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34117/?token=***",
+  "selectors": {
+    "chip": "[data-aaid-model-seat]",
+    "agentRow": "[data-aaid-model-agent]",
+    "modelRow": "[data-aaid-model-row]"
+  },
+  "assertions": [
+    {
+      "kind": "attribute",
+      "target": "[data-aaid-model-seat] names the committed model",
+      "value": "DeepSeek-V4.1-Flash",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-aaid-model-agent] lists this session's agent",
+      "value": "echo, claude, codex",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "every enabled agent is reachable from the seat",
+      "value": "echo, claude, codex",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-aaid-model-row=\"echo|DeepSeek-V4.1-Flash\"] is the marked row",
+      "value": "echo|DeepSeek-V4.1-Flash",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": null,
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

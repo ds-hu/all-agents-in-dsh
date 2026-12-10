@@ -589,3 +589,32 @@ export function injectClientStyles(doc: Document | undefined = typeof document =
   style.textContent = CLIENT_CSS
   doc.head.append(style)
 }
+
+/**
+ * Inject one area's own stylesheet under this plugin's style scope.
+ *
+ * The composer seats, the approval card and the queue dock are owned by separate
+ * modules so their rules can be written next to their components instead of
+ * appended to one ever-growing sheet. The marker is derived from the area id, so
+ * a plugin reload replaces rather than duplicates, and `data-plugin` keeps every
+ * sheet attributable to this bundle in the page.
+ *
+ * @param area - short area id (`seats`, `approval`, `turn`, …).
+ * @param css - the stylesheet text.
+ * @param doc - document to inject into (tests pass a stub).
+ */
+export function injectAreaStyles(area: string, css: string, doc: Document | undefined = typeof document === 'undefined' ? undefined : document): void {
+  if (doc === undefined) return
+  const marker = `${STYLE_MARKER}/${area}`
+  const selector = `style[data-plugin-css="${marker}"]`
+  const existing = doc.head.querySelector(selector)
+  if (existing !== null) {
+    existing.textContent = css
+    return
+  }
+  const style = doc.createElement('style')
+  style.setAttribute('data-plugin-css', marker)
+  style.setAttribute('data-plugin', 'all-agents-in-dsh')
+  style.textContent = css
+  doc.head.append(style)
+}

@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.tools--echo.png",
-  "runId": "48220038037",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:25:55.622Z",
-  "durationMs": 12750,
+  "capturedAt": "2026-12-10T04:51:55.792Z",
+  "durationMs": 11128,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -48,7 +48,7 @@
     {
       "kind": "assert.collapse",
       "target": "collapsed turn groups expanded",
-      "value": "1 folded header(s) → 0 opened, 2 row(s) needed a step-group unfold; rows visible=true",
+      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
       "ok": true,
       "required": false
     },
@@ -61,10 +61,10 @@
     },
     {
       "kind": "selector",
-      "target": "[data-aad-plan] (planTool=plan)",
-      "value": "present",
-      "ok": true,
-      "required": true
+      "target": "[data-aad-plan]",
+      "value": "missing (not offered: measured: v0.2.0 carries the external plan as the native `todo/write` checklist, so the plan row is judged by the `agent.todo` capability and this one asserts only the tool cards)",
+      "ok": false,
+      "required": false
     },
     {
       "kind": "selector",
@@ -80,10 +80,10 @@
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-09T03:25:46.736Z"
+    "at": "2026-12-10T04:51:48.458Z"
   },
   "approvals": 0,
-  "plan": "asserted",
+  "plan": "not offered by echo",
   "tools": [
     {
       "tool": "shell",
@@ -95,14 +95,9 @@
     "collapsedHeadersFound": 1,
     "expanded": 0,
     "rowsVisibleAfterExpand": true,
-    "stepGroupsExpanded": 2,
+    "stepGroupsExpanded": 1,
     "failed": [],
     "rowsVisible": [
-      {
-        "name": "plan",
-        "selector": "[data-aad-plan]",
-        "visible": true
-      },
       {
         "name": "tools",
         "selector": "[data-aad-tool]",
@@ -125,44 +120,13 @@
     ],
     "stepGroups": [
       {
-        "row": "plan",
-        "selector": "[data-aad-plan]",
-        "visibleInitially": false,
-        "group": {
-          "exists": true,
-          "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagec3b2a2ab-fbcc-40e5-81cd-9b9282a4f4ba\",null]",
-          "activity": "thinking",
-          "ariaExpanded": "false",
-          "hasHeader": true,
-          "hasChevron": true
-        },
-        "attempts": [
-          {
-            "name": "scroll",
-            "outcome": true,
-            "visible": false
-          },
-          {
-            "name": "header",
-            "clicked": true,
-            "ariaBefore": "false",
-            "ariaAfter": "true",
-            "visible": true,
-            "error": null
-          }
-        ],
-        "worked": "header",
-        "visibleAfter": true
-      },
-      {
         "row": "tools",
         "selector": "[data-aad-tool]",
         "visibleInitially": false,
         "group": {
           "exists": true,
           "grouped": true,
-          "groupKey": "[\"process\",\"9:tool-callcall-echo-1-1\",null]",
+          "groupKey": "[\"process\",\"9:tool-callcall-echo-1-2\",null]",
           "activity": "tools",
           "ariaExpanded": "false",
           "hasHeader": true,

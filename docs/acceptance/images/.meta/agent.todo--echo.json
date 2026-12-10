@@ -1,0 +1,95 @@
+{
+  "capability": "agent.todo",
+  "agent": "echo",
+  "paseoProviderId": "echo",
+  "file": "agent.todo--echo.png",
+  "runId": "48474071224",
+  "runAttempt": "1",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "workflow": "acceptance",
+  "capturedAt": "2026-12-10T04:55:47.077Z",
+  "durationMs": 48926,
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": "0.1.0",
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "url": "http://127.0.0.1:34117/?token=***",
+  "selectors": {
+    "root": "[data-testid=\"todo-panel\"]",
+    "rows": "[data-testid=\"todo-panel\"] li[data-status]"
+  },
+  "assertions": [
+    {
+      "kind": "status",
+      "target": "badge idle after the plan turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-testid=\"todo-panel\"] li[data-status] rows",
+      "value": "3",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the agent's three plan rows",
+      "value": "inspect the working tree | run the fixture command | report what the fixture did",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "attribute",
+      "target": "statuses after the second plan update",
+      "value": "completed,pending,pending",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "target": "badge idle after the second turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "target": "[data-testid=\"todo-panel\"] survives the next turn/start",
+      "value": "present",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "rows after the second turn",
+      "value": "inspect the working tree | run the fixture command | report what the fixture did",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": true,
+    "notice": "",
+    "at": "2026-12-10T04:55:46.541Z"
+  },
+  "ok": true,
+  "skipped": null,
+  "error": null
+}

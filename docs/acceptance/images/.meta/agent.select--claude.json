@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.select--claude.png",
-  "runId": "48220038037",
+  "runId": "48474071224",
   "runAttempt": "1",
-  "headSha": "1c40f693c6fe87527f559d9337b844eee49d8501",
+  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-09T03:24:23.192Z",
-  "durationMs": 8879,
+  "capturedAt": "2026-12-10T04:48:44.665Z",
+  "durationMs": 4212,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,22 +25,29 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41145/?token=***",
+  "url": "http://127.0.0.1:34117/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
   "assertions": [
     {
+      "kind": "attribute",
+      "target": "[data-aaid-model-seat] committed model id",
+      "value": "DeepSeek-V4.1-Flash",
+      "ok": true,
+      "required": true
+    },
+    {
       "kind": "selector",
-      "target": "model row for aaid-claude/DeepSeek-V4.1-Flash",
+      "target": "[data-aaid-model-agent=\"claude\"] agent row",
       "value": "true",
       "ok": true,
       "required": true
     },
     {
-      "kind": "attribute",
-      "target": "selected model row aria-checked",
+      "kind": "selector",
+      "target": "[data-aaid-model-row=\"claude|DeepSeek-V4.1-Flash\"] model row",
       "value": "true",
       "ok": true,
       "required": true
@@ -59,7 +66,7 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-09T03:24:17.154Z"
+    "at": "2026-12-10T04:48:43.825Z"
   },
   "ok": true,
   "skipped": null,
