@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "session.header-agent--codex.png",
-  "runId": "48474071224",
+  "runId": "48478588745",
   "runAttempt": "1",
-  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:48:01.630Z",
-  "durationMs": 1191,
+  "capturedAt": "2026-12-10T05:24:23.444Z",
+  "durationMs": 470,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -22,53 +22,18 @@
   },
   "viewport": {
     "width": 1440,
-    "height": 1200,
+    "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34117/?token=***",
+  "url": "http://127.0.0.1:40251/?token=***",
   "selectors": {
-    "root": "[data-slot=\"conversation.session.header\"]",
+    "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "selector",
-      "target": "[data-slot=\"conversation.session.header\"]",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "[data-slot=\"conversation.session.header\"] [data-aad-badge]",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "badge data-aad-agent",
-      "value": "codex",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "badge data-aad-model",
-      "value": "DeepSeek-V4.1-Flash",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-10T04:48:01.178Z"
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))"
 }

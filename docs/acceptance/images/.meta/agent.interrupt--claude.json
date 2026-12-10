@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.interrupt--claude.png",
-  "runId": "48474071224",
+  "runId": "48478588745",
   "runAttempt": "1",
-  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:50:41.274Z",
-  "durationMs": 8941,
+  "capturedAt": "2026-12-10T05:27:28.999Z",
+  "durationMs": 463,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,86 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34117/?token=***",
+  "url": "http://127.0.0.1:40251/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "status",
-      "target": "turn idle before interrupt",
-      "value": "badge=none, stop=false, card=false",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "text",
-      "target": "stream signal",
-      "value": "data-streaming",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "text",
-      "target": "streamed text before stop",
-      "value": "26 chars",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "action",
-      "target": "stop control clicked",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "badge idle after stop",
-      "value": "idle; assistant rows 2→2, text 26→47, reasoning 173→173, empty rows after=1",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "target": "partial text retained",
-      "value": "≥1 char on text or reasoning; before=text 26 / reasoning 173, after=text 47 / reasoning 173, stopped marker=present",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "target": "stopped marker rendered",
-      "value": "true",
-      "ok": true,
-      "required": false
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": true,
-    "notice": "",
-    "at": "2026-12-10T04:50:40.812Z"
-  },
-  "interrupt": {
-    "signal": "data-streaming",
-    "rowsBeforeStop": 2,
-    "rowsAfterStop": 2,
-    "textBeforeStop": 26,
-    "textAfterStop": 47,
-    "reasoningBeforeStop": 173,
-    "reasoningAfterStop": 173,
-    "emptyRowsAfterStop": 1,
-    "stoppedMarker": true,
-    "surfaces": [
-      "text",
-      "reasoning"
-    ]
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))"
 }

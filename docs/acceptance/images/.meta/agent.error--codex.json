@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.error--codex.png",
-  "runId": "48474071224",
+  "runId": "48478588745",
   "runAttempt": "1",
-  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T05:02:09.616Z",
-  "durationMs": 34203,
+  "capturedAt": "2026-12-10T05:59:08.877Z",
+  "durationMs": 182356,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,70 +25,23 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34117/?token=***",
+  "url": "http://127.0.0.1:40251/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.chat.flow\"]",
     "assert": "[data-aad-notice]"
   },
   "assertions": [
     {
-      "kind": "selector",
-      "target": "[data-aad-notice][data-aad-notice-level=\"error\"]",
-      "value": "header=1 flow=1",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "[data-aad-badge][data-aad-status=\"error\"]",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "native turn-error row",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "composer still accepts input",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
       "kind": "recovery",
-      "target": "badge returns to idle after restore",
-      "value": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "recovery",
-      "target": "reply contains AAID_RECOVERY_OK",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "recovery",
-      "target": "model selection recovered",
-      "value": "DeepSeek-V4.1-Flash",
-      "ok": true,
+      "target": "composer usable after restore",
+      "value": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)",
+      "ok": false,
       "required": true
     }
   ],
   "dismissed": [],
-  "turn": {
-    "status": "error",
-    "settled": true,
-    "notice": "连接中断",
-    "expected": true
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)"
 }

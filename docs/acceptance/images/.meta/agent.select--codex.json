@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.select--codex.png",
-  "runId": "48474071224",
+  "runId": "48478588745",
   "runAttempt": "1",
-  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:45:38.989Z",
-  "durationMs": 2027,
+  "capturedAt": "2026-12-10T05:24:21.076Z",
+  "durationMs": 470,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,50 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34117/?token=***",
+  "url": "http://127.0.0.1:40251/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "attribute",
-      "target": "[data-aaid-model-seat] committed model id",
-      "value": "DeepSeek-V4.1-Flash",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "[data-aaid-model-agent=\"codex\"] agent row",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "[data-aaid-model-row=\"codex|DeepSeek-V4.1-Flash\"] model row",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "[data-aad-badge] agent=codex model=DeepSeek-V4.1-Flash",
-      "value": "{\"agent\":\"codex\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\"}",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-10T04:45:38.068Z"
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)"
 }

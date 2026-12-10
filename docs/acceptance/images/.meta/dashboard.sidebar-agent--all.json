@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "dashboard.sidebar-agent--all.png",
-  "runId": "48474071224",
+  "runId": "48478588745",
   "runAttempt": "1",
-  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:59:06.188Z",
-  "durationMs": 3204,
+  "capturedAt": "2026-12-10T05:45:42.350Z",
+  "durationMs": 449062,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,30 +25,21 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34117/?token=***",
+  "url": "http://127.0.0.1:40251/?token=***",
   "selectors": {
     "root": "[data-row-key^=\"session:\"]",
     "assert": "[data-aad-badge][data-aad-agent]"
   },
-  "assertions": [
-    {
-      "kind": "selector",
-      "target": "[data-row-key^=\"session:\"] rows",
-      "value": "6",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "distinct agents in sidebar rows",
-      "value": "codex,echo",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": null,
-  "ok": true,
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": true,
+    "notice": "",
+    "at": "2026-12-10T05:38:49.765Z"
+  },
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-dc47a4ed-4c86-481a-bd83-c87aeceaf62d\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-f5a093b2-967b-486b-a029-14327b200a0c\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-e61c1dd8-8a69-4ed3-922f-08e9fb686c10\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-dc89512e-3f0e-4c05-94fb-db4aed919b2e\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-2b8a93e5-1d14-4812-93c0-74c75d7ff9fc\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]"
 }

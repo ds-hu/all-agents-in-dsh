@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "composer.agent-model--codex.png",
-  "runId": "48474071224",
+  "runId": "48478588745",
   "runAttempt": "1",
-  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:48:21.294Z",
-  "durationMs": 1253,
+  "capturedAt": "2026-12-10T05:24:23.921Z",
+  "durationMs": 476,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -22,40 +22,18 @@
   },
   "viewport": {
     "width": 1440,
-    "height": 1200,
+    "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34117/?token=***",
+  "url": "http://127.0.0.1:40251/?token=***",
   "selectors": {
-    "root": "[data-slot=\"conversation.input.model\"]",
-    "assert": "[role=\"menuitemradio\"]:has([data-provider-id])"
+    "root": "[data-slot=\"conversation.view\"]",
+    "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "selector",
-      "target": "[data-aaid-model-agent] rows for codex, claude, echo",
-      "value": "echo, claude, codex",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "selected model row [data-aaid-model-row=\"codex|DeepSeek-V4.1-Flash\"]",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "attribute",
-      "target": "the seat chip names the committed model",
-      "value": "DeepSeek-V4.1-Flash",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
   "turn": null,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))"
 }

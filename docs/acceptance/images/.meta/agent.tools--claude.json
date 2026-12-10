@@ -3,12 +3,12 @@
   "agent": "claude",
   "paseoProviderId": "claude",
   "file": "agent.tools--claude.png",
-  "runId": "48474071224",
+  "runId": "48478588745",
   "runAttempt": "1",
-  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:49:36.880Z",
-  "durationMs": 12535,
+  "capturedAt": "2026-12-10T05:27:28.064Z",
+  "durationMs": 463,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,134 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34117/?token=***",
+  "url": "http://127.0.0.1:40251/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "status",
-      "target": "badge idle after tools turn",
-      "value": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "tool approval answered",
-      "value": "none needed",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.collapse",
-      "target": "collapsed turn groups expanded",
-      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "text",
-      "target": "reply contains AAID_TOOL_OK",
-      "value": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "target": "[data-aad-plan]",
-      "value": "missing (not offered: measured, not assumed: Claude Code 2.1.337 ships TaskCreate/TaskUpdate/TaskList/TodoWrite in its tool-name table, but a print-mode turn through this integration exposes none of them — the model can only reach deferred tools through ToolSearch, and in two runs (48195545111 asked for TodoWrite, 48206665129 asked for TaskCreate) ToolSearch returned no task tool and the model fell through to the shell. Paseo draws its claude todo row from exactly those calls, so a claude session shows no plan row here either: parity, not a gap in the bridge. The plan row is proven by the echo fixture, whose ACP plan update exercises the same Host translation.)",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "selector",
-      "target": "completed tool cards",
-      "value": "shell:1 (visible=true)",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-10T04:49:29.584Z"
-  },
-  "approvals": 0,
-  "plan": "not offered by claude",
-  "tools": [
-    {
-      "tool": "shell",
-      "status": "completed",
-      "title": "运行命令uname -s"
-    }
-  ],
-  "collapse": {
-    "collapsedHeadersFound": 1,
-    "expanded": 0,
-    "rowsVisibleAfterExpand": true,
-    "stepGroupsExpanded": 1,
-    "failed": [],
-    "rowsVisible": [
-      {
-        "name": "tools",
-        "selector": "[data-aad-tool]",
-        "visible": true
-      }
-    ],
-    "turnProcess": [
-      {
-        "turn": "1",
-        "toolCalls": 1,
-        "messages": 0,
-        "subagents": 0,
-        "ariaBefore": "false",
-        "ariaAfter": "true",
-        "disabled": false,
-        "clicked": true,
-        "rowsVisible": false,
-        "error": null
-      }
-    ],
-    "stepGroups": [
-      {
-        "row": "tools",
-        "selector": "[data-aad-tool]",
-        "visibleInitially": false,
-        "group": {
-          "exists": true,
-          "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagea727474b-4336-4f4e-ae25-e2c090a6f1a1\",null]",
-          "activity": "tools",
-          "ariaExpanded": "false",
-          "hasHeader": true,
-          "hasChevron": true
-        },
-        "attempts": [
-          {
-            "name": "scroll",
-            "outcome": true,
-            "visible": false
-          },
-          {
-            "name": "header",
-            "clicked": true,
-            "ariaBefore": "false",
-            "ariaAfter": "true",
-            "visible": true,
-            "error": null
-          }
-        ],
-        "worked": "header",
-        "visibleAfter": true
-      }
-    ]
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))"
 }

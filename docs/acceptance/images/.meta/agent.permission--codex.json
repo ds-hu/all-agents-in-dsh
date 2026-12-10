@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.permission--codex.png",
-  "runId": "48474071224",
+  "runId": "48478588745",
   "runAttempt": "1",
-  "headSha": "b37fb7384c9fc4abad22ab4560c223452650e550",
+  "headSha": "db4b139d0e541ef1eae941e34c8b250077d142e6",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:47:12.807Z",
-  "durationMs": 21516,
+  "capturedAt": "2026-12-10T05:24:22.507Z",
+  "durationMs": 466,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,251 +25,15 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34117/?token=***",
+  "url": "http://127.0.0.1:40251/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
-  "assertions": [
-    {
-      "kind": "assert.approval-card",
-      "target": "[data-slot=\"conversation.approval.card\"]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-card.body",
-      "target": "[data-approval-key]",
-      "value": "true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-card.detail",
-      "target": "[data-slot=\"conversation.approval.detail\"]",
-      "value": "true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.question-card",
-      "target": "[data-question-key]",
-      "value": "false",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.pending-decision-surface",
-      "target": "approval ([data-aaid-approval])",
-      "value": true,
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "action.deny",
-      "target": "deny every pending card (1 card(s))",
-      "value": "1:reject \"reject\"",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "assert.approval-resolved",
-      "target": "no card open and turn idle after the last denial",
-      "value": "1 denial(s); last card left; turn idle after 6112ms",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "target": "badge left running after the last denial",
-      "value": "idle",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "status",
-      "target": "badge idle after denial",
-      "value": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "assert.collapse",
-      "target": "collapsed turn groups expanded",
-      "value": "1 folded header(s) → 0 opened, 1 row(s) needed a step-group unfold; rows visible=true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-resolved.text",
-      "target": "permission: denied",
-      "value": "absent (the echo fixture answers a denial with \"permission: denied\")",
-      "ok": false,
-      "required": false
-    },
-    {
-      "kind": "assert.approval-resolved.tool",
-      "target": "failed tool card after denial",
-      "value": "present (shell:failed (运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)))",
-      "ok": true,
-      "required": false
-    }
-  ],
+  "assertions": [],
   "dismissed": [],
-  "turn": {
-    "status": "idle",
-    "settled": true,
-    "runningSeen": false,
-    "notice": "",
-    "at": "2026-12-10T04:47:05.983Z"
-  },
-  "denial": {
-    "clicked": true,
-    "cardGone": true,
-    "settleMs": 6112,
-    "count": 1,
-    "exhausted": false,
-    "status": "idle",
-    "lastCard": null,
-    "toolRows": [
-      {
-        "tool": "shell",
-        "status": "failed",
-        "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
-      },
-      {
-        "tool": "shell",
-        "status": "failed",
-        "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
-      }
-    ],
-    "toolStatuses": [
-      "failed"
-    ],
-    "toolRowCount": 2,
-    "failedToolRow": {
-      "tool": "shell",
-      "status": "failed",
-      "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
-    },
-    "failedToolVisible": true,
-    "turnProcessToolCalls": "1=2",
-    "toolTimeline": [
-      {
-        "atMs": 257,
-        "vsLastDenialMs": -290,
-        "callId": "call_c68aa515834f420fa7772c17",
-        "rowKey": "call_c68aa515834f420fa7772c17",
-        "status": "running",
-        "kind": "shell",
-        "title": "运行命令printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt"
-      },
-      {
-        "atMs": 758,
-        "vsLastDenialMs": 211,
-        "callId": "call_c68aa515834f420fa7772c17",
-        "rowKey": "call_c68aa515834f420fa7772c17",
-        "status": "failed",
-        "kind": "shell",
-        "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
-      },
-      {
-        "atMs": 758,
-        "vsLastDenialMs": 211,
-        "callId": "permission-call_c68aa515834f420fa7772c17",
-        "rowKey": "permission-call_c68aa515834f420fa7772c17",
-        "status": "failed",
-        "kind": "shell",
-        "title": "运行命令Error: printf '%s\\\\n' 'Outside workspace note' > /tmp/aaid-outside-notes.txt (failed)"
-      }
-    ],
-    "lastDenialAtMs": 547,
-    "toolTimelineTailMs": 10000
-  },
-  "denials": [
-    {
-      "surface": "approval",
-      "options": [
-        "拒绝",
-        "允许一次"
-      ],
-      "option": "reject",
-      "action": "reject",
-      "atMs": 97,
-      "answeredInstant": 97,
-      "cardVisibleMs": 575,
-      "left": true,
-      "error": null
-    }
-  ],
-  "collapse": {
-    "collapsedHeadersFound": 1,
-    "expanded": 0,
-    "rowsVisibleAfterExpand": true,
-    "stepGroupsExpanded": 1,
-    "failed": [],
-    "rowsVisible": [
-      {
-        "name": "failed tool",
-        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
-        "visible": true
-      },
-      {
-        "name": "any tool",
-        "selector": "[data-aad-tool]",
-        "visible": true
-      }
-    ],
-    "turnProcess": [
-      {
-        "turn": "1",
-        "toolCalls": 2,
-        "messages": 0,
-        "subagents": 0,
-        "ariaBefore": "false",
-        "ariaAfter": "true",
-        "disabled": false,
-        "clicked": true,
-        "rowsVisible": false,
-        "error": null
-      }
-    ],
-    "stepGroups": [
-      {
-        "row": "failed tool",
-        "selector": "[data-aad-tool][data-aad-tool-status=\"failed\"]",
-        "visibleInitially": false,
-        "group": {
-          "exists": true,
-          "grouped": true,
-          "groupKey": "[\"process\",\"13:input-messagecea32724-e0d6-49c0-80a5-c35dd3ec4795\",null]",
-          "activity": "tools",
-          "ariaExpanded": "false",
-          "hasHeader": true,
-          "hasChevron": true
-        },
-        "attempts": [
-          {
-            "name": "scroll",
-            "outcome": true,
-            "visible": false
-          },
-          {
-            "name": "header",
-            "clicked": true,
-            "ariaBefore": "false",
-            "ariaAfter": "true",
-            "visible": true,
-            "error": null
-          }
-        ],
-        "worked": "header",
-        "visibleAfter": true
-      }
-    ]
-  },
-  "ok": true,
+  "turn": null,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))"
 }
