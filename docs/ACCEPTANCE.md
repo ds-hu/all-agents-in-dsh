@@ -629,9 +629,9 @@ These are neither `FAIL` nor `PASS`: they are judged rows whose lane has a docum
 The lane is green: **26 of 26 describable shots in phase A, 3 of 3 in phase C's
 daemon-down phase, and 3 of 3 in phase B**, with no errors and nothing missing
 (`AAID_ACCEPTANCE_RESULT {"verdict":"pass", …}`). The three remaining echo rows
-(`agent.commands--echo`, `agent.attachments--echo`, `agent.queue--echo`) skip because the
-matrix carries no fixture prompt for them; they are a gap in the specification, listed
-below rather than counted against the run.
+(`agent.commands--echo`, `agent.attachments--echo`, `agent.queue--echo`) were a
+specification gap when this was first measured; the paragraphs below record what closing
+that gap turned up.
 
 Reaching that number fixed four real defects, each found by the lane and each fixed in the
 product rather than in the assertion:
@@ -646,6 +646,29 @@ product rather than in the assertion:
 Two lane-side defects were also cleared because they hid the product: a composer that was
 still mounting its chips was judged as the wrong Session, and a `product-gap` skip was
 counted as lost evidence.
+
+The same lane then cleared the three echo rows that the paragraph above used to write off as
+a specification gap, and one of them was a product defect of exactly the kind the complaint
+named — *attachments never reach the agent*:
+
+| What the lane showed | What was wrong | What changed |
+| --- | --- | --- |
+| the composer drew the image (thumbnail, "查看原图"), the prompt said only "look at this attachment", and the fixture reported no image block at all | `LlmModelInfo.inputModalities` is a **negative** capability when omitted: the adapter never declared it, so DSH rewrote the picture into a text reminder before the plugin's own prompt capture could see an image block | the route declares `['text', 'image']` in both the catalog listing and the exact model resolution the composer consults, so the image travels as a block and `PromptCapture` forwards it |
+
+The other two rows were judged by the wrong evidence rather than by a broken product:
+
+- **attachments** blocked on the composer listing the file *by name*, which a thumbnail does
+  not do; the capability now sends either way and asserts the fixture's own sentence about
+  the bytes that arrived.
+- **commands** pressed the platform's icon instead of the platform's row around it, so the
+  press opened the shipped command panel and the lane reported a row that "did not open
+  anything" for a row that was right there. The press now tries the row's accessible name,
+  then the option containing this bundle's glyph, then typing the name into the filtering
+  menu, and the log names the route that worked.
+- **queue** has no data to show: the daemon answers `queue: 0 item(s), held=false` and
+  `Background work inventory is unavailable` for every ACP agent, so the track this bundle
+  projects cannot exist for these agents. That is a provider limit, not a rendering bug;
+  `agent.queue--echo` stays declared as a `product-gap` skip and §8.4 carries the reason.
 
 ### 8.4 Not done (14 rows, mechanism-level reasons)
 

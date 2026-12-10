@@ -629,8 +629,8 @@ v0.1.0 的判定口径（§1）不变，变的是**判定对象的范围**：v0.
 
 车道已全绿：**A 相 26 张可判定截图全部产出、C 相 daemon-down 3 张、B 相 3 张**，无 error、无 missing
 （`AAID_ACCEPTANCE_RESULT {"verdict":"pass", …}`）。余下三行 echo 能力
-（`agent.commands--echo`、`agent.attachments--echo`、`agent.queue--echo`）是因为矩阵尚未提供 fixture
-prompt 而跳过——那是规格缺口，记在下面，不计入本次运行的失败。
+（`agent.commands--echo`、`agent.attachments--echo`、`agent.queue--echo`）在首次测量时是规格缺口；
+下面记录的是补齐这个缺口之后查到的东西。
 
 走到这个数字，修的是四个**产品缺陷**（都由车道发现，且都修在产品侧而不是断言侧）：
 
@@ -642,6 +642,18 @@ prompt 而跳过——那是规格缺口，记在下面，不计入本次运行�
 | `agent.tools--codex` 按了 85 次 allow，Host 一次都没收到 | 屏幕上是原生卡时，外层包装存在但动词按钮不在，于是按键循环空转 | 按键退回按原生卡标签作答；完全没有可用按钮的卡片会被报告，而不是被算作「已答复」 |
 
 另外两个车道侧缺陷一并清掉，因为它们掩盖了产品：刚创建、chip 仍在挂载的 composer 被判成错误会话；`product-gap` 跳过被算作缺失证据。
+
+随后同一条车道又把上一段曾经写成「规格缺口」的三行 echo 能力做实了，其中一条正是你抱怨的那种产品缺陷——**附件根本到不了 agent**：
+
+| 车道看到的 | 真正的问题 | 改动 |
+| --- | --- | --- |
+| composer 确实画出了图片（缩略图 +「查看原图」），但 prompt 里只有一句「look at this attachment」，fixture 完全没报 image block | `LlmModelInfo.inputModalities` 一旦省略就是**负能力**：适配器从未声明它，于是 DSH 在插件自己的提示词捕获看到之前就把图片改写成了文本提醒 | 路由在目录列表与 composer 查询的精确模型解析两处都声明 `['text', 'image']`，图片才以 block 形式传输，`PromptCapture` 也才转发得出去 |
+
+另外两行不是产品坏了，而是判定证据用错了：
+
+- **attachments** 原先卡在「composer 要按文件名列出附件」，而缩略图不会写文件名；现在无论画面如何都发送，并断言 fixture 自己关于字节数的句子。
+- **commands** 原先按的是平台行的图标而不是包着它的行，所以那一下打开的是原生命令面板，车道于是报告「行打不开任何东西」——而行就在那里。现在依次尝试行的可访问名、包含本包 glyph 的那个 option、以及往过滤菜单里键入命令名，并在日志里写明是哪一路成功。
+- **queue** 没有数据可显示：对每个 ACP agent，daemon 都回答 `queue: 0 item(s), held=false` 与 `Background work inventory is unavailable`，所以本包投影的那条轨道对这三家 agent 根本不可能存在。这是 provider 的限制，不是渲染 bug；`agent.queue--echo` 仍按 `product-gap` 跳过，理由记在 §8.4。
 
 ### 8.4 不做（14 条，机制级理由）
 
