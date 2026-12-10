@@ -1,0 +1,744 @@
+/** The new `ctx.aaid` Host coordinator (Phase 1 items 2–4 + Phase 2 seams):
+ * pool, client adapter, catalog, bindings, authenticated transport and the
+ * late-bound runtime ports. Until Phase 2 attaches a runtime, `drivePreStep`
+ * returns `'delegated'` and interactions deny. No global provider routes.
+ * @module all-agents-in-dsh/host/aaid-service */
+import { Context, Service } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent/types'
+import type { LlmAdapter } from '@deepseek-ai/dsh-llm'
+import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
+import { SILENT_PROVIDER } from '../shared/ids.js'
+import {
+  AAID_ACTIONS, AAID_ERROR_CODES, AAID_ERROR_CODE_LIST, rpcErr,
+  type AaidControlView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView,
+  type AaidProviderView, type AaidQueueRowView, type AaidRpcRequest, type AaidSubagentRowView,
+  type AaidSessionView, type AaidSettingsView, type AaidStatusView,
+} from '../shared/protocol.js'
+import type { Config } from './config.js'
+import { DiagnosticLog, type DiagnosticLevel } from './log.js'
+import { BindingStore, type PersistedSessionBinding } from './store/bindings.js'
+import {
+  DEFAULT_HOST_ID, PaseoHostPool, PaseoUnavailableError,
+  type PaseoCredentialFetcher, type PaseoPoolStatus,
+} from './paseo/host-pool.js'
+import { PaseoClientAdapter, PaseoRpcError } from './paseo/client-adapter.js'
+import { PaseoCatalog, type PaseoCatalogProviderView, type PaseoCatalogSnapshot } from './paseo/catalog.js'
+import type { PaseoQueueItem } from './paseo/model.js'
+import {
+  registerAaidTransport,
+  type AaidDispatch, type AaidTransport, type AaidTransportDisposer, type AaidTransportHostContext,
+} from './transport.js'
+
+/** Input of one preset-scope `agent/pre-step` drive (CONTRACTS §2). */
+export interface TurnDriveInput {
+  readonly agent: Agent; readonly session: Session; readonly messages: readonly UserMessage[]
+  readonly turn: number; readonly step: number; readonly signal: AbortSignal
+}
+export type { ConnectionState, SessionBindingState, TurnState } from '../shared/state-machines.js'
+/** Phase-2 turn engine port; attached late via `attachTurnRuntime`. */
+export interface TurnRuntimePort {
+  drivePreStep(input: TurnDriveInput): Promise<'driven' | 'delegated'>
+  forwardSteer(sessionId: string, message: UserMessage): Promise<void>
+  forwardQueue(sessionId: string, message: UserMessage): Promise<void>
+  interrupt(sessionId: string): Promise<void>
+}
+/** One provider permission/question request handed to the interaction bridge. */
+export interface PermissionRequestInput {
+  readonly requestId: string; readonly kind?: 'tool' | 'plan' | 'question' | 'mode' | 'other'
+  readonly title?: string; readonly detail?: string
+  readonly questions?: readonly { readonly id: string; readonly question: string; readonly header?: string; readonly multiSelect?: boolean; readonly options?: readonly { readonly label: string; readonly description?: string }[] }[]
+}
+/** Answer of `InteractionPort.askPermission`; `deny` is the fail-closed default. */
+export interface PermissionDecision { readonly behavior: 'allow' | 'deny' | 'always' | 'custom'; readonly optionId?: string; readonly text?: string; readonly selections?: Readonly<Record<string, readonly string[]>> }
+/** Phase-2 `ctx.userQuestions.ask` bridge port; denies until attached. */
+export interface InteractionPort {
+  askPermission(sessionId: string, request: PermissionRequestInput): Promise<PermissionDecision>
+  cancelInteraction(sessionId: string, interactionId: string): Promise<void>
+  answerPending?(sessionId: string, answer: {
+    readonly requestId: string; readonly optionId: string; readonly text?: string
+    readonly selections?: Readonly<Record<string, readonly string[]>>
+  }): Promise<void>
+}
+/** Subagent descriptor handed to the Phase-2 mirror. */
+export interface SubagentDescriptorInput { readonly paseoSubagentId: string; readonly mode?: 'one-shot' | 'continuable'; readonly title?: string | null }
+/** Handle of a mirrored DSH child Session. */
+export interface AaidChildHandle { readonly childSessionId: string }
+/** Phase-2 subagent mirror port; opens nothing until attached. */
+export interface SubagentPort {
+  openSubagent(sessionId: string, descriptor: SubagentDescriptorInput): Promise<AaidChildHandle | undefined>
+  closeSubagent(sessionId: string, childSessionId: string): Promise<void>
+}
+/** One diagnostic row of `diagnostics()`. */
+export interface AaidDiagnostic { readonly level: DiagnosticLevel; readonly message: string; readonly at: string }
+/** Stable wire failure raised inside dispatch; mapped to an RPC error envelope. */
+export class AaidDispatchError extends Error {
+  constructor(readonly code: AaidErrorCode, message: string) { super(message); this.name = 'AaidDispatchError' }
+}
+/** Structural credential store (`ctx.credentials`, S43); fetched per dial, never logged. */
+interface CredentialStorePort {
+  resolve(ref: string): Promise<{ readonly value: string } | undefined>
+  readRecord?(key: string): Promise<{ readonly kind: string; readonly key?: string } | undefined>
+}
+/** Structural default-model service; the guard target (S21). */
+interface AgentDefaultModelPort {
+  saveSelection(next: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }): Promise<void>
+}
+/** Constructor options of {@link AaidHostService}. */
+export interface AaidHostServiceOptions { readonly logger?: DiagnosticLog; readonly silentAdapter?: LlmAdapter }
+/** Mutable settings mirror: volatile config and `settings.set` both land here. */
+interface SettingsState {
+  daemonUrl: string; enabledAgents: readonly string[]; enabledAgentsMode: 'all-ready' | 'selected'
+  activeTurnBehavior: Config['activeTurnBehavior']; allowMidChatProviderSwitch: boolean
+  connectOnStart: boolean; turnIdleTimeoutMs: number; defaultModes: Readonly<Record<string, string>>; defaultAgent?: string
+}
+
+/**
+ * The `ctx.aaid` service: connection, catalog, bindings, transport and the
+ * late-bound Phase-2 ports. Optional host services are probed, never required.
+ */
+export class AaidHostService extends Service {
+  /** Only `llm` is required (silent-adapter registration); all else is probed. */
+  static inject = ['llm']
+
+  private readonly log: DiagnosticLog
+  private readonly pool: PaseoHostPool
+  private readonly paseo: PaseoClientAdapter
+  private readonly paseoCatalog: PaseoCatalog
+  private readonly bindings: BindingStore
+  private readonly settingsState: SettingsState
+  /** Extra-host URL list handed to the pool by reference (mutated in place). */
+  private readonly extraHosts: string[]
+  private turnRuntime: TurnRuntimePort | undefined
+  private interaction: InteractionPort | undefined
+  private subagentMirror: SubagentPort | undefined
+  private transport: AaidTransport | undefined
+  private transportDispose: AaidTransportDisposer | undefined
+  private silentAdapter: LlmAdapter | undefined
+  private silentRegistration: (() => void) | undefined
+  private readonly unsubscribers: Array<() => void> = []
+  private seq = 0
+  private started = false
+  private stopped = false
+  private poolClosed = false
+  private lastConnectionKey = ''
+  private lastCatalogKey = ''
+
+
+  /** @param ctx - Host plugin context. @param config - validated deployment config (volatile fields read live). @param options - optional prebuilt log ring and silent adapter. */
+  constructor(ctx: Context, private readonly config: Config, options: AaidHostServiceOptions = {}) {
+    super(ctx, 'aaid')
+    this.log = options.logger ?? new DiagnosticLog(500)
+    this.silentAdapter = options.silentAdapter
+    this.settingsState = {
+      daemonUrl: volatileString(config.daemonUrl) || '127.0.0.1:6767', enabledAgents: volatileList(config.enabledAgents),
+      enabledAgentsMode: config.enabledAgentsMode === 'selected' ? 'selected' : 'all-ready', activeTurnBehavior: config.activeTurnBehavior,
+      allowMidChatProviderSwitch: config.allowMidChatProviderSwitch === true, connectOnStart: config.connectOnStart !== false,
+      turnIdleTimeoutMs: typeof config.turnIdleTimeoutMs === 'number' && config.turnIdleTimeoutMs >= 1_000 ? config.turnIdleTimeoutMs : 900_000, defaultModes: config.defaultModes ?? {},
+    }
+    this.extraHosts = (config.hosts ?? []).filter((h): h is string => typeof h === 'string' && h.length > 0)
+    const state = this.settingsState
+    const fetchCredentials: PaseoCredentialFetcher = (hostId) => this.fetchCredential(hostId)
+    this.pool = new PaseoHostPool({ config: { daemonUrl: { get: () => state.daemonUrl }, hosts: this.extraHosts, daemonPasswordEnv: config.daemonPasswordEnv, paseoHome: config.paseoHome }, logger: this.log, fetchCredentials })
+    this.paseo = new PaseoClientAdapter({ pool: this.pool, logger: this.log })
+    this.paseoCatalog = new PaseoCatalog({ pool: this.pool, config: { get enabledAgentsMode() { return state.enabledAgentsMode }, enabledAgents: { get: () => state.enabledAgents } }, logger: this.log })
+    this.bindings = new BindingStore({ logger: { warn: (message) => this.log.add('warn', message) } })
+  }
+
+  /** Wire subscriptions, store, transport and guards once the service is live. */
+  protected async [Service.init](): Promise<void> {
+    if (this.started) return
+    this.started = true
+    this.log.attach((level, message) => {
+      const logger = this.ctx.logger?.('all-agents-in-dsh')
+      if (level === 'error') logger?.error?.(message)
+      else if (level === 'warn') logger?.warn?.(message)
+      else if (level === 'debug') logger?.debug?.(message)
+      else logger?.info?.(message)
+    })
+    const logFile = process.env['AAID_LOG_FILE']
+    if (logFile !== undefined && logFile.length > 0) this.log.attachFile(logFile)
+    await this.bindings.open()
+    this.unsubscribers.push(this.bindings.onChange((change) => this.onBindingChange(change.sessionId)))
+    this.paseoCatalog.open()
+    this.subscribePoolChanges()
+    this.unsubscribers.push(this.paseoCatalog.onChange(() => this.emitCatalogFrame()))
+    this.installModelGuard()
+    this.registerSilentAdapterNow()
+    this.startTransport()
+    this.watchVolatile()
+    this.ctx.effect(() => () => { void this.stop() }, 'aaid: lifetime')
+    if (this.settingsState.connectOnStart) void this.ensureConnected().catch((error: unknown) => this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`))
+  }
+
+  /** Release transport, guards, catalog, pool and store. Idempotent. */
+  async stop(): Promise<void> {
+    if (this.stopped) return
+    this.stopped = true
+    for (const off of this.unsubscribers.splice(0)) { try { off() } catch { /* already released */ } }
+    this.silentRegistration?.()
+    this.silentRegistration = undefined
+    await this.transportDispose?.().catch(() => undefined)
+    this.paseoCatalog.close()
+    await this.pool.close().catch(() => undefined)
+    await this.bindings.close().catch(() => undefined)
+    this.started = false
+  }
+
+  // -- Connection / directory (CONTRACTS §2) ----------------------------------
+  /** Current pool snapshot (observable via {@link onConnectionChange}). */
+  get connection(): PaseoPoolStatus { return this.pool.status() }
+  /** Current catalog snapshot (observable via {@link onCatalogChange}). */
+  get catalog(): PaseoCatalogSnapshot { return this.paseoCatalog.snapshot() }
+  /** Subscribe to pool changes; returns an unsubscribe function. */
+  onConnectionChange(listener: (status: PaseoPoolStatus) => void): () => void { return this.pool.onChange(listener) }
+  /** Subscribe to published catalog snapshots; returns an unsubscribe function. */
+  onCatalogChange(listener: (snapshot: PaseoCatalogSnapshot) => void): () => void { return this.paseoCatalog.onChange(listener) }
+  /** Status projection for the settings page and SSE `ready` frames. */
+  status(): AaidStatusView { return this.statusView() }
+  /** Dial one host (reopening the pool after a disconnect) and refresh the catalog. @throws `PaseoUnavailableError` when unreachable. */
+  async ensureConnected(hostId: string = DEFAULT_HOST_ID): Promise<void> {
+    if (this.poolClosed) {
+      this.poolClosed = false
+      await this.pool.open()
+      this.subscribePoolChanges()
+      this.lastConnectionKey = ''
+      this.onPoolChange(this.pool.status())
+    }
+    await this.pool.ensureConnected(hostId)
+    await this.paseoCatalog.refresh(hostId).catch((error: unknown) => this.log.add('debug', `aaid: catalog refresh failed: ${errorMessage(error)}`))
+  }
+  /** Configured daemon hosts with live connection state; never dials. */
+  async listHosts(): Promise<readonly AaidHostView[]> { return this.settingsView().hosts ?? [] }
+
+  // -- Session binding --------------------------------------------------------
+  /** View of one bound Session, or `undefined` when no binding record exists. */
+  getSession(sessionId: string): AaidSessionView | undefined {
+    const binding = this.bindings.get(sessionId)
+    return binding === undefined ? undefined : this.sessionViewOf(sessionId, binding)
+  }
+  /** Attach a Session to an external agent id (or the last pick when creating). @returns the persisted binding. */
+  async attach(sessionId: string, paseoAgentId?: string): Promise<PersistedSessionBinding> {
+    const existing = this.bindings.get(sessionId)
+    if (existing !== undefined) {
+      if (paseoAgentId !== undefined && paseoAgentId !== existing.paseoAgentId) await this.bindings.patch(sessionId, { paseoAgentId })
+      return this.bindings.get(sessionId) ?? existing
+    }
+    const picked = this.bindings.lastPicked()
+    if (picked === null && paseoAgentId === undefined) throw new Error(`aaid: cannot attach ${sessionId}: no draft pick and no external agent id`)
+    const binding: PersistedSessionBinding = {
+      hostId: DEFAULT_HOST_ID, paseoAgentId: paseoAgentId ?? null, agentKind: picked?.agentKind ?? '',
+      modelId: picked?.modelId ?? null, modeId: picked?.modeId ?? null, thinkingOptionId: picked?.thinkingOptionId ?? null,
+      options: {}, locked: false, subagents: {}, turnBoundaries: [], lastTodos: null, updatedAt: Date.now(),
+    }
+    await this.bindings.upsert(sessionId, binding)
+    return binding
+  }
+  /** Forget the cached handle and clear the agent id; the binding record stays. */
+  async detach(sessionId: string): Promise<void> {
+    const binding = this.bindings.get(sessionId)
+    if (binding === undefined || binding.paseoAgentId === null) return
+    this.paseo.forgetHandle(binding.paseoAgentId)
+    await this.bindings.patch(sessionId, { paseoAgentId: null })
+  }
+
+  // -- Turn engine / interaction / subagents (late-bound Phase-2 ports) -------
+  /** Attach the Phase-2 turn runtime (replaces any previous port). */
+  attachTurnRuntime(port: TurnRuntimePort): void { this.turnRuntime = port }
+  /** Attach the Phase-2 interaction bridge (replaces any previous port). */
+  attachInteractionBridge(port: InteractionPort): void { this.interaction = port }
+  /** Attach the Phase-2 subagent mirror (replaces any previous port). */
+  attachSubagentMirror(port: SubagentPort): void { this.subagentMirror = port }
+  /** Drive one `agent/pre-step` through the attached runtime. @returns `'delegated'` (caller runs `next()`) until attached. */
+  async drivePreStep(input: TurnDriveInput): Promise<'driven' | 'delegated'> {
+    if (this.turnRuntime === undefined) return 'delegated'
+    return this.turnRuntime.drivePreStep(input)
+  }
+  /** Forward a mid-turn steer; dropped with a warning until a runtime is attached. */
+  async forwardSteer(sessionId: string, message: UserMessage): Promise<void> {
+    if (this.turnRuntime === undefined) { this.log.add('warn', `aaid: steer for ${sessionId} dropped; turn runtime not attached`); return }
+    await this.turnRuntime.forwardSteer(sessionId, message)
+  }
+  /** Forward a queued follow-up; dropped with a warning until a runtime is attached. */
+  async forwardQueue(sessionId: string, message: UserMessage): Promise<void> {
+    if (this.turnRuntime === undefined) { this.log.add('warn', `aaid: queued message for ${sessionId} dropped; turn runtime not attached`); return }
+    await this.turnRuntime.forwardQueue(sessionId, message)
+  }
+  /** Interrupt the running turn via the runtime port, else the client adapter. */
+  async interrupt(sessionId: string): Promise<void> {
+    if (this.turnRuntime !== undefined) { await this.turnRuntime.interrupt(sessionId); return }
+    const agentId = this.bindings.get(sessionId)?.paseoAgentId
+    if (agentId !== null && agentId !== undefined) await this.paseo.cancel(agentId).catch((error: unknown) => this.log.add('debug', `aaid: interrupt for ${sessionId} failed: ${errorMessage(error)}`))
+  }
+  /** Ask through the interaction bridge; denies when none is attached. */
+  async askPermission(sessionId: string, request: PermissionRequestInput): Promise<PermissionDecision> {
+    if (this.interaction === undefined) return { behavior: 'deny' }
+    return this.interaction.askPermission(sessionId, request)
+  }
+  /** Cancel one pending interaction; a no-op until a bridge is attached. */
+  async cancelInteraction(sessionId: string, interactionId: string): Promise<void> {
+    if (this.interaction !== undefined) await this.interaction.cancelInteraction(sessionId, interactionId)
+  }
+  /** Open a mirrored child via the subagent port; `undefined` until attached. */
+  async openSubagent(sessionId: string, descriptor: SubagentDescriptorInput): Promise<AaidChildHandle | undefined> {
+    if (this.subagentMirror === undefined) return undefined
+    return this.subagentMirror.openSubagent(sessionId, descriptor)
+  }
+  /** Close a mirrored child via the subagent port; a no-op until attached. */
+  async closeSubagent(sessionId: string, childSessionId: string): Promise<void> {
+    if (this.subagentMirror !== undefined) await this.subagentMirror.closeSubagent(sessionId, childSessionId)
+  }
+  /** Diagnostics ring tail (pull model; never broadcast). */
+  diagnostics(): readonly AaidDiagnostic[] {
+    return this.log.entriesList().slice(-100).map((e) => ({ level: e.level, message: e.message, at: e.at }))
+  }
+
+  // -- Silent adapter + default-model guard -----------------------------------
+  /** Register the invisible silent `aaid` adapter (Phase 2 provides the impl). */
+  registerSilentAdapter(adapter: LlmAdapter): void { this.silentAdapter = adapter; this.registerSilentAdapterNow() }
+  private registerSilentAdapterNow(): void {
+    if (this.silentRegistration !== undefined || this.silentAdapter === undefined) return
+    try { this.silentRegistration = this.ctx.llm.registerAdapter([SILENT_PROVIDER], this.silentAdapter) }
+    catch (error) { this.log.add('warn', `aaid: silent adapter registration failed: ${errorMessage(error)}`) }
+  }
+  /** Refuse to persist the silent provider as the global default model (S21). */
+  private installModelGuard(): void {
+    this.ctx.inject(['agentDefaultModel'], (scope) => {
+      const service = scope.get('agentDefaultModel') as unknown as AgentDefaultModelPort | undefined
+      if (service === undefined || typeof service.saveSelection !== 'function') return
+      const original = service.saveSelection.bind(service)
+      service.saveSelection = async (next) => {
+        if (next.provider === SILENT_PROVIDER) { this.log.add('warn', `aaid: refused to persist silent provider "${SILENT_PROVIDER}" as the global default model`); return }
+        await original(next)
+      }
+      scope.effect(() => () => { service.saveSelection = original }, 'aaid: default-model guard')
+    })
+  }
+
+  // -- Configuration volatility -----------------------------------------------
+  /** Reconcile live state with volatile configuration (re-read, re-filter, redial). Called by the host entry and on `loader/volatile-update`. */
+  reconcile(): void {
+    this.syncVolatileMirrors()
+    this.paseoCatalog.reconcile()
+    if (this.settingsState.connectOnStart || this.pool.status().connected) void this.ensureConnected().catch((error: unknown) => this.log.add('debug', `aaid: reconcile connect failed: ${errorMessage(error)}`))
+    this.emitCatalogFrame()
+  }
+  private syncVolatileMirrors(): void {
+    const url = volatileString(this.config.daemonUrl)
+    if (url.length > 0) this.settingsState.daemonUrl = url
+    this.settingsState.enabledAgents = volatileList(this.config.enabledAgents)
+  }
+  private watchVolatile(): void {
+    const source = this.ctx as unknown as { on(name: string, listener: (paths: readonly (readonly string[])[]) => void): () => void }
+    const off = source.on('loader/volatile-update', (paths) => {
+      if (!paths.some((p) => p[0] === 'daemonUrl' || p[0] === 'enabledAgents')) return
+      this.log.add('info', 'aaid: volatile configuration changed; reconciling')
+      this.reconcile()
+    })
+    this.ctx.effect(() => off, 'aaid: volatile config watcher')
+  }
+
+  // -- Transport ----------------------------------------------------------------
+  private startTransport(): void {
+    this.ctx.inject(['connection'], (scope) => {
+      scope.effect(() => {
+        let dispose: AaidTransportDisposer | undefined
+        let cancelled = false
+        void registerAaidTransport(scope as unknown as AaidTransportHostContext, {
+          dispatch: this.dispatch,
+          onTransport: (transport) => { this.transport = transport },
+        }).then((d) => {
+          if (cancelled) { void d().catch(() => undefined); return }
+          dispose = d; this.transportDispose = d; this.broadcastReady()
+        }).catch((error: unknown) => this.log.add('warn', `aaid: transport registration failed: ${errorMessage(error)}`))
+        return () => { cancelled = true; void dispose?.().catch(() => undefined) }
+      }, 'aaid: transport')
+    })
+  }
+  private subscribePoolChanges(): void { this.unsubscribers.push(this.pool.onChange((status) => this.onPoolChange(status))) }
+  private nextSeq(): number { this.seq += 1; return this.seq }
+  private broadcastReady(): void {
+    this.transport?.broadcast({ type: 'ready', seq: this.nextSeq(), status: this.statusView(), catalog: catalogPayloadOf(this.paseoCatalog.snapshot()) })
+  }
+  private onPoolChange(status: PaseoPoolStatus): void {
+    const primary = status.hosts.find((h) => h.hostId === DEFAULT_HOST_ID) ?? status.hosts[0]
+    const key = `${status.state}|${status.connected}|${primary?.error ?? ''}|${primary?.version ?? ''}`
+    if (key === this.lastConnectionKey) return
+    this.lastConnectionKey = key
+    this.transport?.broadcast({
+      type: 'connection', seq: this.nextSeq(), connection: status.state, connected: status.connected,
+      ...(primary?.error === undefined ? {} : { error: primary.error }),
+    })
+  }
+  private emitCatalogFrame(): void {
+    const payload = catalogPayloadOf(this.paseoCatalog.snapshot())
+    const key = JSON.stringify(payload)
+    if (key === this.lastCatalogKey) return
+    this.lastCatalogKey = key
+    this.transport?.broadcast({ type: 'catalog', seq: this.nextSeq(), providers: payload.providers, ...(payload.refreshedAt === undefined ? {} : { refreshedAt: payload.refreshedAt }) })
+  }
+  private onBindingChange(sessionId: string | null): void {
+    if (sessionId === null) return
+    const binding = this.bindings.get(sessionId)
+    const patch: Partial<AaidSessionView> = binding === undefined ? { bindingState: 'unbound', started: false, currentModel: '' } : {
+      bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? '',
+      currentModeId: binding.modeId, currentThinkingOptionId: binding.thinkingOptionId,
+      ...(binding.paseoAgentId === null && binding.modelId === null ? {} : { binding: { providerId: binding.agentKind, modelId: binding.modelId ?? '', modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId, ...(binding.paseoAgentId === null ? {} : { paseoAgentId: binding.paseoAgentId }) } }),
+    }
+    this.transport?.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch })
+  }
+
+  // -- Views ----------------------------------------------------------------------
+  private statusView(): AaidStatusView {
+    const pool = this.pool.status(); const snapshot = this.paseoCatalog.snapshot()
+    const primary = pool.hosts.find((h) => h.hostId === DEFAULT_HOST_ID) ?? pool.hosts[0]
+    const error = primary?.error ?? snapshot.error
+    return {
+      connection: pool.state, connected: pool.connected, daemonUrl: this.settingsState.daemonUrl,
+      ...(primary?.version === undefined ? {} : { daemonVersion: primary.version }),
+      ...(error === undefined ? {} : { error }),
+      providers: snapshot.providers.map(providerViewOf), diagnostics: this.log.list().slice(-100),
+      ...(snapshot.refreshedAt === undefined ? {} : { refreshedAt: snapshot.refreshedAt }),
+    }
+  }
+  private settingsView(): AaidSettingsView {
+    const s = this.settingsState
+    return {
+      daemonUrl: s.daemonUrl,
+      hosts: this.pool.status().hosts.map((h): AaidHostView => ({ id: h.hostId, url: h.target, connected: h.connected, ...(h.version === undefined ? {} : { version: h.version }), ...(h.error === undefined ? {} : { error: h.error }) })),
+      enabledAgentsMode: s.enabledAgentsMode, enabledAgents: s.enabledAgents,
+      ...(s.defaultAgent === undefined ? {} : { defaultAgent: s.defaultAgent }),
+      defaultModes: s.defaultModes, activeTurnBehavior: s.activeTurnBehavior,
+      allowMidChatProviderSwitch: s.allowMidChatProviderSwitch, connectOnStart: s.connectOnStart, turnIdleTimeoutMs: s.turnIdleTimeoutMs,
+    }
+  }
+  private unboundView(sessionId: string): AaidSessionView {
+    return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, canRewind: false, canFork: false }
+  }
+  /** Sync view from the durable binding; live queue/subagents ride their own RPCs. */
+  private sessionViewOf(sessionId: string, binding: PersistedSessionBinding): AaidSessionView {
+    const provider = this.paseoCatalog.agent(binding.agentKind); const caps = provider?.capabilities
+    const controls: readonly AaidControlView[] = (provider?.controls ?? []).map((c) => ({
+      id: c.key, kind: c.type, label: c.label,
+      ...(c.description === undefined ? {} : { description: c.description }),
+      ...(c.tooltip === undefined ? {} : { tooltip: c.tooltip }),
+      ...(c.icon === undefined ? {} : { icon: c.icon }),
+      value: optionValue(binding.options[c.key]) ?? c.defaultValue ?? null,
+      ...(c.choices === undefined ? {} : { options: c.choices.map((ch) => ({ id: ch.value, label: ch.label, ...(ch.description === undefined ? {} : { description: ch.description }) })) }),
+    }))
+    return {
+      sessionId, preset: 'aaid', bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound',
+      binding: { providerId: binding.agentKind, modelId: binding.modelId ?? '', modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId, ...(binding.paseoAgentId === null ? {} : { paseoAgentId: binding.paseoAgentId }) },
+      turnState: 'idle', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? '',
+      currentThinkingOptionId: binding.thinkingOptionId, currentModeId: binding.modeId,
+      controls, thinkingOptions: provider?.models.find((m) => m.id === binding.modelId)?.thinkingOptions ?? [],
+      queue: [], queueHeld: false, subagents: [], background: [], pending: null,
+      canRewind: caps !== undefined && (caps.supportsRewindConversation || caps.supportsRewindFiles || caps.supportsRewindBoth),
+      canFork: binding.paseoAgentId !== null,
+    }
+  }
+
+  // -- RPC dispatch ---------------------------------------------------------------
+  // Failures return a protocol error envelope as the dispatch value (stable
+  // codes survive the transport's success wrap); nothing throws across the wire.
+  // Protocol actions Phase 1 does not serve yet (`import.*`, `worktree.*`,
+  // `subagents.detach`/`archive`, `session.get` for unbound) answer BAD_REQUEST
+  // or an unbound view instead of throwing.
+  /** Application dispatch for `registerAaidTransport`; never throws. */
+  readonly dispatch: AaidDispatch = async (request: AaidRpcRequest) => {
+    try {
+      switch (request.action) {
+        case AAID_ACTIONS.StatusGet: return this.statusView()
+        case AAID_ACTIONS.CatalogGet: return catalogPayloadOf(this.paseoCatalog.snapshot())
+        case AAID_ACTIONS.SettingsGet: return this.settingsView()
+        case AAID_ACTIONS.SettingsSet: return this.applySettings(request.settings)
+        case AAID_ACTIONS.HostConnect: await this.ensureConnected(request.hostId); return this.statusView()
+        case AAID_ACTIONS.HostDisconnect: return await this.disconnectHost(request.hostId)
+        case AAID_ACTIONS.HostsList: return { hosts: await this.listHosts() }
+        case AAID_ACTIONS.SessionGet: return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
+        case AAID_ACTIONS.SessionDraftPicks: return { session: await this.applyDraftPicks(request.sessionId, request.picks) }
+        case AAID_ACTIONS.SessionSetModel: {
+          return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
+            await this.paseo.setModel(agentId, request.modelId)
+            if (request.thinkingOptionId !== undefined) await this.paseo.setThinking(agentId, request.thinkingOptionId)
+            const patch: Partial<PersistedSessionBinding> = { modelId: request.modelId, ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }) }
+            await this.bindings.patch(request.sessionId, patch); await this.rememberFrom(binding, patch)
+          }) }
+        }
+        case AAID_ACTIONS.SessionSetThinking: {
+          return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
+            await this.paseo.setThinking(agentId, request.thinkingOptionId)
+            await this.bindings.patch(request.sessionId, { thinkingOptionId: request.thinkingOptionId }); await this.rememberFrom(binding, { thinkingOptionId: request.thinkingOptionId })
+          }) }
+        }
+        case AAID_ACTIONS.SessionSetMode: {
+          if (request.modeId === null) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'clearing the mode is not supported by the daemon client')
+          const modeId = request.modeId
+          return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
+            await this.paseo.setMode(agentId, modeId); await this.bindings.patch(request.sessionId, { modeId }); await this.rememberFrom(binding, { modeId })
+          }) }
+        }
+        case AAID_ACTIONS.SessionSetOption: {
+          return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
+            await this.paseo.setOptions(agentId, { [request.controlId]: request.value })
+            await this.bindings.patch(request.sessionId, { options: { ...binding.options, [request.controlId]: request.value } })
+          }) }
+        }
+        case AAID_ACTIONS.QueueGet: return await this.queuePayload(request.sessionId)
+        case AAID_ACTIONS.QueueWithdraw: {
+          const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
+          await this.paseo.withdrawQueued(agentId, request.queueItemId)
+          return await this.queuePayload(request.sessionId)
+        }
+        case AAID_ACTIONS.QueuePromote: {
+          const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
+          await this.paseo.promoteQueued(agentId, request.queueItemId, 'steer')
+          return await this.queuePayload(request.sessionId)
+        }
+        case AAID_ACTIONS.BackgroundGet: return { background: await this.backgroundPayload(request.sessionId) }
+        case AAID_ACTIONS.BackgroundStop: {
+          const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
+          const items = await this.paseo.background(agentId)
+          const item = items.find((i) => i.id === request.backgroundItemId)
+          if (item === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, `unknown background item: ${request.backgroundItemId}`)
+          await this.paseo.stopBackground(agentId, item)
+          return { background: await this.backgroundPayload(request.sessionId) }
+        }
+        case AAID_ACTIONS.CommandsGet: return await this.commandsPayload(request.sessionId)
+        case AAID_ACTIONS.SubagentsGet: return { subagents: await this.subagentsPayload(request.sessionId) }
+        case AAID_ACTIONS.RewindApply: return { session: await this.applyRewind(request) }
+        case AAID_ACTIONS.ForkContext: {
+          const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
+          const boundary = binding.turnBoundaries.find((b) => b.dshTurn === request.turn)
+          await this.paseo.buildForkContext(agentId, boundary?.paseoMessageId)
+          return { sessionId: request.sessionId }
+        }
+        case AAID_ACTIONS.PendingAnswer: {
+          if (this.interaction === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'the interaction bridge is not attached yet')
+          if (typeof this.interaction.answerPending !== 'function') throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'the interaction bridge cannot answer pending requests')
+          await this.interaction.answerPending(request.sessionId, {
+            requestId: request.requestId, optionId: request.optionId,
+            ...(request.text === undefined ? {} : { text: request.text }),
+            ...(request.selections === undefined ? {} : { selections: request.selections }),
+          })
+          return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
+        }
+        case AAID_ACTIONS.LogsGet: {
+          const limit = clampInt(request.limit ?? 200, 1, 500)
+          const level = request.level === undefined ? undefined : request.level === 'warning' ? 'warn' : request.level
+          return { lines: this.log.entriesList().filter((e) => level === undefined || e.level === level).slice(-limit).map((e) => e.line) }
+        }
+        default: return rpcErr(request.action, AAID_ERROR_CODES.BadRequest, `unsupported AAID action: ${request.action}`, request.requestId)
+      }
+    } catch (error) { return this.rpcFailure(request, error) }
+  }
+
+  private rpcFailure(request: AaidRpcRequest, error: unknown): unknown {
+    let code: AaidErrorCode = AAID_ERROR_CODES.Internal
+    if (error instanceof AaidDispatchError) code = error.code
+    else if (error instanceof PaseoRpcError) code = paseoRpcCode(error.code)
+    else if (error instanceof PaseoUnavailableError) code = error.code === 'UNKNOWN_HOST' ? AAID_ERROR_CODES.BadRequest : AAID_ERROR_CODES.NotConnected
+    const message = errorMessage(error)
+    this.log.add('warn', `aaid: action ${request.action} failed (${code}): ${message}`)
+    return rpcErr(request.action, code, message, request.requestId)
+  }
+
+  private requireBinding(sessionId: string): PersistedSessionBinding {
+    const binding = this.bindings.get(sessionId)
+    if (binding === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.UnknownSession, `unknown AAID session: ${sessionId}`)
+    return binding
+  }
+  private requireAgentId(binding: PersistedSessionBinding): string {
+    if (binding.paseoAgentId === null) throw new AaidDispatchError(AAID_ERROR_CODES.UnknownAgent, 'this Session has no external agent yet')
+    return binding.paseoAgentId
+  }
+  /** Run one live control change against a session's agent, then re-view. */
+  private async controlSession(sessionId: string, run: (agentId: string, binding: PersistedSessionBinding) => Promise<void>): Promise<AaidSessionView> {
+    const binding = this.requireBinding(sessionId)
+    const agentId = this.requireAgentId(binding)
+    await run(agentId, binding)
+    return this.getSession(sessionId) ?? this.unboundView(sessionId)
+  }
+  private async rememberFrom(binding: PersistedSessionBinding, patch: Partial<PersistedSessionBinding>): Promise<void> {
+    await this.bindings.rememberPicked({
+      agentKind: binding.agentKind,
+      modelId: patch.modelId === undefined ? binding.modelId : patch.modelId,
+      modeId: patch.modeId === undefined ? binding.modeId : patch.modeId,
+      thinkingOptionId: patch.thinkingOptionId === undefined ? binding.thinkingOptionId : patch.thinkingOptionId,
+    })
+  }
+  private async queuePayload(sessionId: string): Promise<{ queue: readonly AaidQueueRowView[]; held: boolean }> {
+    const agentId = this.bindings.get(sessionId)?.paseoAgentId
+    if (agentId === null || agentId === undefined) return { queue: [], held: false }
+    const snapshot = await this.paseo.queue(agentId)
+    return { queue: snapshot.items.map(queueRowOf), held: snapshot.held }
+  }
+  private async backgroundPayload(sessionId: string) {
+    const agentId = this.bindings.get(sessionId)?.paseoAgentId
+    if (agentId === null || agentId === undefined) return []
+    const items = await this.paseo.background(agentId)
+    return items.map((item) => ({ id: item.id, title: item.title, ...(item.description === undefined ? {} : { description: item.description }), ...(item.status === undefined ? {} : { status: item.status }) }))
+  }
+  private async commandsPayload(sessionId: string) {
+    const agentId = this.bindings.get(sessionId)?.paseoAgentId
+    if (agentId === null || agentId === undefined) return { commands: [], status: 'idle' as const }
+    try {
+      const result = await this.paseo.commands(agentId)
+      return { commands: result.commands, status: 'ready' as const, ...(result.error === undefined ? {} : { error: result.error }) }
+    } catch (error) {
+      this.log.add('warn', `aaid: commands for ${sessionId} failed: ${errorMessage(error)}`)
+      return { commands: [], status: 'error' as const, error: errorMessage(error) }
+    }
+  }
+  private async subagentsPayload(sessionId: string): Promise<readonly AaidSubagentRowView[]> {
+    const binding = this.bindings.get(sessionId)
+    if (binding?.paseoAgentId === null || binding?.paseoAgentId === undefined) return []
+    const rows = await this.paseo.subagents(binding.paseoAgentId)
+    return rows.map((d): AaidSubagentRowView => ({
+      id: d.id, paseoId: d.id,
+      ...(binding.subagents[d.id] === undefined ? {} : { childSessionId: binding.subagents[d.id] }),
+      parentId: d.parentId ?? null, title: d.title ?? null, description: d.description ?? null, subtitle: d.subtitle ?? null,
+      status: d.status, toolCallId: d.toolCallId ?? null, createdAt: d.createdAt, updatedAt: d.updatedAt, hidden: false,
+    }))
+  }
+  private async applyRewind(request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.RewindApply }>): Promise<AaidSessionView> {
+    const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
+    const scope = request.scope ?? 'conversation'; const caps = this.paseoCatalog.agent(binding.agentKind)?.capabilities
+    if (caps !== undefined && !rewindAllowed(caps, scope)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${binding.agentKind} does not support rewind scope "${scope}"`)
+    const boundary = binding.turnBoundaries.find((b) => b.dshTurn === request.turn)
+    if (boundary === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no completed-turn boundary for turn ${request.turn}`)
+    await this.paseo.rewind(agentId, boundary.paseoMessageId, scope)
+    return this.getSession(request.sessionId) ?? this.unboundView(request.sessionId)
+  }
+  private async disconnectHost(hostId: string | undefined): Promise<AaidStatusView> {
+    if (hostId !== undefined && hostId !== DEFAULT_HOST_ID) {
+      this.log.add('warn', `aaid: per-host disconnect for ${hostId} is not supported by the pool yet; left connected`)
+      return this.statusView()
+    }
+    await this.pool.close().catch((error: unknown) => this.log.add('debug', `aaid: pool close failed: ${errorMessage(error)}`))
+    this.poolClosed = true
+    this.paseo.clearHandles()
+    this.paseoCatalog.close()
+    this.lastConnectionKey = ''
+    this.onPoolChange(this.pool.status())
+    this.log.add('info', 'aaid: disconnected from the Paseo daemon(s)')
+    return this.statusView()
+  }
+  private applySettings(settings: Partial<AaidSettingsView>): AaidSettingsView {
+    const s = this.settingsState; let redial = false
+    if (typeof settings.daemonUrl === 'string' && settings.daemonUrl.length > 0) { s.daemonUrl = settings.daemonUrl; redial = true }
+    if (Array.isArray(settings.hosts)) {
+      const urls = settings.hosts.map((h) => h.url).filter((u): u is string => typeof u === 'string' && u.length > 0)
+      this.extraHosts.splice(0, this.extraHosts.length, ...urls); redial = true
+    }
+    if (Array.isArray(settings.enabledAgents)) s.enabledAgents = settings.enabledAgents.filter((a): a is string => typeof a === 'string')
+    if (settings.enabledAgentsMode === 'all-ready' || settings.enabledAgentsMode === 'selected') s.enabledAgentsMode = settings.enabledAgentsMode
+    if (settings.activeTurnBehavior === 'steer' || settings.activeTurnBehavior === 'queue' || settings.activeTurnBehavior === 'interrupt') s.activeTurnBehavior = settings.activeTurnBehavior
+    if (typeof settings.allowMidChatProviderSwitch === 'boolean') s.allowMidChatProviderSwitch = settings.allowMidChatProviderSwitch
+    if (typeof settings.connectOnStart === 'boolean') s.connectOnStart = settings.connectOnStart
+    if (typeof settings.turnIdleTimeoutMs === 'number' && Number.isFinite(settings.turnIdleTimeoutMs) && settings.turnIdleTimeoutMs >= 1_000) s.turnIdleTimeoutMs = Math.floor(settings.turnIdleTimeoutMs)
+    if (isRecord(settings.defaultModes)) s.defaultModes = { ...settings.defaultModes }
+    if (typeof settings.defaultAgent === 'string') s.defaultAgent = settings.defaultAgent.length === 0 ? undefined : settings.defaultAgent
+    this.paseoCatalog.reconcile()
+    if (redial) void this.ensureConnected().catch((error: unknown) => this.log.add('debug', `aaid: settings reconnect failed: ${errorMessage(error)}`))
+    return this.settingsView()
+  }
+  /** Draft picks upsert the binding (cwd/worktree resolve at create in Phase 2). */
+  private async applyDraftPicks(sessionId: string, picks: AaidDraftPicks): Promise<AaidSessionView> {
+    const existing = this.bindings.get(sessionId); const picked = this.bindings.lastPicked()
+    const binding: PersistedSessionBinding = {
+      hostId: existing?.hostId ?? DEFAULT_HOST_ID, paseoAgentId: existing?.paseoAgentId ?? null,
+      agentKind: picks.providerId.length > 0 ? picks.providerId : existing?.agentKind ?? picked?.agentKind ?? '',
+      modelId: picks.modelId !== undefined ? picks.modelId : existing?.modelId ?? picked?.modelId ?? null,
+      modeId: picks.modeId !== undefined ? picks.modeId : existing?.modeId ?? picked?.modeId ?? null,
+      thinkingOptionId: picks.thinkingOptionId !== undefined ? picks.thinkingOptionId : existing?.thinkingOptionId ?? picked?.thinkingOptionId ?? null,
+      options: picks.options === undefined ? existing?.options ?? {} : { ...(existing?.options ?? {}), ...picks.options },
+      locked: existing?.locked ?? false, subagents: existing?.subagents ?? {}, turnBoundaries: existing?.turnBoundaries ?? [], lastTodos: existing?.lastTodos ?? null, updatedAt: Date.now(),
+    }
+    await this.bindings.upsert(sessionId, binding)
+    await this.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId })
+    return this.getSession(sessionId) ?? this.unboundView(sessionId)
+  }
+  /** Credentials priority: stored record → env ref via the store → pool env/file. */
+  private async fetchCredential(hostId: string): Promise<string | undefined> {
+    try {
+      const store = this.ctx.get('credentials') as unknown as CredentialStorePort | undefined
+      if (store === undefined) return undefined
+      if (typeof store.readRecord === 'function') {
+        const record = await store.readRecord(`aaid/${hostSegment(hostId)}`)
+        if (record?.kind === 'api-key' && record.key !== undefined && record.key.length > 0) return record.key
+      }
+      const envName = (this.config.daemonPasswordEnv ?? '').trim() || 'PASEO_PASSWORD'
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(envName)) {
+        const resolved = await store.resolve(envName)
+        if (resolved !== undefined && resolved.value.length > 0) return resolved.value
+      }
+    } catch (error) { this.log.add('debug', `aaid: credential lookup for ${hostId} failed: ${errorMessage(error)}`) }
+    return undefined
+  }
+}
+
+/** Map one catalog provider to its wire view (rewind flags from capabilities). */
+function providerViewOf(p: PaseoCatalogProviderView): AaidProviderView {
+  return {
+    id: p.kind, label: p.label, ...(p.description === undefined ? {} : { description: p.description }),
+    enabled: p.enabled, status: p.status, ...(p.error === undefined ? {} : { error: p.error }),
+    ...(p.docsUrl === undefined ? {} : { docsUrl: p.docsUrl }),
+    models: p.models, modes: p.modes, ...(p.defaultModeId === undefined ? {} : { defaultModeId: p.defaultModeId }),
+    ...(p.iconSvg === undefined ? {} : { iconSvg: p.iconSvg }),
+    supportsRewindConversation: p.capabilities.supportsRewindConversation,
+    supportsRewindFiles: p.capabilities.supportsRewindFiles,
+    supportsRewindBoth: p.capabilities.supportsRewindBoth,
+  }
+}
+/** `catalog.get` / SSE `catalog` payload from a catalog snapshot. */
+function catalogPayloadOf(snapshot: PaseoCatalogSnapshot): { providers: readonly AaidProviderView[]; refreshedAt?: number } {
+  return { providers: snapshot.providers.map(providerViewOf), ...(snapshot.refreshedAt === undefined ? {} : { refreshedAt: snapshot.refreshedAt }) }
+}
+/** Map one daemon queue item to its wire row. */
+function queueRowOf(item: PaseoQueueItem): AaidQueueRowView {
+  return { id: item.id, seq: item.seq, text: item.text, sender: item.sender, ...(item.senderLabel === undefined ? {} : { senderLabel: item.senderLabel }), held: item.held, state: item.state }
+}
+/** Whether provider capabilities allow one rewind scope. */
+function rewindAllowed(caps: PaseoCatalogProviderView['capabilities'], scope: 'conversation' | 'files' | 'both'): boolean {
+  if (scope === 'conversation') return caps.supportsRewindConversation || caps.supportsRewindBoth
+  if (scope === 'files') return caps.supportsRewindFiles || caps.supportsRewindBoth
+  return caps.supportsRewindBoth || (caps.supportsRewindConversation && caps.supportsRewindFiles)
+}
+/** Translate a client-adapter failure code to a protocol error code. */
+function paseoRpcCode(code: string): AaidErrorCode {
+  if (code === 'NOT_CONNECTED') return AAID_ERROR_CODES.NotConnected
+  if (code === 'UNKNOWN_AGENT' || code === 'STALE_AGENT_HANDLE') return AAID_ERROR_CODES.UnknownAgent
+  return (AAID_ERROR_CODE_LIST as readonly string[]).includes(code) ? code as AaidErrorCode : AAID_ERROR_CODES.Internal
+}
+/** Read a volatile string field (plain string or `{get()}` accessor). */
+function volatileString(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (isRecord(value) && typeof value.get === 'function') { const inner = (value.get as () => unknown)(); return typeof inner === 'string' ? inner : '' }
+  return ''
+}
+/** Read a volatile string-list field (plain array or `{get()}` accessor). */
+function volatileList(value: unknown): readonly string[] {
+  const raw = Array.isArray(value) ? value : isRecord(value) && typeof value.get === 'function' ? (value.get as () => unknown)() : undefined
+  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : []
+}
+/** Validate one stored provider-option value for the control view. */
+function optionValue(value: unknown): boolean | string | null | undefined {
+  return typeof value === 'boolean' || typeof value === 'string' || value === null ? value : undefined
+}
+/** Credential-key segment for one pool host id (`default`, `host-1`, …). */
+function hostSegment(hostId: string): string {
+  const cleaned = hostId.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+/, '').replace(/-+$/, '')
+  return cleaned.length > 0 && /^[a-z]/.test(cleaned) ? cleaned : `host-${cleaned.length > 0 ? cleaned : 'default'}`
+}
+/** Clamp an untrusted limit to `[min, max]`, flooring numbers. */
+function clampInt(value: number, min: number, max: number): number {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.floor(value))) : max
+}
+/** True for a non-array object (untrusted JSON record). */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+/** Human-facing message for any thrown value. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
