@@ -17,17 +17,16 @@
 # perturb the conversation. This composition contributes none of it.
 #
 # WHAT IT *DOES* ADD, and why it is the one exception: `all-agents-in-dsh/preset`
-# selects this package's tool executor for this scope. The external agent's tool
-# calls are real calls that already ran out there; DSH renders them through
-# `tool/call` + `tool/result` events, and those events only exist if an executor
-# settles the batch. Without this row the chat shows the agent's words and no
-# tool cards, which is not "Paseo parity".
+# mounts this package's preset-scoped `agent/pre-step` listener. The external
+# agent's tool calls already ran out there; the Host driver writes them as the
+# native `tool/call` + `tool/result` session events, so the standard DSH tool
+# cards render without any preset tool row. Without this row no one drives the
+# external turn and the chat shows neither words nor cards.
 #
 # Deliberately absent — do not add these back without a reason:
 #   - `tool-*` rows: the agent's tools live in its own process. Advertising DSH
 #     tools would be dead weight: the adapter never sends a tool schema to the
-#     external agent, and the agent's own calls are settled by the synthetic
-#     executor above, not by a first-party tool.
+#     external agent, and the Host writes the already-finished calls itself.
 #   - `agent-instructions`: AGENTS.md/CLAUDE.md digests are harness context, and
 #     the external agent reads its own.
 #   - `tool-skill` / `skill-filesystem`: same, plus the `<available_skills>` dump.
@@ -100,13 +99,13 @@
               complete: true
               includeRuntimeContext: false
 
-          # The tool plane. This row does not register a tool; it selects the
-          # executor that settles the external agent's calls inside this preset
-          # scope only, so an ordinary DSH session keeps the native executor.
+          # The turn plane. This row registers no tool; it mounts the
+          # preset-scoped `agent/pre-step` listener that drives one external
+          # turn. The Host writes the resulting native events.
           #
           # The component name must be an EXPORTED subpath
           # (`all-agents-in-dsh/preset`), never a relative path: a preset
           # declaration's plugin names resolve against the declaring Loader's
           # resolution base (the profile directory), not against this file.
-          - id: aaid-tool-plane
+          - id: aaid-turn-plane
             name: all-agents-in-dsh/preset

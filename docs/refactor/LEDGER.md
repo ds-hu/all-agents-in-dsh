@@ -17,27 +17,21 @@
 
 ## Phase status
 
-| Phase | Scope | Owner(s) | Status | Evidence |
-|---|---|---|---|---|
-| 0 | Seam verification + shared contracts + spike plan | architect (DeepSeek), contracts, engine-design | **source-verified, runtime spikes pending** | `PHASE0.md` (45 verified / 3 uncertain / 1 blocked), `CONTRACTS.md`, `ENGINE-DESIGN.md`, `src/shared/*` |
-| 1 | Foundation: config, bindings, paseo pool/adapter, catalog, normalizer, transport, log | foundation-link, bindings-store, config-normalizer, transport, catalog (muse) | **code landed, CI green for types** | unit tests: normalizer only; bindings/catalog/transport/host-pool tests pending |
-| 2 | Preset-scoped turn engine: preset entry, silent adapter, turn driver, stream emitter, tool mapper, host cutover | engine-design (done), silent-adapter, tool-mapper, stream-emitter, host-service, interaction-bridge | **design frozen, implementation in progress** | `ENGINE-DESIGN.md` + turn/tool tests + CI |
-| 3 | Interaction bridge, UI kit, 5 paseo tool cards, banned-import gate | ui-kit (done), interaction-bridge | **UI kit landed; bridge in progress; cards/gate pending** | client bundle gate + CI |
-| 4 | Client isolation gates, control plane, queue/context meter, settings, slash isolation | client (TBD) | not started | native-isolation acceptance |
-| 5 | Subagent mirror + fork/rewind | subagents (TBD) | not started | mirror/fork tests + acceptance |
-| 6 | Hero options, changes tab, docs reset, CI/acceptance rewrite | docs-ci (TBD) | not started | full CI + acceptance |
+| Phase | Scope | Status | Evidence |
+|---|---|---|---|
+| 0 | Seam verification + shared contracts + spike plan | **source-verified** | `PHASE0.md`, `CONTRACTS.md`, `ENGINE-DESIGN.md`, `src/shared/*` |
+| 1 | Foundation: config, bindings, Paseo pool/adapter, catalog, normalizer, transport, log | **landed; CI green** | normalizer/bindings/catalog/host-pool/transport/config tests in the CI unit suite |
+| 2 | Preset-scoped turn engine: preset entry, silent adapter, turn driver, stream emitter, tool mapper, host cutover | **landed; CI green** | turn/tool/emitter tests + `preset` tests; runtime gate in acceptance |
+| 3 | Interaction bridge, UI kit, Paseo tool cards, banned-import gate | **landed; CI green** | five card tests, interaction-bridge tests, inverted bundle gate |
+| 4 | Client isolation gates, control plane, queue/context meter, settings, slash isolation | **landed; CI green** | seat-gate/slash/verdict/store tests; runtime gate in acceptance |
+| 5 | Subagent mirror + fork/rewind | **landed; CI green** | mirror/preset tests; real child spawn is not deterministic in the echo lane (declared gap) |
+| 6 | Docs reset, CI/acceptance rewrite, final runtime acceptance | **docs + driver + workflow landed; final acceptance running** | `docs/ACCEPTANCE*.md`, `acceptance/matrix.json`, restored run policy/manifest in `scripts/e2e/screenshots.mjs`, full CI green |
 
 ## Current subagents
 
-| Name | Model | Current deliverable |
+| Name | Model | Deliverable |
 |---|---|---|
-| architect | DeepSeek | Phase 0 dossier + contracts + shared code |
-| engine-design | DeepSeek | turn driver / tool mapper design |
-| ui-kit | muse | `src/client/ui/*` + merged locales |
-| bindings-store | muse | `src/host/store/bindings.ts`, `src/host/log.ts`, tests |
-| test-map | muse | done: `docs/refactor/TEST-MAP.md` |
-| foundation | — | not yet started |
-| engine | — | not yet started |
+| acceptance-rewrite | DeepSeek | acceptance matrix, driver, selectors, workflow, English/Chinese acceptance docs |
 
 ## Phase 0 corrections that supersede the plan
 
@@ -97,13 +91,16 @@ no acceptance results invented or re-verified here):
   fragmented locale namespaces, the `ApprovalBridge` 120 s card switch, and
   `/aaid/api` as the primary API. Legacy constants in `src/shared/ids.ts` are
   named as legacy-only.
-- Not touched: `docs/ACCEPTANCE.md` / `docs/ACCEPTANCE.zh.md` (owned by the
-  acceptance pass), `docs/research/*` and `docs/refactor/*` design records
-  (their "old design" passages are historical context for the rewrite).
+- `docs/ACCEPTANCE.md` and `docs/ACCEPTANCE.zh.md` were rewritten afterwards by
+  the acceptance pass, not by this docs reset. `docs/research/*` and
+  `docs/refactor/*` remain design records (their "old design" passages are
+  historical context for the rewrite).
 
 ## Open risks
 
-- `ctx.connection.register(owner, channel, handler)` is not in the public `HostConnectionHandle` type; use the structurally-typed reflection + `rpc.handle` fallback proven by `ref/dsh-ntr/AGENTS/host.md`.
-- The real approval card factory and subagent child-session creation still need runtime acceptance; source verification alone is not evidence.
-- `docs/acceptance` driver and `acceptance/matrix.json` are built around the old `aaid-*` routes and `data-aad-*` hooks; they must be rewritten as one coherent change in Phase 6, not patched per capability.
-- The client bundle test currently *requires* the banned imports to be legal; the gate must be inverted in the same commit that removes the imports.
+- **Acceptance environment, not product:** the CI gateway exposes neither a working Codex `responses` endpoint nor an Anthropic `/v1/messages` endpoint. Codex 0.174 rejects `wire_api="chat"`, and Claude Code cannot run without `/v1/messages`; vendor rows must be judged as environment gaps while the deterministic echo fixture carries the required gate.
+- **Rewind needs a provider that advertises it:** the echo fixture does not, and the vendor CLIs are unavailable in this lane, so an all-echo gate cannot prove rewind. Record that as an explicit gap; do not assert the menu without a capable provider.
+- **Settings are process-local:** the settings page calls `settings.set` and updates the live service, but does not write the profile's config row. A restart re-reads the row. `activeTurnBehavior` and `allowMidChatProviderSwitch` are accepted by the schema but not enforced yet.
+- **Queue and subagent UI need deterministic producers:** the queue dock, background pill, subagent footer and mirror are wired end-to-end, but the ACP echo fixture does not expose a deterministic queued prompt or child-spawn event. They are declared product gaps, not failures.
+- **Commands and changes tab are not built:** slash isolation is installed but the AAID source has an empty candidate list; the hero worktree/import options and the right-side Changes/Diff tab from plan Phase 6 are still out of scope.
+- **Runtime approval proof is acceptance-only:** the native question card path is covered by the bridge unit tests and the acceptance driver, but the vendor permission flows remain unverified while the vendor CLIs are unavailable.

@@ -1077,12 +1077,13 @@ async function captureSettings(ctx) {
 
   const pageText = collapseText(await settingsPage.innerText().catch(() => ''))
   const rows = []
-  const wantedAgents = matrix.agents.filter(agent => run.selectedAgents.has(agent.id))
+  const required = new Set(matrix.required?.agents ?? matrix.agents.map(agent => agent.id))
+  const wantedAgents = matrix.agents.filter(agent => run.selectedAgents.has(agent.id) && required.has(agent.id))
   for (const agent of wantedAgents) {
     const row = page.locator(`${P0.settingsPage} ${P0.provider(agent.provider)}`).first()
     if (await row.isVisible().catch(() => false)) rows.push(agent.provider)
   }
-  assertions.push(assertion('assert.provider-row', 'one settings row per selected agent', rows.join(',') || 'none',
+  assertions.push(assertion('assert.provider-row', 'one settings row per required agent', rows.join(',') || 'none',
     rows.length === wantedAgents.length))
   assertions.push(assertion('text', 'connection state is rendered', pageText.includes('Paseo') || pageText.length > 0, pageText.length > 0))
   assertions.push(assertion('text', 'provider count is rendered',

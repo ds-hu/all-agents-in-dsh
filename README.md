@@ -93,7 +93,7 @@ Deployment defaults live in the plugin's config row. The settings page edits the
 | `enabledAgents` | `[]` | Agent kinds to offer in `selected` mode, by Paseo provider id. *Volatile* |
 | `defaultModes` | `{}` | Default Paseo mode per agent kind, used when a session opens a new agent |
 | `activeTurnBehavior` | `queue` | Accepted for compatibility. Mid-turn user messages are held in DSH's inbox and sent as the next turn, so this value does not change routing yet |
-| `allowMidChatProviderSwitch` | `false` | Allow switching the provider of a session that already has an external agent |
+| `allowMidChatProviderSwitch` | `false` | Accepted for compatibility. The composer locks a started Session to its bound provider, so this value does not enable a switch yet |
 | `connectOnStart` | `true` | Connect to the daemon when the Host starts instead of on the first session |
 | `turnIdleTimeoutMs` | `900000` | How long one external turn may stay silent before it is reported as stalled |
 

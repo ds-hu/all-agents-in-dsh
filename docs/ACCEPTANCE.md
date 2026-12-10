@@ -39,7 +39,10 @@ fails when `verdict !== "pass"`, when `missing` is non-empty, or when the
 secret/file guards fail.
 
 A missing P0 hook means **not verified**, even when the screenshot happens to
-look right. A row listed under `capabilityStatus` as `product-gap` is captured
+look right. The deterministic ACP echo fixture carries the required gate in this
+lane: the CI gateway exposes no working Codex `responses` endpoint and no
+Anthropic `/v1/messages` endpoint, so the vendor CLIs cannot be driven. Vendor
+rows may still be captured as best-effort evidence; they are not required. A row listed under `capabilityStatus` as `product-gap` is captured
 and reported under `pending`; it never satisfies a required row and never gates
 the run. Removing a gap row without replacing its surface is a specification
 change, not a test fix.
@@ -53,18 +56,18 @@ scope column says otherwise.
 
 | Row | Scope | Proof in the new UI | Status |
 |-----|-------|---------------------|--------|
-| `agent.stream` | codex, claude, echo | A user row in `[data-chat-flow-kind="user"]`, the agent's exact marker in `[data-slot="conversation.chat.flow"]`, assistant text rendered, composer returns to idle | required |
-| `agent.tools` | codex, claude, echo | Native card `[data-tool="<wire name>"]` with `data-state="ok"` after expanding the turn/step disclosures; the echo row's plan update is separately covered by the native todo dock. Paseo-only cards are recorded when observed, never fabricated | required |
-| `agent.permission` | codex, claude, echo | The Host bridge routes the ACP permission into `ctx.userQuestions`; the native card `[data-question-key]` mounts, an option row `[data-option-row]` is chosen, and the request is submitted; the echo fixture also reports the denial in its reply | required |
-| `agent.error` | codex, claude, echo | Phase B with the daemon stopped: the shipped turn-error row is rendered **or** the AAID badge carries `data-aaid-error` / `data-aaid-turn-state="failed"`; the composer remains usable | required |
+| `agent.stream` | echo | A user row in `[data-chat-flow-kind="user"]`, the agent's exact marker in `[data-slot="conversation.chat.flow"]`, assistant text rendered, composer returns to idle | required |
+| `agent.tools` | echo | Native card `[data-tool="<wire name>"]` with `data-state="ok"` after expanding the turn/step disclosures; the echo row's plan update is separately covered by the native todo dock. Paseo-only cards are recorded when observed, never fabricated | required |
+| `agent.permission` | echo | The Host bridge routes the ACP permission into `ctx.userQuestions`; the native card `[data-question-key]` mounts, an option row `[data-option-row]` is chosen, and the request is submitted; the echo fixture also reports the denial in its reply | required |
+| `agent.error` | echo | Phase B with the daemon stopped: the shipped turn-error row is rendered **or** the AAID badge carries `data-aaid-error` / `data-aaid-turn-state="failed"`; the composer remains usable | required |
 | `agent.todos` | echo | Native checklist dock `[data-testid="todo-panel"]`; three `li[data-status]` rows; the second plan snapshot reads completed, pending, pending | required |
 | `agent.usage` | echo | `[data-aaid-context-meter]` with `[data-aaid-context-bar]` carrying `aria-valuenow=12345` and `aria-valuemax=200000`, plus the formatted counts | required |
-| `agent.rewind` | claude | `[data-aaid-rewind]` at a completed-turn boundary opens a menu with at least one scope; Claude Code declares conversation/files/both rewind | required |
+| `agent.rewind` | — | Declared environment gap: no provider reachable in this lane advertises rewind (the echo fixture does not; Claude Code cannot run without the gateway's missing `/v1/messages`). The menu is unit-covered but not proven here | product-gap |
 | `agent.attachments` | echo | A real PNG is attached through the composer's file input; the agent reports `saw image image/png <bytes> bytes` and `attachments: 1 received` | required |
 | `agent.model-seat` | echo | `[data-aaid-composer-controls]` carries `data-aaid-provider` and `data-aaid-model`; its menu exposes one `[data-aaid-provider-option]` per matrix agent and at least one `[data-aaid-model-option]` | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` commits `data-aaid-mode="read-only"`; the next agent reply reports `mode: read-only` | required |
-| `agent.interrupt` | codex, claude, echo | The Host patches `turnState: streaming` while the agent runs, so `[data-aaid-cancel]` mounts; clicking it calls `turn.cancel`, and the badge must leave the active state within the bound. A missing AAID control fails the row | required |
-| `settings.page` | page | `[data-aaid-settings-section]` inside the shipped settings dialog, `[data-aaid-open-settings]` opens `[data-aaid-settings-page]`, `[data-aaid-connection]`, and one `[data-aaid-provider]` row per matrix agent | required |
+| `agent.interrupt` | echo | The Host patches `turnState: streaming` while the agent runs, so `[data-aaid-cancel]` mounts; clicking it calls `turn.cancel`, and the badge must leave the active state within the bound. A missing AAID control fails the row | required |
+| `settings.page` | page | `[data-aaid-settings-section]` inside the shipped settings dialog, `[data-aaid-open-settings]` opens `[data-aaid-settings-page]`, `[data-aaid-connection]`, and one `[data-aaid-provider]` row per required agent | required |
 | `agent.queue` | echo | Declared gap: the queue dock exists, but the daemon reports no deterministic queued item for the ACP echo provider while a turn runs | product-gap |
 | `agent.subagents` | echo | Declared gap: ACP has no deterministic child-spawned event, so the mirrored footer cannot be populated without model discretion | product-gap |
 | `agent.commands` | echo | Declared gap: the rewrite registers no agent-command panel or `+` entry | product-gap |
@@ -301,8 +304,9 @@ workflow commits it.
 - It does not claim the deleted v1 client works, and it does not keep a
   compatibility selector for it.
 - It does not claim the five `paseo_*` cards appear deterministically.
+- It does not claim rewind is exercised: no provider in this lane advertises it, so the row is a declared gap.
 - It does not claim queue/subagents/commands/sidebar-agent are done: those
-  are the four declared gaps above, with their one-line reasons.
+  four, plus the rewind environment gap, are the five declared gaps above.
 - It does not claim a vendor agent runs unless its CLI and credentials are
   installed; the setup guard fails loudly instead of skipping.
 - It does not run on a developer machine. CI is the oracle, and a local

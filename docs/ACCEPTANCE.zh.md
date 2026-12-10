@@ -8,7 +8,7 @@
 
 ## 0. 一句话结论与范围
 
-验收为每条能力启动一个 DSH Session，走 AAID preset，发送一条真实 Paseo agent（或确定性 ACP echo 夹具）能完成的 prompt，然后同时判定截图像素和 DOM 断言。它证明：DSH 原生会话、AAID composer 的 agent/model 与 mode 控件、通过 `ctx.userQuestions` 的 Host 权限桥、原生工具卡与待办卡、usage、附件、在声明支持 rewind 的 provider 上的 rewind、设置页，以及 daemon 下线后的错误路径。当前重写版有四个展示面（或确定性生产者）缺失的行，被声明为 product-gap。
+验收为每条能力启动一个 DSH Session，走 AAID preset，发送一条真实 Paseo agent（或确定性 ACP echo 夹具）能完成的 prompt，然后同时判定截图像素和 DOM 断言。它证明：DSH 原生会话、AAID composer 的 agent/model 与 mode 控件、通过 `ctx.userQuestions` 的 Host 权限桥、原生工具卡与待办卡、usage、附件、在声明支持 rewind 的 provider 上的 rewind、设置页，以及 daemon 下线后的错误路径。当前重写版有五个展示面（或确定性生产者，或本车道可达 provider）缺失的行，被声明为 product-gap。
 
 ## 1. 判定口径
 
@@ -20,7 +20,7 @@
 
 每个阶段打印一次 `AAID_ACCEPTANCE_RESULT {json}`，它是机器判定结果，包含 `verdict`、`required`、`missing`、`errors`、`skipped`、`pending`、`safeUrl`。`captured` 列出已通过的行。工作流在 `verdict !== "pass"`、`missing` 非空，或 secret/文件守卫失败时判失败。
 
-P0 缺失即**未验收**，哪怕截图看起来正确。`capabilityStatus` 中声明为 `product-gap` 的行仍会被截图，并记入 `pending`；它既不能满足 required 行，也不参与门禁。删除一个 gap 行而不补上对应展示面，属于修改规格，不是修测试。
+P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 门禁由确定性 ACP echo 夹具承担：CI 网关没有可用的 Codex `responses` 端点，也没有 Anthropic `/v1/messages` 端点，厂商 CLI 无法被驱动。厂商行仍可作为尽力而为的证据被截取，但不参与 required 门禁。`capabilityStatus` 中声明为 `product-gap` 的行仍会被截图，并记入 `pending`；它既不能满足 required 行，也不参与门禁。删除一个 gap 行而不补上对应展示面，属于修改规格，不是修测试。
 
 ## 2. 能力清单
 
@@ -28,17 +28,17 @@ P0 缺失即**未验收**，哪怕截图看起来正确。`capabilityStatus` 中
 
 | 行 | 作用域 | 新 UI 中的证据 | 状态 |
 |----|--------|----------------|------|
-| `agent.stream` | codex、claude、echo | `[data-chat-flow-kind="user"]` 中出现用户行；`[data-slot="conversation.chat.flow"]` 中出现 agent 的精确 marker；assistant 文本已渲染；composer 回到空闲 | required |
-| `agent.tools` | codex、claude、echo | 展开 turn/step 折叠后出现原生卡 `[data-tool="<wire name>"]` 且 `data-state="ok"`；echo 行的计划更新由原生待办 dock 单独证明。Paseo 专属卡只在观察到时记录，绝不伪造 | required |
-| `agent.permission` | codex、claude、echo | Host 桥把 ACP 权限请求送进 `ctx.userQuestions`；原生卡 `[data-question-key]` 出现，选中一个 `[data-option-row]`，请求被提交；echo 夹具还会在回复中报告拒绝结果 | required |
-| `agent.error` | codex、claude、echo | 阶段 B 关闭 daemon 后：出现 DSH 原生 turn-error 行，**或** AAID badge 带 `data-aaid-error` / `data-aaid-turn-state="failed"`；composer 仍可输入 | required |
+| `agent.stream` | echo | `[data-chat-flow-kind="user"]` 中出现用户行；`[data-slot="conversation.chat.flow"]` 中出现 agent 的精确 marker；assistant 文本已渲染；composer 回到空闲 | required |
+| `agent.tools` | echo | 展开 turn/step 折叠后出现原生卡 `[data-tool="<wire name>"]` 且 `data-state="ok"`；echo 行的计划更新由原生待办 dock 单独证明。Paseo 专属卡只在观察到时记录，绝不伪造 | required |
+| `agent.permission` | echo | Host 桥把 ACP 权限请求送进 `ctx.userQuestions`；原生卡 `[data-question-key]` 出现，选中一个 `[data-option-row]`，请求被提交；echo 夹具还会在回复中报告拒绝结果 | required |
+| `agent.error` | echo | 阶段 B 关闭 daemon 后：出现 DSH 原生 turn-error 行，**或** AAID badge 带 `data-aaid-error` / `data-aaid-turn-state="failed"`；composer 仍可输入 | required |
 | `agent.todos` | echo | 原生清单 dock `[data-testid="todo-panel"]`；三行 `li[data-status]`；第二个计划快照状态为 completed、pending、pending | required |
 | `agent.usage` | echo | `[data-aaid-context-meter]` 内的 `[data-aaid-context-bar]` 带 `aria-valuenow=12345` 与 `aria-valuemax=200000`，并显示格式化后的计数 | required |
-| `agent.rewind` | claude | 在 completed-turn 边界上，`[data-aaid-rewind]` 打开一个至少含一个 scope 的菜单；Claude Code 声明 conversation/files/both rewind | required |
+| `agent.rewind` | — | 声明的环境缺口：本车道可达的 provider 都不声明 rewind（echo 夹具不支持；Claude Code 因网关缺少 `/v1/messages` 无法运行）。菜单有单测覆盖，但此处不算已证明 | product-gap |
 | `agent.attachments` | echo | 通过 composer 的 file input 附加一张真实 PNG；agent 报告 `saw image image/png <bytes> bytes` 与 `attachments: 1 received` | required |
 | `agent.model-seat` | echo | `[data-aaid-composer-controls]` 带 `data-aaid-provider` 与 `data-aaid-model`；菜单为每个 matrix agent 暴露一个 `[data-aaid-provider-option]`，并至少有一个 `[data-aaid-model-option]` | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` 提交 `data-aaid-mode="read-only"`；下一次 agent 回复报告 `mode: read-only` | required |
-| `agent.interrupt` | codex、claude、echo | agent 运行期间 Host patch `turnState: streaming`，因此 `[data-aaid-cancel]` 出现；点击它调用 `turn.cancel`，badge 必须在时限内离开 active 状态。AAID 控件不出现则该行失败 | required |
+| `agent.interrupt` | echo | agent 运行期间 Host patch `turnState: streaming`，因此 `[data-aaid-cancel]` 出现；点击它调用 `turn.cancel`，badge 必须在时限内离开 active 状态。AAID 控件不出现则该行失败 | required |
 | `settings.page` | page | DSH 设置弹窗内的 `[data-aaid-settings-section]`；`[data-aaid-open-settings]` 打开 `[data-aaid-settings-page]`、`[data-aaid-connection]`，且每个 matrix agent 有一行 `[data-aaid-provider]` | required |
 | `agent.queue` | echo | 声明 gap：队列 dock 存在，但 ACP echo provider 在 turn 运行期间没有确定性排队项 | product-gap |
 | `agent.subagents` | echo | 声明 gap：ACP 没有确定性的“子 agent 已创建”事件，镜像 footer 无法在不依赖模型自由发挥的情况下填充 | product-gap |
@@ -183,6 +183,6 @@ gh run view <run-id> --log
 
 - 不声称已删除的 v1 客户端可用，也不为它保留兼容选择器。
 - 不声称五个 `paseo_*` 卡会确定性出现。
-- 不声称 queue/subagents/commands/sidebar-agent 已完成：它们是上面四个声明的 gap，各自带一行原因。
+- 不声称 queue/subagents/commands/sidebar-agent/rewind 已完成：它们是上面五个声明的 gap，各自带一行原因。
 - 不声称 vendor agent 在未安装其 CLI 与凭据时仍会运行；setup guard 会显式失败，而不是跳过。
 - 不在开发机上运行。CI 是唯一判定者，本地截图不是验收证据。

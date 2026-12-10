@@ -93,7 +93,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 | `enabledAgents` | `[]` | `selected` 模式下提供的 agent 种类（Paseo provider id）。*volatile* |
 | `defaultModes` | `{}` | 每个 agent 新开会话时使用的默认 Paseo 模式 |
 | `activeTurnBehavior` | `queue` | 为兼容保留。回合进行中的用户消息会留在 DSH inbox 作为下一回合发送，目前不改变路由行为 |
-| `allowMidChatProviderSwitch` | `false` | 是否允许给已经绑了外部 agent 的会话换 provider |
+| `allowMidChatProviderSwitch` | `false` | 为兼容保留。会话一旦启动，composer 会锁定到已绑定的 provider，所以该值目前不会放开切换 |
 | `connectOnStart` | `true` | Host 启动时就连 daemon，而不是等第一个会话 |
 | `turnIdleTimeoutMs` | `900000` | 一轮外部对话允许的静默时长，超过即报告为停滞 |
 
