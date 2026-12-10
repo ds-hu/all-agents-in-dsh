@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.attachments--echo.png",
-  "runId": "48484681430",
+  "runId": "48510433753",
   "runAttempt": "1",
-  "headSha": "577c2d1c74172e177ad52490b517a2a1e7eb1bb8",
+  "headSha": "0a390256ddc5c60730daef79c396a614588a69e3",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T06:21:36.041Z",
-  "durationMs": 20032,
+  "capturedAt": "2026-12-10T09:17:27.878Z",
+  "durationMs": 22909,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,18 +25,24 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:46295/?token=***",
+  "url": "http://127.0.0.1:36875/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
   },
   "assertions": [],
   "dismissed": [],
-  "turn": null,
+  "turn": {
+    "status": "idle",
+    "settled": true,
+    "runningSeen": true,
+    "notice": "",
+    "at": "2026-12-10T09:17:27.865Z"
+  },
   "ok": false,
   "skipped": {
     "reason": "product-gap",
-    "detail": "agent.attachments: the composer never listed aaid-attachment.png after it was attached (the Host upload path refused or ignored it)"
+    "detail": "agent.attachments: the agent did not report the image (expected \"saw image image/png 70 bytes\"; last flow text: \"look at this attachment <system-reminder> The following information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 09:17\")"
   },
   "error": null
 }
