@@ -273,7 +273,7 @@ export class PromptCapture {
     if (options.purpose !== undefined) return
     const sessionId = options.sessionId
     if (sessionId === undefined) return
-    const message = lastUserMessage(options)
+    const message = lastAttachedUserMessage(options)
     if (message === undefined) return
     const images: ImageBlock[] = []
     const files: FileBlock[] = []
@@ -422,11 +422,19 @@ export class PromptCapture {
  * @param options - the assembled request.
  * @returns that message, or undefined when the request carries no user turn.
  */
-function lastUserMessage(options: GenerateOptions): Extract<GenerateOptions['messages'][number], { role: 'user' }> | undefined {
+function lastAttachedUserMessage(
+  options: GenerateOptions,
+): Extract<GenerateOptions['messages'][number], { role: 'user' }> | undefined {
+  // The newest user message is not always the one the person wrote: DSH appends its own
+  // per-step reminders as user messages, so a picture the person attached rides an earlier
+  // message than the last one. Reading only the last message meant every attachment was
+  // reported as absent while DSH was carrying it the whole time.
   for (let at = options.messages.length - 1; at >= 0; at -= 1) {
     const message = options.messages[at]
     if (message === undefined) continue
-    if (message.role === 'user') return message
+    if (message.role !== 'user') continue
+    const carries = message.content.some(block => block.type === 'image' || block.type === 'file')
+    if (carries) return message
   }
   return undefined
 }
