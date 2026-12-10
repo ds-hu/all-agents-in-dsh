@@ -653,18 +653,19 @@ named — *attachments never reach the agent*:
 
 | What the lane showed | What was wrong | What changed |
 | --- | --- | --- |
-| the composer drew the image (thumbnail, "查看原图"), the prompt said only "look at this attachment", and the fixture reported no image block at all | `LlmModelInfo.inputModalities` is a **negative** capability when omitted: the adapter never declared it, so DSH rewrote the picture into a text reminder before the plugin's own prompt capture could see an image block | the route declares `['text', 'image']` in both the catalog listing and the exact model resolution the composer consults, so the image travels as a block and `PromptCapture` forwards it |
+| the composer drew the image (thumbnail, "查看原图"), the prompt said only "look at this attachment", and the fixture reported no image block at all | two defects, one behind the other. `LlmModelInfo.inputModalities` is a **negative** capability when omitted, so DSH rewrote the picture into a text reminder before the step ever reached the route; and once it did reach the route, the capture read only the **newest** user message, while DSH appends its own per-step reminder as a user message and carries the person's pictures on an earlier one | the route declares `['text', 'image']` in both the catalog listing and the exact model resolution the composer consults, and the capture walks back to the newest user message that actually carries a block. The Host log now proves the hand-off: `carries 1 image(s), 0 file(s)` |
+| the `+` entry was on screen but its panel never listed a row | the panel asks for the catalog as soon as it opens, and the Host answered "ready, zero rows" for a Session whose agent had not started yet — caching that emptiness. The next read then never asked again | an unbound Session's catalog is dropped back to `idle` instead of cached as empty, and the client asks once more when the binding arrives |
 
-The other two rows were judged by the wrong evidence rather than by a broken product:
+Two rows were judged by the wrong evidence rather than by a broken product:
 
 - **attachments** blocked on the composer listing the file *by name*, which a thumbnail does
-  not do; the capability now sends either way and asserts the fixture's own sentence about
-  the bytes that arrived.
+  not do; the capability now sends either way, waits for the upload behind the preview, and
+  asserts the fixture's own sentence about the bytes that arrived.
 - **commands** pressed the platform's icon instead of the platform's row around it, so the
   press opened the shipped command panel and the lane reported a row that "did not open
-  anything" for a row that was right there. The press now tries the row's accessible name,
-  then the option containing this bundle's glyph, then typing the name into the filtering
-  menu, and the log names the route that worked.
+  anything" for a row that was right there. The call is now made the way a person can make
+  it — typing the command name and pressing Enter — and the `+` row is reported separately as
+  discoverability evidence.
 - **queue** has no data to show: the daemon answers `queue: 0 item(s), held=false` and
   `Background work inventory is unavailable` for every ACP agent, so the track this bundle
   projects cannot exist for these agents. That is a provider limit, not a rendering bug;

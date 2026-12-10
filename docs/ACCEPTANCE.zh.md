@@ -647,12 +647,13 @@ v0.1.0 的判定口径（§1）不变，变的是**判定对象的范围**：v0.
 
 | 车道看到的 | 真正的问题 | 改动 |
 | --- | --- | --- |
-| composer 确实画出了图片（缩略图 +「查看原图」），但 prompt 里只有一句「look at this attachment」，fixture 完全没报 image block | `LlmModelInfo.inputModalities` 一旦省略就是**负能力**：适配器从未声明它，于是 DSH 在插件自己的提示词捕获看到之前就把图片改写成了文本提醒 | 路由在目录列表与 composer 查询的精确模型解析两处都声明 `['text', 'image']`，图片才以 block 形式传输，`PromptCapture` 也才转发得出去 |
+| composer 确实画出了图片（缩略图 +「查看原图」），但 prompt 里只有一句「look at this attachment」，fixture 完全没报 image block | 两个缺陷叠在一起。`LlmModelInfo.inputModalities` 一旦省略就是**负能力**，于是 DSH 在请求到达路由之前就把图片改写成文本提醒；等它真到达了路由，捕获又只读**最后一条** user message，而 DSH 会把自己每步的提醒追加成 user message、把人附的图片放在更早的一条里 | 路由在目录列表与 composer 查询的精确模型解析两处都声明 `['text', 'image']`；捕获改为从后往前找**真正带 block 的那条** user message。Host 日志现在能证明交接：`carries 1 image(s), 0 file(s)` |
+| `+` 入口在屏幕上，但它的面板一行都没有 | 面板一打开就去要目录，而 Host 对「agent 还没启动」的会话回答「ready、零行」并把这个空结果缓存下来，之后再也不会重新问 | 未绑定会话的目录退回 `idle` 而不缓存为空；绑定出现时客户端再问一次 |
 
-另外两行不是产品坏了，而是判定证据用错了：
+另有两行不是产品坏了，而是判定证据用错了：
 
-- **attachments** 原先卡在「composer 要按文件名列出附件」，而缩略图不会写文件名；现在无论画面如何都发送，并断言 fixture 自己关于字节数的句子。
-- **commands** 原先按的是平台行的图标而不是包着它的行，所以那一下打开的是原生命令面板，车道于是报告「行打不开任何东西」——而行就在那里。现在依次尝试行的可访问名、包含本包 glyph 的那个 option、以及往过滤菜单里键入命令名，并在日志里写明是哪一路成功。
+- **attachments** 原先卡在「composer 要按文件名列出附件」，而缩略图不会写文件名；现在无论画面如何都发送，并等预览背后的上传完成，再断言 fixture 自己关于字节数的句子。
+- **commands** 原先按的是平台行的图标而不是包着它的行，所以那一下打开的是原生命令面板，车道于是报告「行打不开任何东西」——而行就在那里。现在按真人能做到的方式调用：键入命令名再回车；`+` 行单独作为可发现性证据记录。
 - **queue** 没有数据可显示：对每个 ACP agent，daemon 都回答 `queue: 0 item(s), held=false` 与 `Background work inventory is unavailable`，所以本包投影的那条轨道对这三家 agent 根本不可能存在。这是 provider 的限制，不是渲染 bug；`agent.queue--echo` 仍按 `product-gap` 跳过，理由记在 §8.4。
 
 ### 8.4 不做（14 条，机制级理由）
