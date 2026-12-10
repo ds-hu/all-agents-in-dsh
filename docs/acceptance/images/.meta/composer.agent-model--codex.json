@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "composer.agent-model--codex.png",
-  "runId": "48456555274",
+  "runId": "48460926798",
   "runAttempt": "1",
-  "headSha": "a9cbb5fbbd82fe6ff3c734be315301e0e8c2150c",
+  "headSha": "d0bccdfb82be1b7cf8cb0bc458ac1e0553c431ec",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T02:36:31.934Z",
-  "durationMs": 1357,
+  "capturedAt": "2026-12-10T03:09:39.030Z",
+  "durationMs": 1370,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41045/?token=***",
+  "url": "http://127.0.0.1:43167/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.input.model\"]",
     "assert": "[role=\"menuitemradio\"]:has([data-provider-id])"

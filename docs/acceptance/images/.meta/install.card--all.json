@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "install.card--all.png",
-  "runId": "48456555274",
+  "runId": "48460926798",
   "runAttempt": "1",
-  "headSha": "a9cbb5fbbd82fe6ff3c734be315301e0e8c2150c",
+  "headSha": "d0bccdfb82be1b7cf8cb0bc458ac1e0553c431ec",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T02:29:50.076Z",
-  "durationMs": 1422,
+  "capturedAt": "2026-12-10T03:03:11.572Z",
+  "durationMs": 1148,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:41045/?token=***",
+  "url": "http://127.0.0.1:43167/?token=***",
   "selectors": {
     "root": "[data-plugin-panel]",
     "assert": "[data-plugin-package=\"all-agents-in-dsh\"]"
