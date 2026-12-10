@@ -1047,7 +1047,7 @@ async function openSettings(page, run, log) {
   } else {
     // The account menu entry is the settings control on layouts where the gear
     // is collapsed; fall back to the shortcut only after trying it.
-    const account = page.getByRole('button', { name: /^(更多|More)$/ }).first()
+    const account = page.locator('button[aria-label="更多"], button[aria-label="More"]').last()
     if (await account.isVisible().catch(() => false)) {
       await account.click()
       const item = page.locator('[role="menuitem"]').filter({ hasText: /设置|Settings/ }).first()

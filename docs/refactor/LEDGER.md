@@ -79,8 +79,8 @@ no acceptance results invented or re-verified here):
   `agent/pre-step` listeners, silent adapter, client entry/verdict/seat
   gate/slash isolation/stores/surfaces/tool cards), with a turn data-flow
   section and the event-ownership rules (driver writes step/assistant/tool/
-  todo/compaction; loop owns turn start/end; nobody in AAID writes
-  `user/message` for the forwarded prompt).
+  todo/compaction; loop owns turn start/end; the driver writes each claimed
+  `user/message` because the native model step that normally does so never runs).
 - `docs/DETAIL.md`, `docs/DETAIL.zh.md` — corrected two false claims (DSH's
   model picker is no longer "the agent picker"; permission requests render on
   the native question card, not a hijacked approval card) and pinned the

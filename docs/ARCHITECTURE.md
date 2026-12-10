@@ -253,12 +253,14 @@ These rules are structural, enforced by where the code lives:
 - **The loop owns** `turn/start` and `turn/end`, appended before/after the
   `agent/pre-step` waterfall. The driver never appends them, nor
   `request/header`, `request/context` or `system/message`.
-- **Nobody in AAID writes `user/message` for the forwarded prompt.** Input
-  admission already recorded it; the driver and `forwardSteer`/`forwardQueue`
-  only forward claimed content to Paseo. The preset's idle-wake sends an
-  invisible empty message through the agent inbox, not a session event.
-- Only `surfaceOp:'append'` is used on surface events
-  (`assistant/message`, `tool/result`); `tool/call`, `step/*`, `todo/write`,
+- **The driver writes `user/message` for every claimed prompt**, unmodified
+  and in claim order. The loop normally appends these inside its model step,
+  but a driven turn never enters that step, so suppressing them there would
+  lose the person's own bubble. `forwardSteer`/`forwardQueue` only forward
+  content to Paseo; the preset's idle-wake sends an invisible empty message
+  through the agent inbox, not a session event.
+- Only `surfaceOp:'append'` is used on surface events (`user/message`,
+  `assistant/message`, `tool/result`); `tool/call`, `step/*`, `todo/write`,
   `compaction/*` are log-only.
 - At most one `assistant/message` per driver step — a second one would
   invalidate the turn in DSH's token meter. Tool results may land after their

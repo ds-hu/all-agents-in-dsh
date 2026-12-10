@@ -3,8 +3,9 @@
  * every DSH step, assistant message, tool call/result, todo snapshot and compaction bracket written
  * here. The DSH loop's own step never runs (the preset returns `{ kind: 'enter', messages: [] }`).
  *
- * It never appends `user/message` for the forwarded prompt, never scans history and never batches
- * tool calls with a timer. Claimed messages are read once; the agent is persisted only after a
+ * It appends the claimed `user/message` rows itself (the native model step that
+ * would do that never runs), never scans history and never batches tool calls
+ * with a timer. Claimed messages are read once; the agent is persisted only after a
  * successful open, so a failed create leaves the Session retryable.
  *
  * Subscription API: `PaseoClientAdapter` exposes no `subscribe`; a live handle comes from
@@ -164,6 +165,10 @@ export class TurnDriver {
         this.deps.logger.add('info', `aaid: nothing to send for ${sessionId} (${reason})`); this.appendVisibleMessage(emitter, input.session, input.turn, reason); return 'driven'
       }
       throwIfAborted(signal)
+      // The native loop appends `user/message` only inside its model step; a
+      // driven turn never enters that step, so the driver is the only writer
+      // that can keep the person's own bubble in the native transcript.
+      for (const message of input.messages) input.session.append('user/message', message, { surfaceOp: 'append' })
       const opened = await this.openAgent(binding, input.session, sessionId, signal)
       throwIfAborted(signal)
       const ctx: DriveContext = {
