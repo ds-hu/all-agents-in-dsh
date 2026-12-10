@@ -330,7 +330,10 @@ export function apply(ctx: Context): void {
     registerSession('conversation.input.right', 'aaid-composer', ComposerEntry as unknown as SlotComponent)
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
     registerSession('conversation.input.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent)
-    registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent)
+    registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
+      ...sessionInject(id),
+      onCancel: (): Promise<unknown> => hub.get(id).cancelTurn(),
+    }))
     registerSession('conversation.session.header.actions', 'aaid-rewind', RewindEntry as unknown as SlotComponent)
     registerSession('conversation.session.header.actions', 'aaid-fork', ForkEntry as unknown as SlotComponent)
     registerSession('conversation.composer.dock', 'aaid-queue', QueueDock as unknown as SlotComponent)

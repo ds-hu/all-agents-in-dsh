@@ -48,30 +48,19 @@ interface BadgePresentation {
 }
 
 /**
- * A future store interrupt verb, probed at runtime (none exists today).
- */
-type InterruptProbe = {
-  readonly interrupt?: () => Promise<unknown>
-  readonly cancelTurn?: () => Promise<unknown>
-}
-
-/**
- * Resolve the cancel action: the owner's `onCancel` prop first, then a
- * store interrupt verb if one ever appears.
+ * Resolve the cancel action: the owner's `onCancel` prop first, otherwise
+ * the store's `cancelTurn()` (`turn.cancel` RPC).
  *
  * @param store - Session store.
  * @param onCancel - owner-supplied cancel prop, when given.
- * @returns the cancel action, or undefined when no cancel is available.
+ * @returns the cancel action.
  */
 function cancelAction(
   store: AaidSessionStore,
   onCancel: (() => Promise<void>) | undefined,
-): (() => Promise<unknown>) | undefined {
+): () => Promise<unknown> {
   if (onCancel !== undefined) return onCancel
-  const probe = store as unknown as InterruptProbe
-  if (typeof probe.interrupt === 'function') return async () => { await probe.interrupt?.() }
-  if (typeof probe.cancelTurn === 'function') return async () => { await probe.cancelTurn?.() }
-  return undefined
+  return async () => { await store.cancelTurn() }
 }
 
 /**
