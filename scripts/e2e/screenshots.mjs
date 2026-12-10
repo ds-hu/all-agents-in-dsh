@@ -5646,6 +5646,21 @@ async function captureAgentAttachments(ctx) {
         + `${node.getAttribute('title') === null ? '' : `:${String(node.getAttribute('title')).slice(0, 24)}`}`))
     .catch(() => [])
   log.info(`agent.attachments: composer showed the file=${String(facts.composerListed)}; marks=${JSON.stringify(facts.composerMarks).slice(0, 400)}`)
+  // The preview appears the moment the file is chosen; the upload behind it is what makes
+  // the attachment part of the message. The send waits for the preview's source to stop
+  // changing, because a send that beats the upload describes a client that dropped the
+  // file rather than one that carried it.
+  facts.uploadSettled = await waitFor(page, () => {
+    const source = document.querySelector('[data-composer-card] img')?.getAttribute('src') ?? null
+    return source !== null && !source.startsWith('blob:')
+  }, {
+    timeout: 20_000,
+    label: 'the composer to finish uploading the attached file',
+  }).then(() => true).catch(() => false)
+  facts.previewSource = await page.locator('[data-composer-card] img').first()
+    .getAttribute('src').catch(() => null)
+  log.info(`agent.attachments: upload settled=${String(facts.uploadSettled)}`
+    + ` source=${String(facts.previewSource).slice(0, 40)}`)
   await sendPrompt(page, fixturePrompt(ctx, 'agent.attachments'), run)
   const settlement = await settleTurn(page, run, { agent: agent.id, timeout: run.timeoutsMs.reply })
   assertions.push(assertion('status', 'badge idle after the attachment turn',
