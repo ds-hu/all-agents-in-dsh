@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-10T15:17:15.082Z",
+  "generatedAt": "2026-12-10T15:44:54.652Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48572457023",
+  "runId": "48579438948",
   "runAttempt": "1",
-  "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
+  "headSha": "9729c431d1a63b551f8751e6f2aebdeea4a9aff9",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:34997/?token=***",
+  "safeUrl": "http://127.0.0.1:44745/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -64,13 +64,13 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": {
-        "status": "idle",
+        "status": "error",
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T14:58:26.797Z"
+        "at": "2026-12-10T15:26:33.128Z"
       },
-      "durationMs": 1582
+      "durationMs": 1263
     },
     {
       "id": "composer.agent-model--codex",
@@ -85,7 +85,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1315
+      "durationMs": 1211
     },
     {
       "id": "agent.select--codex",
@@ -104,9 +104,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T14:51:57.917Z"
+        "at": "2026-12-10T15:24:58.847Z"
       },
-      "durationMs": 2450
+      "durationMs": 1841
     },
     {
       "id": "agent.stream--codex",
@@ -115,19 +115,16 @@
       "providerId": "codex",
       "file": "agent.stream--codex.png",
       "required": true,
-      "ok": true,
-      "skipped": null,
+      "ok": false,
+      "skipped": {
+        "reason": "environment-gap",
+        "detail": "the Codex CLI no longer accepts wire_api=\"chat\" and the acceptance gateway only offers it (AAID_CODEX_WIRE_API=chat), so codex cannot start in this environment"
+      },
       "error": null,
       "assertionFailures": [],
       "dismissed": [],
-      "turn": {
-        "status": "idle",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-10T14:52:19.413Z"
-      },
-      "durationMs": 1686
+      "turn": null,
+      "durationMs": 10
     },
     {
       "id": "agent.tools--codex",
@@ -137,21 +134,15 @@
       "file": "agent.tools--codex.png",
       "required": true,
       "ok": false,
-      "skipped": null,
-      "error": "status badge idle after tools turn (expected error); also failed: selector completed tool cards (expected none; rendered tool rows: no [data-aad-tool] rows; collapse.failed: row tools ([data-aad-tool]) is still invisible after unfold attempts [scroll: not visible, row: skipped])",
-      "assertionFailures": [
-        "status:badge idle after tools turn",
-        "selector:completed tool cards"
-      ],
-      "dismissed": [],
-      "turn": {
-        "status": "error",
-        "settled": true,
-        "runningSeen": false,
-        "notice": "",
-        "at": "2026-12-10T14:52:41.230Z"
+      "skipped": {
+        "reason": "environment-gap",
+        "detail": "the Codex CLI no longer accepts wire_api=\"chat\" and the acceptance gateway only offers it (AAID_CODEX_WIRE_API=chat), so codex cannot start in this environment"
       },
-      "durationMs": 45734
+      "error": null,
+      "assertionFailures": [],
+      "dismissed": [],
+      "turn": null,
+      "durationMs": 13
     },
     {
       "id": "agent.permission--codex",
@@ -161,12 +152,15 @@
       "file": "agent.permission--codex.png",
       "required": true,
       "ok": false,
-      "skipped": null,
-      "error": "no pending approval card appeared within 180s",
+      "skipped": {
+        "reason": "environment-gap",
+        "detail": "the Codex CLI no longer accepts wire_api=\"chat\" and the acceptance gateway only offers it (AAID_CODEX_WIRE_API=chat), so codex cannot start in this environment"
+      },
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 182213
+      "durationMs": 12
     },
     {
       "id": "agent.interrupt--codex",
@@ -176,12 +170,15 @@
       "file": "agent.interrupt--codex.png",
       "required": true,
       "ok": false,
-      "skipped": null,
-      "error": "no interruptible stream appeared within 45s after the prompt row appeared (promptRow=visible, badge=error, stop=false, card=false; no assistant answer row appeared either)",
+      "skipped": {
+        "reason": "environment-gap",
+        "detail": "the Codex CLI no longer accepts wire_api=\"chat\" and the acceptance gateway only offers it (AAID_CODEX_WIRE_API=chat), so codex cannot start in this environment"
+      },
+      "error": null,
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 62049
+      "durationMs": 11
     },
     {
       "id": "agent.select--claude",
@@ -200,9 +197,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T14:59:10.975Z"
+        "at": "2026-12-10T15:27:15.232Z"
       },
-      "durationMs": 3836
+      "durationMs": 3178
     },
     {
       "id": "agent.stream--claude",
@@ -223,9 +220,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T14:59:33.635Z"
+        "at": "2026-12-10T15:27:36.630Z"
       },
-      "durationMs": 3135
+      "durationMs": 2758
     },
     {
       "id": "agent.tools--claude",
@@ -247,9 +244,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T14:59:56.826Z"
+        "at": "2026-12-10T15:27:58.216Z"
       },
-      "durationMs": 47199
+      "durationMs": 46561
     },
     {
       "id": "agent.permission--claude",
@@ -264,7 +261,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 181840
+      "durationMs": 181589
     },
     {
       "id": "agent.error--codex",
@@ -284,7 +281,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 35151
+      "durationMs": 34145
     },
     {
       "id": "agent.interrupt--claude",
@@ -299,7 +296,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 62067
+      "durationMs": 61861
     },
     {
       "id": "agent.select--echo",
@@ -318,9 +315,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:05:46.051Z"
+        "at": "2026-12-10T15:33:44.130Z"
       },
-      "durationMs": 4024
+      "durationMs": 3779
     },
     {
       "id": "agent.stream--echo",
@@ -339,9 +336,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:06:09.215Z"
+        "at": "2026-12-10T15:34:06.224Z"
       },
-      "durationMs": 3602
+      "durationMs": 3426
     },
     {
       "id": "agent.tools--echo",
@@ -360,9 +357,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T15:06:32.824Z"
+        "at": "2026-12-10T15:34:29.563Z"
       },
-      "durationMs": 11399
+      "durationMs": 11133
     },
     {
       "id": "agent.permission--echo",
@@ -381,9 +378,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T15:07:06.362Z"
+        "at": "2026-12-10T15:35:01.988Z"
       },
-      "durationMs": 13826
+      "durationMs": 13583
     },
     {
       "id": "agent.error--claude",
@@ -405,7 +402,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 35494
+      "durationMs": 34259
     },
     {
       "id": "agent.interrupt--echo",
@@ -424,9 +421,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:08:00.745Z"
+        "at": "2026-12-10T15:35:55.154Z"
       },
-      "durationMs": 28890
+      "durationMs": 28518
     },
     {
       "id": "agent.model-seat--echo",
@@ -441,7 +438,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1317
+      "durationMs": 1210
     },
     {
       "id": "agent.mode-seat--echo",
@@ -460,9 +457,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:09:27.353Z"
+        "at": "2026-12-10T15:37:19.647Z"
       },
-      "durationMs": 47187
+      "durationMs": 46769
     },
     {
       "id": "agent.todo--echo",
@@ -481,9 +478,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:10:35.883Z"
+        "at": "2026-12-10T15:38:27.032Z"
       },
-      "durationMs": 49407
+      "durationMs": 49083
     },
     {
       "id": "agent.usage--echo",
@@ -502,9 +499,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:10:58.494Z"
+        "at": "2026-12-10T15:38:48.630Z"
       },
-      "durationMs": 3628
+      "durationMs": 3412
     },
     {
       "id": "agent.commands--echo",
@@ -523,9 +520,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:11:21.334Z"
+        "at": "2026-12-10T15:39:10.359Z"
       },
-      "durationMs": 3948
+      "durationMs": 3670
     },
     {
       "id": "agent.attachments--echo",
@@ -544,9 +541,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:12:24.661Z"
+        "at": "2026-12-10T15:40:12.443Z"
       },
-      "durationMs": 43756
+      "durationMs": 43366
     },
     {
       "id": "agent.queue--echo",
@@ -564,7 +561,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 32433
+      "durationMs": 32296
     },
     {
       "id": "agent.rewind--echo",
@@ -583,9 +580,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T15:13:38.878Z"
+        "at": "2026-12-10T15:41:24.732Z"
       },
-      "durationMs": 3853
+      "durationMs": 3621
     },
     {
       "id": "agent.error--echo",
@@ -605,7 +602,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 35236
+      "durationMs": 34151
     },
     {
       "id": "settings.enable-agent--all",
@@ -620,7 +617,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3790
+      "durationMs": 3362
     },
     {
       "id": "composer.inherit-agent--all",
@@ -629,19 +626,21 @@
       "providerId": null,
       "file": "composer.inherit-agent--all.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertionFailures": [],
+      "error": "status teaching turn settled idle (expected error settled=true notice=none)",
+      "assertionFailures": [
+        "status:teaching turn settled idle"
+      ],
       "dismissed": [],
       "turn": {
-        "status": "idle",
+        "status": "error",
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T15:14:01.485Z"
+        "at": "2026-12-10T15:41:45.839Z"
       },
-      "durationMs": 23931
+      "durationMs": 21875
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -656,7 +655,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3142
+      "durationMs": 3031
     },
     {
       "id": "install.card--all",
@@ -671,17 +670,17 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1321
+      "durationMs": 1199
     }
   ],
   "runs": [
     {
-      "key": "48572457023:1:A",
+      "key": "48579438948:1:A",
       "phase": "A",
-      "runId": "48572457023",
+      "runId": "48579438948",
       "runAttempt": "1",
-      "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
-      "capturedAt": "2026-12-10T15:14:09.312Z",
+      "headSha": "9729c431d1a63b551f8751e6f2aebdeea4a9aff9",
+      "capturedAt": "2026-12-10T15:41:52.345Z",
       "verdict": "fail",
       "required": [
         "agent.select",
@@ -699,7 +698,6 @@
         "settings.enable-agent--all",
         "install.card--all",
         "agent.select--codex",
-        "agent.stream--codex",
         "session.header-agent--codex",
         "composer.agent-model--codex",
         "agent.select--claude",
@@ -715,40 +713,39 @@
         "agent.commands--echo",
         "agent.attachments--echo",
         "agent.rewind--echo",
-        "composer.inherit-agent--all",
         "dashboard.sidebar-agent--all"
       ],
       "missing": [
         "agent.stream--claude",
-        "agent.tools--codex",
         "agent.tools--claude",
-        "agent.permission--codex",
         "agent.permission--claude",
-        "agent.interrupt--codex",
-        "agent.interrupt--claude"
+        "agent.interrupt--claude",
+        "composer.inherit-agent--all"
       ],
       "errors": {
-        "agent.tools--codex": "status badge idle after tools turn (expected error); also failed: selector completed tool cards (expected none; rendered tool rows: no [data-aad-tool] rows; collapse.failed: row tools ([data-aad-tool]) is still invisible after unfold attempts [scroll: not visible, row: skipped])",
-        "agent.permission--codex": "no pending approval card appeared within 180s",
-        "agent.interrupt--codex": "no interruptible stream appeared within 45s after the prompt row appeared (promptRow=visible, badge=error, stop=false, card=false; no assistant answer row appeared either)",
         "agent.stream--claude": "status turn settled (expected error settled=true)",
         "agent.tools--claude": "status badge idle after tools turn (expected error); also failed: selector completed tool cards (expected none; rendered tool rows: no [data-aad-tool] rows; collapse.failed: row tools ([data-aad-tool]) is still invisible after unfold attempts [scroll: not visible, row: skipped])",
         "agent.permission--claude": "no pending approval card appeared within 180s",
-        "agent.interrupt--claude": "no interruptible stream appeared within 45s after the prompt row appeared (promptRow=visible, badge=error, stop=false, card=false; no assistant answer row appeared either)"
+        "agent.interrupt--claude": "no interruptible stream appeared within 45s after the prompt row appeared (promptRow=visible, badge=error, stop=false, card=false; no assistant answer row appeared either)",
+        "composer.inherit-agent--all": "status teaching turn settled idle (expected error settled=true notice=none)"
       },
       "skipped": [
+        "agent.stream--codex",
+        "agent.tools--codex",
+        "agent.permission--codex",
+        "agent.interrupt--codex",
         "agent.queue--echo"
       ],
       "pending": [],
       "dismissed": []
     },
     {
-      "key": "48572457023:1:B",
+      "key": "48579438948:1:B",
       "phase": "B",
-      "runId": "48572457023",
+      "runId": "48579438948",
       "runAttempt": "1",
-      "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
-      "capturedAt": "2026-12-10T15:17:15.081Z",
+      "headSha": "9729c431d1a63b551f8751e6f2aebdeea4a9aff9",
+      "capturedAt": "2026-12-10T15:44:54.652Z",
       "verdict": "fail",
       "required": [
         "agent.error"
@@ -767,12 +764,12 @@
     }
   ],
   "latestRun": {
-    "key": "48572457023:1:B",
+    "key": "48579438948:1:B",
     "phase": "B",
-    "runId": "48572457023",
+    "runId": "48579438948",
     "runAttempt": "1",
-    "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
-    "capturedAt": "2026-12-10T15:17:15.081Z",
+    "headSha": "9729c431d1a63b551f8751e6f2aebdeea4a9aff9",
+    "capturedAt": "2026-12-10T15:44:54.652Z",
     "verdict": "fail",
     "required": [
       "agent.error"
@@ -791,10 +788,11 @@
   },
   "summary": {
     "total": 32,
-    "ok": 23,
-    "skipped": 1,
-    "failed": 8,
+    "ok": 21,
+    "skipped": 5,
+    "failed": 6,
     "missingRequired": [
+      "agent.stream--codex",
       "agent.stream--claude",
       "agent.tools--codex",
       "agent.tools--claude",
@@ -802,13 +800,12 @@
       "agent.permission--claude",
       "agent.interrupt--codex",
       "agent.interrupt--claude",
-      "agent.error--claude"
+      "agent.error--claude",
+      "composer.inherit-agent--all"
     ],
     "pending": []
   },
   "dismissed": [],
-  "consoleProblems": [
-    "pageerror: cannot get property \"remote.permissionPresets\" without inject"
-  ],
+  "consoleProblems": [],
   "verdict": "fail"
 }

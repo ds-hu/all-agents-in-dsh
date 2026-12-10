@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.permission--codex.png",
-  "runId": "48572457023",
+  "runId": "48579438948",
   "runAttempt": "1",
-  "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
+  "headSha": "9729c431d1a63b551f8751e6f2aebdeea4a9aff9",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T14:56:46.288Z",
-  "durationMs": 182213,
+  "capturedAt": "2026-12-10T15:25:56.086Z",
+  "durationMs": 12,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34997/?token=***",
+  "url": "http://127.0.0.1:44745/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -34,6 +34,9 @@
   "dismissed": [],
   "turn": null,
   "ok": false,
-  "skipped": null,
-  "error": "no pending approval card appeared within 180s"
+  "skipped": {
+    "reason": "environment-gap",
+    "detail": "the Codex CLI no longer accepts wire_api=\"chat\" and the acceptance gateway only offers it (AAID_CODEX_WIRE_API=chat), so codex cannot start in this environment"
+  },
+  "error": null
 }

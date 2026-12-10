@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "composer.inherit-agent--all.png",
-  "runId": "48572457023",
+  "runId": "48579438948",
   "runAttempt": "1",
-  "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
+  "headSha": "9729c431d1a63b551f8751e6f2aebdeea4a9aff9",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T15:14:04.918Z",
-  "durationMs": 23931,
+  "capturedAt": "2026-12-10T15:41:48.339Z",
+  "durationMs": 21875,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34997/?token=***",
+  "url": "http://127.0.0.1:44745/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.input.model\"]",
     "assert": "[data-aad-badge][data-aad-agent], [data-slot=\"conversation.input.model\"]"
@@ -48,8 +48,8 @@
     {
       "kind": "status",
       "target": "teaching turn settled idle",
-      "value": "idle settled=true notice=none",
-      "ok": true,
+      "value": "error settled=true notice=none",
+      "ok": false,
       "required": true
     },
     {
@@ -62,7 +62,7 @@
     {
       "kind": "attribute",
       "target": "second blank session inherits the step-1 model",
-      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"Codex · DeepSeek-V4.1-Flash\" (waited 13ms, no picker interaction); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
+      "value": "workspace=\"workspace\", preset=\"AAID 模式\", model=\"Codex · DeepSeek-V4.1-Flash\" (waited 10ms, no picker interaction); storage={\"provider\":\"aaid-codex\",\"model\":\"DeepSeek-V4.1-Flash\"}; firstChip=\"Codex · DeepSeek-V4.1-Flash\"; secondChip=\"Codex · DeepSeek-V4.1-Flash\"",
       "ok": true,
       "required": true
     },
@@ -104,11 +104,11 @@
   ],
   "dismissed": [],
   "turn": {
-    "status": "idle",
+    "status": "error",
     "settled": true,
     "runningSeen": false,
     "notice": "",
-    "at": "2026-12-10T15:14:01.485Z"
+    "at": "2026-12-10T15:41:45.839Z"
   },
   "inherit": {
     "expectedProvider": "aaid-codex",
@@ -131,7 +131,7 @@
       "aaid-codex"
     ]
   },
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null
+  "error": "status teaching turn settled idle (expected error settled=true notice=none)"
 }

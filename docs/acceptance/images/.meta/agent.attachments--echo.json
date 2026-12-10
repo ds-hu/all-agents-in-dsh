@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.attachments--echo.png",
-  "runId": "48572457023",
+  "runId": "48579438948",
   "runAttempt": "1",
-  "headSha": "fb1c5617523a4bb1eb27663ce87006ed277b886a",
+  "headSha": "9729c431d1a63b551f8751e6f2aebdeea4a9aff9",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T15:12:25.167Z",
-  "durationMs": 43756,
+  "capturedAt": "2026-12-10T15:40:12.907Z",
+  "durationMs": 43366,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:34997/?token=***",
+  "url": "http://127.0.0.1:44745/?token=***",
   "selectors": {
     "fileInput": "[data-composer-card] input[type=\"file\"]"
   },
@@ -40,7 +40,7 @@
     {
       "kind": "content",
       "target": "the agent received the image bytes (saw image image/png 70 bytes)",
-      "value": "ng information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> saw image image/png 70 bytes attachments: 1 received Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 15:12",
+      "value": "ng information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> saw image image/png 70 bytes attachments: 1 received Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 15:40",
       "ok": true,
       "required": true
     },
@@ -54,7 +54,7 @@
     {
       "kind": "content",
       "target": "the agent counted exactly one attachment",
-      "value": "ng information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> saw image image/png 70 bytes attachments: 1 received Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 15:12",
+      "value": "ng information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> saw image image/png 70 bytes attachments: 1 received Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 15:40",
       "ok": true,
       "required": true
     }
@@ -65,7 +65,7 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-10T15:12:24.661Z"
+    "at": "2026-12-10T15:40:12.443Z"
   },
   "ok": true,
   "skipped": null,
