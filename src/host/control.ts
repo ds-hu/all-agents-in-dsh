@@ -505,9 +505,16 @@ export class AgentControlPlane {
   /** Answer the pending interaction of one Session. */
   async answerPending(sessionId: string, answer: AaidPendingAnswer): Promise<void> {
     const pending = this.pending.get(sessionId)
-    if (pending === undefined) throw new Error('this Session has no pending interaction')
+    if (pending === undefined) {
+      // Nothing to answer: say so in the diagnostics, because the browser's own card can
+      // still be on screen for a request the Host already settled, and a silent refusal
+      // looks like a click that did nothing.
+      this.env.log.add('warn', `aaid: answer dropped for ${sessionId}: no pending interaction is published`)
+      throw new Error('this Session has no pending interaction')
+    }
     const port = this.port
     if (port === undefined) throw new Error('the approval bridge is not mounted')
+    this.env.log.add('info', `aaid: answer ${String(answer.optionId)} for ${pending.requestId} on ${sessionId}`)
     await port.answer(sessionId, pending, answer)
     this.pending.delete(sessionId)
     this.env.publish(sessionId)

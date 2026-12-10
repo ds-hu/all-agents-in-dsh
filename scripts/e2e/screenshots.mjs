@@ -3330,9 +3330,26 @@ async function answerOwnApproval(page, { allow }) {
   for (const verb of verbs) {
     const button = card.locator(A.approvalVerb(verb)).first()
     if (!(await button.isVisible().catch(() => false))) continue
-    await button.click({ timeout: 10_000 })
+    // A card whose answer is refused stays on screen; pressing the same button again
+    // cannot help, and a click that times out says the button was not actionable. Read
+    // both before pressing so a failure names its cause instead of looking like a slow
+    // page.
+    const state = await button.evaluate(node => ({
+      disabled: node.disabled === true,
+      ariaDisabled: node.getAttribute('aria-disabled'),
+      text: (node.textContent ?? '').trim().slice(0, 24),
+      box: node.getBoundingClientRect().width,
+    })).catch(() => null)
+    let clickError = null
+    try {
+      await button.click({ timeout: 10_000 })
+    } catch (error) {
+      clickError = String(error?.message ?? error).split('\n')[0].slice(0, 160)
+    }
     const gone = await waitForDetached(page, A.approval, CARD_DISMISS_MS)
-    return { answered: true, option: verb, closed: gone }
+    console.info(`agent.tools: pressed "${verb}" (${JSON.stringify(state)})`
+      + ` clickError=${clickError === null ? 'none' : JSON.stringify(clickError)} closed=${String(gone)}`)
+    return { answered: clickError === null, option: clickError === null ? verb : null, closed: gone, clickError }
   }
   return { answered: false, option: null }
 }
