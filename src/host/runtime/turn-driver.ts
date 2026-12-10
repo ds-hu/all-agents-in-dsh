@@ -154,6 +154,7 @@ export class TurnDriver {
     let release: (() => void) | undefined
     try {
       const extracted = await this.extractInput(input.messages, signal, sessionId)
+      throwIfAborted(signal)
       if (extracted.admitted === 0) return 'driven'
       if (extracted.text === '' && extracted.images.length === 0 && extracted.attachments.length === 0) {
         const reason = extracted.failures.length > 0 ? `Attachments could not be delivered: ${extracted.failures.join('; ')}` : NO_OUTPUT_TEXT

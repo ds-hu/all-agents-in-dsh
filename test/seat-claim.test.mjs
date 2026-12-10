@@ -144,6 +144,7 @@ test('retakes are bounded at MAX_SEAT_CLAIMS and reported', () => {
   const { slots, diags, claim } = fakeClaim()
   claim.sync(true)
   // A rival that lands on top after every registration of ours.
+  slots.register({ name: MODEL_SEAT_KEY, priority: 999 }, () => null)
   const originalRegister = slots.register.bind(slots)
   slots.register = (options, component) => {
     const dispose = originalRegister(options, component)
@@ -165,6 +166,7 @@ test('retakes are bounded at MAX_SEAT_CLAIMS and reported', () => {
 test('a custom maxClaims bounds the retakes', () => {
   const { slots, claim } = fakeClaim({ maxClaims: 2 })
   claim.sync(true)
+  slots.register({ name: MODEL_SEAT_KEY, priority: 999 }, () => null)
   const originalRegister = slots.register.bind(slots)
   slots.register = (options, component) => {
     const dispose = originalRegister(options, component)

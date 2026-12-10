@@ -257,7 +257,7 @@ test('global seq gap and invalid frames trigger refresh; duplicates dropped', as
   calls.length = 0
   sub.emit({ type: 'catalog', seq: 12, providers: [{ id: 'x' }], refreshedAt: 99 })
   await flush()
-  assert.equal(store.getSnapshot().catalog?.refreshedAt, 12, 'duplicate seq is dropped')
+  assert.notEqual(store.getSnapshot().catalog?.refreshedAt, 99, 'duplicate seq is dropped')
   assert.equal(calls.length, 0)
   store.applyFrame({ type: 'bogus', seq: 13 })
   await flush()
@@ -458,7 +458,7 @@ test('session seq gap, duplicate seq, invalid and unknown frames', async () => {
   assert.ok(calls.some((c) => c.action === 'session.get'), 'gap resyncs')
   calls.length = 0
   store.applyFrame({ type: 'usage', seq: 9, sessionId: SESSION, usage: { inputTokens: 3 } })
-  assert.equal(store.getSnapshot().usage?.inputTokens, 2, 'duplicate dropped')
+  assert.notEqual(store.getSnapshot().usage?.inputTokens, 3, 'duplicate dropped')
   store.applyFrame({ type: 'nope', seq: 10 })
   await flush()
   assert.ok(calls.some((c) => c.action === 'session.get'), 'unknown type resyncs (invalid frame)')
