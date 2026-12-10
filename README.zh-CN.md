@@ -81,7 +81,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 
 ## 配置项
 
-全部配置都在插件的配置行里，可以在设置页直接改。标 *volatile* 的两项（`daemonUrl`、`enabledAgents`）对下一个会话立即生效，不用重启 DSH。
+部署默认值在插件的配置行里。设置页编辑的是当前进程的实时状态：改动立即生效（`daemonUrl`/`enabledAgents` 标记为 volatile，配置行变化无需重启即可重新读取），但只在页面上做的修改不会写回配置行，重启后会丢失。
 
 | 配置 | 默认值 | 含义 |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 | `enabledAgentsMode` | `all-ready` | `all-ready` 表示提供 daemon 报告为就绪的全部 provider 并忽略 `enabledAgents`；`selected` 表示只提供列表里的种类（空列表表示一个都不提供） |
 | `enabledAgents` | `[]` | `selected` 模式下提供的 agent 种类（Paseo provider id）。*volatile* |
 | `defaultModes` | `{}` | 每个 agent 新开会话时使用的默认 Paseo 模式 |
-| `activeTurnBehavior` | `queue` | agent 回合进行中又发来消息时怎么办：`steer` 插进当前回合、`queue` 等下一回合、`interrupt` 取消当前回合立刻发 |
+| `activeTurnBehavior` | `queue` | 为兼容保留。回合进行中的用户消息会留在 DSH inbox 作为下一回合发送，目前不改变路由行为 |
 | `allowMidChatProviderSwitch` | `false` | 是否允许给已经绑了外部 agent 的会话换 provider |
 | `connectOnStart` | `true` | Host 启动时就连 daemon，而不是等第一个会话 |
 | `turnIdleTimeoutMs` | `900000` | 一轮外部对话允许的静默时长，超过即报告为停滞 |
@@ -111,8 +111,9 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 
 - **不给外部 agent 提供 DSH 工具。** AAID 预设不挂任何一方工具、skill、指令或 harness 上下文。agent 用它自己进程里的工具干活，什么都不注入（见 `presets/aaid.patch.yml`）。
 - **没有 `aaid-<provider>` 模型路由。** 只有一条不可见的 `aaid` 路由，且它不广告任何模型。旧会话里残留的 `aaid-<kind>` 字样只由兼容用的遗留常量解析，新代码不得再生成这类路由。
-- **子 agent 导航靠事件。** 页脚点击派发 `aaid:open-session`（详情为子会话 id），由 host 外壳负责打开。没有监听者时这一行不动作。
+- **子 agent 导航优先用 `uiWorkspace.openSession`。** 服务不存在时，页脚派发 `aaid:open-session`（详情为子会话 id）；两条路径都不可用时这一行不动作。
 - **没有 changes 标签页。** 本 bundle 尚未提供文件变更界面。
+- **设置页修改仅限当前进程。** 不会写回 profile 的配置行。
 - **`/` 候选目前为空。** AAID 会话被选中时菜单只剩 AAID 来源，但 agent 自己的命令列表还没有填充，所以 AAID 这一组暂无候选。
 - **DSH 自己的 goal/todo 工具不进 AAID 会话**——只有 agent 的计划会被投影成 `todo/write`。
 

@@ -81,7 +81,7 @@ npm test        # unit tests (node --test test/*.test.mjs)
 
 ## Configuration
 
-All settings live in the plugin's config row and are editable on its settings page. The two marked *volatile* (`daemonUrl`, `enabledAgents`) apply to the next session without restarting DSH.
+Deployment defaults live in the plugin's config row. The settings page edits the live process state: the change applies immediately (and `daemonUrl`/`enabledAgents` are *volatile*, so a row change is re-read without a restart), but page-only edits are not written back to the row and are lost on restart.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ All settings live in the plugin's config row and are editable on its settings pa
 | `enabledAgentsMode` | `all-ready` | `all-ready` offers every provider the daemon reports as ready and ignores `enabledAgents`; `selected` offers exactly the listed kinds (an empty list offers none) |
 | `enabledAgents` | `[]` | Agent kinds to offer in `selected` mode, by Paseo provider id. *Volatile* |
 | `defaultModes` | `{}` | Default Paseo mode per agent kind, used when a session opens a new agent |
-| `activeTurnBehavior` | `queue` | What happens to a message sent while the agent is mid-turn: `steer` folds it into the running turn, `queue` waits for the next turn, `interrupt` cancels the running turn and sends it immediately |
+| `activeTurnBehavior` | `queue` | Accepted for compatibility. Mid-turn user messages are held in DSH's inbox and sent as the next turn, so this value does not change routing yet |
 | `allowMidChatProviderSwitch` | `false` | Allow switching the provider of a session that already has an external agent |
 | `connectOnStart` | `true` | Connect to the daemon when the Host starts instead of on the first session |
 | `turnIdleTimeoutMs` | `900000` | How long one external turn may stay silent before it is reported as stalled |
@@ -111,8 +111,9 @@ All settings live in the plugin's config row and are editable on its settings pa
 
 - **No DSH tools for external agents.** The AAID preset mounts no first-party tools, skills, instructions or harness context. The agent works with its own tools in its own process; nothing is injected (`presets/aaid.patch.yml`).
 - **No `aaid-<provider>` model routes.** There is exactly one invisible route, `aaid`, and it advertises zero models. Old sessions that mention legacy `aaid-<kind>` routes resolve only through the legacy constants kept for compatibility — new code must not mint them.
-- **Subagent navigation goes through an event.** The footer dispatches `aaid:open-session` with the child session id; the host shell owns opening it. If nothing listens, the row is inert.
+- **Subagent navigation prefers `uiWorkspace.openSession`.** When that service is absent, the footer dispatches `aaid:open-session` with the child session id; if neither path is available, the row is inert.
 - **No changes tab.** There is no file-changes surface in this bundle yet.
+- **Settings-page edits are process-local.** They are not persisted to the profile's config row.
 - **Slash candidates are empty for now.** The `/` menu is isolated to AAID while staged, but the agent's own command list is not populated yet, so the AAID group shows no candidates.
 - **Goal/todo tooling of DSH itself stays out of AAID sessions** — only the agent's own plan is projected, as `todo/write`.
 
