@@ -43,9 +43,12 @@ const DEFAULT_POLL_INTERVAL_MS = 1_500
 export interface SubagentMirrorLogger {
   add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
 }
-/** Structural host context; every service is probed through `get()` so absence fails open. */
+/** Structural host context; services are probed through `get()` (or direct fields for fakes). */
 export interface SubagentMirrorContext {
-  get(name: string): unknown
+  get?(name: string): unknown
+  readonly agents?: unknown
+  readonly subagents?: unknown
+  readonly sessionPersistence?: unknown
 }
 /** The public registry methods used by the mirror; `ctx.agents` satisfies it structurally. */
 export interface AgentRegistryPort {
@@ -53,7 +56,7 @@ export interface AgentRegistryPort {
   get(id: SessionId): Agent | undefined
 }
 /** One provider descriptor, plus the mirror-only continuation hint (Paseo defaults to one-shot). */
-export type MirrorSubagentDescriptor = PaseoSubagentDescriptor & { readonly mode?: 'one-shot' | 'continuable' }
+export type MirrorSubagentDescriptor = PaseoSubagentDescriptor & { readonly mode?: 'one-shot' | 'continuable'; readonly parentSubagentId?: string | null }
 /** One timeline row, with the provider sequence when the adapter preserves it. */
 export interface MirrorTimelineRow {
   readonly item: PaseoTimelineEntry
@@ -228,12 +231,11 @@ export class SubagentMirror {
     while (remaining.size > 0) {
       let progress = false
       for (const descriptor of [...remaining]) {
-        const directParent = descriptor.parentId === undefined || descriptor.parentId === null
-          ? parentAgent
-          : state.children.get(descriptor.parentId)?.agent
+        const parentId = descriptor.parentId ?? descriptor.parentSubagentId
+        const directParent = parentId === undefined || parentId === null ? parentAgent : state.children.get(parentId)?.agent
         if (directParent === undefined) continue
         const child = await this.createChild(state, directParent, descriptor)
-        remaining.delete(descriptor.id)
+        remaining.delete(descriptor)
         progress = true
         if (child !== undefined) state.children.set(descriptor.id, child)
       }
@@ -269,18 +271,18 @@ export class SubagentMirror {
     const mode: 'one-shot' | 'continuable' = descriptor.mode === 'continuable' ? 'continuable' : 'one-shot'
     const label = labelOf(descriptor)
     const provider = nonBlank(descriptor.provider) ? descriptor.provider : MIRROR_PROVIDER
-    const createdAt = handle.agent.session.header.createdAt
+    const childSessionId = handle.agent.session.id
     try {
       appendLogEvent(handle.agent.session, 'subagent/descriptor', descriptorEventOf(mode, provider, label))
-      await this.options.bindings.setSubagent(state.parentSessionId, descriptor.id, sessionId)
-      appendLogEvent(directParent.session, 'subagent/catalog', catalogEventOf(mode, sessionId, createdAt, label, nameOf(directParent.session, descriptor.id)))
+      await this.options.bindings.setSubagent(state.parentSessionId, descriptor.id, childSessionId)
+      appendLogEvent(directParent.session, 'subagent/catalog', catalogEventOf(mode, childSessionId, handle.agent.session.header.createdAt, label, nameOf(directParent.session, descriptor.id)))
     } catch (error) {
       this.log('warn', `aaid: failed to publish mirrored child ${descriptor.id}: ${describe(error)}`)
       await this.options.bindings.removeSubagent(state.parentSessionId, descriptor.id).catch(() => undefined)
       await handle.dispose().catch(() => undefined)
       return undefined
     }
-    return { paseoId: descriptor.id, childSessionId: sessionId, projection: freshProjection(), agent: handle.agent, handle }
+    return { paseoId: descriptor.id, childSessionId, projection: freshProjection(), agent: handle.agent, handle }
   }
 
   /** Fetch and append one child's delta timeline, swallowing per-child failures. */
@@ -336,17 +338,9 @@ export class SubagentMirror {
         this.appendToolResult(session, item, existing.step)
         return
       }
-      case 'error':
-      case 'notification': {
-        if (item.message.length === 0) return
-        const prefix = item.kind === 'error' ? 'e' : 'n'
-        const key = seqKey(prefix, row.seq) ?? `${prefix}:text:${item.message}`
-        if (!mark(child.projection.messages, key)) return
-        this.appendAssistant(session, contentOf(item.message), child.projection.nextStep++)
-        return
-      }
       default:
-        // user_message/todo/compaction/plugin/provider_switch are provider bookkeeping, not chat output.
+        // user_message/error/notification/todo/compaction/plugin/provider_switch are bookkeeping,
+        // not assistant output; the provider descriptor and status remain the authority for them.
         return
     }
   }
@@ -357,7 +351,7 @@ export class SubagentMirror {
       turn: 1,
       step,
       message: createAssistantMessage({ content, source: SILENT_SOURCE }),
-      stream: streamOf(content),
+      stream: [...streamOf(content)],
     }, { surfaceOp: 'append' })
   }
 
@@ -367,22 +361,29 @@ export class SubagentMirror {
     session.append('tool/result', result.data, result.options)
   }
 
+  /** Resolve one optional host service through `get()` or a direct fake field. */
+  private service(name: 'agents' | 'subagents' | 'sessionPersistence'): unknown {
+    const ctx = this.options.ctx
+    if (typeof ctx.get === 'function') {
+      try { return ctx.get(name) } catch { return undefined }
+    }
+    return ctx[name]
+  }
+
   /** Resolve the live registry port, or `undefined` when the service is absent. */
   private registry(): AgentRegistryPort | undefined {
-    try {
-      const value = this.options.ctx.get('agents')
-      return isRecord(value) && typeof value['create'] === 'function' && typeof value['get'] === 'function'
-        ? value as unknown as AgentRegistryPort
-        : undefined
-    } catch { return undefined }
+    const value = this.service('agents')
+    return isRecord(value) && typeof value['create'] === 'function' && typeof value['get'] === 'function'
+      ? value as unknown as AgentRegistryPort
+      : undefined
   }
 
   private persistenceAvailable(): boolean {
-    try { return this.options.ctx.get('sessionPersistence') !== undefined } catch { return false }
+    return this.service('sessionPersistence') !== undefined
   }
 
   private subagentsService(): unknown {
-    try { return this.options.ctx.get('subagents') } catch { return undefined }
+    return this.service('subagents')
   }
 
   private mappedChildId(parentSessionId: string, paseoSubagentId: string): string | undefined {
@@ -420,14 +421,12 @@ export class SubagentMirror {
 function freshProjection(): ProjectionState {
   return { messages: new Set(), reasoning: new Set(), tools: new Map(), nextStep: 1 }
 }
-
 /** Insert one dedupe key; `true` only for the first insertion. */
 function mark(set: Set<string>, key: string): boolean {
   if (set.has(key)) return false
   set.add(key)
   return true
 }
-
 /** Stable sequence dedupe key, or `undefined` without a usable seq. */
 function seqKey(prefix: string, seq: number | undefined): string | undefined {
   return seq === undefined ? undefined : `${prefix}:seq:${seq}`
@@ -461,13 +460,10 @@ function labelOf(descriptor: MirrorSubagentDescriptor): string {
 /** Whether a maybe-absent string is present and not all whitespace. */
 const nonBlank = (value: string | null | undefined): value is string => typeof value === 'string' && value.trim().length > 0
 
-/** Read an agent's monotone delegation depth (header floor; runtime may deepen). */
+/** Read an agent's durable delegation depth; the header is the authoritative floor. */
 function depthOf(agent: Agent): number {
-  const header = agent.session.header.delegationDepth
-  const runtime = agent.options.subagentDepth
-  const safeHeader = header !== undefined && Number.isSafeInteger(header) && header >= 0 ? header : 0
-  const safeRuntime = runtime !== undefined && Number.isSafeInteger(runtime) && runtime >= 0 ? runtime : 0
-  return Math.max(safeHeader, safeRuntime)
+  const depth = agent.session.header.delegationDepth
+  return depth !== undefined && Number.isSafeInteger(depth) && depth >= 0 ? depth : 0
 }
 
 /** Whether the parent's turn is active (unknown status is treated as active for test doubles). */
