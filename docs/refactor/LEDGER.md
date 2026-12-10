@@ -19,10 +19,10 @@
 
 | Phase | Scope | Owner(s) | Status | Evidence |
 |---|---|---|---|---|
-| 0 | Seam verification + shared contracts + spike plan | architect (DeepSeek) | in progress | `docs/refactor/PHASE0.md`, `docs/refactor/CONTRACTS.md`, `src/shared/*` |
-| 1 | Foundation: config, bindings, paseo pool/adapter, catalog, normalizer, transport, log | foundation (DeepSeek, next), bindings-store (muse) | in progress | unit tests + CI |
-| 2 | Preset-scoped turn engine: preset entry, silent adapter, turn driver, stream emitter, tool mapper, host cutover | engine (DeepSeek, next) | design in progress | `docs/refactor/ENGINE-DESIGN.md` + turn/tool tests + CI |
-| 3 | Interaction bridge, UI kit, 5 paseo tool cards, banned-import gate | ui-kit (muse), interaction (TBD) | UI kit in progress | client bundle gate + CI |
+| 0 | Seam verification + shared contracts + spike plan | architect (DeepSeek), contracts, engine-design | **source-verified, runtime spikes pending** | `PHASE0.md` (45 verified / 3 uncertain / 1 blocked), `CONTRACTS.md`, `ENGINE-DESIGN.md`, `src/shared/*` |
+| 1 | Foundation: config, bindings, paseo pool/adapter, catalog, normalizer, transport, log | foundation-link, bindings-store, config-normalizer, transport, catalog (muse) | **code landed, CI green for types** | unit tests: normalizer only; bindings/catalog/transport/host-pool tests pending |
+| 2 | Preset-scoped turn engine: preset entry, silent adapter, turn driver, stream emitter, tool mapper, host cutover | engine-design (done), silent-adapter, tool-mapper, stream-emitter, host-service, interaction-bridge | **design frozen, implementation in progress** | `ENGINE-DESIGN.md` + turn/tool tests + CI |
+| 3 | Interaction bridge, UI kit, 5 paseo tool cards, banned-import gate | ui-kit (done), interaction-bridge | **UI kit landed; bridge in progress; cards/gate pending** | client bundle gate + CI |
 | 4 | Client isolation gates, control plane, queue/context meter, settings, slash isolation | client (TBD) | not started | native-isolation acceptance |
 | 5 | Subagent mirror + fork/rewind | subagents (TBD) | not started | mirror/fork tests + acceptance |
 | 6 | Hero options, changes tab, docs reset, CI/acceptance rewrite | docs-ci (TBD) | not started | full CI + acceptance |
@@ -38,6 +38,17 @@
 | test-map | muse | done: `docs/refactor/TEST-MAP.md` |
 | foundation | — | not yet started |
 | engine | — | not yet started |
+
+## Phase 0 corrections that supersede the plan
+
+- DSH `TokenUsage` has no `uncachedInputTokens` field; the disjoint field is `inputTokens` (display name only). Four buckets: `inputTokens + cacheReadTokens + cacheWriteTokens + outputTokens`.
+- `intent: 'approval'` does **not** auto-render the native `ApprovalCard`; the client must select the pending question and call `renderFactorySlot('conversation.approval.card', ...)` (dsh-cua pattern).
+- `ctx.connection.register(ctx, ...)` is private; public path is `ctx.connection.rpc.handle('/aaid', handler)` (+ fetch.register for SSE), with the private reflection as a fallback.
+- `subagent/catalog` v3 supports only `continuable`/`external`; a one-shot mirror needs catalog v0/v1 + a v3 descriptor.
+- There is no importable `useProjection` hook; it is a session-scoped slot prop. `standDown` is dsh-ntr's local lifecycle, not a DSH API.
+- Clean `/` per-session suppression is BLOCKED; the only proven fallback is the dsh-ntr private `inputTriggers.live.sources` wrapper.
+- `ctx.storage` is a hub, not a KV store; bindings use the atomic JSON file.
+- In installed Paseo 0.20.2, MCP identity is `ToolCallBase.mcp` (tool-call item), not a `ToolCallDetail` variant; the mapper checks `item.mcp` first.
 
 ## Verified decisions (source-checked by the lead)
 
