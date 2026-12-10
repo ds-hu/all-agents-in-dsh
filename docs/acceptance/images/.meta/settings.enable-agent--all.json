@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "settings.enable-agent--all.png",
-  "runId": "48525567803",
+  "runId": "48533444985",
   "runAttempt": "1",
-  "headSha": "9d8407afae8c7d4afd7050da7e5f4aaaff4aaf0d",
+  "headSha": "06d10e6eb2aa544de22220801cac33893c622031",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T10:32:16.547Z",
-  "durationMs": 3332,
+  "capturedAt": "2026-12-10T11:17:18.599Z",
+  "durationMs": 3182,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:35815/?token=***",
+  "url": "http://127.0.0.1:33755/?token=***",
   "selectors": {
     "root": "[data-plugin-panel]",
     "assert": "[data-aad-settings]"

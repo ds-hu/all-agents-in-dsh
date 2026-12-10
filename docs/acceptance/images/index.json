@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-10T11:10:09.294Z",
+  "generatedAt": "2026-12-10T11:55:12.359Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48525567803",
+  "runId": "48533444985",
   "runAttempt": "1",
-  "headSha": "9d8407afae8c7d4afd7050da7e5f4aaaff4aaf0d",
+  "headSha": "06d10e6eb2aa544de22220801cac33893c622031",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:35815/?token=***",
+  "safeUrl": "http://127.0.0.1:33755/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -64,7 +64,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 468
+      "durationMs": 467
     },
     {
       "id": "composer.agent-model--codex",
@@ -79,7 +79,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 462
+      "durationMs": 465
     },
     {
       "id": "agent.select--codex",
@@ -94,7 +94,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 483
+      "durationMs": 458
     },
     {
       "id": "agent.stream--codex",
@@ -109,7 +109,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 464
+      "durationMs": 478
     },
     {
       "id": "agent.tools--codex",
@@ -124,7 +124,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 462
+      "durationMs": 471
     },
     {
       "id": "agent.permission--codex",
@@ -139,7 +139,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 468
+      "durationMs": 469
     },
     {
       "id": "agent.interrupt--codex",
@@ -154,7 +154,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 467
+      "durationMs": 464
     },
     {
       "id": "agent.select--claude",
@@ -169,7 +169,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 477
+      "durationMs": 470
     },
     {
       "id": "agent.stream--claude",
@@ -184,7 +184,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 463
+      "durationMs": 454
     },
     {
       "id": "agent.tools--claude",
@@ -199,7 +199,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 463
+      "durationMs": 489
     },
     {
       "id": "agent.permission--claude",
@@ -214,7 +214,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 472
+      "durationMs": 465
     },
     {
       "id": "agent.error--codex",
@@ -231,7 +231,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 182369
+      "durationMs": 182299
     },
     {
       "id": "agent.interrupt--claude",
@@ -246,7 +246,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 467
+      "durationMs": 465
     },
     {
       "id": "agent.select--echo",
@@ -263,11 +263,11 @@
       "turn": {
         "status": "idle",
         "settled": true,
-        "runningSeen": false,
+        "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:38:34.142Z"
+        "at": "2026-12-10T11:23:38.609Z"
       },
-      "durationMs": 2666
+      "durationMs": 4031
     },
     {
       "id": "agent.stream--echo",
@@ -286,9 +286,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:38:57.338Z"
+        "at": "2026-12-10T11:24:00.643Z"
       },
-      "durationMs": 3401
+      "durationMs": 3397
     },
     {
       "id": "agent.tools--echo",
@@ -307,9 +307,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T10:39:19.917Z"
+        "at": "2026-12-10T11:24:23.225Z"
       },
-      "durationMs": 11138
+      "durationMs": 11143
     },
     {
       "id": "agent.permission--echo",
@@ -328,9 +328,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T10:39:52.317Z"
+        "at": "2026-12-10T11:24:55.583Z"
       },
-      "durationMs": 13560
+      "durationMs": 13565
     },
     {
       "id": "agent.error--claude",
@@ -347,7 +347,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 182370
+      "durationMs": 183159
     },
     {
       "id": "agent.interrupt--echo",
@@ -366,9 +366,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:40:45.431Z"
+        "at": "2026-12-10T11:25:48.734Z"
       },
-      "durationMs": 28449
+      "durationMs": 28514
     },
     {
       "id": "agent.model-seat--echo",
@@ -385,7 +385,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1198
+      "durationMs": 1192
     },
     {
       "id": "agent.mode-seat--echo",
@@ -404,9 +404,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:42:10.583Z"
+        "at": "2026-12-10T11:27:13.071Z"
       },
-      "durationMs": 46902
+      "durationMs": 46739
     },
     {
       "id": "agent.todo--echo",
@@ -425,9 +425,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:43:17.747Z"
+        "at": "2026-12-10T11:28:20.351Z"
       },
-      "durationMs": 48884
+      "durationMs": 49015
     },
     {
       "id": "agent.usage--echo",
@@ -446,9 +446,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:43:39.353Z"
+        "at": "2026-12-10T11:28:41.980Z"
       },
-      "durationMs": 3448
+      "durationMs": 3451
     },
     {
       "id": "agent.commands--echo",
@@ -472,9 +472,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:44:01.239Z"
+        "at": "2026-12-10T11:29:04.019Z"
       },
-      "durationMs": 18548
+      "durationMs": 18729
     },
     {
       "id": "agent.attachments--echo",
@@ -486,7 +486,7 @@
       "ok": false,
       "skipped": {
         "reason": "product-gap",
-        "detail": "agent.attachments: the agent did not report the image (expected \"saw image image/png 70 bytes\"; last flow text: \"look at this attachment <system-reminder> The following information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 10:44\")"
+        "detail": "agent.attachments: the agent did not report the image (expected \"saw image image/png 70 bytes\"; last flow text: \"look at this attachment <system-reminder> The following information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 11:30\")"
       },
       "error": null,
       "assertionFailures": [],
@@ -496,9 +496,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:44:58.050Z"
+        "at": "2026-12-10T11:30:00.792Z"
       },
-      "durationMs": 22877
+      "durationMs": 22853
     },
     {
       "id": "agent.queue--echo",
@@ -516,7 +516,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 32239
+      "durationMs": 32247
     },
     {
       "id": "agent.rewind--echo",
@@ -535,9 +535,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:46:09.892Z"
+        "at": "2026-12-10T11:31:12.593Z"
       },
-      "durationMs": 3639
+      "durationMs": 3596
     },
     {
       "id": "agent.error--echo",
@@ -557,7 +557,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34164
+      "durationMs": 34209
     },
     {
       "id": "settings.enable-agent--all",
@@ -572,7 +572,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3332
+      "durationMs": 3182
     },
     {
       "id": "composer.inherit-agent--all",
@@ -587,7 +587,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 182310
+      "durationMs": 182329
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -598,7 +598,7 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-03b65fa2-00b5-4304-9174-a6669e1fcec9\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-e9d7e6e8-8de1-4422-9399-d0196d745b3b\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-65c4d099-ee8f-413c-b519-4f8de7d54b39\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-e1ebc082-ba1b-44ab-b584-9b0ba6cfb766\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-d4ee716c-dc52-49d3-a7a1-ebf87256918b\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]",
+      "error": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-4702e171-5f06-42ad-b884-cf8a6d07d587\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-4e32395f-c33c-4858-b8f5-bfe32c9b4730\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-5acabbfd-a0e1-4833-b6d0-62633a7f2879\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-389260cc-9bc6-4c91-a204-a8fe4f37e8b5\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-47f2509a-7df0-4661-aa95-78a30291caff\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]",
       "assertionFailures": [],
       "dismissed": [],
       "turn": {
@@ -606,9 +606,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T10:49:51.157Z"
+        "at": "2026-12-10T11:34:53.973Z"
       },
-      "durationMs": 448035
+      "durationMs": 448382
     },
     {
       "id": "install.card--all",
@@ -623,17 +623,17 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1189
+      "durationMs": 1318
     }
   ],
   "runs": [
     {
-      "key": "48525567803:1:A",
+      "key": "48533444985:1:A",
       "phase": "A",
-      "runId": "48525567803",
+      "runId": "48533444985",
       "runAttempt": "1",
-      "headSha": "9d8407afae8c7d4afd7050da7e5f4aaaff4aaf0d",
-      "capturedAt": "2026-12-10T10:56:42.795Z",
+      "headSha": "06d10e6eb2aa544de22220801cac33893c622031",
+      "capturedAt": "2026-12-10T11:41:45.941Z",
       "verdict": "fail",
       "required": [
         "agent.select",
@@ -692,7 +692,7 @@
         "agent.interrupt--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
         "agent.model-seat--echo": "selector every enabled agent is reachable from the seat (expected echo)",
         "composer.inherit-agent--all": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)",
-        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-03b65fa2-00b5-4304-9174-a6669e1fcec9\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-e9d7e6e8-8de1-4422-9399-d0196d745b3b\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-65c4d099-ee8f-413c-b519-4f8de7d54b39\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-e1ebc082-ba1b-44ab-b584-9b0ba6cfb766\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-d4ee716c-dc52-49d3-a7a1-ebf87256918b\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]"
+        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-4702e171-5f06-42ad-b884-cf8a6d07d587\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-4e32395f-c33c-4858-b8f5-bfe32c9b4730\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-5acabbfd-a0e1-4833-b6d0-62633a7f2879\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-389260cc-9bc6-4c91-a204-a8fe4f37e8b5\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-47f2509a-7df0-4661-aa95-78a30291caff\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]"
       },
       "skipped": [
         "agent.commands--echo",
@@ -705,12 +705,12 @@
       ]
     },
     {
-      "key": "48525567803:1:B",
+      "key": "48533444985:1:B",
       "phase": "B",
-      "runId": "48525567803",
+      "runId": "48533444985",
       "runAttempt": "1",
-      "headSha": "9d8407afae8c7d4afd7050da7e5f4aaaff4aaf0d",
-      "capturedAt": "2026-12-10T11:10:09.294Z",
+      "headSha": "06d10e6eb2aa544de22220801cac33893c622031",
+      "capturedAt": "2026-12-10T11:55:12.359Z",
       "verdict": "fail",
       "required": [
         "agent.error"
@@ -732,12 +732,12 @@
     }
   ],
   "latestRun": {
-    "key": "48525567803:1:B",
+    "key": "48533444985:1:B",
     "phase": "B",
-    "runId": "48525567803",
+    "runId": "48533444985",
     "runAttempt": "1",
-    "headSha": "9d8407afae8c7d4afd7050da7e5f4aaaff4aaf0d",
-    "capturedAt": "2026-12-10T11:10:09.294Z",
+    "headSha": "06d10e6eb2aa544de22220801cac33893c622031",
+    "capturedAt": "2026-12-10T11:55:12.359Z",
     "verdict": "fail",
     "required": [
       "agent.error"
