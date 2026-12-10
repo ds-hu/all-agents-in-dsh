@@ -284,6 +284,7 @@ export class AaidHostService extends Service {
     if (this.turnRuntime !== undefined) { await this.turnRuntime.interrupt(sessionId); return }
     const agentId = this.bindings.get(sessionId)?.paseoAgentId
     if (agentId !== null && agentId !== undefined) await this.paseo.cancel(agentId).catch((error: unknown) => this.log.add('debug', `aaid: interrupt for ${sessionId} failed: ${errorMessage(error)}`))
+    else this.log.add('debug', `aaid: interrupt for ${sessionId} ignored; turn runtime not attached and no agent bound`)
   }
   /** Ask through the interaction bridge; denies when none is attached. */
   async askPermission(sessionId: string, request: PermissionRequestInput): Promise<PermissionDecision> {
@@ -498,6 +499,10 @@ export class AaidHostService extends Service {
             await this.paseo.setOptions(agentId, { [request.controlId]: request.value })
             await this.bindings.patch(request.sessionId, { options: { ...binding.options, [request.controlId]: request.value } })
           }) }
+        }
+        case AAID_ACTIONS.TurnCancel: {
+          await this.interrupt(request.sessionId)
+          return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
         }
         case AAID_ACTIONS.QueueGet: return await this.queuePayload(request.sessionId)
         case AAID_ACTIONS.QueueWithdraw: {

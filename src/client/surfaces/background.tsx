@@ -62,8 +62,8 @@ function BackgroundRow(props: {
       <StateDot state="ongoing" />
       <span className="aaid-label" title={item.title}>{item.title}</span>
       {detail !== undefined && detail !== '' && <span className="aaid-note">{detail}</span>}
-      {/* TODO(locale): background.elapsed — AaidBackgroundItemView carries no startedAt yet; TimerIcon marks the slot. */}
-      <span className="aaid-note" aria-hidden="true"><TimerIcon width={12} height={12} /></span>
+      {/* AaidBackgroundItemView carries no startedAt yet; the TimerIcon slot is labeled for when elapsed lands. */}
+      <span className="aaid-note" title={t('background.elapsed')} aria-label={t('background.elapsed')}><TimerIcon width={12} height={12} /></span>
       {busy ? (
         <Spinner label={t('state.loading')} />
       ) : (

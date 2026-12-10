@@ -69,8 +69,8 @@ function cancelAction(
 ): (() => Promise<unknown>) | undefined {
   if (onCancel !== undefined) return onCancel
   const probe = store as unknown as InterruptProbe
-  if (typeof probe.interrupt === 'function') return () => probe.interrupt?.()
-  if (typeof probe.cancelTurn === 'function') return () => probe.cancelTurn?.()
+  if (typeof probe.interrupt === 'function') return async () => { await probe.interrupt?.() }
+  if (typeof probe.cancelTurn === 'function') return async () => { await probe.cancelTurn?.() }
   return undefined
 }
 

@@ -64,8 +64,7 @@ function senderLabelOf(row: AaidQueueRowView, t: T): string | undefined {
   const named = row.senderLabel?.trim()
   if (named !== undefined && named !== '') return named
   if (row.sender === 'notification') return t('queue.senderNotification')
-  // TODO(locale): queue.senderAgent / queue.senderOther — only notification is in ui/locales.ts yet.
-  return row.sender === 'agent' ? 'Agent' : 'External'
+  return row.sender === 'agent' ? t('queue.senderAgent') : t('queue.senderOther')
 }
 
 /**
@@ -98,8 +97,7 @@ function QueueRow(props: {
       )}
       {dispatching && (
         <span className="aaid-note">
-          {/* TODO(locale): queue.stateDispatching — not in ui/locales.ts yet. */}
-          Sending
+          {t('queue.stateDispatching')}
         </span>
       )}
       <span className="aaid-label" title={preview}>{preview}</span>

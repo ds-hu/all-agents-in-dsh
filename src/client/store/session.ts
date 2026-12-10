@@ -351,6 +351,17 @@ export class AaidSessionStore {
     return this.reconcile(await this.rpc('session.setOption', { sessionId, controlId, value }))
   }
 
+  /** Cancel the running turn; the reply's full view reconciles. */
+  async cancelTurn(): Promise<AaidRpcResponseFor<'turn.cancel'>> {
+    const detached = this.detached('turn.cancel')
+    if (detached !== undefined) return detached
+    const sessionId = this.requireSession('turn.cancel')
+    const response = await this.rpc('turn.cancel', { sessionId })
+    if (response.ok) this.applyView(response.value.session)
+    else this.commit({ error: response.error })
+    return response
+  }
+
   /** Refetch the queue slice (`queue.get`); updates `queue` + view copy. */
   async refreshQueue(): Promise<AaidRpcResponseFor<'queue.get'>> {
     const detached = this.detached('queue.get')

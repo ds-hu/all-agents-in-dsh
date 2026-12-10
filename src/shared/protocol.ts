@@ -37,6 +37,7 @@ export const AAID_ACTIONS = {
   SessionSetThinking: 'session.setThinking',
   SessionSetMode: 'session.setMode',
   SessionSetOption: 'session.setOption',
+  TurnCancel: 'turn.cancel',
   QueueGet: 'queue.get',
   QueueWithdraw: 'queue.withdraw',
   QueuePromote: 'queue.promote',
@@ -369,6 +370,7 @@ export type AaidRpcRequest =
   | ({ readonly action: typeof AAID_ACTIONS.HostDisconnect; readonly hostId?: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.HostsList } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionGet; readonly sessionId: string } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.TurnCancel; readonly sessionId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionDraftPicks; readonly sessionId: string; readonly picks: AaidDraftPicks } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionSetModel; readonly sessionId: string; readonly modelId: string; readonly thinkingOptionId?: string | null } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionSetThinking; readonly sessionId: string; readonly thinkingOptionId: string | null } & AaidRpcRequestBase)
@@ -402,6 +404,7 @@ export interface AaidRpcPayloads {
   'host.disconnect': AaidStatusView
   'hosts.list': { readonly hosts: readonly AaidHostView[] }
   'session.get': { readonly session: AaidSessionView }
+  'turn.cancel': { readonly session: AaidSessionView }
   'session.draftPicks': { readonly session: AaidSessionView }
   'session.setModel': { readonly session: AaidSessionView }
   'session.setThinking': { readonly session: AaidSessionView }
@@ -613,6 +616,7 @@ export function isAaidStreamType(value: unknown): value is AaidStreamType {
  */
 const REQUIRED_STRING_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'session.get': ['sessionId'],
+  'turn.cancel': ['sessionId'],
   'session.draftPicks': ['sessionId'],
   'session.setModel': ['sessionId', 'modelId'],
   'session.setThinking': ['sessionId'],

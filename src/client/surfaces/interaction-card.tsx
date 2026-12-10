@@ -93,6 +93,7 @@ type Selections = Readonly<Record<string, readonly string[]>>
  * @returns the fieldset.
  */
 function QuestionGroup(props: {
+  readonly t: T
   readonly questionId: string
   readonly question: string
   readonly header: string | undefined
@@ -103,7 +104,7 @@ function QuestionGroup(props: {
   readonly disabled: boolean
   readonly onToggle: (questionId: string, optionId: string, multiSelect: boolean) => void
 }): ReactNode {
-  const { questionId, question, header, detail, multiSelect, options, selected, disabled, onToggle } = props
+  const { t, questionId, question, header, detail, multiSelect, options, selected, disabled, onToggle } = props
   return (
     <fieldset disabled={disabled}>
       <legend>
