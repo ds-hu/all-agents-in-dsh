@@ -160,7 +160,8 @@ export function argsRecordOf(raw: unknown): Record<string, unknown> | undefined 
 export function callArgsOf(block: PaseoToolBlock): Record<string, unknown> | undefined {
   const direct = argsRecordOf(block.argsRaw)
   if (direct !== undefined) return direct
-  return argsRecordOf(recordOf(block)?.['call']?.['argsRaw'])
+  const call = recordOf(recordOf(block)?.['call'])
+  return argsRecordOf(call?.['argsRaw'])
 }
 
 /**

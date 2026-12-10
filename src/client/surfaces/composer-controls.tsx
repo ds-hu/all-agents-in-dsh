@@ -118,8 +118,7 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
   /**
    * Run one store write, keeping its failure where the pick happened.
    *
-   * @param task - the store action to run.
-   * @param failureText - builds the inline error from the failure message.
+   * @param task - store action; @param failureText - inline error builder.
    */
   const runWrite = (task: () => Promise<WriteOutcome>, failureText: (message: string) => string): void => {
     setBusy(true)
@@ -132,13 +131,8 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
     ).finally(() => { setBusy(false) })
   }
 
-  /**
-   * Pick one provider: pre-start this records draft picks (provider plus
-   * its first model); started Sessions cannot change agent, so only the
-   * already-bound provider's row is ever enabled there.
-   *
-   * @param provider - catalog provider row picked from the agent menu.
-   */
+  /** Pick one provider (draft picks pre-start; started = bound provider only). */
+
   const pickProvider = (provider: AaidProviderView): void => {
     const model = firstModel(provider)
     if (model === undefined || view === undefined) return
@@ -160,13 +154,8 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
     )
   }
 
-  /**
-   * Pick one model of the selected provider (`setModel` when started,
-   * draft picks before the first prompt). The model's default thinking
-   * level travels with the pick when the catalog names one.
-   *
-   * @param model - catalog model row picked from the model menu.
-   */
+  /** Pick one model of the selected provider (with its catalog default thinking). */
+
   const pickModel = (model: AaidModelView): void => {
     if (view === undefined || selectedProvider === undefined) return
     if (started) {

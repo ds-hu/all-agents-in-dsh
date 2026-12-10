@@ -341,6 +341,13 @@ export class PaseoClientAdapter {
       return subagentListOf(await (await this.connection()).client.listProviderSubagents(agentId))
     })
   }
+  /** Raw provider timeline for one mirrored subagent; the mirror normalizes it structurally. */
+  async fetchProviderSubagentTimeline(parentAgentId: string, subagentId: string): Promise<unknown> {
+    return this.run('fetchProviderSubagentTimeline', parentAgentId, async () => {
+      await this.resolveHandle(parentAgentId, 'fetchProviderSubagentTimeline')
+      return (await this.connection()).client.fetchProviderSubagentTimeline(parentAgentId, subagentId)
+    })
+  }
   /** Detach this client from the agent; the agent keeps running on the daemon. */
   async detachAgent(agentId: string): Promise<void> {
     return this.run('detachAgent', agentId, async () => {
