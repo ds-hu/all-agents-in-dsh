@@ -4102,6 +4102,7 @@ async function captureAgentSelect(ctx) {
  */
 async function captureAgentTools(ctx) {
   const { page, run, agent, matrix, log } = ctx
+  requireUsableAgent(agent)
   const assertions = []
   await sendPrompt(page, agent.promptTools, run)
   // Some agent/sandbox combinations ask to escalate a tool command (earlier
@@ -4291,6 +4292,28 @@ async function answerToolApprovals(page, run, log) {
 }
 
 /**
+ * Whether the CLI behind an agent can be driven at all in this environment.
+ *
+ * The Codex CLI dropped `wire_api = "chat"`; when the acceptance gateway only speaks
+ * that protocol the lane cannot start the agent, and every capability of that agent then
+ * fails for a reason that has nothing to do with this plugin. Such a run is declared as
+ * an environment gap instead of being reported as a product defect.
+ *
+ * @param {object} agent - the matrix agent entry.
+ */
+function requireUsableAgent(agent) {
+  if (agent.id !== 'codex') return
+  const wireApi = process.env.AAID_CODEX_WIRE_API ?? 'responses'
+  if (wireApi === 'chat') {
+    throw new SkippedCapability(
+      'environment-gap',
+      `the Codex CLI no longer accepts wire_api="chat" and the acceptance gateway only offers it`
+      + ` (AAID_CODEX_WIRE_API=${wireApi}), so ${agent.id} cannot start in this environment`,
+    )
+  }
+}
+
+/**
  * `agent.permission`: capture the *pending* card, then deny it so the turn ends.
  *
  * The pending state is the evidence — clicking Allow is never done here, because
@@ -4301,6 +4324,7 @@ async function answerToolApprovals(page, run, log) {
  */
 async function captureAgentPermission(ctx) {
   const { page, run, agent, matrix, log } = ctx
+  requireUsableAgent(agent)
   if (agent.permissionRequest === false) {
     throw new SkippedCapability(
       'agent-cannot-request-permission',
@@ -4737,6 +4761,7 @@ async function captureAgentRewind(ctx) {
 
 async function captureAgentInterrupt(ctx) {
   const { page, run, agent, log } = ctx
+  requireUsableAgent(agent)
   const assertions = []
   // A queued prompt behind an unfinished turn never streams, so the interrupt
   // would prove nothing. Assert the composer is idle first; if it is not, clean the
@@ -6335,6 +6360,7 @@ async function phaseAgent(run, browser, matrix, agent, witness, log) {
         }, extra)
       } else if (capability === 'agent.stream') {
         await call('agent.stream', async ctx => {
+          requireUsableAgent(agent)
           const evidence = await runTurnForStream(run, {
             page: ctx.page, matrix, agent, modelId: prepared.modelId, log,
           })
@@ -6891,7 +6917,8 @@ function evaluate(run) {
  */
 function skipIsDeclared(entry) {
   const reason = entry.skipped?.reason
-  return reason === 'daemon-up' || reason === 'agent-cannot-request-permission' || reason === 'product-gap'
+  return reason === 'daemon-up' || reason === 'agent-cannot-request-permission'
+    || reason === 'product-gap' || reason === 'environment-gap'
 }
 
 /**
