@@ -56,6 +56,7 @@ interface AaidPresetPort {
   interrupt(sessionId: string): Promise<void>
   closeSession?(sessionId: string): Promise<void>
   syncSubagents?(sessionId: string): Promise<void>
+  closeSubagents?(sessionId: string): Promise<void>
 }
 
 /** Structural face of the optional `agentPresets` registry (verdict probe). */
@@ -177,6 +178,11 @@ export function installAaidPreset(ctx: Context): () => void {
 
     offs.push(ctx.on('agent/status', ({ agent, status }) => {
       if (status !== 'idle') return
+      if (isAaidAgent(ctx, agent)) {
+        // Reconcile mirrored subagents on every idle, not only when a wake is
+        // needed: a turn that completed normally still has new children.
+        try { void aaidService(ctx)?.syncSubagents?.(agent.session.id) } catch { /* fire-and-forget */ }
+      }
       wakeIfStranded(ctx, agent, lastWakeAt)
     }))
 
@@ -191,6 +197,7 @@ export function installAaidPreset(ctx: Context): () => void {
         ? service.closeSession(sessionId)
         : service.interrupt(sessionId)
       void closing.catch(() => undefined)
+      void service.closeSubagents?.(sessionId).catch(() => undefined)
     }))
 
     return () => { for (const off of offs) off() }
@@ -216,6 +223,5 @@ function wakeIfStranded(ctx: Context, agent: Agent, lastWakeAt: Map<string, numb
   const last = lastWakeAt.get(agent.session.id)
   if (last !== undefined && now - last < WAKE_DEBOUNCE_MS) return
   lastWakeAt.set(agent.session.id, now)
-  try { void aaidService(ctx)?.syncSubagents?.(agent.session.id) } catch { /* fire-and-forget */ }
   agent.send(createUserMessage({ content: [], source: { kind: 'user' } }), 'next-turn', true)
 }

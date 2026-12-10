@@ -329,6 +329,12 @@ export class AaidHostService extends Service {
     try { await this.mirror.sync(agent, binding) }
     catch (error: unknown) { this.log.add('warn', `aaid: subagent sync for ${sessionId} failed: ${errorMessage(error)}`) }
   }
+  /** Dispose every mirrored child of one parent without touching the durable mapping. */
+  async closeSubagents(sessionId: string): Promise<void> {
+    if (this.mirror === undefined) return
+    try { await this.mirror.close(sessionId) }
+    catch (error: unknown) { this.log.add('warn', `aaid: subagent close for ${sessionId} failed: ${errorMessage(error)}`) }
+  }
   /** Diagnostics ring tail (pull model; never broadcast). */
   diagnostics(): readonly AaidDiagnostic[] {
     return this.log.entriesList().slice(-100).map((e) => ({ level: e.level, message: e.message, at: e.at }))
