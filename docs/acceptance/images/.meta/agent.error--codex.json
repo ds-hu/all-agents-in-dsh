@@ -3,12 +3,12 @@
   "agent": "codex",
   "paseoProviderId": "codex",
   "file": "agent.error--codex.png",
-  "runId": "48555916062",
+  "runId": "48563977704",
   "runAttempt": "1",
-  "headSha": "bcfaf5e11c442609a267d6b905d38da1ed2d07a1",
+  "headSha": "f10698ca2787fb6bbebc9bf26a3f660734a7f736",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T14:05:02.327Z",
-  "durationMs": 182199,
+  "capturedAt": "2026-12-10T14:47:30.966Z",
+  "durationMs": 182358,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:44455/?token=***",
+  "url": "http://127.0.0.1:36711/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.chat.flow\"]",
     "assert": "[data-aad-notice]"
@@ -34,7 +34,7 @@
     {
       "kind": "recovery",
       "target": "composer usable after restore",
-      "value": "agent route never published models: codex (status=unavailable, loading for 181s, models=0)",
+      "value": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)",
       "ok": false,
       "required": true
     }

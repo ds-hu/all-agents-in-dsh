@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.attachments--echo.png",
-  "runId": "48555916062",
+  "runId": "48563977704",
   "runAttempt": "1",
-  "headSha": "bcfaf5e11c442609a267d6b905d38da1ed2d07a1",
+  "headSha": "f10698ca2787fb6bbebc9bf26a3f660734a7f736",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T13:39:49.194Z",
-  "durationMs": 42909,
+  "capturedAt": "2026-12-10T14:22:20.091Z",
+  "durationMs": 43595,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,24 +25,49 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:44455/?token=***",
+  "url": "http://127.0.0.1:36711/?token=***",
   "selectors": {
-    "root": "[data-slot=\"conversation.view\"]",
-    "assert": "[data-aad-badge]"
+    "fileInput": "[data-composer-card] input[type=\"file\"]"
   },
-  "assertions": [],
+  "assertions": [
+    {
+      "kind": "status",
+      "target": "badge idle after the attachment turn",
+      "value": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the agent received the image bytes (saw image image/png 70 bytes)",
+      "value": "ng information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> saw image image/png 70 bytes attachments: 1 received Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 14:22",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "content",
+      "target": "the composer drew the attached file",
+      "value": "listed=false marks=[\"button:查看原图\",\"img\",\"button:发送第一条消息后可切换\"]",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "content",
+      "target": "the agent counted exactly one attachment",
+      "value": "ng information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> saw image image/png 70 bytes attachments: 1 received Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 14:22",
+      "ok": true,
+      "required": true
+    }
+  ],
   "dismissed": [],
   "turn": {
     "status": "idle",
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-10T13:39:49.183Z"
+    "at": "2026-12-10T14:22:19.609Z"
   },
-  "ok": false,
-  "skipped": {
-    "reason": "product-gap",
-    "detail": "agent.attachments: the agent did not report the image (expected \"saw image image/png 70 bytes\"; last flow text: \"look at this attachment <system-reminder> The following information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 13:39\")"
-  },
+  "ok": true,
+  "skipped": null,
   "error": null
 }
