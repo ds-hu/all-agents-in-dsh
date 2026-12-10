@@ -5531,26 +5531,41 @@ async function captureAgentCommands(ctx) {
       `agent.commands: the "+" menu did not show this bundle's row (${A.plusRow})`
       + ` (the "/" list had: ${slashText === '' ? 'nothing' : slashText})`)
   }
-  // The glyph is a child of the platform's row, so the click has to land on the row that
-  // owns it: clicking the icon itself reports "nothing happened" for a row that is there.
-  const plusRow = page.locator(A.plusRow).first()
-  // The row that contains this glyph, found by containment rather than by walking up the
-  // tree: the menu's option rows are the platform's, and an ancestor walk from an icon
-  // inside one of them can land on the group that holds several rows.
-  const owningRow = page.locator('[role="option"], [role="menuitem"]', { has: page.locator(A.plusRow) }).first()
-  const clickTarget = (await owningRow.count()) > 0 ? owningRow : plusRow
-  const rowText = await clickTarget.innerText().catch(() => '')
-  log.info(`agent.commands: "+" row = ${JSON.stringify(rowText.replace(/\s+/g, ' ').trim().slice(0, 60))}`)
-  await clickTarget.click({ timeout: 10_000 }).catch(() => undefined)
-  const panelVisible = await appearsVisible(page, A.commandRow, 15_000)
+  // Three ways to reach the same row, tried in the order a person would trust them: the
+  // row's accessible name, then the option that contains this bundle's glyph, then typing
+  // the name into the menu that filters as you type. Only the outcome is asserted; which
+  // route worked is recorded, because a row that is only reachable one way is a finding.
+  const byName = page.getByRole('option', { name: /aaid-agents/ }).first()
+  const byGlyph = page.locator('[role="option"], [role="menuitem"]', { has: page.locator(A.plusRow) }).first()
+  let reached = 'none'
+  const attempts = [
+    ['option-name', byName],
+    ['option-with-glyph', byGlyph],
+  ]
+  for (const [label, target] of attempts) {
+    if ((await target.count()) === 0) continue
+    await target.click({ timeout: 10_000 }).catch(() => undefined)
+    if (await appearsVisible(page, A.commandRow, 8_000)) { reached = label; break }
+    await page.keyboard.press('Escape').catch(() => undefined)
+  }
+  if (reached === 'none' && (await visible(page, A.plusRow))) {
+    // Typing filters the open menu, and the row carries this bundle's own command name.
+    await page.keyboard.type('aaid-agents', { delay: 20 }).catch(() => undefined)
+    await page.keyboard.press('Enter').catch(() => undefined)
+    if (await appearsVisible(page, A.commandRow, 10_000)) reached = 'typed-name'
+  }
+  const panelVisible = await appearsVisible(page, A.commandRow, 5_000)
+  const rowText = await byName.innerText().catch(() => '')
+  log.info(`agent.commands: "+" row reached by ${reached} (${JSON.stringify(rowText.replace(/\s+/g, ' ').trim().slice(0, 60))})`)
   if (!panelVisible) {
     const overlays = await page.locator('[role="dialog"] h2, [role="dialog"] [data-aaid-intake-search], [role="dialog"]')
       .evaluateAll(nodes => nodes.filter(node => node.getClientRects().length > 0)
         .map(node => (node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)))
       .catch(() => [])
     throw new SkippedCapability('product-gap',
-      `agent.commands: the "+" row (${JSON.stringify(rowText.replace(/\s+/g, ' ').trim().slice(0, 40))})`
-      + ` did not open the agent-command panel (${A.commandRow}); open dialogs: ${JSON.stringify(overlays)}`)
+      `agent.commands: the "+" row did not open the agent-command panel (${A.commandRow})`
+      + ` (reached by ${reached}; row ${JSON.stringify(rowText.replace(/\s+/g, ' ').trim().slice(0, 40))};`
+      + ` open dialogs: ${JSON.stringify(overlays)})`)
   }
   facts.panelRows = await page.locator(A.commandRow).evaluateAll(nodes => nodes.map(node => ({
     name: node.getAttribute('data-aaid-command-name'),
