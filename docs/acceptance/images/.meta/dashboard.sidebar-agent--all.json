@@ -3,12 +3,12 @@
   "agent": null,
   "paseoProviderId": null,
   "file": "dashboard.sidebar-agent--all.png",
-  "runId": "48540799469",
+  "runId": "48548270544",
   "runAttempt": "1",
-  "headSha": "210ae3529012c63e33f685354b3f1b6c6f07a666",
+  "headSha": "40cae664c4d4ead1082ede96cbfb8cb748c7e295",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T12:25:14.454Z",
-  "durationMs": 449713,
+  "capturedAt": "2026-12-10T13:08:15.918Z",
+  "durationMs": 448710,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 1200,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:38031/?token=***",
+  "url": "http://127.0.0.1:46593/?token=***",
   "selectors": {
     "root": "[data-row-key^=\"session:\"]",
     "assert": "[data-aad-badge][data-aad-agent]"
@@ -37,9 +37,9 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-10T12:18:20.768Z"
+    "at": "2026-12-10T13:01:23.856Z"
   },
   "ok": false,
   "skipped": null,
-  "error": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-3fb23369-69c4-4eb3-8ef4-8364d096727a\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-1cb7c781-4717-4824-9aef-ac5f947e685e\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-49305ef5-dfe1-4b92-aeef-b8a9e3047117\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-82eb4ba8-b535-41df-bc33-cce49f0888c8\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-7ba09e4a-adeb-4a8e-904c-24496160f3a8\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]"
+  "error": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-31044678-3337-44bc-bf01-78aa59278b83\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-5e1b50d5-65c5-4a13-b58e-16a70a88b08f\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-0615e458-ee70-44b6-b20a-dff48597f6b0\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-9b1e3fae-d7ae-47e9-92d3-58165ecfd731\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-281dbe14-628c-4aa9-bb8a-c0a87b08a561\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]"
 }

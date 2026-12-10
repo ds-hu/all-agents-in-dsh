@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-10T12:38:42.107Z",
+  "generatedAt": "2026-12-10T13:21:42.871Z",
   "plugin": "all-agents-in-dsh",
   "version": "0.1.0",
-  "runId": "48540799469",
+  "runId": "48548270544",
   "runAttempt": "1",
-  "headSha": "210ae3529012c63e33f685354b3f1b6c6f07a666",
+  "headSha": "40cae664c4d4ead1082ede96cbfb8cb748c7e295",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:38031/?token=***",
+  "safeUrl": "http://127.0.0.1:46593/?token=***",
   "viewport": {
     "width": 1440,
     "height": 900,
@@ -60,11 +60,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 485
+      "durationMs": 471
     },
     {
       "id": "composer.agent-model--codex",
@@ -75,11 +75,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 495
+      "durationMs": 461
     },
     {
       "id": "agent.select--codex",
@@ -90,11 +90,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "agent route never published models: codex (status=unavailable, loading for 181s, models=0)",
+      "error": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 490
+      "durationMs": 474
     },
     {
       "id": "agent.stream--codex",
@@ -105,11 +105,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 498
+      "durationMs": 485
     },
     {
       "id": "agent.tools--codex",
@@ -120,11 +120,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 494
+      "durationMs": 473
     },
     {
       "id": "agent.permission--codex",
@@ -135,11 +135,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 488
+      "durationMs": 469
     },
     {
       "id": "agent.interrupt--codex",
@@ -150,11 +150,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 496
+      "durationMs": 460
     },
     {
       "id": "agent.select--claude",
@@ -165,11 +165,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "agent route never published models: claude (status=unavailable, loading for 181s, models=0)",
+      "error": "agent route never published models: claude (status=unavailable, loading for 180s, models=0)",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 506
+      "durationMs": 476
     },
     {
       "id": "agent.stream--claude",
@@ -180,11 +180,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 488
+      "durationMs": 464
     },
     {
       "id": "agent.tools--claude",
@@ -195,11 +195,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 491
+      "durationMs": 462
     },
     {
       "id": "agent.permission--claude",
@@ -210,11 +210,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 507
+      "durationMs": 449
     },
     {
       "id": "agent.error--codex",
@@ -231,7 +231,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 182338
+      "durationMs": 183120
     },
     {
       "id": "agent.interrupt--claude",
@@ -242,11 +242,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 181s, models=0))",
+      "error": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 498
+      "durationMs": 471
     },
     {
       "id": "agent.select--echo",
@@ -265,9 +265,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T12:07:13.189Z"
+        "at": "2026-12-10T12:50:20.660Z"
       },
-      "durationMs": 3075
+      "durationMs": 2519
     },
     {
       "id": "agent.stream--echo",
@@ -286,9 +286,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:07:37.129Z"
+        "at": "2026-12-10T12:50:43.712Z"
       },
-      "durationMs": 3837
+      "durationMs": 3324
     },
     {
       "id": "agent.tools--echo",
@@ -307,9 +307,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T12:07:59.910Z"
+        "at": "2026-12-10T12:51:06.251Z"
       },
-      "durationMs": 11324
+      "durationMs": 11073
     },
     {
       "id": "agent.permission--echo",
@@ -328,9 +328,9 @@
         "settled": true,
         "runningSeen": false,
         "notice": "",
-        "at": "2026-12-10T12:08:32.395Z"
+        "at": "2026-12-10T12:51:38.545Z"
       },
-      "durationMs": 13641
+      "durationMs": 13520
     },
     {
       "id": "agent.error--claude",
@@ -347,7 +347,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 183125
+      "durationMs": 182525
     },
     {
       "id": "agent.interrupt--echo",
@@ -366,9 +366,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:09:25.648Z"
+        "at": "2026-12-10T12:52:31.555Z"
       },
-      "durationMs": 28582
+      "durationMs": 28373
     },
     {
       "id": "agent.model-seat--echo",
@@ -385,7 +385,7 @@
       ],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1263
+      "durationMs": 1185
     },
     {
       "id": "agent.mode-seat--echo",
@@ -404,9 +404,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:10:51.371Z"
+        "at": "2026-12-10T12:53:55.916Z"
       },
-      "durationMs": 47140
+      "durationMs": 46743
     },
     {
       "id": "agent.todo--echo",
@@ -425,9 +425,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:11:58.694Z"
+        "at": "2026-12-10T12:55:03.392Z"
       },
-      "durationMs": 49011
+      "durationMs": 49218
     },
     {
       "id": "agent.usage--echo",
@@ -444,11 +444,11 @@
       "turn": {
         "status": "idle",
         "settled": true,
-        "runningSeen": false,
+        "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:12:18.067Z"
+        "at": "2026-12-10T12:55:25.001Z"
       },
-      "durationMs": 3939
+      "durationMs": 3465
     },
     {
       "id": "agent.commands--echo",
@@ -467,9 +467,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:12:42.969Z"
+        "at": "2026-12-10T12:55:46.858Z"
       },
-      "durationMs": 4079
+      "durationMs": 3749
     },
     {
       "id": "agent.attachments--echo",
@@ -481,7 +481,7 @@
       "ok": false,
       "skipped": {
         "reason": "product-gap",
-        "detail": "agent.attachments: the agent did not report the image (expected \"saw image image/png 70 bytes\"; last flow text: \"look at this attachment <system-reminder> The following information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 12:13\")"
+        "detail": "agent.attachments: the agent did not report the image (expected \"saw image image/png 70 bytes\"; last flow text: \"look at this attachment <system-reminder> The following information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 12:56\")"
       },
       "error": null,
       "assertionFailures": [],
@@ -491,9 +491,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:13:25.490Z"
+        "at": "2026-12-10T12:56:28.933Z"
       },
-      "durationMs": 23238
+      "durationMs": 22907
     },
     {
       "id": "agent.queue--echo",
@@ -511,7 +511,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 32414
+      "durationMs": 32295
     },
     {
       "id": "agent.rewind--echo",
@@ -530,9 +530,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:14:38.549Z"
+        "at": "2026-12-10T12:57:42.245Z"
       },
-      "durationMs": 3958
+      "durationMs": 3607
     },
     {
       "id": "agent.error--echo",
@@ -552,7 +552,7 @@
         "notice": "连接中断",
         "expected": true
       },
-      "durationMs": 34288
+      "durationMs": 34886
     },
     {
       "id": "settings.enable-agent--all",
@@ -567,7 +567,7 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 3319
+      "durationMs": 3317
     },
     {
       "id": "composer.inherit-agent--all",
@@ -578,11 +578,11 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "agent route never published models: codex (status=unavailable, loading for 181s, models=0)",
+      "error": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)",
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 183355
+      "durationMs": 182402
     },
     {
       "id": "dashboard.sidebar-agent--all",
@@ -593,7 +593,7 @@
       "required": true,
       "ok": false,
       "skipped": null,
-      "error": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-3fb23369-69c4-4eb3-8ef4-8364d096727a\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-1cb7c781-4717-4824-9aef-ac5f947e685e\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-49305ef5-dfe1-4b92-aeef-b8a9e3047117\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-82eb4ba8-b535-41df-bc33-cce49f0888c8\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-7ba09e4a-adeb-4a8e-904c-24496160f3a8\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]",
+      "error": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-31044678-3337-44bc-bf01-78aa59278b83\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-5e1b50d5-65c5-4a13-b58e-16a70a88b08f\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-0615e458-ee70-44b6-b20a-dff48597f6b0\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-9b1e3fae-d7ae-47e9-92d3-58165ecfd731\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-281dbe14-628c-4aa9-bb8a-c0a87b08a561\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]",
       "assertionFailures": [],
       "dismissed": [],
       "turn": {
@@ -601,9 +601,9 @@
         "settled": true,
         "runningSeen": true,
         "notice": "",
-        "at": "2026-12-10T12:18:20.768Z"
+        "at": "2026-12-10T13:01:23.856Z"
       },
-      "durationMs": 449713
+      "durationMs": 448710
     },
     {
       "id": "install.card--all",
@@ -618,17 +618,17 @@
       "assertionFailures": [],
       "dismissed": [],
       "turn": null,
-      "durationMs": 1173
+      "durationMs": 1176
     }
   ],
   "runs": [
     {
-      "key": "48540799469:1:A",
+      "key": "48548270544:1:A",
       "phase": "A",
-      "runId": "48540799469",
+      "runId": "48548270544",
       "runAttempt": "1",
-      "headSha": "210ae3529012c63e33f685354b3f1b6c6f07a666",
-      "capturedAt": "2026-12-10T12:25:14.488Z",
+      "headSha": "40cae664c4d4ead1082ede96cbfb8cb748c7e295",
+      "capturedAt": "2026-12-10T13:08:15.950Z",
       "verdict": "fail",
       "required": [
         "agent.select",
@@ -674,21 +674,21 @@
         "agent.model-seat--echo"
       ],
       "errors": {
-        "agent.select--codex": "agent route never published models: codex (status=unavailable, loading for 181s, models=0)",
-        "agent.stream--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
-        "agent.tools--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
-        "agent.permission--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
-        "agent.interrupt--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
-        "session.header-agent--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
-        "composer.agent-model--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 181s, models=0))",
-        "agent.select--claude": "agent route never published models: claude (status=unavailable, loading for 181s, models=0)",
-        "agent.stream--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 181s, models=0))",
-        "agent.tools--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 181s, models=0))",
-        "agent.permission--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 181s, models=0))",
-        "agent.interrupt--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 181s, models=0))",
+        "agent.select--codex": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)",
+        "agent.stream--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
+        "agent.tools--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
+        "agent.permission--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
+        "agent.interrupt--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
+        "session.header-agent--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
+        "composer.agent-model--codex": "not attempted: session preparation failed before agent.select (agent route never published models: codex (status=unavailable, loading for 180s, models=0))",
+        "agent.select--claude": "agent route never published models: claude (status=unavailable, loading for 180s, models=0)",
+        "agent.stream--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
+        "agent.tools--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
+        "agent.permission--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
+        "agent.interrupt--claude": "not attempted: session preparation failed before agent.select (agent route never published models: claude (status=unavailable, loading for 180s, models=0))",
         "agent.model-seat--echo": "selector every enabled agent is reachable from the seat (expected echo)",
-        "composer.inherit-agent--all": "agent route never published models: codex (status=unavailable, loading for 181s, models=0)",
-        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-3fb23369-69c4-4eb3-8ef4-8364d096727a\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-1cb7c781-4717-4824-9aef-ac5f947e685e\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-49305ef5-dfe1-4b92-aeef-b8a9e3047117\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-82eb4ba8-b535-41df-bc33-cce49f0888c8\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-7ba09e4a-adeb-4a8e-904c-24496160f3a8\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]"
+        "composer.inherit-agent--all": "agent route never published models: codex (status=unavailable, loading for 180s, models=0)",
+        "dashboard.sidebar-agent--all": "dashboard.sidebar-agent: expected at least 2 distinct agent marks, saw echo across 5 session row(s); rows=[{\"rowKey\":\"session:session-31044678-3337-44bc-bf01-78aa59278b83\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-5e1b50d5-65c5-4a13-b58e-16a70a88b08f\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-0615e458-ee70-44b6-b20a-dff48597f6b0\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-9b1e3fae-d7ae-47e9-92d3-58165ecfd731\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"},{\"rowKey\":\"session:session-281dbe14-628c-4aa9-bb8a-c0a87b08a561\",\"badgeInDom\":true,\"badgeShown\":true,\"agent\":\"echo\",\"model\":\"DeepSeek-V4.1-Flash\",\"status\":\"idle\",\"leadingText\":\"\"}]"
       },
       "skipped": [
         "agent.attachments--echo",
@@ -698,12 +698,12 @@
       "dismissed": []
     },
     {
-      "key": "48540799469:1:B",
+      "key": "48548270544:1:B",
       "phase": "B",
-      "runId": "48540799469",
+      "runId": "48548270544",
       "runAttempt": "1",
-      "headSha": "210ae3529012c63e33f685354b3f1b6c6f07a666",
-      "capturedAt": "2026-12-10T12:38:42.107Z",
+      "headSha": "40cae664c4d4ead1082ede96cbfb8cb748c7e295",
+      "capturedAt": "2026-12-10T13:21:42.870Z",
       "verdict": "fail",
       "required": [
         "agent.error"
@@ -725,12 +725,12 @@
     }
   ],
   "latestRun": {
-    "key": "48540799469:1:B",
+    "key": "48548270544:1:B",
     "phase": "B",
-    "runId": "48540799469",
+    "runId": "48548270544",
     "runAttempt": "1",
-    "headSha": "210ae3529012c63e33f685354b3f1b6c6f07a666",
-    "capturedAt": "2026-12-10T12:38:42.107Z",
+    "headSha": "40cae664c4d4ead1082ede96cbfb8cb748c7e295",
+    "capturedAt": "2026-12-10T13:21:42.870Z",
     "verdict": "fail",
     "required": [
       "agent.error"
@@ -777,9 +777,6 @@
     "pending": []
   },
   "dismissed": [],
-  "consoleProblems": [
-    "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
-    "pageerror: cannot get property \"remote.permissionPresets\" without inject"
-  ],
+  "consoleProblems": [],
   "verdict": "fail"
 }

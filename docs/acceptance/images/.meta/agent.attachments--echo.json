@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.attachments--echo.png",
-  "runId": "48540799469",
+  "runId": "48548270544",
   "runAttempt": "1",
-  "headSha": "210ae3529012c63e33f685354b3f1b6c6f07a666",
+  "headSha": "40cae664c4d4ead1082ede96cbfb8cb748c7e295",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T12:13:25.501Z",
-  "durationMs": 23238,
+  "capturedAt": "2026-12-10T12:56:28.943Z",
+  "durationMs": 22907,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:38031/?token=***",
+  "url": "http://127.0.0.1:46593/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.view\"]",
     "assert": "[data-aad-badge]"
@@ -37,12 +37,12 @@
     "settled": true,
     "runningSeen": true,
     "notice": "",
-    "at": "2026-12-10T12:13:25.490Z"
+    "at": "2026-12-10T12:56:28.933Z"
   },
   "ok": false,
   "skipped": {
     "reason": "product-gap",
-    "detail": "agent.attachments: the agent did not report the image (expected \"saw image image/png 70 bytes\"; last flow text: \"look at this attachment <system-reminder> The following information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 12:13\")"
+    "detail": "agent.attachments: the agent did not report the image (expected \"saw image image/png 70 bytes\"; last flow text: \"look at this attachment <system-reminder> The following information describes your current session: Current working directory: \"/home/runner/work/_temp/aaid/workspace\". </system-reminder> Model DeepSeek-V4.1-Flash 从这里回滚 Agent 从这里派生子会话 12:56\")"
   },
   "error": null
 }
