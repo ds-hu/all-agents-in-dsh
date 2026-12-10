@@ -99,6 +99,16 @@ export async function ensureCommands(
     })
   }
   await settle(store, sessionId, signal)
+  // A panel opened before the Session has an agent reads as "no catalog": the Host has
+  // nothing to ask yet and says so. The agent starts on the first message, which can be
+  // a moment later, so one more ask here turns that blank panel into the rows it was
+  // opened for instead of an emptiness cached until the next open.
+  if (commandsOf(store, sessionId).length === 0 && !signal.aborted && store.session(sessionId)?.binding !== undefined) {
+    void store.act('loadCommands', { sessionId, force: true }).catch(() => {
+      // The projection carries the outcome; nothing here can report it.
+    })
+    await settle(store, sessionId, signal)
+  }
   return commandsOf(store, sessionId)
 }
 

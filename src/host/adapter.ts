@@ -205,6 +205,7 @@ export class AaidLlmAdapter extends LlmAdapter {
    * @returns chunks for exactly one assistant message.
    */
   override stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    this.deps.log.add('debug', `aaid: step request model=${options.provider}/${options.model}`)
     const kind = agentKindOf(options.provider)
     if (kind === undefined) {
       this.deps.log.add('warn', `aaid: request for foreign provider ${options.provider}`)
