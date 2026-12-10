@@ -3,12 +3,12 @@
   "agent": "echo",
   "paseoProviderId": "echo",
   "file": "agent.error--echo.png",
-  "runId": "48467873780",
+  "runId": "48471201366",
   "runAttempt": "1",
-  "headSha": "a6f413031d38e0965492866f0353e906dd2c432d",
+  "headSha": "1913fc261086cd4391c8ac20f67ec04b764f01b2",
   "workflow": "acceptance",
-  "capturedAt": "2026-12-10T04:16:53.580Z",
-  "durationMs": 34159,
+  "capturedAt": "2026-12-10T04:39:51.771Z",
+  "durationMs": 34546,
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -25,7 +25,7 @@
     "height": 900,
     "dpr": 2
   },
-  "url": "http://127.0.0.1:38193/?token=***",
+  "url": "http://127.0.0.1:45243/?token=***",
   "selectors": {
     "root": "[data-slot=\"conversation.chat.flow\"]",
     "assert": "[data-aad-notice]"
