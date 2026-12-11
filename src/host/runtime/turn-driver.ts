@@ -268,6 +268,25 @@ export class TurnDriver {
     this.deps.logger.add('info', `aaid: sent ${extracted.claimed} claimed message(s) to ${ctx.agentId} for ${ctx.sessionId}`)
   }
   /** Push the latest provider usage to the browser projection (no-op before the first frame). */
+  /**
+   * ACP reports context occupancy out of band. Paseo can persist it on the
+   * agent snapshot without putting it on the wire, so a turn's completion
+   * reads the snapshot once and forwards any context window the live event
+   * did not carry.
+   */
+  private async publishUsageFromSnapshot(ctx: DriveContext): Promise<void> {
+    if (ctx.latestUsage?.contextWindowMaxTokens !== undefined) return
+    try {
+      const snapshot = await this.deps.adapter.agent(ctx.agentId)
+      const usage = snapshot?.usage
+      if (usage?.contextWindowMaxTokens === undefined) return
+      ctx.latestUsage = { ...ctx.latestUsage, ...usage }
+      this.publishUsage(ctx)
+    } catch {
+      // A best-effort enrichment: the turn itself already settled.
+    }
+  }
+
   private publishUsage(ctx: DriveContext): void {
     const raw = ctx.latestUsage
     if (raw === undefined) return
@@ -320,6 +339,7 @@ export class TurnDriver {
       case 'turn_completed': {
         ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage
         this.publishUsage(ctx)
+        await this.publishUsageFromSnapshot(ctx)
         const usage = toDshTokenUsage(ctx.latestUsage, ctx.binding.agentKind)
         const settlement = this.commitSegment(ctx, usage, { kind: 'stop' })
         if (settlement !== 'committed') {
