@@ -1635,6 +1635,7 @@ async function captureNarrowLayout(ctx) {
         badge: box('[data-aaid-session-badge]'),
         mode: box('[data-aaid-mode-controls]'),
         context: box('[data-aaid-context-meter]'),
+        fork: box('[data-aaid-fork] button'),
         chips: Array.from(document.querySelectorAll('[data-aaid-composer-controls] .aaid-chip, [data-aaid-mode-controls] .aaid-chip')).map(node => {
           const r = node.getBoundingClientRect()
           return {
@@ -1683,6 +1684,9 @@ async function captureNarrowLayout(ctx) {
     `${String(badgeWidth)}px`, badgeWidth > 0 && badgeWidth <= 50))
   assertions.push(assertion('layout', 'the context meter is a compact reading',
     `${String(contextHeight)}px`, contextHeight > 0 && contextHeight <= 26))
+  assertions.push(assertion('layout', 'the fork header action drops its word',
+    JSON.stringify(metrics.boxes.fork),
+    metrics.boxes.fork !== null && metrics.boxes.fork.width <= 28))
 
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   await page.locator('[data-aaid-composer-controls] button[aria-haspopup="menu"]').first().click({ timeout: 10_000 })

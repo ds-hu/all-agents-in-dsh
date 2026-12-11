@@ -249,6 +249,24 @@ export const AAID_CSS = `
   }
 }
 
+/* Header actions (fork / rewind): DSH keeps its header controls icon-sized on
+   phones and lets the title keep the freed width. The accessible name lives on
+   the button, so dropping the visible word changes nothing for a screen reader.
+   The 767px cut is the same shipped narrow breakpoint as the badge above. */
+@media (max-width: 767px) {
+  .aaid-header-action {
+    flex: none;
+    width: 24px;
+    min-width: 24px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .aaid-header-action .aaid-label {
+    display: none;
+  }
+}
+
 /* ------------------------------------------------------------------ button */
 
 .aaid-btn {
