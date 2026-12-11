@@ -37,7 +37,7 @@ import { useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { stagedVerdictSource } from './gate.js'
 import { installSeatGate, type SeatEntry, type SeatSlots } from './isolation/model-seat.js'
-import { installSlashIsolation, type SlashTriggers } from './isolation/slash.js'
+import { installSlashIsolation, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
 import { slotsOf, type SlotComponent, type SlotRegisterOptions } from './slots.js'
 import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
 import { AaidSessionStoreHub } from './store/hub.js'
@@ -178,45 +178,53 @@ export function apply(ctx: Context): void {
     onDiag: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
   })
 
-  // Slash isolation is fail-open and never blocks the rest: install only
-  // when the host exposes `inputTriggers`, with our own source visible
-  // solely on AAID sessions. The AAID source is populated live from the
-  // external agent's own commands (`commands.get`); any non-AAID session,
-  // unready agent, or transport failure yields no candidates -- never fake
-  // rows, never a throw into the menu pipeline.
-  const triggers = slashTriggersOf(ctx)
-  const slash = triggers === undefined
-    ? undefined
-    : installSlashIsolation({
-        triggers,
-        aaidSource: {
-          trigger: '/',
-          name: 'aaid',
-          candidates: async (session: { readonly sessionId: string }) => {
-            try {
-              const response = await transport.call('commands.get', { sessionId: session.sessionId } as unknown as AaidRpcValue<'commands.get'>)
-              if (!response.ok || response.value.status !== 'ready') return []
-              const seen = new Set<string>()
-              const rows: Array<{ readonly name: string; readonly description?: string; readonly hint?: string }> = []
-              for (const command of response.value.commands) {
-                const name = command.name.trim()
-                if (name === '' || seen.has(name)) continue
-                seen.add(name)
-                rows.push({
-                  name,
-                  ...(command.description !== '' ? { description: command.description } : {}),
-                  ...(command.argumentHint !== '' ? { hint: command.argumentHint } : {}),
-                })
-              }
-              return rows
-            } catch {
-              return []
+  // Slash isolation is fail-open and never blocks the rest. The trigger
+  // service may compose after this plugin, so install through a reactive
+  // `ctx.inject` scope instead of probing once at apply time; a missing
+  // service simply means DSH's own sources stay in charge.
+  let slash: SlashIsolation | undefined
+  ctx.inject(['inputTriggers'], (scope) => {
+    const triggers = slashTriggersOf(scope)
+    if (triggers === undefined) return
+    const isolation = installSlashIsolation({
+      triggers,
+      aaidSource: {
+        trigger: '/',
+        name: 'aaid',
+        candidates: async (session: { readonly sessionId: string }) => {
+          try {
+            const response = await transport.call('commands.get', { sessionId: session.sessionId } as unknown as AaidRpcValue<'commands.get'>)
+            if (!response.ok || response.value.status !== 'ready') return []
+            const seen = new Set<string>()
+            const rows: Array<{ readonly name: string; readonly description?: string; readonly hint?: string }> = []
+            for (const command of response.value.commands) {
+              const name = command.name.trim()
+              if (name === '' || seen.has(name)) continue
+              seen.add(name)
+              rows.push({
+                name,
+                ...(command.description !== '' ? { description: command.description } : {}),
+                ...(command.argumentHint !== '' ? { hint: command.argumentHint } : {}),
+              })
             }
-          },
-          onPick: (pick: { readonly candidate: { readonly name: string } }) => ({ text: '/' + pick.candidate.name }),
+            return rows
+          } catch {
+            return []
+          }
         },
-        logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
-      })
+        onPick: (pick: { readonly candidate: { readonly name: string } }) => ({ text: '/' + pick.candidate.name }),
+      },
+      logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
+    })
+    slash = isolation
+    // The gate may already have evaluated before the service arrived; apply
+    // the current verdict once now, then ride every later gate evaluation.
+    isolation.sync(verdictOf())
+    scope.effect(() => () => {
+      if (slash === isolation) slash = undefined
+      isolation.dispose()
+    }, 'all-agents-in-dsh: slash isolation')
+  })
 
   // ---- Gated AAID surfaces ----------------------------------------------
   // Mounted exactly while the staged verdict is AAID; every registration is

@@ -173,11 +173,20 @@ registered: native question cards own the bridge's asks.
 - **Slash isolation** (`src/client/isolation/slash.ts`): while staged-AAID,
   `InputTriggerService.live.sources` (private, probed structurally) is swapped
   for an AAID-only array and the exact original array is restored on stand-down.
-  Fail-open: if the private field is absent it installs nothing and logs once.
-  The installed AAID source currently returns no candidates (see README limits).
+  The staged verdict handed to `sync()` is the only authority; the wrapper
+  never re-reads the host services, because a transient list snapshot during a
+  turn could otherwise restore native sources while AAID controls stay mounted.
+  The installed AAID source loads the agent's own commands through
+  `commands.get` (name/description/hint rows; picking inserts `/name`), and
+  returns nothing on a non-AAID or unready session. Fail-open: if the private
+  field is absent it installs nothing and logs once, so DSH commands stay in
+  charge instead of breaking the composer.
 - **Stores** (`src/client/store/`): `AaidClientTransport` (`transport.ts`) —
   authenticated RPC + SSE fetch over `ctx.connection`, `call` never throws;
-  `AaidGlobalStore` (`global.ts`) — status/catalog/connection read model;
+  `AaidGlobalStore` (`global.ts`) — status/catalog/connection read model,
+  **demand-driven** via `retain()`/`release()`: AAID staging and an open
+  settings modal are the only owners, so a native Session leaves `/api/aaid`
+  traffic at zero;
   `AaidSessionStore` (`session.ts`) — per-session view/queue/background/
   subagents/usage/pending, one store per session via `AaidSessionStoreHub`
   (`hub.ts`), single-flight attach. Every frame is validated before dispatch;
@@ -186,7 +195,9 @@ registered: native question cards own the bridge's asks.
   pickers in `conversation.input.right`), mode controls
   (`conversation.input.left`), context meter (dock), session badge + cancel,
   rewind menu and fork button (header actions), queue dock and background pill
-  (composer dock), subagent footer, and the root settings section/page
+  (composer dock), subagent footer, the root `sidebar.session.row.leading`
+  marker for AAID rows (`sidebar-agent.tsx`, no transport), and the root
+  settings section/page
   (`settings.section`, `settings.tsx`/`settings-entry.tsx` — daemon URL,
   enabled-agent mode/list, active-turn behavior, connect-on-start, idle timeout,
   default modes, diagnostics tail). Subagent rows dispatch the documented
