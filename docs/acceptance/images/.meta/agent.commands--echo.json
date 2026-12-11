@@ -5,9 +5,9 @@
   "provider": "echo",
   "file": "agent.commands--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "[data-trigger-menu] [data-source=\"aaid\"]: expected it to hold, got false; the AAID menu advertises review: expected it to hold, got 文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP; the AAID menu advertises test: expected it to hold, got 文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP; the AAID menu advertises release-notes: expected it to hold, got 文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP",
+  "error": null,
   "assertions": [
     {
       "kind": "status",
@@ -24,49 +24,56 @@
       "required": true
     },
     {
+      "kind": "status",
+      "name": "the AAID slash roster is active for this Session",
+      "actual": "active",
+      "ok": true,
+      "required": true
+    },
+    {
       "kind": "selector",
       "name": "[data-trigger-menu] [data-source=\"aaid\"]",
-      "actual": "false",
-      "ok": false,
+      "actual": "true",
+      "ok": true,
       "required": true
     },
     {
       "kind": "assert.aaid-command-count",
       "name": "the AAID group lists at least three rows",
-      "actual": "文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP",
+      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
       "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "name": "the AAID menu advertises review",
-      "actual": "文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP",
-      "ok": false,
+      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+      "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "name": "the AAID menu advertises test",
-      "actual": "文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP",
-      "ok": false,
+      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+      "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "name": "the AAID menu advertises release-notes",
-      "actual": "文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP",
-      "ok": false,
+      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+      "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T03:34:51.104Z",
-  "durationMs": 44210,
-  "runId": "48705854673",
+  "startedAt": "2026-12-11T03:51:12.493Z",
+  "durationMs": 24295,
+  "runId": "48707862385",
   "runAttempt": "1",
-  "headSha": "8981463063820f9bdeb54191340765ef12ef685a",
+  "headSha": "3c4508d2559747ac160362c39013b887600da134",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:42379/",
+  "safeUrl": "http://127.0.0.1:34187/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -264,11 +271,9 @@
       "release-notes"
     ],
     "observed": [
-      "文件 file",
-      "反馈 feedback 发送关于当前会话的反馈",
-      "权限 permission 切换权限预设（沙箱模式与审批策略）",
-      "模型 model 选择本会话使用的模型",
-      "下载日志 export 将当前会话内容导出为 ZIP"
+      "review Review the current workspace diff and report findings",
+      "test Run the fixture test suite and report the result",
+      "skill:release-notes Write release notes for the changes in this workspace"
     ]
   }
 }
