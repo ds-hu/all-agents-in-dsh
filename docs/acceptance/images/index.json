@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-11T04:53:09.189Z",
+  "generatedAt": "2026-12-11T05:10:17.891Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:44747/",
+  "safeUrl": "http://127.0.0.1:45459/",
   "phase": "B",
   "entries": [
     {
@@ -37,7 +37,7 @@
           "required": true
         }
       ],
-      "durationMs": 23956
+      "durationMs": 23987
     },
     {
       "id": "agent.commands--echo",
@@ -107,7 +107,7 @@
           "required": true
         }
       ],
-      "durationMs": 24292
+      "durationMs": 24333
     },
     {
       "id": "agent.error--echo",
@@ -156,7 +156,7 @@
           "required": true
         }
       ],
-      "durationMs": 34560
+      "durationMs": 34058
     },
     {
       "id": "agent.interrupt--echo",
@@ -198,7 +198,7 @@
           "required": false
         }
       ],
-      "durationMs": 1780
+      "durationMs": 1793
     },
     {
       "id": "agent.mode-seat--echo",
@@ -235,12 +235,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 04:49 describe this image 04:49 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 04:49 which mode are you in 04:50 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 04:50 which mode are you in 04:50 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 04:50",
+          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 05:06 describe this image 05:06 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 05:06 which mode are you in 05:07 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 05:07 which mode are you in 05:07 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 05:07",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 48308
+      "durationMs": 48161
     },
     {
       "id": "agent.model-seat--echo",
@@ -289,7 +289,7 @@
           "required": true
         }
       ],
-      "durationMs": 483
+      "durationMs": 489
     },
     {
       "id": "agent.permission--echo",
@@ -338,7 +338,7 @@
           "required": false
         }
       ],
-      "durationMs": 24416
+      "durationMs": 24438
     },
     {
       "id": "agent.queue--echo",
@@ -373,7 +373,7 @@
           "required": false
         }
       ],
-      "durationMs": 26817
+      "durationMs": 26854
     },
     {
       "id": "agent.rewind--echo",
@@ -389,7 +389,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 86
+      "durationMs": 85
     },
     {
       "id": "agent.stream--echo",
@@ -438,7 +438,7 @@
           "required": false
         }
       ],
-      "durationMs": 87894
+      "durationMs": 87911
     },
     {
       "id": "agent.subagents--echo",
@@ -459,7 +459,7 @@
           "required": false
         }
       ],
-      "durationMs": 191
+      "durationMs": 223
     },
     {
       "id": "agent.todos--echo",
@@ -501,7 +501,7 @@
           "required": true
         }
       ],
-      "durationMs": 26590
+      "durationMs": 26628
     },
     {
       "id": "agent.tools--echo",
@@ -557,7 +557,7 @@
           "required": false
         }
       ],
-      "durationMs": 24422
+      "durationMs": 24501
     },
     {
       "id": "agent.usage--echo",
@@ -599,7 +599,7 @@
           "required": true
         }
       ],
-      "durationMs": 23986
+      "durationMs": 23995
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -648,7 +648,7 @@
           "required": true
         }
       ],
-      "durationMs": 20330
+      "durationMs": 20328
     },
     {
       "id": "layout.narrow--echo",
@@ -656,7 +656,7 @@
       "agent": "echo",
       "provider": "echo",
       "file": "layout.narrow--echo.png",
-      "required": false,
+      "required": true,
       "ok": true,
       "skipped": null,
       "error": null,
@@ -692,14 +692,21 @@
         {
           "kind": "layout",
           "name": "the composer card fits inside the viewport",
-          "actual": "{\"left\":16,\"right\":367,\"top\":675,\"bottom\":814,\"width\":351,\"height\":139}",
+          "actual": "{\"left\":16,\"right\":367,\"top\":716,\"bottom\":814,\"width\":351,\"height\":98}",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the page has no horizontal scroll at phone width",
+          "actual": "390px",
           "ok": true,
           "required": true
         },
         {
           "kind": "layout",
           "name": "the AAID badge fits inside the viewport",
-          "actual": "{\"left\":96,\"right\":152,\"top\":12,\"bottom\":38,\"width\":56,\"height\":26}",
+          "actual": "{\"left\":116,\"right\":152,\"top\":12,\"bottom\":38,\"width\":36,\"height\":26}",
           "ok": true,
           "required": false
         },
@@ -712,13 +719,48 @@
         },
         {
           "kind": "layout",
+          "name": "the composer chips collapse to icon width",
+          "actual": "max 38px (38,38)",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "mode and model chips share one composer row",
+          "actual": "777..805",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the narrow composer stays one compact row",
+          "actual": "98px",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the header badge drops its word at phone width",
+          "actual": "36px",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the context meter is a compact reading",
+          "actual": "22px",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
           "name": "the AAID menu fits inside the viewport",
           "actual": "{\"left\":8,\"right\":368,\"top\":351,\"bottom\":771}",
           "ok": true,
-          "required": false
+          "required": true
         }
       ],
-      "durationMs": 25085
+      "durationMs": 25146
     },
     {
       "id": "settings.page",
@@ -781,7 +823,7 @@
           "required": true
         }
       ],
-      "durationMs": 23038
+      "durationMs": 23040
     },
     {
       "id": "standard.isolation",
@@ -907,7 +949,7 @@
           "required": true
         }
       ],
-      "durationMs": 93623
+      "durationMs": 93655
     }
   ],
   "pending": [
@@ -925,11 +967,6 @@
       "id": "agent.rewind--echo",
       "reason": "no rewind-capable provider in this lane",
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
-    },
-    {
-      "id": "layout.narrow--echo",
-      "reason": "captured",
-      "note": "baseline narrow-width capture: the phone-width layout has not been tuned yet; screenshot and metrics are recorded before the responsive pass."
     }
   ],
   "missing": [],

@@ -4,7 +4,7 @@
   "agent": "echo",
   "provider": "echo",
   "file": "layout.narrow--echo.png",
-  "required": false,
+  "required": true,
   "ok": true,
   "skipped": null,
   "error": null,
@@ -40,14 +40,21 @@
     {
       "kind": "layout",
       "name": "the composer card fits inside the viewport",
-      "actual": "{\"left\":16,\"right\":367,\"top\":675,\"bottom\":814,\"width\":351,\"height\":139}",
+      "actual": "{\"left\":16,\"right\":367,\"top\":716,\"bottom\":814,\"width\":351,\"height\":98}",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "layout",
+      "name": "the page has no horizontal scroll at phone width",
+      "actual": "390px",
       "ok": true,
       "required": true
     },
     {
       "kind": "layout",
       "name": "the AAID badge fits inside the viewport",
-      "actual": "{\"left\":96,\"right\":152,\"top\":12,\"bottom\":38,\"width\":56,\"height\":26}",
+      "actual": "{\"left\":116,\"right\":152,\"top\":12,\"bottom\":38,\"width\":36,\"height\":26}",
       "ok": true,
       "required": false
     },
@@ -60,20 +67,55 @@
     },
     {
       "kind": "layout",
+      "name": "the composer chips collapse to icon width",
+      "actual": "max 38px (38,38)",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "layout",
+      "name": "mode and model chips share one composer row",
+      "actual": "777..805",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "layout",
+      "name": "the narrow composer stays one compact row",
+      "actual": "98px",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "layout",
+      "name": "the header badge drops its word at phone width",
+      "actual": "36px",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "layout",
+      "name": "the context meter is a compact reading",
+      "actual": "22px",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "layout",
       "name": "the AAID menu fits inside the viewport",
       "actual": "{\"left\":8,\"right\":368,\"top\":351,\"bottom\":771}",
       "ok": true,
-      "required": false
+      "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T04:50:49.023Z",
-  "durationMs": 25085,
-  "runId": "48715057072",
+  "startedAt": "2026-12-11T05:07:57.783Z",
+  "durationMs": 25146,
+  "runId": "48717165450",
   "runAttempt": "1",
-  "headSha": "52f68ff64620b8757f8940d21cb6cd304dfef16d",
+  "headSha": "c85084bce71ab9accea3de14c507d35684d9832f",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:44747/",
+  "safeUrl": "http://127.0.0.1:45459/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -222,10 +264,6 @@
       "agent.rewind": {
         "status": "product-gap",
         "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
-      },
-      "layout.narrow": {
-        "status": "product-gap",
-        "note": "baseline narrow-width capture: the phone-width layout has not been tuned yet; screenshot and metrics are recorded before the responsive pass."
       }
     },
     "required": {
@@ -281,10 +319,10 @@
       "composer": {
         "left": 16,
         "right": 367,
-        "top": 675,
+        "top": 716,
         "bottom": 814,
         "width": 351,
-        "height": 139
+        "height": 98
       },
       "header": {
         "left": 0,
@@ -295,41 +333,45 @@
         "height": 0
       },
       "badge": {
-        "left": 96,
+        "left": 116,
         "right": 152,
         "top": 12,
         "bottom": 38,
-        "width": 56,
+        "width": 36,
         "height": 26
       },
       "mode": {
         "left": 68,
-        "right": 205,
-        "top": 733,
-        "bottom": 762,
-        "width": 137,
-        "height": 29
+        "right": 106,
+        "top": 777,
+        "bottom": 805,
+        "width": 38,
+        "height": 28
       },
       "context": {
         "left": 0,
-        "right": 220,
-        "top": 625,
-        "bottom": 669,
-        "width": 220,
-        "height": 44
+        "right": 383,
+        "top": 688,
+        "bottom": 710,
+        "width": 383,
+        "height": 22
       },
       "chips": [
         {
           "label": "模式：Read only",
           "left": 68,
-          "right": 205,
-          "width": 137
+          "right": 106,
+          "top": 777,
+          "bottom": 805,
+          "width": 38
         },
         {
           "label": "模型：AAID echo (fixture) · DeepSeek-V4.1-Flash",
-          "left": 49,
+          "left": 271,
           "right": 309,
-          "width": 260
+          "top": 777,
+          "bottom": 805,
+          "width": 38
         }
       ]
     },

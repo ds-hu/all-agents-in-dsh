@@ -33,19 +33,19 @@
     {
       "kind": "text",
       "name": "agent reports mode: read-only",
-      "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 04:49 describe this image 04:49 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 04:49 which mode are you in 04:50 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 04:50 which mode are you in 04:50 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 04:50",
+      "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 05:06 describe this image 05:06 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 05:06 which mode are you in 05:07 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 05:07 which mode are you in 05:07 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 05:07",
       "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T04:50:00.714Z",
-  "durationMs": 48308,
-  "runId": "48715057072",
+  "startedAt": "2026-12-11T05:07:09.621Z",
+  "durationMs": 48161,
+  "runId": "48717165450",
   "runAttempt": "1",
-  "headSha": "52f68ff64620b8757f8940d21cb6cd304dfef16d",
+  "headSha": "c85084bce71ab9accea3de14c507d35684d9832f",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:44747/",
+  "safeUrl": "http://127.0.0.1:45459/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -195,10 +195,6 @@
       "agent.rewind": {
         "status": "product-gap",
         "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
-      },
-      "layout.narrow": {
-        "status": "product-gap",
-        "note": "baseline narrow-width capture: the phone-width layout has not been tuned yet; screenshot and metrics are recorded before the responsive pass."
       }
     },
     "required": {
