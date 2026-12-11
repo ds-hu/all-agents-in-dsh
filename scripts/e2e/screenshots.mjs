@@ -796,22 +796,37 @@ async function visibleFlowRowCount(page) {
 
 /** Start a fresh session and prepare it for one capability. */
 async function beginCapabilitySession(page, run, agent, log) {
-  await startNewSession(page, run, log)
-  // A blank route can render controls for a moment before the unsaved draft
-  // collapses back to home. Let that settle before deciding which state we are in.
-  await page.waitForTimeout(2_000)
-  // The home draft has no Session to attach the AAID seats to. When setup
-  // still lands there, reuse a real Session instead of failing the row; the
-  // capability's own prompt is what the assertions judge, not session youth.
-  let reused = false
-  if (!(await visible(page, P1.chatFlow))) {
-    const recent = page.locator(`${P1.sessionRow}:not([aria-selected="true"])`).first()
-    if (await recent.isVisible().catch(() => false)) {
-      await recent.click()
-      reused = true
-      await page.waitForTimeout(1_500)
-      await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+  // Reuse the live Session once one exists. Repeated "new session" clicks on a
+  // draft route collapse back to home, where the AAID seats cannot mount; the
+  // capability under test is the next turn, not a fresh transcript.
+  let reused = await visible(page, P1.chatFlow) && await visible(page, P0.composerControls)
+  if (reused) {
+    log.info('reusing the current session')
+  } else {
+    await startNewSession(page, run, log)
+    // A blank route can render controls for a moment before the unsaved draft
+    // collapses back to home. Let that settle before deciding which state we are in.
+    await page.waitForTimeout(2_000)
+    if (!(await visible(page, P1.chatFlow))) {
+      const recent = page.locator(`${P1.sessionRow}:not([aria-selected="true"])`).first()
+      if (await recent.isVisible().catch(() => false)) {
+        await recent.click()
+        reused = true
+        await page.waitForTimeout(1_500)
+        await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+      }
     }
+  }
+  // No Session and no openable one: keep the home draft and let the first
+  // prompt create the Session. The host binds it from the configured default
+  // agent (the settings shot makes that `echo`).
+  if (!(await visible(page, P1.chatFlow))) {
+    await ensurePreset(page, run, log)
+    if (!(await workspaceIsChosen(page, run))) await ensureWorkspace(page, run, log)
+    const facts = { provider: agent.provider, workspace: workspaceBasename(run.workspace), preset: PRESET_NAME, model: null }
+    run.sessionFacts = { agent: agent.id, provider: agent.provider, workspace: facts.workspace, preset: PRESET_NAME, model: null }
+    log.info('home draft: the first prompt will create the session')
+    return facts
   }
   const facts = await prepareSession(page, run, agent, log)
   const carriedRows = await visibleFlowRowCount(page)
@@ -1134,6 +1149,15 @@ async function captureSettings(ctx) {
   await settingsPage.waitFor({ state: 'visible', timeout: 20_000 })
   assertions.push(assertion('selector', P0.settingsPage, String(await settingsPage.isVisible().catch(() => false)),
     await settingsPage.isVisible().catch(() => false)))
+  // Make the default agent deterministic for every later draft-first turn.
+  const defaultSelect = page.locator('select').filter({ has: page.locator('option[value="echo"]') }).first()
+  if (await defaultSelect.isVisible().catch(() => false)) {
+    await defaultSelect.selectOption('echo').catch(() => undefined)
+    const save = page.getByRole('button', { name: /^(保存|Save)$/ }).first()
+    if (await save.isVisible().catch(() => false)) await save.click().catch(() => undefined)
+    await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+    log.info('settings: default agent set to echo')
+  }
 
   const pageText = collapseText(await settingsPage.innerText().catch(() => ''))
   const rows = []
