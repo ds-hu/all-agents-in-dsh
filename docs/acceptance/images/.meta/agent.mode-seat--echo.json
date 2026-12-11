@@ -33,19 +33,19 @@
     {
       "kind": "text",
       "name": "agent reports mode: read-only",
-      "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 09:36 describe this image 09:37 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 09:37 which mode are you in 09:37 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 09:37 which mode are you in 09:38 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 09:38",
+      "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 09:53 describe this image 09:53 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 09:53 which mode are you in 09:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 09:54 which mode are you in 09:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 09:54",
       "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T09:37:36.049Z",
-  "durationMs": 48020,
-  "runId": "48754224441",
+  "startedAt": "2026-12-11T09:54:08.479Z",
+  "durationMs": 48402,
+  "runId": "48756897550",
   "runAttempt": "1",
-  "headSha": "2b732d82f62bab75cba8148b8dfb083282228fae",
+  "headSha": "81ad6f17c0f43a2d0b00d0269dc32e78019c5147",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:45179/",
+  "safeUrl": "http://127.0.0.1:33743/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",

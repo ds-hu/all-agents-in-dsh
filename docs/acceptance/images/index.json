@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-11T09:40:44.140Z",
+  "generatedAt": "2026-12-11T09:57:17.882Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:45179/",
+  "safeUrl": "http://127.0.0.1:33743/",
   "phase": "B",
   "entries": [
     {
@@ -11,9 +11,9 @@
       "provider": "echo",
       "file": "agent.agent-picker--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "root menu names model, thinking and agent sections: expected it to hold, got 模型 模型 智能体 Claude",
+      "error": null,
       "assertions": [
         {
           "kind": "assert.composer-unstarted",
@@ -23,10 +23,17 @@
           "required": true
         },
         {
+          "kind": "assert.composer-provider",
+          "name": "composer committed echo",
+          "actual": "echo",
+          "ok": true,
+          "required": true
+        },
+        {
           "kind": "text",
           "name": "root menu names model, thinking and agent sections",
-          "actual": "模型 模型 智能体 Claude",
-          "ok": false,
+          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
+          "ok": true,
           "required": true
         },
         {
@@ -72,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 64074
+      "durationMs": 64324
     },
     {
       "id": "agent.attachments--echo",
@@ -107,7 +114,7 @@
           "required": true
         }
       ],
-      "durationMs": 24202
+      "durationMs": 24025
     },
     {
       "id": "agent.commands--echo",
@@ -177,7 +184,7 @@
           "required": true
         }
       ],
-      "durationMs": 24508
+      "durationMs": 24293
     },
     {
       "id": "agent.error--echo",
@@ -226,7 +233,7 @@
           "required": true
         }
       ],
-      "durationMs": 34042
+      "durationMs": 34554
     },
     {
       "id": "agent.interrupt--echo",
@@ -268,7 +275,7 @@
           "required": false
         }
       ],
-      "durationMs": 1795
+      "durationMs": 1838
     },
     {
       "id": "agent.mode-seat--echo",
@@ -305,12 +312,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 09:36 describe this image 09:37 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 09:37 which mode are you in 09:37 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 09:37 which mode are you in 09:38 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 09:38",
+          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 09:53 describe this image 09:53 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 09:53 which mode are you in 09:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 09:54 which mode are you in 09:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 09:54",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 48020
+      "durationMs": 48402
     },
     {
       "id": "agent.model-seat--echo",
@@ -373,7 +380,7 @@
           "required": true
         }
       ],
-      "durationMs": 477
+      "durationMs": 511
     },
     {
       "id": "agent.permission--echo",
@@ -422,7 +429,7 @@
           "required": false
         }
       ],
-      "durationMs": 24421
+      "durationMs": 24464
     },
     {
       "id": "agent.queue--echo",
@@ -457,7 +464,7 @@
           "required": false
         }
       ],
-      "durationMs": 26830
+      "durationMs": 26939
     },
     {
       "id": "agent.rewind--echo",
@@ -473,7 +480,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 88
+      "durationMs": 97
     },
     {
       "id": "agent.stream--echo",
@@ -522,7 +529,7 @@
           "required": false
         }
       ],
-      "durationMs": 88340
+      "durationMs": 88370
     },
     {
       "id": "agent.subagents--echo",
@@ -543,7 +550,7 @@
           "required": false
         }
       ],
-      "durationMs": 219
+      "durationMs": 237
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -599,7 +606,7 @@
           "required": true
         }
       ],
-      "durationMs": 519
+      "durationMs": 516
     },
     {
       "id": "agent.todos--echo",
@@ -641,7 +648,7 @@
           "required": true
         }
       ],
-      "durationMs": 26638
+      "durationMs": 26635
     },
     {
       "id": "agent.tools--echo",
@@ -697,7 +704,7 @@
           "required": false
         }
       ],
-      "durationMs": 24484
+      "durationMs": 24487
     },
     {
       "id": "agent.usage--echo",
@@ -739,7 +746,7 @@
           "required": true
         }
       ],
-      "durationMs": 24017
+      "durationMs": 24003
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -788,7 +795,7 @@
           "required": true
         }
       ],
-      "durationMs": 20349
+      "durationMs": 20386
     },
     {
       "id": "layout.narrow--echo",
@@ -970,7 +977,7 @@
           "required": true
         }
       ],
-      "durationMs": 25113
+      "durationMs": 25210
     },
     {
       "id": "settings.page",
@@ -1033,7 +1040,7 @@
           "required": true
         }
       ],
-      "durationMs": 23162
+      "durationMs": 23109
     },
     {
       "id": "standard.isolation",
@@ -1159,7 +1166,7 @@
           "required": true
         }
       ],
-      "durationMs": 93644
+      "durationMs": 93722
     }
   ],
   "pending": [
@@ -1179,13 +1186,9 @@
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
     }
   ],
-  "missing": [
-    "agent.agent-picker--echo"
-  ],
-  "errors": {
-    "agent.agent-picker--echo": "root menu names model, thinking and agent sections: expected it to hold, got 模型 模型 智能体 Claude"
-  },
+  "missing": [],
+  "errors": {},
   "dismissed": [],
   "consoleProblems": [],
-  "verdict": "fail"
+  "verdict": "pass"
 }

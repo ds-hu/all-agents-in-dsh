@@ -5,9 +5,9 @@
   "provider": "echo",
   "file": "agent.agent-picker--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "root menu names model, thinking and agent sections: expected it to hold, got 模型 模型 智能体 Claude",
+  "error": null,
   "assertions": [
     {
       "kind": "assert.composer-unstarted",
@@ -17,10 +17,17 @@
       "required": true
     },
     {
+      "kind": "assert.composer-provider",
+      "name": "composer committed echo",
+      "actual": "echo",
+      "ok": true,
+      "required": true
+    },
+    {
       "kind": "text",
       "name": "root menu names model, thinking and agent sections",
-      "actual": "模型 模型 智能体 Claude",
-      "ok": false,
+      "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
+      "ok": true,
       "required": true
     },
     {
@@ -67,13 +74,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T09:32:05.426Z",
-  "durationMs": 64074,
-  "runId": "48754224441",
+  "startedAt": "2026-12-11T09:48:37.723Z",
+  "durationMs": 64324,
+  "runId": "48756897550",
   "runAttempt": "1",
-  "headSha": "2b732d82f62bab75cba8148b8dfb083282228fae",
+  "headSha": "81ad6f17c0f43a2d0b00d0269dc32e78019c5147",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:45179/",
+  "safeUrl": "http://127.0.0.1:33743/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
