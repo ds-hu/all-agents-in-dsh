@@ -75,9 +75,11 @@ export interface Config {
    */
   defaultModes: Record<string, string>
   /**
-   * What happens to a message sent while the external agent is mid-turn:
-   * `'steer'` folds it into the running turn, `'queue'` waits for the next
-   * turn, `'interrupt'` cancels the running turn and sends it immediately.
+   * What happens to a plain-text message sent while the external agent is
+   * mid-turn: `'steer'` folds it into the running turn, `'queue'` asks the
+   * daemon to wait for the next turn. `'interrupt'` is reserved for a later
+   * pass: today the message stays pending in the DSH inbox and runs as the
+   * next native turn. Messages with images/files stay on that native path.
    */
   activeTurnBehavior: 'steer' | 'queue' | 'interrupt'
   /**

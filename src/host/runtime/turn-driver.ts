@@ -528,9 +528,9 @@ export class TurnDriver {
   /** Shared steer/queue forwarding; no DSH user/message is appended. */
   private async forward(sessionId: string, message: string | UserMessage, behavior: 'steer' | 'queue', _agent?: Agent): Promise<void> {
     const agentId = this.deps.bindings.get(sessionId)?.paseoAgentId
-    if (agentId === null || agentId === undefined || agentId.length === 0) { this.deps.logger.add('warn', `aaid: ${behavior} for ${sessionId} dropped; the Session has no live Paseo agent`); return }
+    if (agentId === null || agentId === undefined || agentId.length === 0) throw harnessError(`The Session ${sessionId} has no live Paseo agent; ${behavior} was not sent.`, 'AAID_AGENT_MISSING')
     const text = textOfForwarded(message)
-    if (text.trim() === '') { this.deps.logger.add('debug', `aaid: ${behavior} for ${sessionId} dropped; empty text`); return }
+    if (text.trim() === '') throw harnessError(`The ${behavior} message for ${sessionId} has no text to forward.`, 'AAID_FORWARD_EMPTY')
     if (!this.driving.has(sessionId)) throw harnessError(`No active AAID turn owns ${sessionId}; ${behavior} was not sent.`, 'AAID_TURN_NOT_DRIVING')
     const messageId = typeof message === 'string' ? undefined : String(message.id)
     await this.deps.adapter.send(agentId, text, { activeTurnBehavior: behavior, ...(messageId === undefined ? {} : { messageId }) })

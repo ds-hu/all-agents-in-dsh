@@ -178,10 +178,10 @@ export function apply(ctx: Context): void {
 
   // Slash isolation is fail-open and never blocks the rest: install only
   // when the host exposes `inputTriggers`, with our own source visible
-  // solely on AAID sessions. The AAID source carries no candidates of its
-  // own yet (the agent command list rides a later phase), so while wrapped
-  // the menu shows the AAID group alone -- the isolation contract, not a
-  // fake catalog.
+  // solely on AAID sessions. The AAID source is populated live from the
+  // external agent's own commands (`commands.get`); any non-AAID session,
+  // unready agent, or transport failure yields no candidates -- never fake
+  // rows, never a throw into the menu pipeline.
   const triggers = slashTriggersOf(ctx)
   const slash = triggers === undefined
     ? undefined
@@ -194,8 +194,30 @@ export function apply(ctx: Context): void {
         aaidSource: {
           trigger: '/',
           name: 'aaid',
-          candidates: () => Promise.resolve([]),
-          onPick: () => ({ text: '/' }),
+          candidates: async (session: { readonly sessionId: string }) => {
+            try {
+              const verdict = verdictOf()
+              if (verdict?.isAaid !== true || verdict.sessionId !== session.sessionId) return []
+              const response = await transport.call('commands.get', { sessionId: session.sessionId })
+              if (!response.ok || response.value.status !== 'ready') return []
+              const seen = new Set<string>()
+              const rows: Array<{ readonly name: string; readonly description?: string; readonly hint?: string }> = []
+              for (const command of response.value.commands) {
+                const name = command.name.trim()
+                if (name === '' || seen.has(name)) continue
+                seen.add(name)
+                rows.push({
+                  name,
+                  ...(command.description !== '' ? { description: command.description } : {}),
+                  ...(command.argumentHint !== '' ? { hint: command.argumentHint } : {}),
+                })
+              }
+              return rows
+            } catch {
+              return []
+            }
+          },
+          onPick: (pick: { readonly candidate: { readonly name: string } }) => ({ text: '/' + pick.candidate.name }),
         },
         logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
       })
