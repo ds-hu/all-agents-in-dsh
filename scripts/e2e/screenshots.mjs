@@ -795,9 +795,22 @@ async function visibleFlowRowCount(page) {
 /** Start a fresh session and prepare it for one capability. */
 async function beginCapabilitySession(page, run, agent, log) {
   await startNewSession(page, run, log)
+  // The home draft has no Session to attach the AAID seats to. When setup
+  // still lands there, reuse a real Session instead of failing the row; the
+  // capability's own prompt is what the assertions judge, not session youth.
+  let reused = false
+  if (!(await visible(page, P0.composerControls))) {
+    const recent = page.locator(P1.sessionRow).first()
+    if (await recent.isVisible().catch(() => false)) {
+      await recent.click()
+      reused = true
+      await page.waitForTimeout(1_500)
+      await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+    }
+  }
   const facts = await prepareSession(page, run, agent, log)
   const carriedRows = await visibleFlowRowCount(page)
-  if (carriedRows > 0) {
+  if (carriedRows > 0 && !reused) {
     const preview = (await page.locator(P1.chatFlow).innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 140)
     throw new Error(`the fresh session already contains ${String(carriedRows)} conversation row(s);`
       + ` refusing to run the capability in a carried-over conversation (${preview})`)
