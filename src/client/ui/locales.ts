@@ -13,6 +13,7 @@ export const NS = 'aaid'
 
 /** Simplified Chinese dictionary, the key-set source of truth (`as const` keeps keys literal). */
 export const zh = {
+  'sidebar.agent': '外部代理会话',
   'common.close': '关闭',
   'common.cancel': '取消',
   'common.save': '保存',
@@ -175,6 +176,7 @@ export type AaidKey = keyof typeof zh
 
 /** English dictionary, checked exhaustive against {@link zh} (missing/stray keys are compile errors). */
 export const en: Record<AaidKey, string> = {
+  'sidebar.agent': 'External agent session',
   'common.close': 'Close',
   'common.cancel': 'Cancel',
   'common.save': 'Save',

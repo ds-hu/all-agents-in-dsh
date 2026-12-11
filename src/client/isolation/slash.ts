@@ -46,8 +46,6 @@ export interface SlashTriggers {
 export interface SlashIsolationOptions {
   /** The live `inputTriggers` service (`ctx.inputTriggers`). */
   triggers: SlashTriggers
-  /** Whether `sessionId` currently stages an AAID conversation. */
-  isAaid(sessionId: string): boolean
   /**
    * The AAID-owned source (`{ trigger: '/', name: 'aaid', … }`) visible while
    * the staged session is AAID. Registered through `registerSource` on the
@@ -141,9 +139,11 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
       if (disposed) return
       let active = false
       try {
-        active = staged !== undefined
-          && staged.isAaid === true
-          && options.isAaid(staged.sessionId) === true
+        // Trust the verdict handed in with this sync. Re-reading the host
+        // services here can disagree transiently (a list snapshot during a
+        // turn), which would restore the native sources while the AAID
+        // controls remain mounted.
+        active = staged !== undefined && staged.isAaid === true
       } catch {
         active = false
       }

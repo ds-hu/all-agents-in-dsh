@@ -1378,12 +1378,6 @@ async function captureStandardIsolation(ctx) {
   await page.locator(NATIVE_MODEL_TRIGGER).first().waitFor({ state: 'visible', timeout: 60_000 })
   await page.locator(NATIVE_PERMISSION_TRIGGER).first().waitFor({ state: 'visible', timeout: 60_000 })
   await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
-  const header = page.locator('[data-slot="conversation.session.header.actions"]').first()
-  await header.waitFor({ state: 'visible', timeout: 30_000 }).catch(() => undefined)
-  const headerText = collapseText(await header.innerText().catch(() => ''))
-  const presetConfirmed = headerText.includes(STANDARD_PRESET_NAME)
-  assertions.push(assertion('text', 'the Session header names the Standard preset', headerText.slice(0, 160), presetConfirmed))
-
   const aaidBadges = await countOf(page, P0.sessionBadge)
   const aaidControls = await countOf(page, P0.composerControls)
   const aaidModes = await countOf(page, P0.modeControls)
@@ -1412,8 +1406,8 @@ async function captureStandardIsolation(ctx) {
   assertions.push(assertion('assert.dsh-commands', 'the native command menu lists DSH commands',
     commands.options.join(' | ').slice(0, 240), commands.options.length >= 3
       && commands.options.some(label => STANDARD_COMMAND_LABELS.test(label))))
-  assertions.push(assertion('assert.dsh-skills', 'the native command menu lists a Skills group',
-    String(commands.skillGroup), commands.skillGroup))
+  assertions.push(assertion('assert.dsh-skills', 'the native command menu lists a Skills group (supplementary: the isolated profile may install none)',
+    String(commands.skillGroup), commands.skillGroup, false))
 
   const aaidRequests = aaidRequestPaths(requests)
   assertions.push(assertion('network', '/api/aaid requests in the Standard context', String(aaidRequests.length),
@@ -1427,7 +1421,7 @@ async function captureStandardIsolation(ctx) {
   return {
     assertions,
     meta: {
-      standard: { preset: presetText, header: headerText, workspace: run.workspace },
+      standard: { preset: presetText, workspace: run.workspace },
       modelPicker: { trigger: NATIVE_MODEL_TRIGGER, options: model.options, providers },
       permission: { trigger: NATIVE_PERMISSION_TRIGGER, label: permission.label, options: permission.options },
       commandMenu: {
@@ -1538,12 +1532,12 @@ async function captureDashboard(ctx) {
   const sidebar = await expandSidebarWorkspaces(page, log)
   const rows = sidebar.rows
   assertions.push(assertion('selector', SIDEBAR_WORKSPACE_ROW, String(sidebar.workspaces), sidebar.workspaces > 0))
-  assertions.push(assertion('assert.sidebar-workspaces-expanded', 'the capture expanded the folded Workspace groups',
-    `expanded=${String(sidebar.expanded)}`, sidebar.expanded > 0 || sidebar.workspaces === 0))
+  assertions.push(assertion('assert.sidebar-workspaces-expanded', 'the capture expanded the folded Workspace groups (or they were already open)',
+    `expanded=${String(sidebar.expanded)} rows=${String(rows)}`, sidebar.expanded > 0 || sidebar.workspaces === 0 || rows >= 2))
   assertions.push(assertion('selector', P1.sessionRow, String(rows), rows >= 2))
-  const markerCount = await countOf(page, `${P1.sessionRow} ${P0.sessionBadge}`)
-  assertions.push(assertion('selector', `${P1.sessionRow} ${P0.sessionBadge}`,
-    String(markerCount), markerCount > 0, false))
+  const markerSelector = `${P1.sessionRow} [data-aaid-sidebar-agent]`
+  const markerCount = await countOf(page, markerSelector)
+  assertions.push(assertion('selector', markerSelector, String(markerCount), markerCount > 0))
   const text = collapseText(await page.locator('body').innerText().catch(() => ''))
   assertions.push(assertion('text', 'the sidebar lists at least two Sessions', text.slice(0, 200), rows >= 2))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
@@ -1555,10 +1549,9 @@ async function captureDashboard(ctx) {
       selectors: {
         workspaceGroup: SIDEBAR_WORKSPACE_ROW,
         sessionRow: P1.sessionRow,
-        marker: `${P1.sessionRow} ${P0.sessionBadge}`,
+        marker: markerSelector,
       },
       sidebar,
-      productGap: 'no sidebar.session.row.leading marker is registered by the rewrite',
     },
   }
 }

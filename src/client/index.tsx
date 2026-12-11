@@ -50,6 +50,7 @@ import { QueueDock } from './surfaces/queue-dock.js'
 import { ForkButton, RewindMenu, type RewindMode } from './surfaces/rewind.js'
 import { SessionBadge } from './surfaces/session-badge.js'
 import { SettingsEntry } from './surfaces/settings-entry.js'
+import { SidebarAgent } from './surfaces/sidebar-agent.js'
 import { SubagentFooter } from './surfaces/subagent-footer.js'
 import { AAID_TOOL_VIEWS } from './tools/index.js'
 import { NS, en, zh, type AaidKey } from './ui/locales.js'
@@ -188,17 +189,11 @@ export function apply(ctx: Context): void {
     ? undefined
     : installSlashIsolation({
         triggers,
-        isAaid: (sessionId) => {
-          const verdict = verdictOf()
-          return verdict?.sessionId === sessionId && verdict.isAaid === true
-        },
         aaidSource: {
           trigger: '/',
           name: 'aaid',
           candidates: async (session: { readonly sessionId: string }) => {
             try {
-              const verdict = verdictOf()
-              if (verdict?.isAaid !== true || verdict.sessionId !== session.sessionId) return []
               const response = await transport.call('commands.get', { sessionId: session.sessionId } as unknown as AaidRpcValue<'commands.get'>)
               if (!response.ok || response.value.status !== 'ready') return []
               const seen = new Set<string>()
@@ -446,6 +441,23 @@ export function apply(ctx: Context): void {
       }
     },
     'all-agents-in-dsh: staged gate',
+  )
+
+  // Root sidebar seat: every Session row is offered the marker, and the
+  // component renders only when that row's preset is AAID. It therefore
+  // needs the session-list service but never the AAID transport, so a
+  // native Session opens no `/api/aaid` connection just by having rows.
+  ctx.effect(
+    () => slots.inject('sidebar.session.row.leading', () => slots.register(
+      {
+        name: 'sidebar.session.row.leading',
+        id: 'aaid-sidebar-agent',
+        locale: NS,
+        inject: () => ({ sessions: ctx.get('sessions'), t: fallbackT }),
+      } as unknown as SlotRegisterOptions,
+      SidebarAgent as unknown as SlotComponent,
+    )),
+    'all-agents-in-dsh: sidebar marker',
   )
 
   // Root settings section: NOT gated (connection-wide, like the shipped

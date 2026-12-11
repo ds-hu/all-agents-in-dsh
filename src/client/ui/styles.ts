@@ -55,6 +55,13 @@ export const AAID_CSS = `
 /* ---------------------------------------------------------- base / helpers */
 
 /* Screen-reader-only text: reasons that must exist but never draw. */
+.aaid-sidebar-agent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-secondary, currentColor);
+}
+
 .aaid-visually-hidden {
   position: absolute;
   width: 1px;

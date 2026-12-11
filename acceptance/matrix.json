@@ -124,10 +124,6 @@
       "status": "product-gap",
       "note": "ACP has no deterministic 'child spawned' event and a vendor agent spawns at model discretion; the mirror footer cannot be populated deterministically in this lane."
     },
-    "dashboard.sidebar-agent": {
-      "status": "product-gap",
-      "note": "the rewrite registers no sidebar.session.row.leading marker, so a native sidebar row cannot name the provider bound to that Session."
-    },
     "agent.rewind": {
       "status": "product-gap",
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."

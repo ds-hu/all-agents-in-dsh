@@ -74,7 +74,7 @@ scope column says otherwise.
 | `agent.queue` | echo | Declared gap: the queue dock exists, but the daemon reports no deterministic queued item for the ACP echo provider while a turn runs | product-gap |
 | `agent.subagents` | echo | Declared gap: ACP has no deterministic child-spawned event, so the mirrored footer cannot be populated without model discretion | product-gap |
 | `agent.commands` | echo | After a prompt containing “commands”, type `/`: DSH's own `[data-trigger-menu]` opens, the AAID group `[data-trigger-menu] [data-source="aaid"]` is visible, and `[role="option"]` rows include `review`, `test`, and `release-notes` | required |
-| `dashboard.sidebar-agent` | page | The native sidebar with Workspace groups expanded: `[data-row-key^="workspace:"]` groups and at least two `[data-row-key^="session:"]` rows. The provider marker `sidebar.session.row.leading` is still a declared gap | product-gap |
+| `dashboard.sidebar-agent` | page | The native sidebar with Workspace groups expanded: `[data-row-key^="workspace:"]` groups, at least two `[data-row-key^="session:"]` rows, and `[data-row-key^="session:"] [data-aaid-sidebar-agent]` marks the AAID row | required |
 
 The five `paseo_*` tool cards (`paseo_subagent`, `paseo_worktree_setup`,
 `paseo_plan`, `paseo_mcp`, `paseo_tool`) are not asserted as required. Their
@@ -155,7 +155,7 @@ sidecar so a failure names the exact selector:
 | `standard.isolation` | `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]`, then `[role="menuitemradio"] [data-provider-id]` / `[data-model-id]` | native model options exist and no provider is `aaid` |
 | `standard.isolation` | `[data-slot="conversation.input.permission"] button` + visible `[role="menu"]` rows | native permission selector and options are intact |
 | `standard.isolation` | `[data-composer-card] button[aria-haspopup="listbox"]`, `[data-trigger-menu]`, `[data-trigger-menu] [role="listbox"]`, `[data-source="skill"]` | native `/` menu lists DSH commands and skills |
-| `dashboard.sidebar-agent` | `[data-row-key^="workspace:"][role="treeitem"][aria-expanded]` then `[data-row-key^="session:"]` | expanding folded Workspace groups makes the real Session rows visible |
+| `dashboard.sidebar-agent` | `[data-row-key^="workspace:"][role="treeitem"][aria-expanded]`, then `[data-row-key^="session:"]` and `[data-aaid-sidebar-agent]` | expanding folded Workspace groups makes the real Session rows visible, and the AAID row carries the marker |
 | `agent.commands` | `[data-trigger-menu] [data-source="aaid"]` and `[data-trigger-menu] [role="option"]` | the AAID slash source renders the agent's ACP commands in the native input-trigger menu |
 
 Two shipped surfaces are intentionally **not** assumed:

@@ -44,7 +44,7 @@ P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 
 | `agent.queue` | echo | 声明 gap：队列 dock 存在，但 ACP echo provider 在 turn 运行期间没有确定性排队项 | product-gap |
 | `agent.subagents` | echo | 声明 gap：ACP 没有确定性的“子 agent 已创建”事件，镜像 footer 无法在不依赖模型自由发挥的情况下填充 | product-gap |
 | `agent.commands` | echo | 发送包含 “commands” 的 prompt 后输入 `/`：DSH 自己的 `[data-trigger-menu]` 打开，AAID 分组 `[data-trigger-menu] [data-source="aaid"]` 可见，`[role="option"]` 行包含 `review`、`test`、`release-notes` | required |
-| `dashboard.sidebar-agent` | page | 展开 Workspace 分组后的原生侧栏：`[data-row-key^="workspace:"]` 分组与至少两行 `[data-row-key^="session:"]`。provider marker `sidebar.session.row.leading` 仍是声明 gap | product-gap |
+| `dashboard.sidebar-agent` | page | 原生侧栏展开 Workspace 分组后，至少两行 `[data-row-key^="session:"]`，AAID 行带 `[data-aaid-sidebar-agent]` 标记 | required |
 
 五个 `paseo_*` 工具卡（`paseo_subagent`、`paseo_worktree_setup`、`paseo_plan`、`paseo_mcp`、`paseo_tool`）不作为 required 断言。这些卡是真实存在的（`[data-aaid-tool-kind="<kind>"]`、`[data-aaid-tool-state]`），但 echo 夹具无法强制 Host 发出这些 wire name，vendor agent 是否调用也取决于模型。观察到时，sidecar 会把它们记入 `tools.paseo`；它们永远不能满足 required 行。
 

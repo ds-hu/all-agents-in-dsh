@@ -49,9 +49,10 @@ export function SettingsEntry({ store, transport, t }: SettingsEntryProps): Reac
   // connection: retain it while this section is mounted so a Standard Session
   // that never opens settings still makes zero `/api/aaid` requests.
   useEffect(() => {
+    if (!open) return
     store.retain()
     return () => { store.release() }
-  }, [store])
+  }, [open, store])
 
   useEffect(() => {
     if (!open) return
