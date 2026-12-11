@@ -25,7 +25,7 @@
 | 3 | Interaction bridge, UI kit, Paseo tool cards, banned-import gate | **landed; CI green** | five card tests, interaction-bridge tests, inverted bundle gate |
 | 4 | Client isolation gates, control plane, queue/context meter, settings, slash isolation | **landed; CI green** | seat-gate/slash/verdict/store tests; runtime gate in acceptance |
 | 5 | Subagent mirror + fork/rewind | **landed; CI green** | mirror/preset tests; real child spawn is not deterministic in the echo lane (declared gap) |
-| 6 | Docs reset, CI/acceptance rewrite, final runtime acceptance | **docs + driver + workflow landed; final acceptance running** | `docs/ACCEPTANCE*.md`, `acceptance/matrix.json`, restored run policy/manifest in `scripts/e2e/screenshots.mjs`, full CI green |
+| 6 | Docs reset, CI/acceptance rewrite, final runtime acceptance | **landed; CI + acceptance green** | `docs/ACCEPTANCE*.md`, `acceptance/matrix.json`, restored run policy/manifest in `scripts/e2e/screenshots.mjs`; acceptance run `48698950504` — phase A 10/10 required (13 captured, 5 declared gaps), phase B 1/1, both `verdict: pass`; full CI green |
 
 ## Current subagents
 
@@ -101,6 +101,7 @@ no acceptance results invented or re-verified here):
 - **Acceptance environment, not product:** the CI gateway exposes neither a working Codex `responses` endpoint nor an Anthropic `/v1/messages` endpoint. Codex 0.174 rejects `wire_api="chat"`, and Claude Code cannot run without `/v1/messages`; vendor rows must be judged as environment gaps while the deterministic echo fixture carries the required gate.
 - **Rewind needs a provider that advertises it:** the echo fixture does not, and the vendor CLIs are unavailable in this lane, so an all-echo gate cannot prove rewind. Record that as an explicit gap; do not assert the menu without a capable provider.
 - **Settings are process-local:** the settings page calls `settings.set` and updates the live service, but does not write the profile's config row. A restart re-reads the row. `activeTurnBehavior` and `allowMidChatProviderSwitch` are accepted by the schema but not enforced yet.
-- **Queue and subagent UI need deterministic producers:** the queue dock, background pill, subagent footer and mirror are wired end-to-end, but the ACP echo fixture does not expose a deterministic queued prompt or child-spawn event. They are declared product gaps, not failures.
+- **Queue and subagent UI need deterministic producers:** the queue dock, background pill, subagent footer and mirror are wired end-to-end, but the ACP echo fixture does not expose a deterministic queued prompt or child-spawn event. They are declared product gaps, not failures. The dock and pill both tolerate a Session-less snapshot (phase B exercised that path).
+- **`dashboard.sidebar-agent` is a declared gap, not a pass:** the rewrite registers no `sidebar.session.row.leading` marker, so the page row records `ok: false` while `verdict` stays `pass` because the capability is listed under `capabilityStatus` as a product gap. Do not read the phase-A summary as proof that a sidebar row names its provider.
 - **Commands and changes tab are not built:** slash isolation is installed but the AAID source has an empty candidate list; the hero worktree/import options and the right-side Changes/Diff tab from plan Phase 6 are still out of scope.
 - **Runtime approval proof is acceptance-only:** the native question card path is covered by the bridge unit tests and the acceptance driver, but the vendor permission flows remain unverified while the vendor CLIs are unavailable.
