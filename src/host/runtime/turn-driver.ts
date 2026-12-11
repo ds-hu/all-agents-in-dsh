@@ -180,13 +180,13 @@ export class TurnDriver {
         latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined,
         compactionSeq: 0, release: undefined,
       }
-      // From here to the `finally` the driver owns the session's live Paseo
-      // conversation; inbox insertion may be steered/queued into this drive.
-      this.driving.add(sessionId)
       await this.subscribe(ctx, opened.handle, aborted)
       release = ctx.release
       await this.replayTodos(ctx)
       await this.sendPrompt(ctx, extracted, aborted)
+      // Only now is there a live Paseo turn to steer/queue into: routing
+      // earlier could overtake the prompt that opened this drive.
+      this.driving.add(sessionId)
       return await this.runTurn(ctx)
     } finally {
       this.driving.delete(sessionId)
@@ -208,6 +208,7 @@ export class TurnDriver {
   }
   /** Interrupt the Paseo turn and stop the local drive; safe when idle. */
   async cancel(sessionId: string): Promise<void> {
+    this.driving.delete(sessionId)
     this.sessions.get(sessionId)?.abort()
     const agentId = this.deps.bindings.get(sessionId)?.paseoAgentId
     if (agentId !== null && agentId !== undefined && agentId.length > 0) {
@@ -219,6 +220,7 @@ export class TurnDriver {
   }
   /** Abort local stream handling and drop the map entry; safe to call twice. */
   close(sessionId: string): void {
+    this.driving.delete(sessionId)
     this.sessions.get(sessionId)?.abort(); this.sessions.delete(sessionId); this.deps.interaction.cancel(sessionId, 'The Session was closed.')
   }
   /** Abort every active local drive and drop all session entries. */
@@ -345,6 +347,8 @@ export class TurnDriver {
         return false
       }
       case 'turn_completed': {
+        // No live Paseo turn remains to steer/queue into from here on.
+        this.driving.delete(ctx.sessionId)
         ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage
         this.publishUsage(ctx)
         await this.publishUsageFromSnapshot(ctx)
@@ -477,6 +481,7 @@ export class TurnDriver {
   }
   /** Abort the emitter, settle dangling calls, close the step and deny interactions. */
   private async settleInterrupted(ctx: DriveContext, reason: string, cancelAgent: boolean, interrupt: boolean): Promise<void> {
+    this.driving.delete(ctx.sessionId)
     await this.denyPermissions(ctx, reason, interrupt)
     if (cancelAgent) { try { await this.deps.adapter.cancel(ctx.agentId) } catch (error: unknown) { this.deps.logger.add('debug', `aaid: cancel ${ctx.agentId} failed: ${errorMessage(error)}`) } }
     const aborted = ctx.emitter.abort()

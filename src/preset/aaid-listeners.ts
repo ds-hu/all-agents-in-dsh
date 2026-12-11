@@ -8,13 +8,14 @@
  * handler still re-checks the preset verdict and fails closed, so a standard
  * session is never touched: no `model/selection`, no drive, no wake (S49).
  *
- * The one durable write these listeners perform themselves is the silent
- * route selection (`aaid`/`default`, matching
- * `model/selection`): `preStep` captures `model.current()` *before* the
- * `agent/pre-step` waterfall runs and throws when nothing is selected
- * (S19), so the selection is bound at `agent/created` and re-asserted on
- * inbox insertion/claim — always before step preparation. It is per-agent
- * and never touches the process-wide default model (S47).
+ * The durable writes these listeners perform themselves are the silent route
+ * selection (`aaid`/`default`, matching `model/selection`) and the
+ * `user/message` mirror for a plain-text insertion routed mid-turn.
+ * `preStep` captures `model.current()` *before* the `agent/pre-step`
+ * waterfall runs and throws when nothing is selected (S19), so the selection
+ * is bound at `agent/created` and re-asserted on inbox insertion/claim —
+ * always before step preparation. It is per-agent and never touches the
+ * process-wide default model (S47).
  *
  * This module mounts no tool executor and writes no `turn/*`, `system/message`
  * or `request/*` events. The turn driver behind `drivePreStep` owns every
@@ -123,7 +124,7 @@ function isAaidAgent(ctx: Context, agent: Agent): boolean {
  */
 function plainForwardText(message: UserMessage): string | undefined {
   const source = (message.source as { kind?: unknown }).kind
-  if (source !== 'user' && source !== 'retry') return undefined
+  if (source !== 'user') return undefined
   const parts: string[] = []
   for (const block of message.content) {
     if (block.type !== 'text') return undefined
@@ -298,6 +299,7 @@ export function installAaidPreset(ctx: Context): () => void {
     offs.push(ctx.on('agent/inbox/inserted', ({ agent, message }) => {
       ensureOnInbox(agent)
       void routeInsertedMessage(ctx, agent, message, keepNative)
+        .catch((error: unknown) => logWarning(ctx, `aaid: inbox routing failed for ${String(message.id)}: ${error instanceof Error ? error.message : String(error)}`))
     }))
     offs.push(ctx.on('agent/inbox/claimed', ({ agent, message }) => {
       keepNative.delete(String(message.id))

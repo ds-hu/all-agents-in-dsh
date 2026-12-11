@@ -135,7 +135,8 @@ export function apply(ctx: Context): void {
   const transport = new AaidClientTransport({ connection })
   const global = new AaidGlobalStore(transport)
   const hub = new AaidSessionStoreHub(transport)
-  global.start()
+  // The global store is demand-driven: AAID staging and the settings section
+  // retain it; a native Session leaves `/api/aaid` untouched.
   ctx.effect(
     () => () => {
       global.stop()
@@ -235,6 +236,7 @@ export function apply(ctx: Context): void {
 
   const unmount = (): void => {
     mountedFor = undefined
+    global.release()
     while (disposers.length > 0) {
       try {
         disposers.pop()?.()
@@ -246,6 +248,7 @@ export function apply(ctx: Context): void {
 
   const mount = (sessionId: string): void => {
     mountedFor = sessionId
+    global.retain()
     const store = hub.get(sessionId)
     // Single-flight per store; the hub instance is shared by every surface
     // of this Session, so the first attach wins and later ones are no-ops.

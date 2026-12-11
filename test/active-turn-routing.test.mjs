@@ -83,12 +83,10 @@ function fakeContext(service) {
 /** Fake Host service port; `forward` controls the RPC outcome. */
 function fakeService({ behavior = 'steer', driving = true, fail = false } = {}) {
   const forwarded = []
-  const removeCalls = []
   const service = {
     behavior,
     driving,
     forwarded,
-    removeCalls,
     drivePreStep: async () => 'driven',
     interrupt: async () => {},
     isDriving: () => service.driving,
