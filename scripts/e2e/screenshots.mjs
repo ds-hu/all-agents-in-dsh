@@ -621,7 +621,9 @@ async function startNewSession(page, run, log) {
   // creates the blank Session whose AAID composer controls can be prepared.
   const controlsBefore = await visible(page, P0.composerControls)
   if (!controlsBefore) {
-    const recent = page.locator(P1.sessionRow).first()
+    // The blank draft row can be selected while it has no Session; opening it
+    // keeps the home draft. Any other Session row is a real, openable one.
+    const recent = page.locator(`${P1.sessionRow}:not([aria-selected="true"])`).first()
     const recentVisible = await recent.isVisible().catch(() => false)
     log.info(`new session from the home draft (recent row visible=${String(recentVisible)})`)
     if (recentVisible) {
@@ -651,7 +653,7 @@ async function startNewSession(page, run, log) {
   // same draft: no Session exists, so the AAID composer controls never mount.
   // Re-enter through a real Session and press it again.
   if (!(await visible(page, P0.composerControls))) {
-    const recent = page.locator(P1.sessionRow).first()
+    const recent = page.locator(`${P1.sessionRow}:not([aria-selected="true"])`).first()
     if (await recent.isVisible().catch(() => false)) {
       log.info('new session stayed on the home draft; re-entering through a recent Session')
       await recent.click()
@@ -803,7 +805,7 @@ async function beginCapabilitySession(page, run, agent, log) {
   // capability's own prompt is what the assertions judge, not session youth.
   let reused = false
   if (!(await visible(page, P1.chatFlow))) {
-    const recent = page.locator(P1.sessionRow).first()
+    const recent = page.locator(`${P1.sessionRow}:not([aria-selected="true"])`).first()
     if (await recent.isVisible().catch(() => false)) {
       await recent.click()
       reused = true
