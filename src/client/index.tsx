@@ -55,7 +55,7 @@ import { AAID_TOOL_VIEWS } from './tools/index.js'
 import { NS, en, zh, type AaidKey } from './ui/locales.js'
 import { injectAaidStyles } from './ui/styles.js'
 import type { StagedVerdict } from './verdict.js'
-import type { AaidSessionView } from '../shared/protocol.js'
+import type { AaidRpcValue, AaidSessionView } from '../shared/protocol.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -198,7 +198,7 @@ export function apply(ctx: Context): void {
             try {
               const verdict = verdictOf()
               if (verdict?.isAaid !== true || verdict.sessionId !== session.sessionId) return []
-              const response = await transport.call('commands.get', { sessionId: session.sessionId })
+              const response = await transport.call('commands.get', { sessionId: session.sessionId } as unknown as AaidRpcValue<'commands.get'>)
               if (!response.ok || response.value.status !== 'ready') return []
               const seen = new Set<string>()
               const rows: Array<{ readonly name: string; readonly description?: string; readonly hint?: string }> = []
