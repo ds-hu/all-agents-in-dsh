@@ -239,6 +239,7 @@ function providerConfig(agent, env) {
       .map(model => ({ ...model, thinkingOptions: ECHO_THINKING_OPTIONS }))
     return {
       extends: 'acp',
+      enabled: true,
       label: 'AAID echo (fixture)',
       description: `Deterministic ACP fixture used by the acceptance lane. ${MARKER}.`,
       command: ['node', env.fixture],

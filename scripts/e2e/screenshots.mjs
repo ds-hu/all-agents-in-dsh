@@ -861,13 +861,29 @@ async function beginCapabilitySession(page, run, agent, log) {
     }
   }
   // No Session and no openable one: keep the home draft and let the first
-  // prompt create the Session. The host binds it from the configured default
-  // agent (the settings shot makes that `echo`).
+  // prompt create the Session. The draft still commits the requested
+  // provider through the composer control, so pre-start capabilities (the
+  // agent picker) see the right agent instead of the configured default.
   if (!(await visible(page, P1.chatFlow))) {
     await ensurePreset(page, run, log)
     if (!(await workspaceIsChosen(page, run))) await ensureWorkspace(page, run, log)
-    const facts = { provider: agent.provider, workspace: workspaceBasename(run.workspace), preset: PRESET_NAME, model: null }
-    run.sessionFacts = { agent: agent.id, provider: agent.provider, workspace: facts.workspace, preset: PRESET_NAME, model: null }
+    await waitForComposerControls(page, run)
+    try {
+      await selectComposerProvider(page, agent.provider, run, log)
+    } catch (error) {
+      throw new Error(`home draft: could not commit provider ${agent.provider} before the first prompt (${String(error?.message ?? error)})`)
+    }
+    const facts = await readComposerFacts(page)
+    if (facts.provider !== agent.provider) {
+      throw new Error(`home draft: composer committed provider ${String(facts.provider)}, not ${agent.provider}`)
+    }
+    run.sessionFacts = {
+      agent: agent.id,
+      provider: facts.provider,
+      workspace: workspaceBasename(run.workspace),
+      preset: PRESET_NAME,
+      model: facts.model ?? null,
+    }
     log.info('home draft: the first prompt will create the session')
     return facts
   }
@@ -1970,6 +1986,8 @@ async function captureAgentPicker(ctx) {
   const assertions = []
   const started = await page.locator(P0.composerControls).first().getAttribute('data-aaid-started').catch(() => null)
   assertions.push(assertion('assert.composer-unstarted', 'session is unstarted before the first turn', String(started), started === 'false'))
+  const pickerProvider = await readComposerProvider(page)
+  assertions.push(assertion('assert.composer-provider', `composer committed ${agent.provider}`, String(pickerProvider), pickerProvider === agent.provider))
   await openComposerRoot(page)
   await page.locator(P0.menuSection('root')).first().waitFor({ state: 'attached', timeout: 10_000 })
   const rootText = await page.locator(`${P2.menuSurface}:visible`).first().innerText().catch(() => '')
