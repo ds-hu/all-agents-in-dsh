@@ -39,13 +39,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T03:15:08.790Z",
-  "durationMs": 24050,
-  "runId": "48703361292",
+  "startedAt": "2026-12-11T03:33:59.971Z",
+  "durationMs": 24051,
+  "runId": "48705854673",
   "runAttempt": "1",
-  "headSha": "c9fef5c3dd6e64358a7e5998b923c82309f623fe",
+  "headSha": "8981463063820f9bdeb54191340765ef12ef685a",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:43547/",
+  "safeUrl": "http://127.0.0.1:42379/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -187,10 +187,6 @@
       "agent.subagents": {
         "status": "product-gap",
         "note": "ACP has no deterministic 'child spawned' event and a vendor agent spawns at model discretion; the mirror footer cannot be populated deterministically in this lane."
-      },
-      "dashboard.sidebar-agent": {
-        "status": "product-gap",
-        "note": "the rewrite registers no sidebar.session.row.leading marker, so a native sidebar row cannot name the provider bound to that Session."
       },
       "agent.rewind": {
         "status": "product-gap",

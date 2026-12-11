@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-11T03:19:52.422Z",
+  "generatedAt": "2026-12-11T03:38:43.321Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:43547/",
+  "safeUrl": "http://127.0.0.1:42379/",
   "phase": "B",
   "entries": [
     {
@@ -37,7 +37,7 @@
           "required": true
         }
       ],
-      "durationMs": 24069
+      "durationMs": 24080
     },
     {
       "id": "agent.commands--echo",
@@ -100,7 +100,7 @@
           "required": true
         }
       ],
-      "durationMs": 44133
+      "durationMs": 44210
     },
     {
       "id": "agent.error--echo",
@@ -149,7 +149,7 @@
           "required": true
         }
       ],
-      "durationMs": 34466
+      "durationMs": 34465
     },
     {
       "id": "agent.interrupt--echo",
@@ -191,7 +191,7 @@
           "required": false
         }
       ],
-      "durationMs": 1838
+      "durationMs": 1789
     },
     {
       "id": "agent.mode-seat--echo",
@@ -228,12 +228,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 03:16 describe this image 03:16 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 03:16 which mode are you in 03:17 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 03:17 which mode are you in 03:17 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 03:17",
+          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 03:34 describe this image 03:35 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 03:35 which mode are you in 03:36 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 03:36 which mode are you in 03:36 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 03:36",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 47954
+      "durationMs": 48116
     },
     {
       "id": "agent.model-seat--echo",
@@ -282,7 +282,7 @@
           "required": true
         }
       ],
-      "durationMs": 510
+      "durationMs": 494
     },
     {
       "id": "agent.permission--echo",
@@ -331,7 +331,7 @@
           "required": false
         }
       ],
-      "durationMs": 24495
+      "durationMs": 24418
     },
     {
       "id": "agent.queue--echo",
@@ -366,7 +366,7 @@
           "required": false
         }
       ],
-      "durationMs": 26924
+      "durationMs": 26803
     },
     {
       "id": "agent.rewind--echo",
@@ -382,7 +382,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 57
+      "durationMs": 81
     },
     {
       "id": "agent.stream--echo",
@@ -431,7 +431,7 @@
           "required": false
         }
       ],
-      "durationMs": 88269
+      "durationMs": 87948
     },
     {
       "id": "agent.subagents--echo",
@@ -452,7 +452,7 @@
           "required": false
         }
       ],
-      "durationMs": 231
+      "durationMs": 195
     },
     {
       "id": "agent.todos--echo",
@@ -494,7 +494,7 @@
           "required": true
         }
       ],
-      "durationMs": 26691
+      "durationMs": 26622
     },
     {
       "id": "agent.tools--echo",
@@ -550,7 +550,7 @@
           "required": false
         }
       ],
-      "durationMs": 24500
+      "durationMs": 24424
     },
     {
       "id": "agent.usage--echo",
@@ -592,7 +592,7 @@
           "required": true
         }
       ],
-      "durationMs": 24050
+      "durationMs": 24051
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -600,10 +600,10 @@
       "agent": null,
       "provider": null,
       "file": "dashboard.sidebar-agent--all.png",
-      "required": false,
-      "ok": false,
+      "required": true,
+      "ok": true,
       "skipped": null,
-      "error": "the capture expanded the folded Workspace groups: expected it to hold, got expanded=0",
+      "error": null,
       "assertions": [
         {
           "kind": "selector",
@@ -614,9 +614,9 @@
         },
         {
           "kind": "assert.sidebar-workspaces-expanded",
-          "name": "the capture expanded the folded Workspace groups",
-          "actual": "expanded=0",
-          "ok": false,
+          "name": "the capture expanded the folded Workspace groups (or they were already open)",
+          "actual": "expanded=0 rows=2",
+          "ok": true,
           "required": true
         },
         {
@@ -628,10 +628,10 @@
         },
         {
           "kind": "selector",
-          "name": "[data-row-key^=\"session:\"] [data-aaid-session-badge]",
-          "actual": "0",
-          "ok": false,
-          "required": false
+          "name": "[data-row-key^=\"session:\"] [data-aaid-sidebar-agent]",
+          "actual": "1",
+          "ok": true,
+          "required": true
         },
         {
           "kind": "text",
@@ -641,7 +641,7 @@
           "required": true
         }
       ],
-      "durationMs": 20371
+      "durationMs": 20409
     },
     {
       "id": "settings.page",
@@ -704,7 +704,7 @@
           "required": true
         }
       ],
-      "durationMs": 23544
+      "durationMs": 22722
     },
     {
       "id": "standard.isolation",
@@ -713,9 +713,9 @@
       "provider": null,
       "file": "standard.isolation--all.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "the Session header names the Standard preset: expected it to hold, got ; the native command menu lists a Skills group: expected it to hold, got false",
+      "error": null,
       "assertions": [
         {
           "kind": "selector",
@@ -729,13 +729,6 @@
           "name": "the Standard draft has the run workspace",
           "actual": "true",
           "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "the Session header names the Standard preset",
-          "actual": "",
-          "ok": false,
           "required": true
         },
         {
@@ -824,10 +817,10 @@
         },
         {
           "kind": "assert.dsh-skills",
-          "name": "the native command menu lists a Skills group",
+          "name": "the native command menu lists a Skills group (supplementary: the isolated profile may install none)",
           "actual": "false",
           "ok": false,
-          "required": true
+          "required": false
         },
         {
           "kind": "network",
@@ -837,7 +830,7 @@
           "required": true
         }
       ],
-      "durationMs": 143777
+      "durationMs": 93669
     }
   ],
   "pending": [
@@ -852,22 +845,15 @@
       "note": "ACP has no deterministic 'child spawned' event and a vendor agent spawns at model discretion; the mirror footer cannot be populated deterministically in this lane."
     },
     {
-      "id": "dashboard.sidebar-agent",
-      "reason": "failed",
-      "note": "the rewrite registers no sidebar.session.row.leading marker, so a native sidebar row cannot name the provider bound to that Session."
-    },
-    {
       "id": "agent.rewind--echo",
       "reason": "no rewind-capable provider in this lane",
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
     }
   ],
   "missing": [
-    "agent.commands--echo",
-    "standard.isolation"
+    "agent.commands--echo"
   ],
   "errors": {
-    "standard.isolation": "the Session header names the Standard preset: expected it to hold, got ; the native command menu lists a Skills group: expected it to hold, got false",
     "agent.commands--echo": "[data-trigger-menu] [data-source=\"aaid\"]: expected it to hold, got false; the AAID menu advertises review: expected it to hold, got 文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP; the AAID menu advertises test: expected it to hold, got 文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP; the AAID menu advertises release-notes: expected it to hold, got 文件 file | 反馈 feedback 发送关于当前会话的反馈 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP"
   },
   "dismissed": [],

@@ -33,19 +33,19 @@
     {
       "kind": "text",
       "name": "agent reports mode: read-only",
-      "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 03:16 describe this image 03:16 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 03:16 which mode are you in 03:17 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 03:17 which mode are you in 03:17 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 03:17",
+      "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 03:34 describe this image 03:35 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 03:35 which mode are you in 03:36 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 03:36 which mode are you in 03:36 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 03:36",
       "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T03:17:08.768Z",
-  "durationMs": 47954,
-  "runId": "48703361292",
+  "startedAt": "2026-12-11T03:35:59.891Z",
+  "durationMs": 48116,
+  "runId": "48705854673",
   "runAttempt": "1",
-  "headSha": "c9fef5c3dd6e64358a7e5998b923c82309f623fe",
+  "headSha": "8981463063820f9bdeb54191340765ef12ef685a",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:43547/",
+  "safeUrl": "http://127.0.0.1:42379/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -187,10 +187,6 @@
       "agent.subagents": {
         "status": "product-gap",
         "note": "ACP has no deterministic 'child spawned' event and a vendor agent spawns at model discretion; the mirror footer cannot be populated deterministically in this lane."
-      },
-      "dashboard.sidebar-agent": {
-        "status": "product-gap",
-        "note": "the rewrite registers no sidebar.session.row.leading marker, so a native sidebar row cannot name the provider bound to that Session."
       },
       "agent.rewind": {
         "status": "product-gap",
