@@ -51,6 +51,7 @@
     }
   ],
   "agentCapabilities": [
+    "agent.agent-picker",
     "agent.stream",
     "agent.tools",
     "agent.permission",
@@ -63,6 +64,7 @@
     "agent.subagents",
     "agent.commands",
     "agent.attachments",
+    "agent.thinking-seat",
     "agent.model-seat",
     "agent.mode-seat",
     "layout.narrow"
@@ -80,6 +82,12 @@
       "echo"
     ],
     "agent.attachments": [
+      "echo"
+    ],
+    "agent.agent-picker": [
+      "echo"
+    ],
+    "agent.thinking-seat": [
       "echo"
     ],
     "agent.model-seat": [

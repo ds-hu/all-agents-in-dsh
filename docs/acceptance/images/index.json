@@ -1,9 +1,86 @@
 {
-  "generatedAt": "2026-12-11T05:25:26.856Z",
+  "generatedAt": "2026-12-11T09:57:17.882Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:44847/",
+  "safeUrl": "http://127.0.0.1:33743/",
   "phase": "B",
   "entries": [
+    {
+      "id": "agent.agent-picker--echo",
+      "capability": "agent.agent-picker",
+      "agent": "echo",
+      "provider": "echo",
+      "file": "agent.agent-picker--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertions": [
+        {
+          "kind": "assert.composer-unstarted",
+          "name": "session is unstarted before the first turn",
+          "actual": "false",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.composer-provider",
+          "name": "composer committed echo",
+          "actual": "echo",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "text",
+          "name": "root menu names model, thinking and agent sections",
+          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.menu-section",
+          "name": "panel drilled into the agent section",
+          "actual": "agent",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "one provider option per catalog agent",
+          "actual": "9 vs 3",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "every provider row carries a brand mark",
+          "actual": "9/9",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.brand-color",
+          "name": "claude row renders claudecode-color as bundled color",
+          "actual": "source=bundled img=data:image/svg+xml,%3Csvg%20heig",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.brand-color",
+          "name": "codex row renders codex-color as bundled color",
+          "actual": "source=bundled img=data:image/svg+xml,%3Csvg%20heig",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-aaid-provider-option=\"echo\"]",
+          "actual": "1",
+          "ok": true,
+          "required": true
+        }
+      ],
+      "durationMs": 64324
+    },
     {
       "id": "agent.attachments--echo",
       "capability": "agent.attachments",
@@ -37,7 +114,7 @@
           "required": true
         }
       ],
-      "durationMs": 24020
+      "durationMs": 24025
     },
     {
       "id": "agent.commands--echo",
@@ -107,7 +184,7 @@
           "required": true
         }
       ],
-      "durationMs": 24390
+      "durationMs": 24293
     },
     {
       "id": "agent.error--echo",
@@ -156,7 +233,7 @@
           "required": true
         }
       ],
-      "durationMs": 34600
+      "durationMs": 34554
     },
     {
       "id": "agent.interrupt--echo",
@@ -198,7 +275,7 @@
           "required": false
         }
       ],
-      "durationMs": 1811
+      "durationMs": 1838
     },
     {
       "id": "agent.mode-seat--echo",
@@ -235,12 +312,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 05:21 describe this image 05:21 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 05:21 which mode are you in 05:22 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 05:22 which mode are you in 05:22 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 05:22",
+          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 09:53 describe this image 09:53 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 09:53 which mode are you in 09:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 09:54 which mode are you in 09:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 09:54",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 48156
+      "durationMs": 48402
     },
     {
       "id": "agent.model-seat--echo",
@@ -268,9 +345,30 @@
           "required": true
         },
         {
+          "kind": "assert.composer-started",
+          "name": "session is started (agent locked)",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.no-agent-section",
+          "name": "started root menu has no agent row",
+          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
+          "ok": true,
+          "required": true
+        },
+        {
           "kind": "selector",
-          "name": "provider rows in the composer menu",
-          "actual": "9",
+          "name": "zero provider options once started",
+          "actual": "0",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.menu-section",
+          "name": "panel drilled into the model section",
+          "actual": "model",
           "ok": true,
           "required": true
         },
@@ -280,16 +378,9 @@
           "actual": "1",
           "ok": true,
           "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "[data-aaid-provider-option=\"echo\"]",
-          "actual": "1",
-          "ok": true,
-          "required": true
         }
       ],
-      "durationMs": 494
+      "durationMs": 511
     },
     {
       "id": "agent.permission--echo",
@@ -338,7 +429,7 @@
           "required": false
         }
       ],
-      "durationMs": 24457
+      "durationMs": 24464
     },
     {
       "id": "agent.queue--echo",
@@ -373,7 +464,7 @@
           "required": false
         }
       ],
-      "durationMs": 26883
+      "durationMs": 26939
     },
     {
       "id": "agent.rewind--echo",
@@ -389,7 +480,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 82
+      "durationMs": 97
     },
     {
       "id": "agent.stream--echo",
@@ -438,7 +529,7 @@
           "required": false
         }
       ],
-      "durationMs": 87951
+      "durationMs": 88370
     },
     {
       "id": "agent.subagents--echo",
@@ -459,7 +550,63 @@
           "required": false
         }
       ],
-      "durationMs": 214
+      "durationMs": 237
+    },
+    {
+      "id": "agent.thinking-seat--echo",
+      "capability": "agent.thinking-seat",
+      "agent": "echo",
+      "provider": "echo",
+      "file": "agent.thinking-seat--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertions": [
+        {
+          "kind": "assert.composer-started",
+          "name": "session is started before the thinking pick",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.no-agent-section",
+          "name": "started root menu has no agent row",
+          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.menu-section",
+          "name": "panel drilled into the thinking section",
+          "actual": "thinking",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "thinking section lists the Default row",
+          "actual": "1",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "thinking options for the current model",
+          "actual": "3",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "a thinking option is checked",
+          "actual": "1",
+          "ok": true,
+          "required": true
+        }
+      ],
+      "durationMs": 516
     },
     {
       "id": "agent.todos--echo",
@@ -501,7 +648,7 @@
           "required": true
         }
       ],
-      "durationMs": 26642
+      "durationMs": 26635
     },
     {
       "id": "agent.tools--echo",
@@ -557,7 +704,7 @@
           "required": false
         }
       ],
-      "durationMs": 24537
+      "durationMs": 24487
     },
     {
       "id": "agent.usage--echo",
@@ -599,7 +746,7 @@
           "required": true
         }
       ],
-      "durationMs": 24070
+      "durationMs": 24003
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -648,7 +795,7 @@
           "required": true
         }
       ],
-      "durationMs": 20416
+      "durationMs": 20386
     },
     {
       "id": "layout.narrow--echo",
@@ -719,15 +866,43 @@
         },
         {
           "kind": "layout",
-          "name": "the composer chips collapse to icon width",
-          "actual": "max 38px (38,38)",
+          "name": "the composer trigger is a single 28px row",
+          "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":213,\"right\":309,\"top\":777,\"bottom\":805,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
           "ok": true,
           "required": true
         },
         {
           "kind": "layout",
-          "name": "mode and model chips share one composer row",
+          "name": "agent name and thinking caption hide at phone width",
+          "actual": "{\"agent\":false,\"caption\":false}",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the trigger model stays visible at phone width",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the mode chip collapses to icon width",
+          "actual": "max 38px (38)",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "mode and the composer trigger share one composer row",
           "actual": "777..805",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "composer controls stay inside the card at phone width",
+          "actual": "{\"maxWidth\":\"96\",\"composerRight\":\"367\"}",
           "ok": true,
           "required": true
         },
@@ -762,12 +937,47 @@
         {
           "kind": "layout",
           "name": "the AAID menu fits inside the viewport",
-          "actual": "{\"left\":8,\"right\":368,\"top\":351,\"bottom\":771}",
+          "actual": "{\"left\":8,\"right\":216,\"top\":703,\"bottom\":771}",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.composer-started",
+          "name": "the narrow session is started (agent locked)",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "locked narrow menu has no provider rows",
+          "actual": "0",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.no-agent-section",
+          "name": "locked narrow menu has no agent section",
+          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the send button stays reachable at phone width",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "the mode trigger stays visible at phone width",
+          "actual": "true",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 25187
+      "durationMs": 25210
     },
     {
       "id": "settings.page",
@@ -830,7 +1040,7 @@
           "required": true
         }
       ],
-      "durationMs": 23154
+      "durationMs": 23109
     },
     {
       "id": "standard.isolation",
@@ -956,7 +1166,7 @@
           "required": true
         }
       ],
-      "durationMs": 93653
+      "durationMs": 93722
     }
   ],
   "pending": [

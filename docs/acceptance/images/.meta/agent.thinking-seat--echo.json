@@ -1,0 +1,263 @@
+{
+  "id": "agent.thinking-seat--echo",
+  "capability": "agent.thinking-seat",
+  "agent": "echo",
+  "provider": "echo",
+  "file": "agent.thinking-seat--echo.png",
+  "required": true,
+  "ok": true,
+  "skipped": null,
+  "error": null,
+  "assertions": [
+    {
+      "kind": "assert.composer-started",
+      "name": "session is started before the thinking pick",
+      "actual": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.no-agent-section",
+      "name": "started root menu has no agent row",
+      "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.menu-section",
+      "name": "panel drilled into the thinking section",
+      "actual": "thinking",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "thinking section lists the Default row",
+      "actual": "1",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "thinking options for the current model",
+      "actual": "3",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "a thinking option is checked",
+      "actual": "1",
+      "ok": true,
+      "required": true
+    }
+  ],
+  "dismissed": [],
+  "startedAt": "2026-12-11T09:54:07.449Z",
+  "durationMs": 516,
+  "runId": "48756897550",
+  "runAttempt": "1",
+  "headSha": "81ad6f17c0f43a2d0b00d0269dc32e78019c5147",
+  "workflow": "acceptance",
+  "safeUrl": "http://127.0.0.1:33743/",
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "paseo": "0.20.2",
+    "plugin": null,
+    "codex": "0.174.0",
+    "claude": "2.1.337"
+  },
+  "gateway": {
+    "base": "https://ai.cgxyserver.xyz",
+    "model": "DeepSeek-V4.1-Flash"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "matrix": {
+    "$schema-comment": "Screenshot acceptance matrix for the rewritten all-agents-in-dsh (branch refactor/aaid). Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the image set. Agents are keyed by their Paseo provider id because that is what the Host catalog looks up. There are no aaid-<provider> model routes in the rewrite: the model route is the silent aaid/default adapter and the real picker is the AAID composer control. agentCapabilities apply to all required agents unless capabilityAgents narrows them; pageCapabilities are captured once, starting with the non-AAID standard.isolation row. capabilityStatus marks rows the product cannot currently prove: product-gap rows are captured and reported, never gating. Agent prompt fields: promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt; echo-only: promptTodo, promptUsage, promptAttachments, promptModeCheck, promptModeReadback, promptQueue, promptQueueSecond, promptCommands. errorReadyPrompt prepares the phase-B sessions.",
+    "version": 2,
+    "plugin": "all-agents-in-dsh",
+    "witnessAgent": "echo",
+    "agents": [
+      {
+        "id": "codex",
+        "provider": "codex",
+        "label": "Codex (AAID)",
+        "planTool": null,
+        "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools, do not run commands, do not change files.",
+        "promptTools": "Run the shell command `uname -s` in the workspace, then reply with exactly AAID_TOOL_OK.",
+        "permissionPrompt": "Create the file /tmp/aaid-outside-notes.txt with one line, then reply DONE. It is outside the workspace.",
+        "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
+        "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
+        "planToolNote": "codex 0.174 exposes no update_plan tool in this environment, so the plan row is recorded as not offered instead of required"
+      },
+      {
+        "id": "claude",
+        "provider": "claude",
+        "label": "Claude Code (AAID)",
+        "planTool": null,
+        "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools, do not run commands, do not change files.",
+        "promptTools": "Run the shell command `uname -s` in the workspace. Then reply with exactly AAID_TOOL_OK. Do not call any other tool.",
+        "permissionPrompt": "Create the file notes.txt with one line.",
+        "interruptPrompt": "Count from 1 to 500, one number per line, slowly. Do not use tools.",
+        "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
+        "planToolNote": "measured, not assumed: Claude Code 2.1.337 exposes no plan tool in print mode through this integration, so the plan row is not offered; the echo fixture proves the native todo projection."
+      },
+      {
+        "id": "echo",
+        "provider": "echo",
+        "label": "AAID echo (fixture)",
+        "planTool": null,
+        "promptStream": "Reply with exactly: AAID_STREAM_OK. Do not use tools.",
+        "promptTools": "Record a plan and run a shell command: run `git status --short`, then reply AAID_TOOL_OK.",
+        "permissionPrompt": "write notes about the fixture to notes.txt",
+        "interruptPrompt": "count slowly from 1 to 500, one number per line",
+        "errorPrompt": "Reply with exactly: AAID_ERROR_OK. Do not use tools.",
+        "promptTodo": "show me your todo list",
+        "promptUsage": "report usage",
+        "promptAttachments": "describe this image",
+        "promptModeCheck": "which mode are you in",
+        "promptModeReadback": "which mode are you in",
+        "promptQueue": "please start a slow turn for the queue check",
+        "promptQueueSecond": "Reply with exactly AAID_QUEUED_PROMPT.",
+        "promptCommands": "list your commands",
+        "permissionDeniedMarker": "permission: denied",
+        "planToolNote": "the echo fixture emits the ACP plan update that the Host projects as native todo/write; this is the deterministic plan proof."
+      }
+    ],
+    "agentCapabilities": [
+      "agent.agent-picker",
+      "agent.stream",
+      "agent.tools",
+      "agent.permission",
+      "agent.interrupt",
+      "agent.error",
+      "agent.todos",
+      "agent.usage",
+      "agent.queue",
+      "agent.rewind",
+      "agent.subagents",
+      "agent.commands",
+      "agent.attachments",
+      "agent.thinking-seat",
+      "agent.model-seat",
+      "agent.mode-seat",
+      "layout.narrow"
+    ],
+    "pageCapabilities": [
+      "standard.isolation",
+      "settings.page",
+      "dashboard.sidebar-agent"
+    ],
+    "capabilityAgents": {
+      "agent.todos": [
+        "echo"
+      ],
+      "agent.usage": [
+        "echo"
+      ],
+      "agent.attachments": [
+        "echo"
+      ],
+      "agent.agent-picker": [
+        "echo"
+      ],
+      "agent.thinking-seat": [
+        "echo"
+      ],
+      "agent.model-seat": [
+        "echo"
+      ],
+      "agent.mode-seat": [
+        "echo"
+      ],
+      "agent.queue": [
+        "echo"
+      ],
+      "agent.subagents": [
+        "echo"
+      ],
+      "agent.commands": [
+        "echo"
+      ],
+      "agent.rewind": [
+        "echo"
+      ],
+      "agent.stream": [
+        "echo"
+      ],
+      "agent.tools": [
+        "echo"
+      ],
+      "agent.permission": [
+        "echo"
+      ],
+      "agent.interrupt": [
+        "echo"
+      ],
+      "agent.error": [
+        "echo"
+      ],
+      "layout.narrow": [
+        "echo"
+      ]
+    },
+    "capabilityStatus": {
+      "agent.queue": {
+        "status": "product-gap",
+        "note": "the queue dock exists, but the Paseo daemon reports no queued item for the ACP echo provider while a turn runs; flip to required when a deterministic queue producer is available."
+      },
+      "agent.subagents": {
+        "status": "product-gap",
+        "note": "ACP has no deterministic 'child spawned' event and a vendor agent spawns at model discretion; the mirror footer cannot be populated deterministically in this lane."
+      },
+      "agent.rewind": {
+        "status": "product-gap",
+        "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
+      }
+    },
+    "required": {
+      "agents": [
+        "echo"
+      ]
+    },
+    "markers": {
+      "stream": "AAID_STREAM_OK",
+      "tools": "AAID_TOOL_OK",
+      "permissionDenied": "permission: denied",
+      "queued": "AAID_QUEUED_PROMPT"
+    },
+    "errorReadyPrompt": "Reply with exactly: AAID_READY. Do not use tools.",
+    "staleAfterDays": 30,
+    "viewport": {
+      "width": 1440,
+      "height": 900,
+      "deviceScaleFactor": 2
+    },
+    "pageViewport": {
+      "width": 1440,
+      "height": 1200,
+      "deviceScaleFactor": 2
+    },
+    "timeoutsMs": {
+      "appReady": 60000,
+      "badge": 30000,
+      "reply": 240000,
+      "tools": 300000,
+      "permission": 180000,
+      "interruptStart": 120000,
+      "error": 90000,
+      "domQuiet": 400,
+      "screenshot": 20000
+    }
+  },
+  "selectors": {
+    "composer": "[data-aaid-composer-controls]",
+    "badge": "[data-aaid-session-badge]"
+  },
+  "started": "true",
+  "thinkingOptions": 3
+}

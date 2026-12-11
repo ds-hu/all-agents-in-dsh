@@ -721,22 +721,38 @@ async function readComposerModel(page) {
   return page.locator(P0.composerControls).first().getAttribute('data-aaid-model').catch(() => null)
 }
 
+/** Open the composer menu at the root section (helper for provider picks). */
+async function openComposerRoot(page) {
+  const trigger = page.locator(P0.composerTrigger).first()
+  await trigger.click({ timeout: 10_000 })
+  await page.locator(P0.menuSection('root')).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => undefined)
+}
+
+/** Drill the open composer menu into one section via its root value row. */
+async function drillComposerSection(page, labelPattern) {
+  const row = page.locator(`${P2.menuSurface}:visible ${P0.menuValueRow}`).filter({ hasText: labelPattern }).first()
+  await row.waitFor({ state: 'visible', timeout: 10_000 })
+  await row.click({ timeout: 10_000 })
+  await page.locator(P0.menuBack).first().waitFor({ state: 'visible', timeout: 10_000 })
+}
+
 /** Pick one provider through the AAID composer menu. */
 async function selectComposerProvider(page, providerId, run, log) {
   const controls = page.locator(P0.composerControls).first()
-  const trigger = controls.locator('button[aria-haspopup="menu"]').first()
+  const trigger = page.locator(P0.composerTrigger).first()
   const deadline = Date.now() + 60_000
   let lastError = null
   while (Date.now() < deadline) {
     if (await readComposerProvider(page) === providerId) return
     try {
       if (!(await trigger.isEnabled().catch(() => false))) { await sleep(page, 300); continue }
-      await trigger.click({ timeout: 10_000 })
+      await openComposerRoot(page)
+      await drillComposerSection(page, /智能体|Agent/)
       const option = page.locator(`${P0.providerOption(providerId)} button`).first()
       const optionVisible = await option.waitFor({ state: 'visible', timeout: 10_000 })
         .then(() => true).catch(() => false)
       if (!optionVisible) {
-        const fallback = page.locator(P2.menuSurface).locator(P2.menuItem)
+        const fallback = page.locator(`${P2.menuSurface}:visible`).locator(P2.menuItem)
           .filter({ hasText: labelContains([providerId]) }).first()
         if (await fallback.isVisible().catch(() => false)) await fallback.click()
         else throw new Error(`provider row ${providerId} is not in the composer menu`)
@@ -750,6 +766,7 @@ async function selectComposerProvider(page, providerId, run, log) {
       }
       await waitForAttribute(page, P0.composerControls, 'data-aaid-provider', providerId, 20_000,
         `the composer to commit provider ${providerId}`)
+      await closeAllMenus(page).catch(() => undefined)
       return
     } catch (error) {
       lastError = String(error?.message ?? error)
@@ -844,13 +861,29 @@ async function beginCapabilitySession(page, run, agent, log) {
     }
   }
   // No Session and no openable one: keep the home draft and let the first
-  // prompt create the Session. The host binds it from the configured default
-  // agent (the settings shot makes that `echo`).
+  // prompt create the Session. The draft still commits the requested
+  // provider through the composer control, so pre-start capabilities (the
+  // agent picker) see the right agent instead of the configured default.
   if (!(await visible(page, P1.chatFlow))) {
     await ensurePreset(page, run, log)
     if (!(await workspaceIsChosen(page, run))) await ensureWorkspace(page, run, log)
-    const facts = { provider: agent.provider, workspace: workspaceBasename(run.workspace), preset: PRESET_NAME, model: null }
-    run.sessionFacts = { agent: agent.id, provider: agent.provider, workspace: facts.workspace, preset: PRESET_NAME, model: null }
+    await waitForComposerControls(page, run)
+    try {
+      await selectComposerProvider(page, agent.provider, run, log)
+    } catch (error) {
+      throw new Error(`home draft: could not commit provider ${agent.provider} before the first prompt (${String(error?.message ?? error)})`)
+    }
+    const facts = await readComposerFacts(page)
+    if (facts.provider !== agent.provider) {
+      throw new Error(`home draft: composer committed provider ${String(facts.provider)}, not ${agent.provider}`)
+    }
+    run.sessionFacts = {
+      agent: agent.id,
+      provider: facts.provider,
+      workspace: workspaceBasename(run.workspace),
+      preset: PRESET_NAME,
+      model: facts.model ?? null,
+    }
     log.info('home draft: the first prompt will create the session')
     return facts
   }
@@ -1638,11 +1671,19 @@ async function captureNarrowLayout(ctx) {
         fork: box('[data-aaid-fork] button'),
         chips: Array.from(document.querySelectorAll('[data-aaid-composer-controls] .aaid-chip, [data-aaid-mode-controls] .aaid-chip')).map(node => {
           const r = node.getBoundingClientRect()
+          const agentName = node.querySelector('.aaid-composer-agent-name')
+          const caption = node.querySelector('.aaid-composer-thinking-caption')
+          const modelCell = node.querySelector('.aaid-composer-trigger-model')
+          const cellVisible = (cell) => cell !== null && getComputedStyle(cell).display !== 'none' && cell.getClientRects().length > 0
           return {
             label: node.getAttribute('aria-label') ?? '',
+            trigger: node.hasAttribute('data-aaid-composer-trigger'),
             left: Math.round(r.left), right: Math.round(r.right),
             top: Math.round(r.top), bottom: Math.round(r.bottom),
-            width: Math.round(r.width),
+            width: Math.round(r.width), height: Math.round(r.height),
+            agentNameVisible: cellVisible(agentName),
+            captionVisible: cellVisible(caption),
+            modelVisible: cellVisible(modelCell),
           }
         }),
       },
@@ -1667,6 +1708,8 @@ async function captureNarrowLayout(ctx) {
     metrics.overflow.every(item => item.attribute === ''), false))
 
   const chips = metrics.boxes.chips
+  const triggerChip = chips.find(chip => chip.trigger)
+  const modeChips = chips.filter(chip => !chip.trigger)
   const maxChipWidth = chips.length === 0 ? 0 : Math.max(...chips.map(chip => chip.width))
   const chipTop = chips.length === 0 ? 0 : Math.min(...chips.map(chip => chip.top))
   const chipBottom = chips.length === 0 ? 0 : Math.max(...chips.map(chip => chip.bottom))
@@ -1674,10 +1717,22 @@ async function captureNarrowLayout(ctx) {
   const composerHeight = composer?.height ?? 0
   const badgeWidth = badge?.width ?? 0
   const contextHeight = metrics.boxes.context?.height ?? 0
-  assertions.push(assertion('layout', 'the composer chips collapse to icon width',
-    `max ${String(maxChipWidth)}px (${chips.map(chip => String(chip.width)).join(',')})`, maxChipWidth > 0 && maxChipWidth <= 96))
-  assertions.push(assertion('layout', 'mode and model chips share one composer row',
+  assertions.push(assertion('layout', 'the composer trigger is a single 28px row',
+    JSON.stringify(triggerChip ?? null),
+    triggerChip !== undefined && triggerChip.height >= 26 && triggerChip.height <= 30))
+  assertions.push(assertion('layout', 'agent name and thinking caption hide at phone width',
+    JSON.stringify({ agent: triggerChip?.agentNameVisible, caption: triggerChip?.captionVisible }),
+    triggerChip !== undefined && triggerChip.agentNameVisible === false && triggerChip.captionVisible === false))
+  assertions.push(assertion('layout', 'the trigger model stays visible at phone width',
+    String(triggerChip?.modelVisible), triggerChip !== undefined && triggerChip.modelVisible === true))
+  assertions.push(assertion('layout', 'the mode chip collapses to icon width',
+    `max ${String(modeChips.length === 0 ? 0 : Math.max(...modeChips.map(chip => chip.width)))}px (${modeChips.map(chip => String(chip.width)).join(',')})`,
+    modeChips.length > 0 && Math.max(...modeChips.map(chip => chip.width)) <= 96))
+  assertions.push(assertion('layout', 'mode and the composer trigger share one composer row',
     `${String(chipTop)}..${String(chipBottom)}`, chips.length >= 2 && chipRowOverlap))
+  assertions.push(assertion('layout', 'composer controls stay inside the card at phone width',
+    JSON.stringify({ maxWidth: String(maxChipWidth), composerRight: String(composer?.right ?? 0) }),
+    composer !== null && chips.every(chip => chip.left >= 0 && chip.right <= viewport.width + 1)))
   assertions.push(assertion('layout', 'the narrow composer stays one compact row',
     `${String(composerHeight)}px`, composerHeight > 0 && composerHeight <= 125))
   assertions.push(assertion('layout', 'the header badge drops its word at phone width',
@@ -1689,14 +1744,37 @@ async function captureNarrowLayout(ctx) {
     metrics.boxes.fork !== null && metrics.boxes.fork.width <= 28))
 
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-  await page.locator('[data-aaid-composer-controls] button[aria-haspopup="menu"]').first().click({ timeout: 10_000 })
+  await page.locator(P0.composerTrigger).first().click({ timeout: 10_000 })
   await page.locator('[role="menu"]:visible').first().waitFor({ state: 'visible', timeout: 10_000 })
+  await page.locator(P0.menuSection('root')).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => undefined)
   const menu = await page.locator('[role="menu"]:visible').first().evaluate(node => {
     const rect = node.getBoundingClientRect()
     return { left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top), bottom: Math.round(rect.bottom) }
   })
   assertions.push(assertion('layout', 'the AAID menu fits inside the viewport',
     JSON.stringify(menu), menu.left >= 0 && menu.right <= viewport.width + 1 && menu.top >= 0 && menu.bottom <= viewport.height + 1))
+  const startedAttr = await page.locator(P0.composerControls).first().getAttribute('data-aaid-started').catch(() => null)
+  assertions.push(assertion('assert.composer-started', 'the narrow session is started (agent locked)', String(startedAttr), startedAttr === 'true'))
+  const lockedRows = await countOf(page, '[data-aaid-provider-option]')
+  assertions.push(assertion('selector', 'locked narrow menu has no provider rows', String(lockedRows), lockedRows === 0))
+  const lockedText = await page.locator('[role="menu"]:visible').first().innerText().catch(() => '')
+  assertions.push(assertion('assert.no-agent-section', 'locked narrow menu has no agent section',
+    lockedText.replace(/\s+/g, ' ').slice(0, 240), !/智能体|Agent/.test(lockedText)))
+  const sendLabels = TEXT.send
+  const sendReachable = await page.locator(P2.composerCard).locator('button[aria-label]').evaluateAll(
+    (nodes, labels) => nodes.some(node => {
+      const rect = node.getBoundingClientRect()
+      const label = (node.getAttribute('aria-label') ?? '').trim()
+      return labels.includes(label) && rect.width > 0 && rect.left >= 0 && rect.right <= window.innerWidth + 1
+        && document.documentElement.scrollWidth <= window.innerWidth + 1
+    }),
+    sendLabels,
+  ).catch(() => false)
+  assertions.push(assertion('layout', 'the send button stays reachable at phone width',
+    String(sendReachable), Boolean(sendReachable)))
+  const modeTrigger = page.locator('[data-aaid-mode-controls] button[aria-haspopup="menu"]').first()
+  const modeVisible = await modeTrigger.isVisible().catch(() => false)
+  assertions.push(assertion('selector', 'the mode trigger stays visible at phone width', String(modeVisible), modeVisible))
   await capture(page, ctx.outDir, 'layout.narrow-menu--echo.png', run.timeoutsMs.screenshot)
   await page.keyboard.press('Escape')
   await page.locator('[role="menu"]:visible').first().waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined)
@@ -1902,28 +1980,105 @@ async function captureAgentAttachments(ctx) {
   return { assertions, meta: { attachment: { name: ATTACHMENT_FILE_NAME, bytes: ATTACHMENT_BYTES } } }
 }
 
-/** `agent.model-seat`: the AAID composer provider/model control. */
+/** `agent.agent-picker`: pre-start trigger + drill-in agent section with original brand marks. */
+async function captureAgentPicker(ctx) {
+  const { page, run, agent, log } = ctx
+  const assertions = []
+  const started = await page.locator(P0.composerControls).first().getAttribute('data-aaid-started').catch(() => null)
+  assertions.push(assertion('assert.composer-unstarted', 'session is unstarted before the first turn', String(started), started === 'false'))
+  const pickerProvider = await readComposerProvider(page)
+  assertions.push(assertion('assert.composer-provider', `composer committed ${agent.provider}`, String(pickerProvider), pickerProvider === agent.provider))
+  await openComposerRoot(page)
+  await page.locator(P0.menuSection('root')).first().waitFor({ state: 'attached', timeout: 10_000 })
+  const rootText = await page.locator(`${P2.menuSurface}:visible`).first().innerText().catch(() => '')
+  assertions.push(assertion('text', 'root menu names model, thinking and agent sections', rootText.replace(/\s+/g, ' ').slice(0, 240),
+    /模型|Model/.test(rootText) && /思考强度|Reasoning/.test(rootText) && /智能体|Agent/.test(rootText)))
+  await drillComposerSection(page, /智能体|Agent/)
+  const section = await page.locator(P0.anyMenuSection).first().getAttribute('data-aaid-menu-section').catch(() => null)
+  assertions.push(assertion('assert.menu-section', 'panel drilled into the agent section', String(section), section === 'agent'))
+  const providerRows = page.locator('[data-aaid-provider-option]')
+  const rowCount = await providerRows.count().catch(() => 0)
+  const expectedCount = run.selectedAgents.size
+  assertions.push(assertion('selector', 'one provider option per catalog agent', `${String(rowCount)} vs ${String(expectedCount)}`, rowCount > 0 && rowCount >= expectedCount))
+  const marks = await providerRows.locator(P0.agentIcon).count().catch(() => 0)
+  assertions.push(assertion('selector', 'every provider row carries a brand mark', `${String(marks)}/${String(rowCount)}`, rowCount > 0 && marks >= rowCount))
+  for (const [providerId, slug] of [['claude', 'claudecode-color'], ['codex', 'codex-color']]) {
+    const row = page.locator(P0.providerOption(providerId)).first()
+    const icon = row.locator(P0.agentIconSlug(slug)).first()
+    const source = await icon.getAttribute('data-aaid-agent-icon-source').catch(() => null)
+    const imgSrc = await icon.locator('img').first().getAttribute('src').catch(() => null)
+    assertions.push(assertion('assert.brand-color', `${providerId} row renders ${slug} as bundled color`,
+      `source=${String(source)} img=${String(imgSrc?.slice(0, 32))}`,
+      source === 'bundled' && typeof imgSrc === 'string' && imgSrc.startsWith('data:image/svg+xml')))
+  }
+  const cursorRow = page.locator(P0.providerOption('cursor')).first()
+  if (await cursorRow.isVisible().catch(() => false)) {
+    const source = await cursorRow.locator(P0.agentIconSlug('cursor')).first().getAttribute('data-aaid-agent-icon-source').catch(() => null)
+    assertions.push(assertion('assert.brand-mono', 'cursor row renders the monochrome bundled mark', String(source), source === 'bundled'))
+  }
+  assertions.push(assertion('selector', P0.providerOption(agent.provider), String(await countOf(page, P0.providerOption(agent.provider))),
+    (await countOf(page, P0.providerOption(agent.provider))) > 0))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await closeAllMenus(page)
+  log.info(`agent.agent-picker ok=${assertions.every(item => item.ok)} rows=${String(rowCount)} marks=${String(marks)}`)
+  return { assertions, meta: { started, providerRows: rowCount, marks } }
+}
+
+/** `agent.thinking-seat`: started session — no agent section; thinking drill-in keeps Default + options. */
+async function captureAgentThinkingSeat(ctx) {
+  const { page, run, log } = ctx
+  const assertions = []
+  const started = await page.locator(P0.composerControls).first().getAttribute('data-aaid-started').catch(() => null)
+  assertions.push(assertion('assert.composer-started', 'session is started before the thinking pick', String(started), started === 'true'))
+  await openComposerRoot(page)
+  await page.locator(P0.menuSection('root')).first().waitFor({ state: 'attached', timeout: 10_000 })
+  const agentRows = await countOf(page, P0.menuValueRow)
+  const rootText = await page.locator(`${P2.menuSurface}:visible`).first().innerText().catch(() => '')
+  assertions.push(assertion('assert.no-agent-section', 'started root menu has no agent row',
+    rootText.replace(/\s+/g, ' ').slice(0, 240),
+    !/智能体|Agent/.test(rootText) && agentRows <= 2))
+  await drillComposerSection(page, /思考强度|Reasoning/)
+  const section = await page.locator(P0.anyMenuSection).first().getAttribute('data-aaid-menu-section').catch(() => null)
+  assertions.push(assertion('assert.menu-section', 'panel drilled into the thinking section', String(section), section === 'thinking'))
+  const defaultCount = await page.locator(`${P2.menuSurface}:visible`)
+    .locator(P2.menuItem).filter({ hasText: /默认|Default/ }).count().catch(() => 0)
+  assertions.push(assertion('selector', 'thinking section lists the Default row', String(defaultCount), defaultCount > 0))
+  const optionRows = await countOf(page, '[data-aaid-thinking-option]')
+  assertions.push(assertion('selector', 'thinking options for the current model', String(optionRows), optionRows > 0))
+  const checked = await page.locator(`${P2.menuSurface}:visible .aaid-menu-item-check`).count().catch(() => 0)
+  assertions.push(assertion('selector', 'a thinking option is checked', String(checked), checked > 0))
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await closeAllMenus(page)
+  log.info(`agent.thinking-seat ok=${assertions.every(item => item.ok)} options=${String(optionRows)}`)
+  return { assertions, meta: { started, thinkingOptions: optionRows } }
+}
+
+/** `agent.model-seat`: started session — no agent section; model drill-in lists models/current. */
 async function captureAgentModelSeat(ctx) {
   const { page, run, agent, log } = ctx
   const assertions = []
   const provider = await readComposerProvider(page)
   const model = await readComposerModel(page)
+  const started = await page.locator(P0.composerControls).first().getAttribute('data-aaid-started').catch(() => null)
   assertions.push(assertion('assert.composer-provider', `composer committed ${agent.provider}`, String(provider), provider === agent.provider))
   assertions.push(assertion('assert.composer-model', 'composer committed a model id', String(model), typeof model === 'string' && model.length > 0))
-  const trigger = page.locator(P0.composerControls).locator('button[aria-haspopup="menu"]').first()
-  await trigger.click({ timeout: 10_000 })
-  const menu = page.locator(P2.menuSurface).first()
-  await menu.waitFor({ state: 'visible', timeout: 10_000 })
-  const providerRows = await countOf(page, '[data-aaid-provider-option]')
-  assertions.push(assertion('selector', 'provider rows in the composer menu', String(providerRows), providerRows >= run.selectedAgents.size))
+  assertions.push(assertion('assert.composer-started', 'session is started (agent locked)', String(started), started === 'true'))
+  await openComposerRoot(page)
+  await page.locator(P0.menuSection('root')).first().waitFor({ state: 'attached', timeout: 10_000 })
+  const rootText = await page.locator(`${P2.menuSurface}:visible`).first().innerText().catch(() => '')
+  assertions.push(assertion('assert.no-agent-section', 'started root menu has no agent row',
+    rootText.replace(/\s+/g, ' ').slice(0, 240), !/智能体|Agent/.test(rootText)))
+  assertions.push(assertion('selector', 'zero provider options once started', String(await countOf(page, '[data-aaid-provider-option]')),
+    (await countOf(page, '[data-aaid-provider-option]')) === 0))
+  await drillComposerSection(page, /模型|Model/)
+  const section = await page.locator(P0.anyMenuSection).first().getAttribute('data-aaid-menu-section').catch(() => null)
+  assertions.push(assertion('assert.menu-section', 'panel drilled into the model section', String(section), section === 'model'))
   const modelRows = await countOf(page, '[data-aaid-model-option]')
   assertions.push(assertion('selector', 'model rows for the selected provider', String(modelRows), modelRows > 0))
-  assertions.push(assertion('selector', P0.providerOption(agent.provider), String(await countOf(page, P0.providerOption(agent.provider))),
-    (await countOf(page, P0.providerOption(agent.provider))) > 0))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   await closeAllMenus(page)
   log.info(`agent.model-seat ok=${assertions.every(item => item.ok)}`)
-  return { assertions, meta: { provider, model } }
+  return { assertions, meta: { provider, model, started } }
 }
 
 /** `agent.mode-seat`: the AAID mode control applies a mode the agent reports. */
@@ -2451,6 +2606,7 @@ async function writeIndex(run, verdict) {
 /** Capability id → capture function. */
 const CAPTURE_FUNCTIONS = {
   'layout.narrow': captureNarrowLayout,
+  'agent.agent-picker': captureAgentPicker,
   'agent.stream': captureAgentStream,
   'agent.tools': captureAgentTools,
   'agent.permission': captureAgentPermission,
@@ -2458,6 +2614,7 @@ const CAPTURE_FUNCTIONS = {
   'agent.todos': captureAgentTodo,
   'agent.usage': captureAgentUsage,
   'agent.attachments': captureAgentAttachments,
+  'agent.thinking-seat': captureAgentThinkingSeat,
   'agent.model-seat': captureAgentModelSeat,
   'agent.mode-seat': captureAgentModeSeat,
   'agent.commands': captureAgentCommands,

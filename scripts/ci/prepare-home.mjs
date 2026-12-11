@@ -53,6 +53,19 @@ const DEFAULT_LISTEN = '127.0.0.1:6867'
 /** The fixture's simulated latency, so streaming screenshots are not one frame. */
 const ECHO_DELAY_MS = '1200'
 
+/**
+ * Deterministic thinking options for the echo fixture's model.
+ *
+ * Metadata only: no option carries `isDefault`, so session creation sends no
+ * thinking option and the fixture's turn behavior is unchanged. Acceptance
+ * fixtures may rely on these ids; product providers keep their own catalog.
+ */
+const ECHO_THINKING_OPTIONS = [
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+]
+
 /** Marker in every generated file so cleanup can recognise its own output. */
 const MARKER = 'all-agents-in-dsh acceptance environment'
 
@@ -222,13 +235,16 @@ function providerConfig(agent, env) {
     ? undefined
     : [{ id: env.model, label: env.model, isDefault: true }]
   if (agent === 'echo') {
+    const echoModels = (models ?? [{ id: 'echo', label: 'Echo', isDefault: true }])
+      .map(model => ({ ...model, thinkingOptions: ECHO_THINKING_OPTIONS }))
     return {
       extends: 'acp',
+      enabled: true,
       label: 'AAID echo (fixture)',
       description: `Deterministic ACP fixture used by the acceptance lane. ${MARKER}.`,
       command: ['node', env.fixture],
       env: { AAID_ECHO_DELAY_MS: ECHO_DELAY_MS },
-      models: models ?? [{ id: 'echo', label: 'Echo', isDefault: true }],
+      models: echoModels,
     }
   }
   if (agent === 'codex') {
