@@ -634,7 +634,7 @@ async function startNewSession(page, run, log) {
   if (await trigger.isVisible().catch(() => false)) await trigger.click()
   else log.warn('new-session trigger not found; assuming the current screen is already a blank session')
   await dismissFirstRun(page, page.context(), log)
-  await page.waitForFunction(({ itemSel, surfaceSel }) => {
+  const waitBlank = () => page.waitForFunction(({ itemSel, surfaceSel }) => {
     const carried = Array.from(document.querySelectorAll(itemSel))
       .filter(node => node.getClientRects().length > 0).length
     return carried === 0 && Boolean(document.querySelector(surfaceSel))
@@ -644,7 +644,24 @@ async function startNewSession(page, run, log) {
   }, { timeout: run.timeoutsMs.badge, polling: POLL_MS }).catch(() => {
     throw new Error('timed out waiting for a blank session surface')
   })
+  await waitBlank()
   await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+  await page.waitForTimeout(500)
+  // A "new session" pressed while the home draft had no Session lands on the
+  // same draft: no Session exists, so the AAID composer controls never mount.
+  // Re-enter through a real Session and press it again.
+  if (!(await visible(page, P0.composerControls))) {
+    const recent = page.locator(P1.sessionRow).first()
+    if (await recent.isVisible().catch(() => false)) {
+      log.info('new session stayed on the home draft; re-entering through a recent Session')
+      await recent.click()
+      await page.waitForTimeout(1_500)
+      const again = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
+      if (await again.isVisible().catch(() => false)) await again.click()
+      await waitBlank()
+      await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+    }
+  }
 }
 
 /** Whether the current blank session already belongs to the run workspace. */
