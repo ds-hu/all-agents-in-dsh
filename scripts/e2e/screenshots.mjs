@@ -1864,6 +1864,8 @@ async function captureAgentCommands(ctx) {
     labels = (await rows.allInnerTexts().catch(() => []))
       .map(text => text.replace(/\s+/g, ' ').trim()).filter(Boolean)
   }
+  const slashState = await page.locator('html').getAttribute('data-aaid-slash').catch(() => null)
+  assertions.push(assertion('status', 'the AAID slash roster is active for this Session', String(slashState), slashState === 'active'))
   assertions.push(assertion('selector', `${NATIVE_SLASH_MENU} [data-source="aaid"]`, String(groupVisible), groupVisible))
   assertions.push(assertion('assert.aaid-command-count', 'the AAID group lists at least three rows',
     labels.join(' | ').slice(0, 240), labels.length >= 3))

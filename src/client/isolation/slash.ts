@@ -67,6 +67,21 @@ export interface SlashIsolation {
 /** The private field path this wrapper touches: `InputTriggerService.live.sources`. */
 const LIVE_SOURCES = 'live.sources'
 
+/**
+ * Publish the wrapper's state for diagnostics and native-UI acceptance. The
+ * attribute is inert; it exists because the private-array swap has no public
+ * observable and a screenshot-only lane must be able to name the failure.
+ * @param state - `active` while AAID sources own the menu, else `inactive`.
+ */
+const publishState = (state: 'active' | 'inactive'): void => {
+  try {
+    if (typeof document === 'undefined') return
+    document.documentElement.dataset['aaidSlash'] = state
+  } catch {
+    // Diagnostics must never break the composer.
+  }
+}
+
 const readLiveSources = (triggers: SlashTriggers): unknown => {
   try {
     return (triggers as { live?: { sources?: unknown } }).live?.sources
@@ -110,6 +125,7 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
   }
 
   const deactivate = (): void => {
+    publishState('inactive')
     if (original !== null) {
       // Restore the EXACT original array object — but only while our wrapper
       // is still the live array. If the host replaced it meanwhile, leave the
@@ -175,6 +191,8 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
         // through and report once, exactly like an absent private field.
         original = null
         sayAbsent()
+      } else {
+        publishState('active')
       }
     },
     dispose(): void {
