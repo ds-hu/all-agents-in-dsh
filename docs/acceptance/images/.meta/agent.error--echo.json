@@ -12,8 +12,8 @@
     {
       "kind": "status",
       "name": "the error prompt was submitted",
-      "actual": "false",
-      "ok": false,
+      "actual": "true",
+      "ok": true,
       "required": false
     },
     {
@@ -26,7 +26,7 @@
     {
       "kind": "status",
       "name": "badge reached failed (supplementary)",
-      "actual": "idle",
+      "actual": "streaming",
       "ok": false,
       "required": false
     },
@@ -46,13 +46,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T02:43:18.777Z",
-  "durationMs": 61193,
-  "runId": "48698950504",
+  "startedAt": "2026-12-11T03:19:17.910Z",
+  "durationMs": 34466,
+  "runId": "48703361292",
   "runAttempt": "1",
-  "headSha": "ffa5d0ccc092b7358d8c16b1860839ae4a4c6543",
+  "headSha": "c9fef5c3dd6e64358a7e5998b923c82309f623fe",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:39343/",
+  "safeUrl": "http://127.0.0.1:43547/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -70,7 +70,7 @@
     "dpr": 2
   },
   "matrix": {
-    "$schema-comment": "Screenshot acceptance matrix for the rewritten all-agents-in-dsh (branch refactor/aaid). Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the image set. Agents are keyed by their Paseo provider id because that is what the Host catalog looks up. There are no aaid-<provider> model routes in the rewrite: the model route is the silent aaid/default adapter and the real picker is the AAID composer control. agentCapabilities apply to all required agents unless capabilityAgents narrows them; pageCapabilities are captured once. capabilityStatus marks rows the product cannot currently prove: product-gap rows are captured and reported, never gating. Agent prompt fields: promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt; echo-only: promptTodo, promptUsage, promptAttachments, promptModeCheck, promptModeReadback, promptQueue, promptQueueSecond. errorReadyPrompt prepares the phase-B sessions.",
+    "$schema-comment": "Screenshot acceptance matrix for the rewritten all-agents-in-dsh (branch refactor/aaid). Read by scripts/e2e/screenshots.mjs; this file is the single source of truth for the image set. Agents are keyed by their Paseo provider id because that is what the Host catalog looks up. There are no aaid-<provider> model routes in the rewrite: the model route is the silent aaid/default adapter and the real picker is the AAID composer control. agentCapabilities apply to all required agents unless capabilityAgents narrows them; pageCapabilities are captured once, starting with the non-AAID standard.isolation row. capabilityStatus marks rows the product cannot currently prove: product-gap rows are captured and reported, never gating. Agent prompt fields: promptStream, promptTools, permissionPrompt, interruptPrompt, errorPrompt; echo-only: promptTodo, promptUsage, promptAttachments, promptModeCheck, promptModeReadback, promptQueue, promptQueueSecond, promptCommands. errorReadyPrompt prepares the phase-B sessions.",
     "version": 2,
     "plugin": "all-agents-in-dsh",
     "witnessAgent": "echo",
@@ -116,6 +116,7 @@
         "promptModeReadback": "which mode are you in",
         "promptQueue": "please start a slow turn for the queue check",
         "promptQueueSecond": "Reply with exactly AAID_QUEUED_PROMPT.",
+        "promptCommands": "list your commands",
         "permissionDeniedMarker": "permission: denied",
         "planToolNote": "the echo fixture emits the ACP plan update that the Host projects as native todo/write; this is the deterministic plan proof."
       }
@@ -137,6 +138,7 @@
       "agent.mode-seat"
     ],
     "pageCapabilities": [
+      "standard.isolation",
       "settings.page",
       "dashboard.sidebar-agent"
     ],
@@ -185,10 +187,6 @@
       ]
     },
     "capabilityStatus": {
-      "agent.commands": {
-        "status": "product-gap",
-        "note": "the rewrite registers no agent-command panel or `+` entry; slash isolation lives in the client tree but no command surface is mounted."
-      },
       "agent.queue": {
         "status": "product-gap",
         "note": "the queue dock exists, but the Paseo daemon reports no queued item for the ACP echo provider while a turn runs; flip to required when a deterministic queue producer is available."
@@ -246,7 +244,7 @@
     "assert": "native turn-error row / AAID badge error"
   },
   "turn": {
-    "state": "idle",
+    "state": "streaming",
     "settled": true,
     "notice": "native turn error row",
     "expected": true
