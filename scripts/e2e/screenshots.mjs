@@ -802,7 +802,7 @@ async function beginCapabilitySession(page, run, agent, log) {
   // still lands there, reuse a real Session instead of failing the row; the
   // capability's own prompt is what the assertions judge, not session youth.
   let reused = false
-  if (!(await visible(page, P0.composerControls))) {
+  if (!(await visible(page, P1.chatFlow))) {
     const recent = page.locator(P1.sessionRow).first()
     if (await recent.isVisible().catch(() => false)) {
       await recent.click()
