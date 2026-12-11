@@ -277,7 +277,7 @@ export class TurnDriver {
   private async publishUsageFromSnapshot(ctx: DriveContext): Promise<void> {
     if (ctx.latestUsage?.contextWindowMaxTokens !== undefined) return
     try {
-      const snapshot = await this.deps.adapter.agent(ctx.agentId)
+      const snapshot = await this.deps.adapter.agentControl(ctx.agentId)
       const usage = snapshot?.usage
       if (usage?.contextWindowMaxTokens === undefined) return
       ctx.latestUsage = { ...ctx.latestUsage, ...usage }

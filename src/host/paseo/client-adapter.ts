@@ -16,10 +16,10 @@ import type { AgentConfigApply } from '@getpaseo/protocol/messages'
 import { DEFAULT_HOST_ID, PaseoUnavailableError } from './host-pool.js'
 import type { PaseoDaemonClient, PaseoHostConnection, PaseoHostPool, PaseoHostPoolLogger } from './host-pool.js'
 import {
-  agentSnapshotOf, backgroundListOf, commandListOf, isRecord, modeListOf, modelListOf, numberField,
+  agentControlOf, agentSnapshotOf, backgroundListOf, commandListOf, isRecord, modeListOf, modelListOf, numberField,
   queueSnapshotOf, stringField, subagentListOf, uploadedFileOf,
   type PaseoAgentCommand, type PaseoAgentSnapshot, type PaseoBackgroundItem, type PaseoMode,
-  type PaseoModelDefinition, type PaseoPermissionResponse, type PaseoProviderEntry, type PaseoQueueSnapshot,
+  type PaseoAgentControlSnapshot, type PaseoModelDefinition, type PaseoPermissionResponse, type PaseoProviderEntry, type PaseoQueueSnapshot,
   type PaseoSendOptions, type PaseoSendReceipt, type PaseoSubagentDescriptor, type PaseoUploadedFile,
 } from './model.js'
 
@@ -206,6 +206,18 @@ export class PaseoClientAdapter {
       if (current !== null && current !== undefined) return agentSnapshotOf(current)
       const refreshed = await handle.refresh().catch(() => null)
       return refreshed === null || refreshed === undefined ? undefined : agentSnapshotOf(refreshed.agent)
+    } catch (error) {
+      if (error instanceof PaseoRpcError && error.code === 'UNKNOWN_AGENT') return undefined
+      throw error
+    }
+  }
+  /** Snapshot plus the provider knobs/usage the native seats read. */
+  async agentControl(agentId: string): Promise<PaseoAgentControlSnapshot | undefined> {
+    try {
+      const handle = await this.resolveHandle(agentId, 'agentControl')
+      const refreshed = await handle.refresh().catch(() => null)
+      const current = refreshed?.agent ?? handle.current()
+      return agentControlOf(current)
     } catch (error) {
       if (error instanceof PaseoRpcError && error.code === 'UNKNOWN_AGENT') return undefined
       throw error
