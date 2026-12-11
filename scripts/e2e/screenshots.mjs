@@ -1541,7 +1541,10 @@ async function captureAgentSubagents(ctx) {
 
 /** `agent.rewind`: the provider-gated header menu at a completed-turn boundary. */
 async function captureAgentRewind(ctx) {
-  const { page, run, agent, log } = ctx
+  const { page, run, agent, matrix, log } = ctx
+  if (matrix.capabilityStatus?.['agent.rewind']?.status === 'product-gap') {
+    throw new SkippedCapability('no rewind-capable provider in this lane', matrix.capabilityStatus['agent.rewind'].note)
+  }
   const assertions = []
   await sendPrompt(page, agent.promptStream, run)
   const settlement = await settleTurn(page, run, { timeout: run.timeoutsMs.reply })
