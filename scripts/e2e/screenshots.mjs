@@ -762,13 +762,13 @@ async function readComposerFacts(page) {
 }
 
 /** Prepare one fresh capability session: workspace, preset, blank session, agent pick. */
-async function prepareSession(page, run, agent, log) {
+async function prepareSession(page, run, agent, log, reset = true) {
   await dismissFirstRun(page, page.context(), log)
   await ensurePreset(page, run, log)
   const workspaceChosen = await workspaceIsChosen(page, run)
   if (!workspaceChosen) await ensureWorkspace(page, run, log)
   const presetOk = await ensurePreset(page, run, log)
-  if (!presetOk) {
+  if (!presetOk && reset) {
     await startNewSession(page, run, log)
     await ensurePreset(page, run, log)
   }
@@ -828,7 +828,7 @@ async function beginCapabilitySession(page, run, agent, log) {
     log.info('home draft: the first prompt will create the session')
     return facts
   }
-  const facts = await prepareSession(page, run, agent, log)
+  const facts = await prepareSession(page, run, agent, log, !reused)
   const carriedRows = await visibleFlowRowCount(page)
   if (carriedRows > 0 && !reused) {
     const preview = (await page.locator(P1.chatFlow).innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 140)
