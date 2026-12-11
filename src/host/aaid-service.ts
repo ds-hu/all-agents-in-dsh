@@ -49,6 +49,8 @@ export interface TurnRuntimePort {
   forwardQueue(sessionId: string, message: UserMessage): Promise<void>
   interrupt(sessionId: string): Promise<void>
   closeSession(sessionId: string): void
+  /** True only while the runtime's live `DriveContext` owns this Session. */
+  isDriving(sessionId: string): boolean
 }
 /** One provider permission/question request handed to the interaction bridge. */
 export interface PermissionRequestInput {
@@ -189,7 +191,7 @@ export class AaidHostService extends Service {
     const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: this.config, idleTimeoutMs: this.settingsState.turnIdleTimeoutMs, onUsage: (sessionId, usage) => {
       this.transport?.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch: { usage } })
     } })
-    this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id) })
+    this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id), isDriving: id => driver.isDriving(id) })
     this.interactionBridge = interaction; this.turnDriver = driver
     const mirror = new SubagentMirror({ ctx: this.ctx as unknown as SubagentMirrorContext, adapter: this.paseo as unknown as SubagentMirrorAdapter, bindings: this.bindings, logger: this.log })
     this.mirror = mirror
@@ -327,6 +329,26 @@ export class AaidHostService extends Service {
       ...(model === undefined ? {} : { modelId: model.id }),
       ...(modeId === undefined || modeId === null ? {} : { modeId }),
     })
+    return true
+  }
+  /** Whether a live driver owns this Session's Paseo turn (inbox routing gate). */
+  isDriving(sessionId: string): boolean { return this.turnRuntime?.isDriving(sessionId) ?? false }
+  /** Current deployment behavior for a message that arrives mid-turn. */
+  activeTurnBehavior(): Config['activeTurnBehavior'] { return this.settingsState.activeTurnBehavior }
+  /**
+   * Route one live inbox message into the running Paseo turn. Returns false
+   * when no driver owns the Session, so the caller can leave native behavior
+   * untouched; a transport rejection propagates for the caller to restore.
+   *
+   * @param sessionId - DSH Session identity.
+   * @param message - the inserted user message (text only).
+   * @param behavior - resolved `activeTurnBehavior` (`steer` or `queue`).
+   * @returns true when the message was handed to the live driver.
+   */
+  async forwardActive(sessionId: string, message: UserMessage, behavior: 'steer' | 'queue'): Promise<boolean> {
+    if (this.turnRuntime === undefined || !this.turnRuntime.isDriving(sessionId)) return false
+    if (behavior === 'steer') await this.turnRuntime.forwardSteer(sessionId, message)
+    else await this.turnRuntime.forwardQueue(sessionId, message)
     return true
   }
   /** Forward a mid-turn steer; dropped with a warning until a runtime is attached. */

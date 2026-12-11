@@ -132,6 +132,8 @@ export class TurnDriver {
   private readonly idleTimeoutMs: number
   /** Active local abort handles, removed on every exit path. */
   private readonly sessions = new Map<string, AbortController>()
+  /** Sessions whose current drive owns a live `DriveContext`; the forwarding gate. */
+  private readonly driving = new Set<string>()
   constructor(deps: TurnDriverDeps) {
     this.deps = deps
     const configured = deps.idleTimeoutMs ?? deps.config.turnIdleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
@@ -178,18 +180,24 @@ export class TurnDriver {
         latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined,
         compactionSeq: 0, release: undefined,
       }
+      // From here to the `finally` the driver owns the session's live Paseo
+      // conversation; inbox insertion may be steered/queued into this drive.
+      this.driving.add(sessionId)
       await this.subscribe(ctx, opened.handle, aborted)
       release = ctx.release
       await this.replayTodos(ctx)
       await this.sendPrompt(ctx, extracted, aborted)
       return await this.runTurn(ctx)
     } finally {
+      this.driving.delete(sessionId)
       if (this.sessions.get(sessionId) === local) this.sessions.delete(sessionId)
       signal.removeEventListener('abort', onAbort)
       queue.close()
       release?.()
     }
   }
+  /** Whether a live `DriveContext` currently owns this session's Paseo turn. */
+  isDriving(sessionId: string): boolean { return this.driving.has(sessionId) }
   /** Send a mid-turn steer; the preset owns admission, so no DSH user/message is appended. */
   async forwardSteer(sessionId: string, message: string | UserMessage, agent?: Agent): Promise<void> {
     await this.forward(sessionId, message, 'steer', agent)
@@ -523,6 +531,7 @@ export class TurnDriver {
     if (agentId === null || agentId === undefined || agentId.length === 0) { this.deps.logger.add('warn', `aaid: ${behavior} for ${sessionId} dropped; the Session has no live Paseo agent`); return }
     const text = textOfForwarded(message)
     if (text.trim() === '') { this.deps.logger.add('debug', `aaid: ${behavior} for ${sessionId} dropped; empty text`); return }
+    if (!this.driving.has(sessionId)) throw harnessError(`No active AAID turn owns ${sessionId}; ${behavior} was not sent.`, 'AAID_TURN_NOT_DRIVING')
     const messageId = typeof message === 'string' ? undefined : String(message.id)
     await this.deps.adapter.send(agentId, text, { activeTurnBehavior: behavior, ...(messageId === undefined ? {} : { messageId }) })
   }
