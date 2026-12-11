@@ -795,6 +795,9 @@ async function visibleFlowRowCount(page) {
 /** Start a fresh session and prepare it for one capability. */
 async function beginCapabilitySession(page, run, agent, log) {
   await startNewSession(page, run, log)
+  // A blank route can render controls for a moment before the unsaved draft
+  // collapses back to home. Let that settle before deciding which state we are in.
+  await page.waitForTimeout(2_000)
   // The home draft has no Session to attach the AAID seats to. When setup
   // still lands there, reuse a real Session instead of failing the row; the
   // capability's own prompt is what the assertions judge, not session youth.
