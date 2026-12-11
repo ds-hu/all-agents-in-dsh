@@ -1,0 +1,645 @@
+/**
+ * The AAID turn driver: one `agent/pre-step` invocation becomes one complete Paseo turn, with
+ * every DSH step, assistant message, tool call/result, todo snapshot and compaction bracket written
+ * here. The DSH loop's own step never runs (the preset returns `{ kind: 'enter', messages: [] }`).
+ *
+ * It appends the claimed `user/message` rows itself (the native model step that
+ * would do that never runs), never scans history and never batches tool calls
+ * with a timer. Claimed messages are read once; the agent is persisted only after a
+ * successful open, so a failed create leaves the Session retryable.
+ *
+ * Subscription API: `PaseoClientAdapter` exposes no `subscribe`; a live handle comes from
+ * `adapter.ensureHandle(agentId)`, then the SDK's `handle.timeline.subscribe(handler)`
+ * (`PaseoAgentTimelineSubscription` with `ready`/`release()`). Frames are `{ agentId, event }`;
+ * `replacement`, `rewind`, `subscription_restored` and `error` are control frames.
+ *
+ * Empty-input choice: an all-host-injected batch appends nothing (`'driven'`, no step); a claimed
+ * human/retry batch with no text and no successful attachment settles as one visible no-output
+ * assistant row per ENGINE-DESIGN §1.4 rule 6 (`'driven'`, one step). `'delegated'` is returned only
+ * for an explicitly other preset or a missing binding.
+ * @module all-agents-in-dsh/host/runtime/turn-driver
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent'
+import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
+import { createAssistantMessage, HarnessError } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, TokenUsage } from '@deepseek-ai/dsh-llm'
+import type { PaseoAgentHandle } from '@getpaseo/client'
+import type { PaseoClientAdapter } from '../paseo/client-adapter.js'
+import { PaseoRpcError } from '../paseo/client-adapter.js'
+import type { BindingStore, PersistedSessionBinding } from '../store/bindings.js'
+import type { InteractionBridge } from './interaction-bridge.js'
+import { toDshTokenUsage, TurnStreamEmitter, SILENT_MODEL, SILENT_PROVIDER, ZERO_USAGE, type TurnStreamAppendPort } from './stream-emitter.js'
+import { createToolResultEvent, toolCallContent, type ToolCallTimelineItem } from './tool-mapper.js'
+import { isRecord, permissionRequestOf, stringField, timelineItemOf, usageOf, type PaseoPermissionRequestRow } from '../paseo/normalizer.js'
+import type { PaseoPermissionResponse, PaseoSendOptions, PaseoStreamEvent, PaseoTaskItem, PaseoUsage } from '../paseo/model.js'
+import { todoWritePayload, type TodoItem } from '../native-events.js'
+/**
+ * `@deepseek-ai/dsh-compaction` is intentionally not a dependency; these are copies of its installed
+ * `0.2.2-rc.5` event shapes, like `native-events.ts` does for `todo/write`.
+ */
+declare module '@deepseek-ai/dsh-session/types' {
+  interface SessionEventMap {
+    'compaction/start': { compactionId: string; turn: number | null }
+    'compaction/end': { compactionId: string; turn: number | null; error?: string }
+  }
+}
+/** Diagnostics sink (`DiagnosticLog` satisfies it). */
+export interface TurnDriverLogger { add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void }
+/** Deployment knobs read by the driver; the Host `Config` satisfies this structurally. */
+export interface TurnDriverConfig { readonly defaultModes?: Readonly<Record<string, string>>; readonly turnIdleTimeoutMs?: number }
+type ImageRef = Extract<ContentBlock, { type: 'image' }>['attachment']
+type FileRef = Extract<ContentBlock, { type: 'file' }>['attachment']
+/** The attachment operations one prompt needs; the mounted `ctx.attachments` satisfies it. */
+export interface TurnAttachmentReader { readImage(ref: ImageRef, signal?: AbortSignal): Promise<{ data: Uint8Array }>; readFileStream(ref: FileRef, signal?: AbortSignal): AsyncIterable<Uint8Array> }
+/** Every port one driver needs. */
+export interface TurnDriverDeps {
+  readonly ctx: Context; readonly adapter: PaseoClientAdapter; readonly bindings: BindingStore; readonly interaction: InteractionBridge
+  readonly logger: TurnDriverLogger; readonly config: TurnDriverConfig; readonly idleTimeoutMs?: number; readonly attachments?: TurnAttachmentReader
+  /** Publish the last provider usage snapshot so the client meter can update. */
+  readonly onUsage?: (sessionId: string, usage: { readonly inputTokens?: number; readonly cachedInputTokens?: number; readonly outputTokens?: number; readonly totalCostUsd?: number; readonly contextWindowMaxTokens?: number; readonly contextWindowUsedTokens?: number }) => void
+}
+/** Input of one preset-scope direct drive. */
+export interface TurnDriveInput {
+  readonly agent: Agent; readonly session: Session; readonly messages: readonly UserMessage[]
+  readonly turn: number; readonly step: number; readonly signal: AbortSignal
+  /** Captured DSH selection; retained for the port shape, never used as a Paseo route. */
+  readonly modelSelection?: Readonly<ModelSelection>
+}
+/** The result the preset needs. */
+export type TurnDriveOutcome = 'driven' | 'delegated'
+/** Rule-6 text for a turn with nothing visible. */
+const NO_OUTPUT_TEXT = 'The agent completed without producing output.'
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_FILE_BYTES = 25 * 1024 * 1024
+const MAX_ATTACHMENTS = 10
+const MAX_TOTAL_ATTACHMENT_BYTES = 50 * 1024 * 1024
+const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1_000
+type PaseoWireImage = NonNullable<PaseoSendOptions['images']>[number]
+type PaseoWireAttachment = NonNullable<PaseoSendOptions['attachments']>[number]
+interface HandleSubscription { readonly ready: Promise<void>; release(): void }
+interface OpenToolCall { item: ToolCallTimelineItem; readonly step: number }
+interface PendingPermission { readonly request: PaseoPermissionRequestRow; responded: boolean }
+type QueueOutcome =
+  | { readonly kind: 'event'; readonly event: PaseoStreamEvent }
+  | { readonly kind: 'timeout' } | { readonly kind: 'aborted' }
+  | { readonly kind: 'closed' } | { readonly kind: 'failed'; readonly message: string }
+/** Mutable state of one drive; helpers receive it explicitly rather than as fields. */
+interface DriveContext {
+  readonly agent: Agent; readonly session: Session; readonly sessionId: string; readonly agentId: string
+  readonly turn: number; readonly signal: AbortSignal; readonly binding: PersistedSessionBinding
+  readonly queue: TurnQueue; readonly emitter: TurnStreamEmitter
+  readonly openToolCalls: Map<string, OpenToolCall>; readonly settledCalls: Set<string>
+  readonly permissions: Map<string, PendingPermission>; readonly permissionTasks: Set<Promise<void>>; readonly openCompactions: string[]
+  latestUsage: PaseoUsage | undefined; assistantMessages: number; sentMessageId: string | undefined
+  lastPaseoMessageId: string | undefined; compactionSeq: number; release: (() => void) | undefined
+}
+/** One-consumer live queue. Each `next()` arms a fresh idle timer; `close()` settles a waiter. */
+class TurnQueue {
+  private readonly items: PaseoStreamEvent[] = []
+  private waiter: ((outcome: QueueOutcome) => void) | undefined
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private state: 'open' | 'closed' | 'aborted' | 'failed' = 'open'
+  private failure = ''
+  push(event: PaseoStreamEvent): void { if (this.state === 'open') this.deliver({ kind: 'event', event }) }
+  fail(message: string): void { this.state = 'failed'; this.failure = message; this.deliver({ kind: 'failed', message }) }
+  abort(): void { this.state = 'aborted'; this.deliver({ kind: 'aborted' }) }
+  close(): void { this.state = 'closed'; this.deliver({ kind: 'closed' }) }
+  next(timeoutMs: number | undefined): Promise<QueueOutcome> {
+    if (this.state === 'aborted') return Promise.resolve({ kind: 'aborted' })
+    if (this.state === 'closed') return Promise.resolve({ kind: 'closed' })
+    if (this.state === 'failed') return Promise.resolve({ kind: 'failed', message: this.failure })
+    const immediate = this.items.shift()
+    if (immediate !== undefined) return Promise.resolve({ kind: 'event', event: immediate })
+    return new Promise<QueueOutcome>((resolve) => {
+      this.waiter = resolve
+      if (timeoutMs !== undefined) { this.timer = setTimeout(() => this.deliver({ kind: 'timeout' }), timeoutMs); this.timer.unref?.() }
+    })
+  }
+  private deliver(outcome: QueueOutcome): void {
+    if (outcome.kind === 'event') {
+      if (this.waiter === undefined) { this.items.push(outcome.event); return }
+      const waiter = this.waiter; this.waiter = undefined; this.clearTimer(); waiter(outcome); return
+    }
+    const waiter = this.waiter
+    if (waiter !== undefined) { this.waiter = undefined; this.clearTimer(); waiter(outcome) }
+  }
+  private clearTimer(): void { if (this.timer !== undefined) { clearTimeout(this.timer); this.timer = undefined } }
+}
+/** Drives one AAID Session's Paseo agent; construct once, call once per DSH turn. */
+export class TurnDriver {
+  private readonly deps: TurnDriverDeps
+  private readonly idleTimeoutMs: number
+  /** Active local abort handles, removed on every exit path. */
+  private readonly sessions = new Map<string, AbortController>()
+  constructor(deps: TurnDriverDeps) {
+    this.deps = deps
+    const configured = deps.idleTimeoutMs ?? deps.config.turnIdleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
+    this.idleTimeoutMs = Number.isSafeInteger(configured) && configured > 0 ? configured : DEFAULT_IDLE_TIMEOUT_MS
+  }
+  /** Drive one pre-step payload to Paseo settlement. */
+  async drive(input: TurnDriveInput): Promise<TurnDriveOutcome> {
+    const sessionId = String(input.session.id)
+    // The preset listener is the authority on whose turn this is; the session
+    // header can be absent on resumed/registry-composed sessions, and reading it
+    // here made a real AAID turn fall through to the silent native model.
+    const binding = this.deps.bindings.get(sessionId)
+    if (binding === undefined || binding.agentKind.trim() === '') return 'delegated'
+    const local = new AbortController()
+    this.sessions.set(sessionId, local)
+    const signal = input.signal.aborted ? input.signal : AbortSignal.any([input.signal, local.signal])
+    const queue = new TurnQueue()
+    let abortResolve: () => void = () => undefined
+    const aborted = new Promise<void>((resolve) => { abortResolve = resolve })
+    const onAbort = (): void => { queue.abort(); abortResolve() }
+    if (signal.aborted) onAbort()
+    else signal.addEventListener('abort', onAbort, { once: true })
+    const emitter = new TurnStreamEmitter({ ctx: this.deps.ctx, agent: input.agent, turn: input.turn, append: input.session as unknown as TurnStreamAppendPort })
+    let release: (() => void) | undefined
+    try {
+      const extracted = await this.extractInput(input.messages, signal, sessionId)
+      throwIfAborted(signal)
+      if (extracted.admitted === 0) return 'driven'
+      if (extracted.text === '' && extracted.images.length === 0 && extracted.attachments.length === 0) {
+        const reason = extracted.failures.length > 0 ? `Attachments could not be delivered: ${extracted.failures.join('; ')}` : NO_OUTPUT_TEXT
+        this.deps.logger.add('info', `aaid: nothing to send for ${sessionId} (${reason})`); this.appendVisibleMessage(emitter, input.session, input.turn, reason); return 'driven'
+      }
+      throwIfAborted(signal)
+      // The native loop appends `user/message` only inside its model step; a
+      // driven turn never enters that step, so the driver is the only writer
+      // that can keep the person's own bubble in the native transcript.
+      for (const message of input.messages) input.session.append('user/message', message, { surfaceOp: 'append' })
+      const opened = await this.openAgent(binding, input.session, sessionId, signal)
+      throwIfAborted(signal)
+      const ctx: DriveContext = {
+        agent: input.agent, session: input.session, sessionId, agentId: opened.agentId, turn: input.turn,
+        signal, binding, queue, emitter, openToolCalls: new Map(), settledCalls: new Set(),
+        permissions: new Map(), permissionTasks: new Set(), openCompactions: [],
+        latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined,
+        compactionSeq: 0, release: undefined,
+      }
+      await this.subscribe(ctx, opened.handle, aborted)
+      release = ctx.release
+      await this.replayTodos(ctx)
+      await this.sendPrompt(ctx, extracted, aborted)
+      return await this.runTurn(ctx)
+    } finally {
+      if (this.sessions.get(sessionId) === local) this.sessions.delete(sessionId)
+      signal.removeEventListener('abort', onAbort)
+      queue.close()
+      release?.()
+    }
+  }
+  /** Send a mid-turn steer; the preset owns admission, so no DSH user/message is appended. */
+  async forwardSteer(sessionId: string, message: string | UserMessage, agent?: Agent): Promise<void> {
+    await this.forward(sessionId, message, 'steer', agent)
+  }
+  /** Send a queued follow-up; no DSH user/message is appended. */
+  async forwardQueue(sessionId: string, message: string | UserMessage, agent?: Agent): Promise<void> {
+    await this.forward(sessionId, message, 'queue', agent)
+  }
+  /** Interrupt the Paseo turn and stop the local drive; safe when idle. */
+  async cancel(sessionId: string): Promise<void> {
+    this.sessions.get(sessionId)?.abort()
+    const agentId = this.deps.bindings.get(sessionId)?.paseoAgentId
+    if (agentId !== null && agentId !== undefined && agentId.length > 0) {
+      try { await this.deps.adapter.cancel(agentId) } catch (error: unknown) {
+        this.deps.logger.add('warn', `aaid: cancel ${agentId} failed: ${errorMessage(error)}`)
+      }
+    }
+    this.deps.interaction.cancel(sessionId, 'The turn was interrupted.')
+  }
+  /** Abort local stream handling and drop the map entry; safe to call twice. */
+  close(sessionId: string): void {
+    this.sessions.get(sessionId)?.abort(); this.sessions.delete(sessionId); this.deps.interaction.cancel(sessionId, 'The Session was closed.')
+  }
+  /** Abort every active local drive and drop all session entries. */
+  dispose(): void { for (const sessionId of [...this.sessions.keys()]) this.close(sessionId) }
+  /** Attach an existing agent, or create one once after clearing a stale id. */
+  private async openAgent(binding: PersistedSessionBinding, session: Session, sessionId: string, signal: AbortSignal): Promise<{ agentId: string; handle: PaseoAgentHandle }> {
+    const existing = binding.paseoAgentId
+    if (existing !== null && existing.length > 0) {
+      try { return { agentId: existing, handle: await this.deps.adapter.ensureHandle(existing) } } catch (error: unknown) {
+        if (!(error instanceof PaseoRpcError) || error.code !== 'UNKNOWN_AGENT') throw harnessError(`Could not attach the Paseo agent ${existing}: ${errorMessage(error)}`, 'AAID_AGENT_ATTACH_FAILED', error)
+        this.deps.logger.add('warn', `aaid: clearing stale Paseo agent ${existing} for ${sessionId}`)
+        await this.deps.bindings.patch(sessionId, { paseoAgentId: null })
+      }
+    }
+    throwIfAborted(signal)
+    const modeId = binding.modeId ?? this.deps.config.defaultModes?.[binding.agentKind] ?? null
+    const options = { ...binding.options }
+    const worktree = stringField(options, 'worktreePath') ?? stringField(options, 'cwd')
+    const wd = (this.deps.ctx as unknown as { workingDirectory?: { get(session: Session): string } }).workingDirectory
+    const cwd = worktree ?? wd?.get(session) ?? session.header.cwd ?? process.cwd()
+    try {
+      const handle = await this.deps.adapter.createAgent({
+        agentKind: binding.agentKind, cwd, ...(binding.modelId === null ? {} : { model: binding.modelId }),
+        ...(modeId === null ? {} : { modeId }), ...(binding.thinkingOptionId === null ? {} : { thinkingOptionId: binding.thinkingOptionId }),
+        ...(Object.keys(options).length === 0 ? {} : { options }),
+      })
+      // Persist only after the daemon accepted the create; a failure above leaves the id null.
+      await this.deps.bindings.patch(sessionId, { paseoAgentId: handle.id, agentKind: binding.agentKind, modelId: binding.modelId, modeId, thinkingOptionId: binding.thinkingOptionId, options })
+      this.deps.logger.add('info', `aaid: opened Paseo agent ${handle.id} (${binding.agentKind}) for ${sessionId}`)
+      return { agentId: handle.id, handle }
+    } catch (error: unknown) { throw harnessError(`Could not open a Paseo agent for ${sessionId}: ${errorMessage(error)}`, 'AAID_AGENT_OPEN_FAILED', error) }
+  }
+  /** Subscribe to the live handle and await readiness (or abort). */
+  private async subscribe(ctx: DriveContext, handle: PaseoAgentHandle, aborted: Promise<void>): Promise<void> {
+    const subscription = subscribeHandle(handle, (event) => ctx.queue.push(event), (type, detail) => {
+      if (type === 'error') ctx.queue.fail(detail ?? 'the timeline subscription failed')
+      else this.deps.logger.add('debug', `aaid: timeline ${type} for ${ctx.sessionId}`)
+    })
+    ctx.release = subscription.release
+    const outcome = await Promise.race([subscription.ready.then(() => 'ready' as const, (error: unknown) => ({ kind: 'error' as const, error })), aborted.then(() => 'aborted' as const)])
+    if (outcome === 'aborted') { subscription.release(); throw abortError() }
+    if (outcome !== 'ready') { subscription.release(); throw harnessError(`Could not subscribe to ${ctx.agentId}: ${errorMessage(outcome.error)}`, 'AAID_SUBSCRIBE_FAILED', outcome.error) }
+  }
+  /** Send the one Paseo message for this claimed batch. */
+  private async sendPrompt(ctx: DriveContext, extracted: ExtractedInput, aborted: Promise<void>): Promise<void> {
+    const options: PaseoSendOptions = { activeTurnBehavior: 'queue', ...extracted.firstMessageId === undefined ? {} : { messageId: extracted.firstMessageId }, ...extracted.images.length === 0 ? {} : { images: extracted.images }, ...extracted.attachments.length === 0 ? {} : { attachments: extracted.attachments } }
+    const send = this.deps.adapter.send(ctx.agentId, extracted.text, options)
+    const outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => 'aborted' as const)])
+    if (outcome === 'aborted') {
+      void send.catch(() => undefined)
+      await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true)
+      throw abortError()
+    }
+    ctx.sentMessageId = outcome.receipt.messageId
+    this.deps.logger.add('info', `aaid: sent ${extracted.claimed} claimed message(s) to ${ctx.agentId} for ${ctx.sessionId}`)
+  }
+  /** Push the latest provider usage to the browser projection (no-op before the first frame). */
+  /**
+   * ACP reports context occupancy out of band. Paseo can persist it on the
+   * agent snapshot without putting it on the wire, so a turn's completion
+   * reads the snapshot once and forwards any context window the live event
+   * did not carry.
+   */
+  private async publishUsageFromSnapshot(ctx: DriveContext): Promise<void> {
+    if (ctx.latestUsage?.contextWindowMaxTokens !== undefined) return
+    try {
+      const snapshot = await this.deps.adapter.agentControl(ctx.agentId)
+      const usage = snapshot?.usage
+      if (usage?.contextWindowMaxTokens === undefined) return
+      ctx.latestUsage = { ...ctx.latestUsage, ...usage }
+      this.publishUsage(ctx)
+    } catch {
+      // A best-effort enrichment: the turn itself already settled.
+    }
+  }
+
+  private publishUsage(ctx: DriveContext): void {
+    const raw = ctx.latestUsage
+    if (raw === undefined) return
+    const usage = {
+      ...(raw.inputTokens === undefined ? {} : { inputTokens: raw.inputTokens }),
+      ...(raw.cachedInputTokens === undefined ? {} : { cachedInputTokens: raw.cachedInputTokens }),
+      ...(raw.outputTokens === undefined ? {} : { outputTokens: raw.outputTokens }),
+      ...(raw.totalCostUsd === undefined ? {} : { totalCostUsd: raw.totalCostUsd }),
+      ...(raw.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: raw.contextWindowMaxTokens }),
+      ...(raw.contextWindowUsedTokens === undefined ? {} : { contextWindowUsedTokens: raw.contextWindowUsedTokens }),
+    }
+    this.deps.onUsage?.(ctx.sessionId, usage)
+  }
+
+  /** Consume live events until terminal, timeout or abort. */
+  private async runTurn(ctx: DriveContext): Promise<TurnDriveOutcome> {
+    for (;;) {
+      const awaitingHuman = [...ctx.permissions.values()].some((entry) => !entry.responded)
+      const outcome = await ctx.queue.next(awaitingHuman ? undefined : this.idleTimeoutMs)
+      switch (outcome.kind) {
+        case 'event': if (await this.handleEvent(ctx, outcome.event)) return 'driven'; continue
+        case 'aborted':
+          await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true); throw abortError()
+        case 'timeout':
+          await this.settleInterrupted(ctx, 'The Paseo turn timed out.', true, true)
+          throw harnessError(`No Paseo event arrived within ${this.idleTimeoutMs} ms; the turn was canceled.`, 'AAID_TURN_TIMEOUT')
+        case 'failed':
+          await this.settleInterrupted(ctx, outcome.message, true, true); throw harnessError(`The Paseo stream failed: ${outcome.message}`, 'AAID_STREAM_FAILED')
+        case 'closed':
+          await this.settleInterrupted(ctx, 'The Paseo stream closed.', false, true); throw harnessError('The Paseo stream closed before the turn settled.', 'AAID_STREAM_CLOSED')
+      }
+    }
+  }
+  /** Handle one event; returns true when the turn completed normally. */
+  private async handleEvent(ctx: DriveContext, event: PaseoStreamEvent): Promise<boolean> {
+    switch (event.type) {
+      case 'usage_updated': ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage; this.publishUsage(ctx); return false
+      case 'timeline': {
+        const item = timelineItemOf(event.item)
+        if (item === undefined) { this.deps.logger.add('debug', `aaid: dropped malformed timeline item for ${ctx.sessionId}`); return false }
+        await this.handleTimeline(ctx, item, event.item)
+        return false
+      }
+      case 'permission_requested': this.handlePermission(ctx, event.request); return false
+      case 'permission_resolved': {
+        const pending = ctx.permissions.get(event.requestId)
+        if (pending !== undefined) { pending.responded = true; ctx.permissions.delete(event.requestId) }
+        return false
+      }
+      case 'turn_completed': {
+        ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage
+        this.publishUsage(ctx)
+        await this.publishUsageFromSnapshot(ctx)
+        const usage = toDshTokenUsage(ctx.latestUsage, ctx.binding.agentKind)
+        const settlement = this.commitSegment(ctx, usage, { kind: 'stop' })
+        if (settlement !== 'committed') {
+          if (ctx.assistantMessages === 0) this.appendVisibleMessage(ctx.emitter, ctx.session, ctx.turn, NO_OUTPUT_TEXT, usage ?? ZERO_USAGE)
+          else if (usage !== undefined) this.deps.logger.add('info', `aaid: native usage dropped for ${ctx.sessionId}: the final step was a tool call (risk R3)`)
+        }
+        await this.denyPermissions(ctx, 'The turn ended before the request was answered.', false); await this.recordBoundary(ctx); return true
+      }
+      case 'turn_failed': {
+        const message = event.error.length > 0 ? event.error : 'the Paseo turn failed'
+        await this.settleInterrupted(ctx, message, false, true); throw harnessError(`The Paseo agent failed: ${message}`, 'AAID_TURN_FAILED')
+      }
+      case 'turn_canceled': {
+        const reason = event.reason.length > 0 ? event.reason : 'the Paseo turn was canceled'
+        await this.settleInterrupted(ctx, reason, false, true); throw new DOMException(reason, 'AbortError')
+      }
+      case 'turn_started': case 'thread_started': case 'mode_changed': case 'model_changed':
+      case 'thinking_option_changed': case 'attention_required': return false
+    }
+  }
+  /** Fold one normalized timeline entry into DSH events. */
+  private async handleTimeline(ctx: DriveContext, item: NonNullable<ReturnType<typeof timelineItemOf>>, raw: unknown): Promise<void> {
+    switch (item.kind) {
+      case 'assistant_message':
+        if (item.text.length > 0) ctx.emitter.pushText(item.text)
+        if (item.messageId !== undefined && item.messageId.length > 0) ctx.lastPaseoMessageId = item.messageId
+        return
+      case 'reasoning': if (item.text.length > 0) ctx.emitter.pushReasoning(item.text); return
+      case 'tool_call': {
+        this.deps.logger.add('debug', `aaid: tool_call ${item.callId} ${item.name} status=${item.status} detail=${item.detail.kind}`)
+        const call: ToolCallTimelineItem = item.status === 'failed' && isRecord(raw) && raw['error'] !== undefined ? { ...item, error: raw['error'] } : item
+        this.handleToolCall(ctx, call); return
+      }
+      case 'todo': {
+        const todos = todoItemsOf(item.items)
+        if (todos.length === 0) return
+        ctx.session.append('todo/write', todoWritePayload(todos)); await this.deps.bindings.setLastTodos(ctx.sessionId, todos)
+        this.deps.logger.add('debug', `aaid: todo/write ${todos.length} row(s) for ${ctx.sessionId}`); return
+      }
+      case 'compaction': this.handleCompaction(ctx, item.status); return
+      case 'notification':
+        this.deps.logger.add(item.level === 'error' ? 'error' : item.level === 'warning' ? 'warn' : 'info', `aaid: Paseo notification for ${ctx.sessionId}: ${item.message}`); return
+      case 'error':
+        // No standard notice Session event exists, so an error is logged, never invented.
+        this.deps.logger.add('error', `aaid: Paseo timeline error for ${ctx.sessionId}: ${item.message}`); return
+      case 'provider_switch': this.deps.logger.add('info', `aaid: provider switched to ${item.toProvider} for ${ctx.sessionId}`); return
+      case 'plugin': case 'user_message': return
+    }
+  }
+  /** Announce and settle one tool call at its own step. */
+  private handleToolCall(ctx: DriveContext, item: ToolCallTimelineItem): void {
+    if (ctx.settledCalls.has(item.callId)) return
+    if (item.status === 'running') { if (!ctx.openToolCalls.has(item.callId)) this.announceToolCall(ctx, item); return }
+    if (!ctx.openToolCalls.has(item.callId)) this.announceToolCall(ctx, item)
+    const open = ctx.openToolCalls.get(item.callId)
+    if (open === undefined) return
+    open.item = item
+    const event = createToolResultEvent(open.item, ctx.turn, open.step)
+    ctx.session.append('tool/result', event.data, event.options); ctx.settledCalls.add(item.callId); ctx.openToolCalls.delete(item.callId)
+  }
+  /** Commit open text, then a fresh step holding exactly one tool-call block, then `tool/call`. */
+  private announceToolCall(ctx: DriveContext, item: ToolCallTimelineItem): void {
+    if (ctx.emitter.attemptOpen) this.commitSegment(ctx, ZERO_USAGE, { kind: 'tool-calls' })
+    if (ctx.emitter.stepOpen) ctx.emitter.closeStep()
+    ctx.emitter.openStep()
+    const [block] = toolCallContent(item)
+    if (block === undefined) throw harnessError('tool-mapper produced no tool-call block', 'AAID_TOOL_BLOCK_MISSING')
+    ctx.emitter.pushToolCall(block)
+    const commit = ctx.emitter.commit({ usage: ZERO_USAGE, finish: { kind: 'tool-calls' } })
+    const step = commit.kind === 'noop' ? ctx.emitter.step : commit.step
+    if (step === undefined) throw harnessError('tool-call step was not opened', 'AAID_TOOL_STEP_MISSING')
+    if (commit.kind === 'committed') ctx.assistantMessages += 1
+    this.deps.logger.add('debug', `aaid: tool/call ${block.id} name=${block.name} step=${String(step)}`)
+    ctx.session.append('tool/call', { turn: ctx.turn, step, callId: block.id, name: block.name, arguments: block.arguments })
+    ctx.emitter.closeStep(); ctx.openToolCalls.set(item.callId, { item, step })
+  }
+  /** Commit an open segment with usage/finish and close its step. */
+  private commitSegment(ctx: DriveContext, usage: TokenUsage | undefined, finish: { kind: 'stop' | 'tool-calls' }): 'committed' | 'attempt' | 'noop' {
+    if (!ctx.emitter.attemptOpen) { if (ctx.emitter.stepOpen) ctx.emitter.closeStep(); return 'noop' }
+    const result = ctx.emitter.commit({ ...(usage === undefined ? {} : { usage }), finish })
+    if (result.kind === 'committed') ctx.assistantMessages += 1
+    ctx.emitter.closeStep(); return result.kind
+  }
+  /** Append one visible assistant row with no live frames (rule 6 / attachment failure). */
+  private appendVisibleMessage(emitter: TurnStreamEmitter, session: Session, turn: number, text: string, usage?: TokenUsage): void {
+    const step = emitter.openStep()
+    session.append('assistant/message', {
+      turn, step,
+      message: createAssistantMessage({ content: [{ type: 'text', text }], source: { provider: SILENT_PROVIDER, model: SILENT_MODEL } }),
+      stream: [], ...(usage === undefined ? {} : { usage }),
+    }, { surfaceOp: 'append' })
+    emitter.closeStep()
+  }
+  /** Register one permission request; the bridge serializes asks per Session. */
+  private handlePermission(ctx: DriveContext, raw: unknown): void {
+    const request = permissionRequestOf(raw)
+    if (request === undefined) { this.deps.logger.add('warn', `aaid: dropped a malformed permission request for ${ctx.sessionId}`); return }
+    if (ctx.permissions.has(request.id)) return
+    const entry: PendingPermission = { request, responded: false }
+    ctx.permissions.set(request.id, entry)
+    const task = this.respondPermission(ctx, entry)
+    ctx.permissionTasks.add(task); void task.finally(() => { ctx.permissionTasks.delete(task) })
+  }
+  /** Ask the human through the bridge and forward the answer exactly once. */
+  private async respondPermission(ctx: DriveContext, entry: PendingPermission): Promise<void> {
+    try {
+      const response: PaseoPermissionResponse = await this.deps.interaction.handleRequest(ctx.sessionId, entry.request, ctx.agent, ctx.signal)
+      if (entry.responded) return
+      entry.responded = true; await this.deps.adapter.respondToPermission(ctx.agentId, entry.request.id, response)
+    } catch (error: unknown) {
+      this.deps.logger.add('warn', `aaid: permission ${entry.request.id} failed: ${errorMessage(error)}`)
+    } finally {
+      if (ctx.permissions.get(entry.request.id) === entry) ctx.permissions.delete(entry.request.id)
+    }
+  }
+  /** Deny every unanswered request, cancel queued asks, then join their tasks. */
+  private async denyPermissions(ctx: DriveContext, reason: string, interrupt: boolean): Promise<void> {
+    for (const entry of ctx.permissions.values()) {
+      if (entry.responded) continue
+      entry.responded = true
+      try { await this.deps.adapter.respondToPermission(ctx.agentId, entry.request.id, { behavior: 'deny', message: reason, interrupt }) } catch (error: unknown) {
+        this.deps.logger.add('debug', `aaid: could not deny permission ${entry.request.id}: ${errorMessage(error)}`)
+      }
+    }
+    ctx.permissions.clear(); this.deps.interaction.cancel(ctx.sessionId, reason)
+    if (ctx.permissionTasks.size > 0) await Promise.allSettled([...ctx.permissionTasks])
+  }
+  /** Abort the emitter, settle dangling calls, close the step and deny interactions. */
+  private async settleInterrupted(ctx: DriveContext, reason: string, cancelAgent: boolean, interrupt: boolean): Promise<void> {
+    await this.denyPermissions(ctx, reason, interrupt)
+    if (cancelAgent) { try { await this.deps.adapter.cancel(ctx.agentId) } catch (error: unknown) { this.deps.logger.add('debug', `aaid: cancel ${ctx.agentId} failed: ${errorMessage(error)}`) } }
+    const aborted = ctx.emitter.abort()
+    if (aborted.kind === 'interrupted') ctx.assistantMessages += 1
+    for (const [callId, open] of [...ctx.openToolCalls]) {
+      try {
+        // A still-running item maps through `mapToolResult(item, 'aborted')` inside this factory.
+        const event = createToolResultEvent(open.item, ctx.turn, open.step)
+        ctx.session.append('tool/result', event.data, event.options); ctx.settledCalls.add(callId)
+      } catch (error: unknown) { this.deps.logger.add('warn', `aaid: could not settle tool ${callId}: ${errorMessage(error)}`) }
+      ctx.openToolCalls.delete(callId)
+    }
+    try { ctx.emitter.closeStep() } catch (error: unknown) { this.deps.logger.add('debug', `aaid: closeStep after interrupt failed: ${errorMessage(error)}`) }
+  }
+  /** Append the compaction progress bracket; Paseo reports loading/completed. */
+  private handleCompaction(ctx: DriveContext, status: 'loading' | 'completed'): void {
+    if (status === 'loading') {
+      ctx.compactionSeq += 1
+      const id = `aaid-compact:${ctx.sessionId}:${ctx.turn}:${ctx.compactionSeq}`
+      ctx.openCompactions.push(id); ctx.session.append('compaction/start', { compactionId: id, turn: ctx.turn }); return
+    }
+    const id = ctx.openCompactions.pop()
+    if (id !== undefined) ctx.session.append('compaction/end', { compactionId: id, turn: ctx.turn })
+  }
+  /** Replay an unfinished persisted todo list once at the start of this turn. */
+  private async replayTodos(ctx: DriveContext): Promise<void> {
+    const saved = ctx.binding.lastTodos
+    if (saved === null || saved.length === 0) return
+    const todos: TodoItem[] = []
+    for (const row of saved) {
+      if (!isRecord(row)) continue
+      const content = stringField(row, 'content'), status = stringField(row, 'status')
+      if (content === undefined || content.trim() === '') continue
+      if (status !== 'pending' && status !== 'in_progress' && status !== 'completed') continue
+      todos.push({ content, status })
+    }
+    if (todos.length === 0 || todos.every((todo) => todo.status === 'completed')) return
+    ctx.session.append('todo/write', todoWritePayload(todos))
+    this.deps.logger.add('debug', `aaid: replayed ${todos.length} unfinished todo row(s) for ${ctx.sessionId}`)
+  }
+  /** Persist the DSH turn → Paseo message boundary when the provider reported one. */
+  private async recordBoundary(ctx: DriveContext): Promise<void> {
+    const paseoMessageId = ctx.lastPaseoMessageId ?? ctx.sentMessageId
+    if (paseoMessageId === undefined || paseoMessageId.length === 0) return
+    await this.deps.bindings.appendTurnBoundary(ctx.sessionId, {
+      dshTurn: ctx.turn, turnEndSeq: ctx.session.seq, paseoMessageId, boundaryCursor: paseoMessageId,
+    })
+  }
+  /** Shared steer/queue forwarding; no DSH user/message is appended. */
+  private async forward(sessionId: string, message: string | UserMessage, behavior: 'steer' | 'queue', _agent?: Agent): Promise<void> {
+    const agentId = this.deps.bindings.get(sessionId)?.paseoAgentId
+    if (agentId === null || agentId === undefined || agentId.length === 0) { this.deps.logger.add('warn', `aaid: ${behavior} for ${sessionId} dropped; the Session has no live Paseo agent`); return }
+    const text = textOfForwarded(message)
+    if (text.trim() === '') { this.deps.logger.add('debug', `aaid: ${behavior} for ${sessionId} dropped; empty text`); return }
+    const messageId = typeof message === 'string' ? undefined : String(message.id)
+    await this.deps.adapter.send(agentId, text, { activeTurnBehavior: behavior, ...(messageId === undefined ? {} : { messageId }) })
+  }
+  /** Read only this pre-step's claimed content; never history, never a request object. */
+  private async extractInput(messages: readonly UserMessage[], signal: AbortSignal, sessionId: string): Promise<ExtractedInput> {
+    let admitted = 0, claimed = 0, firstMessageId: string | undefined, totalBytes = 0
+    const messageTexts: string[] = [], images: PaseoWireImage[] = [], attachments: PaseoWireAttachment[] = []
+    const failures: string[] = [], rejected = new Set<string>()
+    const reader = this.deps.attachments ?? (this.deps.ctx as unknown as { attachments?: TurnAttachmentReader }).attachments
+    for (const message of messages) {
+      throwIfAborted(signal)
+      const kind = messageSourceKind(message)
+      // Whitelist: human prompts and explicit retries only. Every installed injected kind is
+      // rejected: action-cards, agent-instructions, runtime-context, model-selection,
+      // team-message, compact-checkpoint, cordis-host-runner, goal, plan-mode,
+      // repeat-tool-reminder, schedule, session-reference, dsh-session-title-llm,
+      // skill-invocation, agent-message, subagent-settled, time-context, tmux-context,
+      // ptc-mode, tool-goal, tool-jobs, skill-catalog, tool-registry, user-approval,
+      // user-question-reply, working-directory, and model/tool/system-prompt roles. The
+      // task-listed dsh-mnemon/steering/subagent/compaction are not installed source kinds.
+      if (kind !== undefined && kind !== 'user' && kind !== 'retry') {
+        if (!rejected.has(kind)) { rejected.add(kind); this.deps.logger.add('debug', `aaid: rejected injected message source "${kind}" for ${sessionId}`) }
+        continue
+      }
+      admitted += 1; claimed += 1
+      if (firstMessageId === undefined) firstMessageId = String(message.id)
+      const textParts: string[] = []
+      for (const block of message.content) {
+        if (block.type === 'text') { textParts.push(block.text); continue }
+        if (block.type !== 'image' && block.type !== 'file') { this.deps.logger.add('debug', `aaid: dropped ${block.type} block from claimed content for ${sessionId}`); continue }
+        const name = attachmentName(block)
+        if (images.length + attachments.length >= MAX_ATTACHMENTS) { failures.push(`${name}: too many attachments`); continue }
+        if (reader === undefined) { failures.push(`${name}: no attachment service`); continue }
+        const max = block.type === 'image' ? MAX_IMAGE_BYTES : MAX_FILE_BYTES
+        if (block.attachment.bytes > max || totalBytes + block.attachment.bytes > MAX_TOTAL_ATTACHMENT_BYTES) { failures.push(`${name}: attachment exceeds the size limit`); continue }
+        try {
+          if (block.type === 'image') {
+            const stored = await reader.readImage(block.attachment, signal)
+            images.push({ data: Buffer.from(stored.data).toString('base64'), mimeType: block.attachment.mediaType }); totalBytes += stored.data.byteLength
+          } else {
+            const bytes = await collectBounded(reader.readFileStream(block.attachment, signal), MAX_FILE_BYTES)
+            const mimeType = mimeTypeOf(block.attachment.name)
+            const uploaded = await this.deps.adapter.uploadFile({ fileName: block.attachment.name, mimeType, bytes })
+            attachments.push({ type: 'uploaded_file', id: uploaded.id, fileName: uploaded.fileName.length > 0 ? uploaded.fileName : block.attachment.name, mimeType: uploaded.mimeType.length > 0 ? uploaded.mimeType : mimeType, size: uploaded.size > 0 ? uploaded.size : bytes.byteLength, path: uploaded.path })
+            totalBytes += bytes.byteLength
+          }
+        } catch (error: unknown) {
+          if (signal.aborted) throw error
+          failures.push(`${name}: ${errorMessage(error)}`)
+          this.deps.logger.add('warn', `aaid: attachment ${name} could not be sent for ${sessionId}: ${errorMessage(error)}`)
+        }
+      }
+      const text = textParts.join('\n'); if (text.length > 0) messageTexts.push(text)
+    }
+    return { admitted, claimed, text: messageTexts.join('\n\n'), images, attachments, failures, firstMessageId }
+  }
+}
+/** Content extracted from exactly this turn's claimed messages. */
+interface ExtractedInput { readonly admitted: number; readonly claimed: number; readonly text: string; readonly images: PaseoWireImage[]; readonly attachments: PaseoWireAttachment[]; readonly failures: string[]; readonly firstMessageId?: string }
+/** Whether a preset verdict is ours (exported for the preset and tests). */
+/** Read a message source kind without trusting the merge-extended declaration. */
+function messageSourceKind(message: UserMessage): string | undefined {
+  const source = (message as unknown as { source?: { kind?: unknown } }).source; return typeof source?.kind === 'string' ? source.kind : undefined
+}
+/** Extract text from a steer/queue message (strings pass through). */
+function textOfForwarded(message: string | UserMessage): string {
+  return typeof message === 'string' ? message : message.content.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n')
+}
+/** Display name of one attachment block. */
+function attachmentName(block: ContentBlock & { type: 'image' | 'file' }): string {
+  return block.type === 'image' ? block.attachment.name ?? block.attachment.attachmentId : block.attachment.name
+}
+/** Collect an attachment stream under a hard byte ceiling (drop the one attachment, never the prompt). */
+async function collectBounded(stream: AsyncIterable<Uint8Array>, maxBytes: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = []; let total = 0
+  for await (const chunk of stream) { total += chunk.byteLength; if (total > maxBytes) throw new Error(`attachment exceeds ${maxBytes} bytes`); chunks.push(chunk) }
+  const bytes = new Uint8Array(total); let offset = 0
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
+  return bytes
+}
+/** File-name to media type for the daemon's viewer (opaque bytes as fallback). */
+function mimeTypeOf(name: string): string {
+  const extension = name.toLowerCase().slice(name.lastIndexOf('.') + 1)
+  const table: Readonly<Record<string, string>> = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', pdf: 'application/pdf',
+    md: 'text/markdown', markdown: 'text/markdown', txt: 'text/plain', log: 'text/plain', json: 'application/json', jsonc: 'application/json', json5: 'application/json',
+    yaml: 'text/yaml', yml: 'text/yaml', toml: 'text/plain', csv: 'text/csv', html: 'text/html', htm: 'text/html', css: 'text/css', xml: 'application/xml',
+    ts: 'text/typescript', tsx: 'text/typescript', js: 'text/javascript', jsx: 'text/javascript', zip: 'application/zip',
+  }
+  return table[extension] ?? 'application/octet-stream'
+}
+/** Map Paseo plan rows to DSH's exact `TodoItem` ({content,status}; no activeForm field). */
+function todoItemsOf(items: readonly PaseoTaskItem[]): TodoItem[] {
+  const todos: TodoItem[] = []
+  for (const item of items) {
+    const content = (item.activeForm ?? item.text ?? '').trim(); if (content === '') continue
+    const status = item.status === 'pending' || item.status === 'in_progress' || item.status === 'completed' ? item.status : item.completed ? 'completed' : 'pending'
+    todos.push({ content, status })
+  }
+  return todos
+}
+/** Subscribe to one live handle, separating control frames from stream events. */
+function subscribeHandle(handle: PaseoAgentHandle, onEvent: (event: PaseoStreamEvent) => void, onControl: (type: string, detail: string | undefined) => void): HandleSubscription {
+  const subscription = handle.timeline.subscribe((frame) => {
+    const event: unknown = frame.event
+    if (!isRecord(event)) return
+    const type = stringField(event, 'type'); if (type === undefined) return
+    if (type === 'replacement' || type === 'rewind' || type === 'subscription_restored' || type === 'error') { onControl(type, stringField(event, 'error')); return }
+    onEvent(event as unknown as PaseoStreamEvent)
+  })
+  return { ready: subscription.ready, release: () => { void subscription.release().catch(() => undefined) } }
+}
+/** Abort check usable inside loops without narrowing the signal. */
+function throwIfAborted(signal: AbortSignal): void { if (signal.aborted) throw abortError() }
+/** The AbortError shape the loop expects for a canceled turn. */
+function abortError(): DOMException { return new DOMException('The turn was aborted.', 'AbortError') }
+/** One stable HarnessError with an optional cause. */
+function harnessError(message: string, code: string, cause?: unknown): HarnessError { return new HarnessError(message, code, cause instanceof Error ? { cause } : undefined) }
+/** One-line description of an unknown failure. */
+function errorMessage(error: unknown): string { return error instanceof Error ? error.message : String(error) }

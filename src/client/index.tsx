@@ -1,21 +1,30 @@
 /**
- * Browser half of All Agents in DSH.
+ * Browser half of All Agents in DSH (the rewrite's cutover entry).
  *
- * One plugin mount wires every surface the plugin adds to the native Web UI:
+ * One Cordis client plugin, invisible on native sessions and complete on
+ * AAID sessions (CLIENT-PLAN). The gate follows the STAGED session
+ * (`./gate.ts` -> `./verdict.ts`): every AAID-only registration below is
+ * installed while the staged verdict is AAID and disposed the moment it is
+ * not, so a native conversation always falls through to the shipped
+ * occupants -- no AAID text, no empty cells, no `/api/aaid/*` traffic.
  *
- * * the locale dictionaries for the `aaid` namespace;
- * * one read model (SSE status/session stream + loopback commands) shared by the
- *   header badge and the settings page;
- * * two Chat-row Definitions (the external agent's plan and its notices) plus
- *   their keyed renderers;
- * * keyed tool cards for the eight synthetic `aaid_*` tool names;
- * * the session-header agent badge (plus its connection-error pill) and the
- *   sidebar Session-row mark;
- * * the bundle configuration page (connection + agents + row switches).
+ * Wiring owned here:
  *
- * The stylesheet is injected at mount because plugin bundles have no CSS
- * pipeline; every registration below is effect-owned so a plugin reload leaves
- * no duplicate row, card or stream behind.
+ * * the `aaid` locale dictionaries + the single UI stylesheet, each in both
+ *   directions through `ctx.effect`;
+ * * one {@link AaidClientTransport} over `ctx.connection`, one
+ *   {@link AaidGlobalStore} started for the plugin's lifetime, and one
+ *   {@link AaidSessionStoreHub} handing out per-Session stores;
+ * * the seat gate (`conversation.input.model` / `.permission` empty claims)
+ *   and the slash isolation, both synced on every gate evaluation;
+ * * the session-scoped surfaces (composer, mode, meter, badge, rewind,
+ *   fork, queue/background, subagent footer, tool cards), all registered
+ *   through the slots facade inside `ctx.effect`, with `inject(sessionId)`
+ *   handing each its store;
+ * * the root-scoped settings section (`settings.section`), not gated.
+ *
+ * `InteractionCard` is deliberately NOT registered: native question cards
+ * own the bridge's asks while the interaction surface proofs out.
  *
  * @module all-agents-in-dsh/client
  */
@@ -24,23 +33,29 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { AAID_TOOL_NAMES } from '../shared/tools.js'
-import { registerApproval } from './approval/index.js'
-import { CONFIG_ENTRY_ID, configFormOf } from './config.js'
-import { mountInheritance } from './inherit-selection.js'
-import { registerIntake } from './intake/index.js'
-import { NOTICE_KIND, PLAN_KIND, noticeDefinition, planDefinition } from './kinds.js'
-import { NS, en, zh, type AaidKey } from './locales.js'
-import { NoticeRow } from './notice-row.js'
-import { PlanRow } from './plan-row.js'
-import { SessionBadge, SessionBadgeMark, SessionConnectionNotice } from './session-badge.js'
-import { registerSeats } from './seats/index.js'
-import { SettingsPage } from './settings.js'
-import { slotsOf, type SlotComponent } from './slots.js'
-import { AaidClientStore } from './store.js'
-import { injectClientStyles } from './styles.js'
-import { AaidToolView } from './tool-views.js'
-import { registerTurnSurfaces } from './turn/index.js'
+import { useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
+import { stagedVerdictSource } from './gate.js'
+import { installSeatGate, type SeatEntry, type SeatSlots } from './isolation/model-seat.js'
+import { installSlashIsolation, type SlashTriggers } from './isolation/slash.js'
+import { slotsOf, type SlotComponent, type SlotRegisterOptions } from './slots.js'
+import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
+import { AaidSessionStoreHub } from './store/hub.js'
+import { AaidClientTransport, type AaidClientConnection } from './store/transport.js'
+import { BackgroundPill } from './surfaces/background.js'
+import { ComposerControls } from './surfaces/composer-controls.js'
+import { ContextMeter } from './surfaces/context-meter.js'
+import { ModeControls } from './surfaces/mode-controls.js'
+import { QueueDock } from './surfaces/queue-dock.js'
+import { ForkButton, RewindMenu, type RewindMode } from './surfaces/rewind.js'
+import { SessionBadge } from './surfaces/session-badge.js'
+import { SettingsEntry } from './surfaces/settings-entry.js'
+import { SubagentFooter } from './surfaces/subagent-footer.js'
+import { AAID_TOOL_VIEWS } from './tools/index.js'
+import { NS, en, zh, type AaidKey } from './ui/locales.js'
+import { injectAaidStyles } from './ui/styles.js'
+import type { StagedVerdict } from './verdict.js'
+import type { AaidSessionView } from '../shared/protocol.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -52,8 +67,49 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** Cordis plugin name of the browser half. */
 export const name = 'all-agents-in-dsh/client'
 
-/** Browser services this half needs. */
-export const inject = ['slots', 'locale', 'uiConversation']
+/**
+ * Browser services this half needs.
+ *
+ * `slots`/`locale` are hard requirements (no surfaces without them);
+ * `connection` backs the transport; `sessions`/`uiSession` feed the staged
+ * verdict gate. `inputTriggers` is optional-by-probe: slash isolation is
+ * installed only when the service exists and never blocks the rest.
+ */
+export const inject = ['slots', 'locale', 'connection', 'sessions', 'uiSession']
+
+/** Event dispatched when a subagent row asks to open its child Session. */
+const OPEN_SESSION_EVENT = 'aaid:open-session'
+
+/** Namespace translator shape the surfaces consume. */
+type SurfaceT = (key: string, params?: Readonly<Record<string, string | number>>) => string
+
+/** The `inputTriggers` face slash isolation needs, when the host exposes it. */
+function slashTriggersOf(ctx: Context): SlashTriggers | undefined {
+  try {
+    const service = ctx.get('inputTriggers') as SlashTriggers | undefined
+    if (service === undefined || typeof service.registerSource !== 'function') return undefined
+    return service
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The latest completed-turn boundary a header action may name, read off the
+ * session view. The host projects completed-turn boundaries oldest first;
+ * the last one is the rewind/fork target. The legacy `turn` field is kept as
+ * a tolerant fallback. Callers hide rewind/fork rather than guessing a turn
+ * the daemon would refuse when neither source yields a valid turn.
+ */
+function latestTurnOf(view: AaidSessionView): number | undefined {
+  const boundaries = view.turnBoundaries
+  if (Array.isArray(boundaries)) {
+    const turn = boundaries[boundaries.length - 1]?.dshTurn
+    if (typeof turn === 'number' && Number.isInteger(turn) && turn >= 1) return turn
+  }
+  const legacy = (view as unknown as { readonly turn?: unknown }).turn
+  return typeof legacy === 'number' && Number.isInteger(legacy) && legacy >= 1 ? legacy : undefined
+}
 
 /**
  * Register this bundle's browser surfaces.
@@ -61,143 +117,332 @@ export const inject = ['slots', 'locale', 'uiConversation']
  * @param ctx - client root context.
  */
 export function apply(ctx: Context): void {
-  injectClientStyles()
+  ctx.effect(() => injectAaidStyles(), 'all-agents-in-dsh: ui styles')
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'all-agents-in-dsh: dictionaries')
 
-  const store = new AaidClientStore()
-  ctx.effect(() => store.open(), 'all-agents-in-dsh: event stream')
+  // Fallback `t` for inject faces: the slot kit's bound `aaid` translator.
+  // The kit also seats `t` on props at render; this keeps inject-only
+  // consumers (and wrappers reading props defensively) resolving the same way.
+  const boundT = ctx.locale.bind(NS) as unknown as SurfaceT
+  const fallbackT: SurfaceT = (key, params) => boundT(key, params)
 
-  // A blank AAID conversation inherits the agent and model the person used last
-  // (Paseo parity). Optional: a build without the model-selection plugin keeps the
-  // previous behaviour instead of losing the whole browser half.
+  const connection = ctx.get('connection') as unknown as AaidClientConnection | undefined
+  if (connection === undefined || typeof connection.rpc?.call !== 'function') {
+    // No transport, no stores: stand down quietly instead of mounting
+    // surfaces against a dead read model.
+    return
+  }
+  const transport = new AaidClientTransport({ connection })
+  const global = new AaidGlobalStore(transport)
+  const hub = new AaidSessionStoreHub(transport)
+  global.start()
   ctx.effect(
-    () => {
-      const release = mountInheritance(ctx, (level, message) => {
-        if (level === 'warn') ctx.logger?.warn?.(`all-agents-in-dsh: ${message}`)
-        else ctx.logger?.info?.(`all-agents-in-dsh: ${message}`)
-      })
-      return () => { release?.() }
+    () => () => {
+      global.stop()
+      hub.disposeAll()
     },
-    'all-agents-in-dsh: inherited model selection',
+    'all-agents-in-dsh: stores',
   )
-
-  // Chat rows exist even without a slot registry, so they register first.
-  ctx.effect(() => ctx.uiConversation.events.register(planDefinition), 'all-agents-in-dsh: plan row definition')
-  ctx.effect(() => ctx.uiConversation.events.register(noticeDefinition), 'all-agents-in-dsh: notice row definition')
 
   const slots = slotsOf(ctx)
   if (slots === undefined) return
 
-  // Native-control projections. Each area owns its own components, locale
-  // namespace and stylesheet; the entry only decides the order, so a broken area
-  // cannot stop the others from mounting.
-  registerSeats(ctx, store)
-  registerApproval(ctx, store)
-  registerIntake(ctx, store)
-  registerTurnSurfaces(ctx, store)
+  // The slots facade types `register` structurally (no `entriesOfSlot`);
+  // the seat gate verifies its winner through it, so hand over the real
+  // registry face the gate probes when the host exposes it.
+  const rawSlots = ctx.get('slots') as unknown as Record<string, unknown> | undefined
+  const seatSlots: SeatSlots = {
+    inject: (key, callback) => slots.inject(key, callback),
+    register: (options, component) =>
+      slots.register(options as unknown as SlotRegisterOptions, component as SlotComponent),
+    ...(typeof rawSlots?.['entriesOfSlot'] === 'function'
+      ? {
+          entriesOfSlot: (key: string) =>
+            (rawSlots['entriesOfSlot'] as (k: string) => readonly SeatEntry[])(key),
+        }
+      : {}),
+    ...(typeof rawSlots?.['spec'] === 'function'
+      ? {
+          spec: (key: string) =>
+            (rawSlots['spec'] as (k: string) => { kind?: string } | undefined)(key),
+        }
+      : {}),
+  }
 
-  // `slots.inject` owns its watch on the registry's fiber, so every call is
-  // wrapped in OUR effect: a plugin unload must dispose the live entries too,
-  // otherwise a reload would leave a second badge and a stale tool card pointing
-  // at the closed store.
-  ctx.effect(
-    () => slots.inject('conversation.chat.node', () => [
-      slots.register(
-        { name: 'conversation.chat.node', key: PLAN_KIND, locale: NS },
-        PlanRow as SlotComponent,
-      ),
-      slots.register(
-        { name: 'conversation.chat.node', key: NOTICE_KIND, locale: NS },
-        NoticeRow as SlotComponent,
-      ),
-    ]),
-    'all-agents-in-dsh: chat rows',
-  )
-
-  // Every synthetic name shares one dispatcher: the card varies by the call's
-  // presentation meta, not by the wire name it arrived under.
-  ctx.effect(
-    () => slots.inject('tool.call.toolview', function* () {
-      for (const toolName of AAID_TOOL_NAMES) {
-        yield slots.register(
-          { name: 'tool.call.toolview', key: toolName, locale: NS },
-          AaidToolView as SlotComponent,
-        )
-      }
-    }),
-    'all-agents-in-dsh: tool cards',
-  )
-
-  ctx.effect(() => slots.inject(
-    'conversation.session.header.actions',
-    () => [
-      slots.register(
-        {
-          name: 'conversation.session.header.actions',
-          id: 'aaid-connection',
-          // Ahead of the badge: an unreachable daemon is the stronger signal.
-          order: -6,
-          locale: NS,
-          inject: () => ({ aaid: store }),
-        },
-        SessionConnectionNotice as SlotComponent,
-      ),
-      slots.register(
-        {
-          name: 'conversation.session.header.actions',
-          id: 'aaid-agent',
-          // Right after the agent-preset label (-10), before the subagent/job lists.
-          order: -5,
-          locale: NS,
-          inject: () => ({ aaid: store }),
-        },
-        SessionBadge as SlotComponent,
-      ),
-    ],
-  ), 'all-agents-in-dsh: header surfaces')
-
-  // The sidebar row seat is the row's own 16px state cell, so it is a
-  // decoration, not a control: it may mount for every listed Session, reads only
-  // the projection, and never binds or retains anything. The row keeps its
-  // native status dot whenever that state outranks the mark (running, pending
-  // interaction, unread), which is why the mark's hook covers idle rows.
-  ctx.effect(
-    () => slots.inject(
-      'sidebar.session.row.leading',
-      () => slots.register(
-        {
-          name: 'sidebar.session.row.leading',
-          id: 'aaid-agent-mark',
-          order: 5,
-          locale: NS,
-          inject: () => ({ aaid: store }),
-        },
-        SessionBadgeMark as SlotComponent,
-      ),
-    ),
-    'all-agents-in-dsh: sidebar mark',
-  )
-
-  // The configuration form is a service, not a prop: the plugin-detail page
-  // renders this slot with `{view:'page'}` only, so it is read from the service
-  // and re-read if that service is replaced.
-  ctx.inject(['configForms'], (scoped) => {
-    const config = configFormOf(scoped.get('configForms'))
-    if (config === undefined) return
-    scoped.effect(
-      () => slots.inject(
-        'plugins.bundle.config',
-        () => slots.register(
-          {
-            name: 'plugins.bundle.config',
-            key: CONFIG_ENTRY_ID,
-            locale: NS,
-            inject: () => ({ aaid: store, config }),
-          },
-          SettingsPage as SlotComponent,
-        ),
-      ),
-      'all-agents-in-dsh: settings page',
-    )
+  const verdictOf = stagedVerdictSource(ctx)
+  const seatGate = installSeatGate({
+    slots: seatSlots,
+    verdict: verdictOf,
+    onDiag: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
   })
+
+  // Slash isolation is fail-open and never blocks the rest: install only
+  // when the host exposes `inputTriggers`, with our own source visible
+  // solely on AAID sessions. The AAID source carries no candidates of its
+  // own yet (the agent command list rides a later phase), so while wrapped
+  // the menu shows the AAID group alone -- the isolation contract, not a
+  // fake catalog.
+  const triggers = slashTriggersOf(ctx)
+  const slash = triggers === undefined
+    ? undefined
+    : installSlashIsolation({
+        triggers,
+        isAaid: (sessionId) => {
+          const verdict = verdictOf()
+          return verdict?.sessionId === sessionId && verdict.isAaid === true
+        },
+        aaidSource: {
+          trigger: '/',
+          name: 'aaid',
+          candidates: () => Promise.resolve([]),
+          onPick: () => ({ text: '/' }),
+        },
+        logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
+      })
+
+  // ---- Gated AAID surfaces ----------------------------------------------
+  // Mounted exactly while the staged verdict is AAID; every registration is
+  // owned by `ctx.effect` + `slots.inject` and collected in `disposers`,
+  // which stand-down drains completely. `mountedFor` + the `evaluating`
+  // guard make a verdict storm idempotent: repeated evaluations for the
+  // same session never double-register, and a re-entrant evaluation (a
+  // disposal that synchronously re-notifies) is dropped, not nested.
+  let mountedFor: string | undefined
+  let evaluating = false
+  const disposers: Array<() => void> = []
+
+  const unmount = (): void => {
+    mountedFor = undefined
+    while (disposers.length > 0) {
+      try {
+        disposers.pop()?.()
+      } catch {
+        // Disposal must never throw.
+      }
+    }
+  }
+
+  const mount = (sessionId: string): void => {
+    mountedFor = sessionId
+    const store = hub.get(sessionId)
+    // Single-flight per store; the hub instance is shared by every surface
+    // of this Session, so the first attach wins and later ones are no-ops.
+    // Detach happens only at plugin teardown via `hub.disposeAll` in the
+    // stores effect -- a surface unmount/re-mount cycle must not close the
+    // shared subscription under its siblings.
+    store.attach(sessionId)
+
+    // Inject face: ONLY the per-Session store + id + fallback `t`. Catalog
+    // and global state belong to the wrappers below, which subscribe to the
+    // global store live instead of freezing a snapshot at inject time.
+    const sessionInject = (id: string) => ({
+      store: hub.get(id),
+      sessionId: id,
+      t: fallbackT,
+    })
+
+    const tOf = (props: Record<string, unknown>): SurfaceT => {
+      const t = props['t']
+      return typeof t === 'function' ? (t as SurfaceT) : fallbackT
+    }
+
+    // Composer/mode wrappers: subscribe to the GLOBAL store and hand the
+    // surface the live catalog (empty providers until the first load lands,
+    // never `undefined` -- the surfaces require a catalog value).
+    const ComposerEntry = (props: Record<string, unknown>): ReactNode => {
+      const snapshot = useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
+      const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
+      return <ComposerControls store={store} catalog={catalog} t={tOf(props)} />
+    }
+    const ModeEntry = (props: Record<string, unknown>): ReactNode => {
+      const snapshot = useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
+      const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
+      return <ModeControls store={store} catalog={catalog} t={tOf(props)} />
+    }
+
+    // Rewind and fork are SEPARATE seats, each subscribing to the session
+    // store live for its gate (`canRewind`/`canFork`), provider capability
+    // flags (from the global catalog), and the latest turn boundary.
+    const capabilitiesOf = (view: {
+      readonly binding?: { readonly providerId?: string }
+      readonly draft?: { readonly providerId?: string }
+    }) => {
+      const providerId = view.binding?.providerId ?? view.draft?.providerId
+      if (providerId === undefined) return undefined
+      const provider = global.getSnapshot().catalog?.providers.find((p) => p.id === providerId)
+      if (provider === undefined) return undefined
+      return {
+        supportsRewindConversation: provider.supportsRewindConversation,
+        supportsRewindFiles: provider.supportsRewindFiles,
+        supportsRewindBoth: provider.supportsRewindBoth,
+      }
+    }
+
+    const RewindEntry = (props: Record<string, unknown>): ReactNode => {
+      const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+      // Capability flags ride the global catalog; subscribe so a catalog
+      // refresh re-gates the menu without a remount.
+      useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
+      const view = state.view
+      if (view === undefined) return null
+      const turn = latestTurnOf(view)
+      const capabilities = capabilitiesOf(view)
+      return (
+        <RewindMenu
+          canRewind={view.canRewind}
+          {...(capabilities === undefined ? {} : { capabilities })}
+          onRewind={async (mode: RewindMode) => {
+            if (turn === undefined) throw new Error('no completed-turn boundary')
+            const response = await store.applyRewind(turn, mode)
+            if (!response.ok) throw new Error(response.error)
+          }}
+          t={tOf(props)}
+        />
+      )
+    }
+
+    const ForkEntry = (props: Record<string, unknown>): ReactNode => {
+      const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+      const view = state.view
+      if (view === undefined) return null
+      const turn = latestTurnOf(view)
+      return (
+        <ForkButton
+          canFork={view.canFork && turn !== undefined}
+          turn={turn ?? 0}
+          onFork={async (forkTurn: number) => {
+            const response = await store.forkContext(forkTurn)
+            if (!response.ok) throw new Error(response.error)
+          }}
+          t={tOf(props)}
+        />
+      )
+    }
+
+    const registerSession = (
+      slotName: string,
+      id: string,
+      component: SlotComponent,
+      injectFn: (sessionId: string) => object = sessionInject,
+    ): void => {
+      disposers.push(ctx.effect(
+        () => slots.inject(slotName, () => slots.register(
+          { name: slotName, id, locale: NS, inject: injectFn },
+          component,
+        )),
+        `all-agents-in-dsh: ${slotName}#${id}`,
+      ))
+    }
+
+    registerSession('conversation.input.right', 'aaid-composer', ComposerEntry as unknown as SlotComponent)
+    registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
+    registerSession('conversation.input.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent)
+    registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
+      ...sessionInject(id),
+      onCancel: (): Promise<unknown> => hub.get(id).cancelTurn(),
+    }))
+    registerSession('conversation.session.header.actions', 'aaid-rewind', RewindEntry as unknown as SlotComponent)
+    registerSession('conversation.session.header.actions', 'aaid-fork', ForkEntry as unknown as SlotComponent)
+    registerSession('conversation.composer.dock', 'aaid-queue', QueueDock as unknown as SlotComponent)
+    registerSession('conversation.composer.dock', 'aaid-background', BackgroundPill as unknown as SlotComponent)
+
+    registerSession(
+      'conversation.session.header.actions.subagent.footer',
+      'aaid-subagents',
+      SubagentFooter as unknown as SlotComponent,
+      (id) => ({
+        ...sessionInject(id),
+        // Prefer the shell's own navigation service; the event is the
+        // fallback for hosts that do not expose `uiWorkspace` to bundles.
+        onOpen: (childSessionId: string) => {
+          const workspace = ctx.get('uiWorkspace') as unknown as
+            | { openSession?: (target: unknown) => void }
+            | undefined
+          if (typeof workspace?.openSession === 'function') {
+            workspace.openSession(childSessionId)
+            return
+          }
+          window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: childSessionId }))
+        },
+      }),
+    )
+
+    disposers.push(ctx.effect(
+      () => slots.inject('tool.call.toolview', function* () {
+        for (const [wireName, component] of Object.entries(AAID_TOOL_VIEWS)) {
+          yield slots.register(
+            { name: 'tool.call.toolview', key: wireName, locale: NS },
+            component as unknown as SlotComponent,
+          )
+        }
+      }),
+      'all-agents-in-dsh: tool cards',
+    ))
+  }
+
+  const evaluateGate = (): void => {
+    if (evaluating) return
+    evaluating = true
+    try {
+      let verdict: StagedVerdict | undefined
+      try {
+        verdict = verdictOf()
+      } catch {
+        verdict = undefined
+      }
+      seatGate.sync()
+      slash?.sync(verdict)
+      if (verdict?.isAaid === true) {
+        if (mountedFor !== verdict.sessionId) {
+          unmount()
+          mount(verdict.sessionId)
+        }
+      } else if (mountedFor !== undefined) {
+        unmount()
+      }
+    } finally {
+      evaluating = false
+    }
+  }
+
+  const unsubscribe = verdictOf.subscribe(evaluateGate)
+  ctx.effect(
+    () => {
+      evaluateGate()
+      return () => {
+        unmount()
+        try {
+          unsubscribe()
+        } catch {
+          // Disposal must never throw.
+        }
+        seatGate.dispose()
+        slash?.dispose()
+      }
+    },
+    'all-agents-in-dsh: staged gate',
+  )
+
+  // Root settings section: NOT gated (connection-wide, like the shipped
+  // settings rows) and NOT in the gated `disposers` array -- stand-down must
+  // never tear it down. Owned by its own `ctx.effect`; the modal inside
+  // `SettingsEntry` fetches `settings.get` on open and saves via
+  // `settings.set`. Reads the global store; `t` arrives via the locale seat
+  // with the bound fallback from inject.
+  ctx.effect(
+    () => slots.inject('settings.section', () => slots.register(
+      // A root section without a label is not projected into the settings
+      // nav, so the card could never be reached from the dialog. The narrow
+      // structural facade does not model `label`; the host registry reads it.
+      {
+        name: 'settings.section',
+        id: 'aaid-settings',
+        label: () => fallbackT('settings.title'),
+        locale: NS,
+        inject: () => ({ store: global, transport, t: fallbackT }),
+      } as unknown as SlotRegisterOptions,
+      SettingsEntry as unknown as SlotComponent,
+    )),
+    'all-agents-in-dsh: settings section',
+  )
 }

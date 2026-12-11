@@ -7,7 +7,7 @@
  * connection, the agent catalog, the turn bridge and the browser projection.
  *
  * The other two halves are packaged separately on purpose —
- * `all-agents-in-dsh/preset` (the AAID agent preset's tool executor) and
+ * `all-agents-in-dsh/preset` (the AAID agent preset's listeners) and
  * `all-agents-in-dsh/client` (the browser bundle) — because each is loaded by a
  * different mechanism with different rules.
  *
@@ -16,7 +16,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { Config as configSchema, type Config as ConfigOptions } from './host/config.js'
-import AaidHost from './host/service.js'
+import { AaidHostService } from './host/aaid-service.js'
 
 /** Cordis plugin name of the Host row. */
 export const name = 'all-agents-in-dsh'
@@ -27,7 +27,7 @@ export const name = 'all-agents-in-dsh'
  * `webServer` is deliberately absent: a headless profile has no browser half and
  * must still be able to drive external agents through the API.
  */
-export const inject = ['llm', 'tools', 'agents', 'userQuestions']
+export const inject = ['llm', 'agents', 'userQuestions', 'connection', 'credentials', 'workingDirectory', 'attachments', 'agentPresets']
 
 /** Deployment configuration schema, exposed to the settings page. */
 export const Config = configSchema
@@ -39,7 +39,7 @@ export const Config = configSchema
  * @param config - validated deployment configuration.
  */
 export async function apply(ctx: Context, config: ConfigOptions): Promise<void> {
-  await ctx.plugin(AaidHost, config)
+  await ctx.plugin(AaidHostService, config)
 }
 
 /** The validated shape of this row's configuration (value and type share one name). */

@@ -1,33 +1,36 @@
 # All Agents in DSH
 
-**在 DeepSeek Harness 自己的聊天界面里，和 Codex、Claude Code 以及其它 ACP 编码 agent 对话。**
+**在 DeepSeek Harness 自己的聊天界面里，和 Codex、Claude Code 以及其它编码 agent 对话。**
 
 [English](README.md) · [架构](docs/ARCHITECTURE.md) · [验收](docs/ACCEPTANCE.zh.md)
 
 ![All Agents in DSH](docs/preview.jpg)
 
-在 composer 里直接选一个外部 agent 和模型。它的这一轮回复就流进 DSH 的原生会话：markdown、可折叠思考、工具卡、DSH 自带的待办清单、通知行，agent 请求权限时弹出的是 DSH 自己的审批卡。这些行全部由 DSH 组件渲染，插件只提供内容。
+在 composer 里直接选一个外部 agent 和模型。它的这一轮回复就流进 DSH 的原生会话：markdown、可折叠思考、DSH 工具卡、自带的待办清单与通知。插件只提供内容，每一行都由 DSH 来画。
+
+> 英文版是基准版，本文与之对应。
 
 ## 你能得到什么
 
-- **agent 的真实控制面，装进 DSH 自己的控件位。** 模型与权限这两个 chip 是**整站替换**而不是加装饰：AAID 会话里列出的是**这个 agent 的**模型和**这个 agent 的**模式，所以换模型就是在这个 agent 上换模型，换「权限」就是换这个 agent 自己的模式。DSH 的沙箱权限管的是 DSH 工具，而 AAID 会话一个 DSH 工具都不跑——把它们摆在那里就是假话。
-- **对话开始后不能再换 agent。** 第一条消息之后选择器只给一个 agent，连 DSH 自己的 `/model` 也拉不到别的路由；要换 agent 就新建会话或派生会话，与 Paseo 一致。
-- **原生工具卡。** shell、read、edit、write、search、fetch 调用渲染成 DSH 工具卡，状态实时更新（`running` → `completed` / `failed` / `canceled`）。
-- **附件真的能送到。** 图片以图片送给 agent，文件先上传再作为附件发出——因为宿主在把附件投影成文本之前就被我们取到了原始引用。
-- **`/` 里是 agent 自己的命令。** 命令菜单列出 agent 发布的命令与 skill，DSH 自带的 office skill 不会再出现在 AAID 会话里。在 agent 会话里敲 `/`，说的就是这个 agent。
-- **DSH 自己的审批卡。** 插件自己发布待处理交互并复用官方卡片：Allow / Always / Deny、风险条、Enter 与 Esc——工具权限、计划、问题、切模式共用同一张卡。
-- **自带的待办清单与子 agent 列表。** agent 的计划写成 DSH 自己的 `todo/write` 事件，所以原生坞渲染它、刷新后还在；provider 自己的子 agent 显示为 catalog 里的 `external` 行。
-- **队列、插话、用量、回滚、派生。** daemon 里排队的提示是一条原生队列轨（立刻发 / 插话 / 撤回）；一轮结束后显示 agent 自己的指标、可以回滚到 agent 的那条消息、可以派生一个新会话并把上下文尾巴放进草稿。
-- **一个说真话的设置页。** daemon 连接状态、每个 agent 的开关与可驱动状态、最新诊断——足够分清「agent 坏了」和「daemon 挂了」。
-- **Paseo 能驱动的 agent 都行。** 插件与 provider 无关：在 daemon 里加一条 provider，DSH 里就多一个可选项，不用改插件。
+- **一个 bundle、一份预设。** 装上 bundle 就往 profile 里加一行，模式选择器里就多出预设 **AAID 模式**。没有第二个安装步骤，也不用手工拷贝预设目录。
+- **agent 的真实控制面，装进它自己的控件位。** AAID 会话的 composer 里列的是**这个 agent 的**模型、模式与思考档位。DSH 的模型与权限座位只在 AAID 会话被选中（staged）时被清空，DSH 原生会话始终用自带的选择器——本插件没有整站接管座位的逻辑。
+- **静默的 `aaid` 路由永远不可选。** 内部会话绑定的路由叫 `aaid`，它的模型列表恒为空，模型选择器和 `/model` 里不会出现它，也会被拒绝写成进程级默认模型。它只让 DSH 的前置检查通过；真正的回合由预设驱动，不走模型调用。
+- **真实的外部 agent，由 Paseo 驱动。** Host 为每个 daemon 持有一条带认证的连接，每次拨号都重新读取 daemon 凭据，并为每个会话创建或重新附着外部 agent。在 daemon 里加一个 provider，这里就多一个可选项，不用改插件。
+- **原生工具卡。** agent 的 shell、read、edit、write、search、fetch 调用渲染成 DSH 自己的卡片，状态实时更新（`running` → `completed` / `failed` / `canceled`）。五种 Paseo 专有调用（`paseo_mcp`、`paseo_plan`、`paseo_subagent`、`paseo_tool`、`paseo_worktree_setup`）有自己的卡片。agent 的计划写成 DSH 自己的 `todo/write` 事件，自带待办坞负责渲染，刷新重启后仍在。
+- **附件真的能送到。** 图片以图片送给 agent，文件先上传再作为附件发出——内容直接从本轮已认领的消息里取，不会回扫历史消息。
+- **审批走 DSH 原生提问卡。** agent 的权限、计划、问题或切模式请求变成一张 DSH 用户提问卡，答复按 agent 自己的动作 id 回写。没有把卡片偷偷切换走的超时：请求只能由作答、取消或回合结束来终结。
+- **`/` 菜单只属于当前 agent。** AAID 会话被选中时，composer 的 `/` 菜单只显示 AAID 自己的来源，DSH 自带 skill 不会混进来；切回原生会话，菜单恢复原样。（AAID 来源目前候选为空，见「已知限制」。）
+- **队列、插话、用量、回滚。** daemon 里排队的提示出现在坞里，可以撤回或提升；回合中途发消息按配置的 active-turn 行为走；回合结束显示 agent 自己的用量指标，也可以对已完成的回合回滚。
+- **一个说真话的设置页。** daemon 连接状态、daemon 地址、启用 agent 的模式与列表、active-turn 行为、启动即连接、静默超时、默认模式，以及最新诊断。
+- **provider 子 agent 是真实的子会话。** 每个 provider 子 agent 都是一个真实的 DSH 子会话，可以从会话头页脚打开。打开动作走外壳的 `aaid:open-session` 事件——本 bundle 没有直接跳转的 API。
 
 ## 环境要求
 
 | 组件 | 版本 |
 | --- | --- |
-| DSH（`web` 应用） | `>= 0.2.2-rc.5` |
-| Node.js | `>= 22.16` |
-| Paseo | 正在运行的 daemon，`>= 0.20.2`，并已配置你要驱动的 agent |
+| DSH（`web` 应用） | `0.2.2-rc.5` |
+| Paseo | `0.20.2`（daemon 及各家 CLI 照常安装并登录） |
+| Node.js | `22` |
 
 ## 安装
 
@@ -46,7 +49,7 @@
    dsh plugin --profile web add all-agents-in-dsh
    ```
 
-   安装只添加依赖；要把它当作 bundle 启用，还需要在 profile 清单里登记：
+   安装只添加依赖；要把它当作 bundle 启用，还需要在 profile 清单里登记这一行（只有一行，预设随 bundle 一起带进来）：
 
    ```jsonc
    // $DSH_HOME/profiles/web/package.json
@@ -63,60 +66,65 @@
 
 ## 三步开始第一轮对话
 
-1. 设置 → 启用你要的 agent（例如 `codex` 和 `claude`）。
+1. 设置 → 确认要用的 agent 正在提供（见「配置项」）。
 2. 新建会话 → 选择预设 **AAID 模式**。
 3. 在 composer 里选 agent 与模型，发送消息。
 
-之后每个新的 AAID 会话都会**沿用上一次选的 agent 与模型**（和 Paseo 一致）——第一次选过就不必再选。记忆按浏览器保存，只作用于「还没发过消息的 AAID 会话」，不会改写已经在跑的会话，也不会覆盖你手动改过的选择。
-
 插件通过 `daemonUrl` 找到 daemon，并用 Paseo home 目录下的凭据文件认证，所以本地 daemon 不需要配密码。
+
+## 构建与测试
+
+```bash
+npm run build   # 类型检查 + 构建
+npm test        # 单元测试（node --test test/*.test.mjs）
+```
 
 ## 配置项
 
-全部配置都在插件的配置行里，可以在设置页直接改。标 *volatile* 的两项对下一个会话立即生效，不用重启 DSH。
+部署默认值在插件的配置行里。设置页编辑的是当前进程的实时状态：改动立即生效（`daemonUrl`/`enabledAgents` 标记为 volatile，配置行变化无需重启即可重新读取），但只在页面上做的修改不会写回配置行，重启后会丢失。
 
 | 配置 | 默认值 | 含义 |
 | --- | --- | --- |
 | `daemonUrl` | `127.0.0.1:6767` | daemon 地址：`host:port`、`ws://` URL 或 Unix socket 路径。*volatile* |
-| `daemonPasswordEnv` | `PASEO_PASSWORD` | 存放 daemon 密码的环境变量名；留空表示无密码 |
+| `hosts` | `[]` | 多 daemon 部署时的附加地址列表 |
+| `daemonPasswordEnv` | `PASEO_PASSWORD` | 存放 daemon 密码的环境变量名；留空表示无密码（本地 daemon 仍用凭据文件认证） |
 | `paseoHome` | *自动* | Paseo home 目录；留空依次解析 `$PASEO_HOME`、`~/.paseo` |
-| `enabledAgents` | `[]` | 对外提供的 agent 列表（Paseo provider id）；留空表示提供 daemon 报告为就绪的全部 agent。*volatile* |
-| `defaultModes` | `{}` | 每个 agent 新建会话时使用的默认 Paseo 档位 |
+| `enabledAgentsMode` | `all-ready` | `all-ready` 表示提供 daemon 报告为就绪的全部 provider 并忽略 `enabledAgents`；`selected` 表示只提供列表里的种类（空列表表示一个都不提供） |
+| `enabledAgents` | `[]` | `selected` 模式下提供的 agent 种类（Paseo provider id）。*volatile* |
+| `defaultModes` | `{}` | 每个 agent 新开会话时使用的默认 Paseo 模式 |
+| `activeTurnBehavior` | `queue` | 为兼容保留。回合进行中的用户消息会留在 DSH inbox 作为下一回合发送，目前不改变路由行为 |
+| `allowMidChatProviderSwitch` | `false` | 为兼容保留。会话一旦启动，composer 会锁定到已绑定的 provider，所以该值目前不会放开切换 |
 | `connectOnStart` | `true` | Host 启动时就连 daemon，而不是等第一个会话 |
 | `turnIdleTimeoutMs` | `900000` | 一轮外部对话允许的静默时长，超过即报告为停滞 |
-| `maxParallelToolCalls` | `8` | DSH 单批可并行调度的工具执行上限 |
-| `pendingAnswerTimeoutMs` | `120000` | 待处理交互最多挂住 agent 多久，超时后由 DSH 自己的提问卡接手作答；`0` 表示一直等浏览器 |
-| `showPlan` | `true` | 把 agent 的计划投影进 DSH 原生待办清单（`todo/write`） |
-| `showNotices` | `true` | 把连接、档位、模型通知作为持久会话记录附加到对话里 |
 
 容器或 CI 任务在任何 profile 存在之前就能知道这些事实，因此 `AAID_PASEO_URL` 与 `AAID_ENABLED_AGENTS` 可以覆盖 `daemonUrl` 与 `enabledAgents`。
+
+> 旧 profile 里可能还留着 `pendingAnswerTimeoutMs`、`maxParallelToolCalls`、`showPlan`、`showNotices`。重写后的交互桥没有换卡超时，也没有 DSH 工具执行需要并行调度，这几项不再改变行为；计划始终投影进原生清单，通知始终记录。
+
+## 安全
+
+- Host 与浏览器之间的流量走 DSH 的认证连接通道（`/aaid` RPC 加 `/api/aaid/stream` SSE），没有插件自建的 HTTP 服务，也不做 loopback 信任捷径。
+- daemon 凭据每次拨号现取（已存记录 → 环境变量 → 本地凭据文件），因为 token 每次 daemon 重启都会轮换；凭据绝不写进日志或状态文件。
+- 诊断日志只写连接与协议事实，不写你的提示词原文，也不写附件字节。（provider 的通知/错误会连同其文字记入日志。）
+
+## 已知限制
+
+- **不给外部 agent 提供 DSH 工具。** AAID 预设不挂任何一方工具、skill、指令或 harness 上下文。agent 用它自己进程里的工具干活，什么都不注入（见 `presets/aaid.patch.yml`）。
+- **没有 `aaid-<provider>` 模型路由。** 只有一条不可见的 `aaid` 路由，且它不广告任何模型。旧会话里残留的 `aaid-<kind>` 字样只由兼容用的遗留常量解析，新代码不得再生成这类路由。
+- **子 agent 导航优先用 `uiWorkspace.openSession`。** 服务不存在时，页脚派发 `aaid:open-session`（详情为子会话 id）；两条路径都不可用时这一行不动作。
+- **没有 changes 标签页。** 本 bundle 尚未提供文件变更界面。
+- **设置页修改仅限当前进程。** 不会写回 profile 的配置行。
+- **`/` 候选目前为空。** AAID 会话被选中时菜单只剩 AAID 来源，但 agent 自己的命令列表还没有填充，所以 AAID 这一组暂无候选。
+- **DSH 自己的 goal/todo 工具不进 AAID 会话**——只有 agent 的计划会被投影成 `todo/write`。
 
 ## 文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 设计决策（ADR-001 … ADR-016） |
-| [docs/DETAIL.zh.md](docs/DETAIL.zh.md) · [English](docs/DETAIL.md) | 插件详情页：界面、事件、预设 |
-| [docs/ACCEPTANCE.zh.md](docs/ACCEPTANCE.zh.md) · [English](docs/ACCEPTANCE.md) | 「它能工作」是怎么被证明的：真实实例、DSH 原生界面的截图，以及什么算未验收 |
-| [docs/research/](docs/research/README.md) | 验收文档引用到的源码研究底稿：Paseo 能力清单、各家 CLI 事实、DSH 原生面与打包、CI 夹具 |
-
-## 验证方式
-
-| Workflow | 证明什么 | 触发与门槛 |
-| --- | --- | --- |
-| [`ci.yml`](.github/workflows/ci.yml) | 类型检查、构建、单元测试、tarball 是否带齐运行时文件。不联网、不连 daemon。 | `main` 与 PR 上跑；快且确定 |
-| [`acceptance.yml`](.github/workflows/acceptance.yml) | DSH 自己的界面能渲染真实的 Codex 与 Claude Code 一轮对话，外加确定性 ACP 夹具作为基线；截图会回写分支。 | `workflow_dispatch`、`acceptance` 标签或 `v*` tag；永远不是必需检查 |
-| [`publish.yml`](.github/workflows/publish.yml) | tag 与包版本一致、tarball 完整，然后发布到 npm 并建 GitHub Release | `v*` tag；手动运行默认只做 dry run |
-
-支撑验收文档的截图由 `acceptance.yml` 产出并提交到 `docs/acceptance/images/`。那里的图缺失或破图，就表示对应能力尚未验收——别处的绿灯补不上这个缺口。
-
-## v0.2.0 的范围
-
-**包含：** v0.1.0 的全部内容（对话闭环、原生工具卡、原生审批、通知行、会话头徽标、诊断、任意多个 agent），再加上把 agent 的真实控制面投影进 DSH：模型/思考档座位、模式座位、provider 特性开关、附件、agent 自己的 `/` 命令、原生待办清单、镜像子 agent、四种待处理交互共用原生审批卡、提示队列、后台任务、每轮指标、回滚与派生。
-
-**按设计不包含**（ADR-009；v0.2.0 的补充理由见 ADR-012 … ADR-016 与验收文档 §8.4）：Paseo 的工作台（多 agent 并排、终端、worktree、归档）、向外部 agent 注入 MCP、额外系统提示词、DSH 不建模的富附件形态（拖文件夹、粘贴的图片集合）、对**已经跑完**的工具做单次中止、审批历史列表。每一条在验收文档里写的都是机制级理由，不是含糊的「以后再说」。
-
-**诚实的边界。** 有 3 项能力已实现但在当前 CI 车道上拍不到，因为 ACP 线协议根本不携带这类事件：provider 特性开关、provider 子 agent、后台任务。提示队列同样实现了，但这条车道上没有东西可拍：对每个 ACP agent，daemon 都回答 `queue: 0 item(s), held=false`，所以本包画的那条轨道在这里不可能存在。验收文档点名列出它们，而不是用一张绿勾盖住。
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块地图、回合数据流与事件归属 |
+| [docs/DETAIL.zh.md](docs/DETAIL.zh.md) · [English](docs/DETAIL.md) | 插件详情页 |
+| [docs/ACCEPTANCE.zh.md](docs/ACCEPTANCE.zh.md) · [English](docs/ACCEPTANCE.md) | 「它能工作」是怎么被证明的 |
+| [docs/research/](docs/research/README.md) | 设计背后的源码研究底稿 |
 
 ## 许可
 

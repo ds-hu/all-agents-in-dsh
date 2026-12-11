@@ -1,0 +1,483 @@
+/**
+ * The single authoritative persistent store for the AAID rewrite.
+ *
+ * One in-memory document, one serial promise queue, one writer — the old
+ * `state.json` double-write race (catalog and bindings each holding a startup
+ * snapshot) is structurally impossible here. Storage is a JSON file at
+ * `$DSH_HOME/all-agents-in-dsh/bindings.v2.json` (via `dshHomePath` from
+ * `@deepseek-ai/dsh-home-paths`), written to `<path>.tmp` then atomically
+ * renamed. The DSH `ctx.storage` hub is not used: it is a backend registry —
+ * a KV unit exists only when a backend registers and the domain layer
+ * mounts, neither guaranteed in every profile. The file form is
+ * deterministic and needs no host service. The catalog is never stored
+ * here, so no write can clobber bindings again.
+ *
+ * Failure policy is fail-open: missing → empty silently; corrupt, foreign
+ * version, or failed write → empty/in-memory plus a logger warning. Loading
+ * never throws. When no v2 file exists, a v1 `state.json` is migrated once
+ * (see `migrateV1`); the legacy file is left untouched and never read again
+ * after the v2 file exists.
+ *
+ * @module all-agents-in-dsh/host/store/bindings
+ */
+
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
+
+/** On-disk schema version written by this store. */
+export const BINDINGS_VERSION = 2
+
+/** Plugin state directory name under `$DSH_HOME`. */
+const STATE_DIRNAME = 'all-agents-in-dsh'
+
+/** Host id stamped on bindings migrated from v1, which recorded none. */
+const MIGRATED_HOST_ID = 'default'
+
+/** One completed DSH turn pinned to the Paseo message that ended it (fork/rewind seeding). */
+export interface TurnBoundary {
+  /** DSH turn number (`step/start.turn`) this boundary closes. */
+  dshTurn: number
+  /** DSH Session event sequence at turn end. */
+  turnEndSeq: number
+  /** Paseo message id that completed the turn. */
+  paseoMessageId: string
+  /** Opaque cursor identifying the boundary on the Paseo side. */
+  boundaryCursor: string
+}
+
+/** Durable binding between one DSH Session and one Paseo agent. Nullables are `null`, never absent. */
+export interface PersistedSessionBinding {
+  /** Paseo daemon host this agent lives on (`default` for migrated v1 rows). */
+  hostId: string
+  /** Paseo-side agent identity; `null` until the agent has been opened. */
+  paseoAgentId: string | null
+  /** Paseo provider id (`codex`, `claude`, …). */
+  agentKind: string
+  /** Model id as the provider spells it; `null` until picked. */
+  modelId: string | null
+  /** Provider mode id; `null` when none applies. */
+  modeId: string | null
+  /** Thinking-option id; `null` when none applies. */
+  thinkingOptionId: string | null
+  /** Provider-specific agent options, opaque JSON keyed by option id. */
+  options: Record<string, unknown>
+  /** Whether the user locked this Session's choices against inheritance. */
+  locked: boolean
+  /** Provider subagent id → mirrored DSH child Session id. */
+  subagents: Record<string, string>
+  /** Completed-turn boundaries, oldest first, for fork/rewind seeding. */
+  turnBoundaries: TurnBoundary[]
+  /** Latest plan snapshot (`{id?,text,status,activeForm?}` items) replayed after restart; `null` if none yet. */
+  lastTodos: readonly unknown[] | null
+  /** Wall-clock milliseconds of the last mutation of this record. */
+  updatedAt: number
+}
+
+/** The most recent agent/model/mode/thinking pick, inherited by blank Sessions. */
+export interface LastPicked {
+  /** Paseo provider id of the last pick. */
+  agentKind: string
+  /** Model id of the last pick; `null` when the provider default applies. */
+  modelId: string | null
+  /** Mode id of the last pick; `null` when none applies. */
+  modeId: string | null
+  /** Thinking-option id of the last pick; `null` when none applies. */
+  thinkingOptionId: string | null
+}
+
+/** The version-2 on-disk document. No catalog snapshot is ever stored here. */
+export interface BindingsDocument {
+  /** Schema version; always {@link BINDINGS_VERSION}. */
+  version: 2
+  /** Session id → durable binding. */
+  bindings: Record<string, PersistedSessionBinding>
+  /** Last user pick inherited by new blank Sessions; `null` until the first pick. */
+  lastPicked: LastPicked | null
+}
+
+/** Minimal diagnostics sink; the Host adapts its log to this shape. Must not throw. */
+export interface BindingStoreLogger {
+  /** Report a recoverable persistence problem. */
+  warn(message: string): void
+}
+
+/** Construction seams for {@link BindingStore}; every field is optional. */
+export interface BindingStoreOptions {
+  /** V2 file path. Defaults to `$DSH_HOME/all-agents-in-dsh/bindings.v2.json`. */
+  readonly path?: string
+  /** Legacy v1 path read once when no v2 file exists. Defaults to `$DSH_HOME/all-agents-in-dsh/state.json`. */
+  readonly legacyPath?: string
+  /** Diagnostics sink for corrupt files and failed writes; omitted means silent. */
+  readonly logger?: BindingStoreLogger
+}
+
+/** Payload pushed to {@link BindingStore.onChange} listeners after a commit. */
+export interface BindingChange {
+  /** Session whose binding changed; `null` for a `lastPicked`-only change. */
+  readonly sessionId: string | null
+  /** Post-commit binding snapshot; `undefined` after removal. */
+  readonly binding: PersistedSessionBinding | undefined
+  /** Post-commit last pick. */
+  readonly lastPicked: LastPicked | null
+}
+
+/** @returns `true` when the value is a plain JSON object. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** @returns the value when it is a string, else `null`. */
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+/** Deep-clone a JSON-shaped value so callers cannot mutate the stored document. */
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+/** @returns an empty v2 document. */
+function emptyDocument(): BindingsDocument {
+  return { version: 2, bindings: {}, lastPicked: null }
+}
+
+/**
+ * Resolve a default path under `$DSH_HOME`.
+ * @returns the absolute path, or `undefined` when no home is resolvable (in-memory only).
+ */
+function defaultStatePath(file: string): string | undefined {
+  try { return join(dshHomePath(STATE_DIRNAME), file) } catch { return undefined }
+}
+
+/**
+ * Validate one untrusted v2 binding.
+ * @returns the sanitised binding, or `undefined` when it has no usable `agentKind` and must be dropped.
+ */
+function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
+  if (!isRecord(value) || typeof value['agentKind'] !== 'string' || value['agentKind'].length === 0) return undefined
+  const turnBoundaries: TurnBoundary[] = []
+  if (Array.isArray(value['turnBoundaries'])) {
+    for (const e of value['turnBoundaries']) {
+      if (!isRecord(e)) continue
+      if (typeof e['dshTurn'] !== 'number' || typeof e['turnEndSeq'] !== 'number') continue
+      if (typeof e['paseoMessageId'] !== 'string' || typeof e['boundaryCursor'] !== 'string') continue
+      turnBoundaries.push({ dshTurn: e['dshTurn'], turnEndSeq: e['turnEndSeq'], paseoMessageId: e['paseoMessageId'], boundaryCursor: e['boundaryCursor'] })
+    }
+  }
+  const subagents: Record<string, string> = {}
+  if (isRecord(value['subagents'])) {
+    for (const [k, v] of Object.entries(value['subagents'])) if (typeof v === 'string') subagents[k] = v
+  }
+  return {
+    hostId: typeof value['hostId'] === 'string' && value['hostId'].length > 0 ? value['hostId'] : MIGRATED_HOST_ID,
+    paseoAgentId: stringOrNull(value['paseoAgentId']), agentKind: value['agentKind'],
+    modelId: stringOrNull(value['modelId']), modeId: stringOrNull(value['modeId']),
+    thinkingOptionId: stringOrNull(value['thinkingOptionId']),
+    options: isRecord(value['options']) ? cloneJson(value['options']) : {},
+    locked: value['locked'] === true, subagents, turnBoundaries,
+    lastTodos: Array.isArray(value['lastTodos']) ? cloneJson(value['lastTodos']) : null,
+    updatedAt: typeof value['updatedAt'] === 'number' ? value['updatedAt'] : 0,
+  }
+}
+
+/** Validate one untrusted `lastPicked`; returns `null` when absent or unusable. */
+function sanitizeLastPicked(value: unknown): LastPicked | null {
+  if (!isRecord(value) || typeof value['agentKind'] !== 'string' || value['agentKind'].length === 0) return null
+  return { agentKind: value['agentKind'], modelId: stringOrNull(value['modelId']), modeId: stringOrNull(value['modeId']), thinkingOptionId: stringOrNull(value['thinkingOptionId']) }
+}
+
+/**
+ * Convert one v1 binding (old `state.ts` shape: `provider` route, `agentKind`, `model`, optional
+ * `paseoAgentId`/`cwd`/`modeId`/`thinkingOptionId`/`updatedAt`) to v2. `cwd` is dropped: the
+ * Session header is the post-restart authority. Fields v1 lacked start empty.
+ * @returns the v2 binding, or `undefined` when the record has no usable kind.
+ */
+function migrateV1(value: unknown): PersistedSessionBinding | undefined {
+  if (!isRecord(value) || typeof value['agentKind'] !== 'string' || value['agentKind'].length === 0) return undefined
+  return {
+    hostId: MIGRATED_HOST_ID, paseoAgentId: stringOrNull(value['paseoAgentId']), agentKind: value['agentKind'],
+    modelId: typeof value['model'] === 'string' && value['model'].length > 0 ? value['model'] : null,
+    modeId: stringOrNull(value['modeId']), thinkingOptionId: stringOrNull(value['thinkingOptionId']),
+    options: {}, locked: false, subagents: {}, turnBoundaries: [], lastTodos: null,
+    updatedAt: typeof value['updatedAt'] === 'number' ? value['updatedAt'] : 0,
+  }
+}
+
+/**
+ * The plugin's one authoritative persistent store. Lifecycle: construct
+ * (paths/logger only, no IO), `open()` once to load/migrate, read
+ * synchronously from memory, mutate through the async methods. Mutations
+ * serialise through a promise queue and persist before notify, so
+ * subscribers never see undurable state and concurrent updates never lose.
+ * `close()` drains the queue; the instance may be reopened afterwards.
+ */
+export class BindingStore {
+  private doc: BindingsDocument = emptyDocument()
+  private queue: Promise<void> = Promise.resolve()
+  private opened = false
+  private closed = false
+  private migratedPending = false
+  private loadV2Absent = false
+  private readonly globalListeners = new Set<(change: BindingChange) => void>()
+  private readonly sessionListeners = new Map<string, Set<(b: PersistedSessionBinding | undefined) => void>>()
+  private readonly legacyFilePath: string | undefined
+  private readonly logger: BindingStoreLogger | undefined
+  /** Absolute v2 file path, or `undefined` in memory-only mode. */
+  readonly filePath: string | undefined
+
+  /** @param options - injected paths and logger; all optional. */
+  constructor(options: BindingStoreOptions = {}) {
+    this.filePath = options.path ?? defaultStatePath('bindings.v2.json')
+    this.legacyFilePath = options.legacyPath ?? defaultStatePath('state.json')
+    this.logger = options.logger
+  }
+
+  /** Load (and migrate) the document. Idempotent while open. Never throws; corrupt/foreign → empty + warning. */
+  async open(): Promise<void> {
+    if (this.opened) return
+    this.closed = false
+    this.doc = await this.loadV2() ?? await this.loadV1Migrated() ?? emptyDocument()
+    this.opened = true
+    if (this.migratedPending) { this.migratedPending = false; await this.persist() }
+  }
+
+  /** Drain queued mutations and release subscribers. Further mutations warn-drop until reopened. */
+  async close(): Promise<void> {
+    await this.queue
+    this.opened = false
+    this.closed = true
+    this.globalListeners.clear()
+    this.sessionListeners.clear()
+  }
+
+  /** @returns an independent copy of one binding, or `undefined` when unbound. */
+  get(sessionId: string): PersistedSessionBinding | undefined {
+    const b = this.doc.bindings[sessionId]
+    return b === undefined ? undefined : cloneJson(b)
+  }
+
+  /** @returns an independent copy of every binding, keyed by Session id. */
+  list(): Record<string, PersistedSessionBinding> {
+    return cloneJson(this.doc.bindings)
+  }
+
+  /** @returns an independent copy of the last pick, or `null` when nothing was picked. */
+  lastPicked(): LastPicked | null {
+    return this.doc.lastPicked === null ? null : cloneJson(this.doc.lastPicked)
+  }
+
+  /** Replace one binding wholesale (cloned). @param sessionId - DSH Session id. @param value - complete binding. */
+  upsert(sessionId: string, value: PersistedSessionBinding): Promise<void> {
+    return this.enqueue(sessionId, () => {
+      const copy = cloneJson(value)
+      if (typeof copy.updatedAt !== 'number') copy.updatedAt = Date.now()
+      this.doc.bindings[sessionId] = copy
+      return true
+    })
+  }
+
+  /** Shallow-merge into an existing binding and stamp `updatedAt`; missing binding is a no-op. */
+  patch(sessionId: string, partial: Partial<PersistedSessionBinding>): Promise<void> {
+    return this.enqueue(sessionId, () => {
+      const current = this.doc.bindings[sessionId]
+      if (current === undefined) return false
+      this.doc.bindings[sessionId] = { ...current, ...cloneJson(partial), updatedAt: Date.now() }
+      return true
+    })
+  }
+
+  /** @returns whether a binding was actually removed. */
+  async remove(sessionId: string): Promise<boolean> {
+    let removed = false
+    await this.enqueue(sessionId, () => {
+      if (this.doc.bindings[sessionId] === undefined) return false
+      delete this.doc.bindings[sessionId]
+      removed = true
+      return true
+    })
+    return removed
+  }
+
+  /** Remember the latest user pick for blank-Session inheritance. */
+  rememberPicked(value: LastPicked): Promise<void> {
+    return this.enqueue(null, () => { this.doc.lastPicked = cloneJson(value); return true })
+  }
+
+  /** Record a mirrored subagent (paseo id → child Session id). No-op when the parent is unbound. */
+  setSubagent(sessionId: string, paseoSubagentId: string, dshChildSessionId: string): Promise<void> {
+    return this.enqueue(sessionId, () => {
+      const current = this.doc.bindings[sessionId]
+      if (current === undefined) return false
+      current.subagents[paseoSubagentId] = dshChildSessionId
+      current.updatedAt = Date.now()
+      return true
+    })
+  }
+
+  /** Forget one mirrored subagent. No-op when unbound or the id is unknown. */
+  removeSubagent(sessionId: string, paseoSubagentId: string): Promise<void> {
+    return this.enqueue(sessionId, () => {
+      const current = this.doc.bindings[sessionId]
+      if (current === undefined || current.subagents[paseoSubagentId] === undefined) return false
+      delete current.subagents[paseoSubagentId]
+      current.updatedAt = Date.now()
+      return true
+    })
+  }
+
+  /** Append one completed-turn boundary (oldest first). No-op when unbound. */
+  appendTurnBoundary(sessionId: string, boundary: TurnBoundary): Promise<void> {
+    return this.enqueue(sessionId, () => {
+      const current = this.doc.bindings[sessionId]
+      if (current === undefined) return false
+      current.turnBoundaries.push(cloneJson(boundary))
+      current.updatedAt = Date.now()
+      return true
+    })
+  }
+
+  /** Replace the plan snapshot replayed after restart (`null` clears). No-op when unbound. */
+  setLastTodos(sessionId: string, todos: readonly unknown[] | null): Promise<void> {
+    return this.enqueue(sessionId, () => {
+      const current = this.doc.bindings[sessionId]
+      if (current === undefined) return false
+      current.lastTodos = todos === null ? null : cloneJson([...todos])
+      current.updatedAt = Date.now()
+      return true
+    })
+  }
+
+  /** Resolve once every mutation queued so far has been persisted. */
+  async flush(): Promise<void> { await this.queue }
+
+  /**
+   * Subscribe to every committed change (`null` session id for `lastPicked`-only).
+   * Fires once per commit, after the write, with post-commit snapshots.
+   * @returns an unsubscribe function.
+   */
+  onChange(listener: (change: BindingChange) => void): () => void {
+    this.globalListeners.add(listener)
+    return () => { this.globalListeners.delete(listener) }
+  }
+
+  /**
+   * Subscribe to committed changes for one Session only.
+   * @returns an unsubscribe function; the listener gets `undefined` after removal.
+   */
+  onSessionChange(sessionId: string, listener: (binding: PersistedSessionBinding | undefined) => void): () => void {
+    let set = this.sessionListeners.get(sessionId)
+    if (set === undefined) { set = new Set(); this.sessionListeners.set(sessionId, set) }
+    set.add(listener)
+    const captured = set
+    return () => { captured.delete(listener); if (captured.size === 0) this.sessionListeners.delete(sessionId) }
+  }
+
+  /**
+   * Serialise one mutate → persist → notify cycle. Invocation order is the
+   * commit order; a failing cycle warns and never breaks the chain.
+   * @param sessionId - affected Session, or `null` for a `lastPicked`-only change.
+   * @param mutate - applies the change; returns whether anything changed.
+   */
+  private enqueue(sessionId: string | null, mutate: () => boolean): Promise<void> {
+    const task = this.queue.then(async () => {
+      if (this.closed || !this.opened) { this.logger?.warn('aaid: binding mutation dropped; store is not open'); return }
+      let changed: boolean
+      try { changed = mutate() } catch (error) { this.logger?.warn(`aaid: binding mutation failed: ${String(error)}`); return }
+      if (!changed) return
+      await this.persist()
+      this.notify(sessionId)
+    })
+    this.queue = task.catch((error: unknown) => { this.logger?.warn(`aaid: binding write queue failed: ${String(error)}`) })
+    return task
+  }
+
+  /** Push post-commit snapshots to subscribers; a throwing listener is warned and isolated. */
+  private notify(sessionId: string | null): void {
+    const raw = sessionId === null ? undefined : this.doc.bindings[sessionId]
+    const snapshot = raw === undefined ? undefined : cloneJson(raw)
+    for (const listener of [...this.globalListeners]) {
+      try {
+        listener({ sessionId, binding: snapshot === undefined ? undefined : cloneJson(snapshot), lastPicked: this.doc.lastPicked === null ? null : cloneJson(this.doc.lastPicked) })
+      } catch (error) { this.logger?.warn(`aaid: binding change listener failed: ${String(error)}`) }
+    }
+    if (sessionId === null) return
+    const listeners = this.sessionListeners.get(sessionId)
+    if (listeners === undefined) return
+    for (const listener of [...listeners]) {
+      try { listener(snapshot === undefined ? undefined : cloneJson(snapshot)) }
+      catch (error) { this.logger?.warn(`aaid: binding change listener failed: ${String(error)}`) }
+    }
+  }
+
+  /**
+   * Write the whole document atomically (`<path>.tmp` + rename). Queue-only
+   * (plus once at migration), so the temp name cannot collide. A failure
+   * removes the temp, warns, and keeps memory authoritative; the next
+   * successful persist rewrites everything.
+   */
+  private async persist(): Promise<void> {
+    if (this.filePath === undefined) return
+    const temporary = `${this.filePath}.tmp`
+    try {
+      await mkdir(dirname(this.filePath), { recursive: true })
+      await writeFile(temporary, `${JSON.stringify(this.doc, null, 2)}\n`, 'utf8')
+      await rename(temporary, this.filePath)
+    } catch (error) {
+      this.logger?.warn(`aaid: bindings file write failed: ${String(error)}`)
+      await rm(temporary, { force: true }).catch(() => undefined)
+    }
+  }
+
+  /** @returns the v2 document, or `null` (absent sets `loadV2Absent`; corrupt/foreign warns). */
+  private async loadV2(): Promise<BindingsDocument | null> {
+    this.loadV2Absent = false
+    if (this.filePath === undefined) { this.loadV2Absent = true; return null }
+    let text: string
+    try { text = await readFile(this.filePath, 'utf8') } catch (error) {
+      if ((error as { code?: string }).code === 'ENOENT') this.loadV2Absent = true
+      else this.logger?.warn(`aaid: bindings file unreadable, starting empty: ${String(error)}`)
+      return null
+    }
+    let parsed: unknown
+    try { parsed = JSON.parse(text) as unknown } catch (error) {
+      this.logger?.warn(`aaid: bindings file corrupt, starting empty: ${String(error)}`)
+      return null
+    }
+    if (!isRecord(parsed) || parsed['version'] !== BINDINGS_VERSION) {
+      this.logger?.warn('aaid: bindings file has an unrecognised version, starting empty')
+      return null
+    }
+    const bindings: Record<string, PersistedSessionBinding> = {}
+    if (isRecord(parsed['bindings'])) {
+      for (const [id, raw] of Object.entries(parsed['bindings'])) {
+        const binding = sanitizeBinding(raw)
+        if (binding !== undefined) bindings[id] = binding
+      }
+    }
+    return { version: 2, bindings, lastPicked: sanitizeLastPicked(parsed['lastPicked']) }
+  }
+
+  /** Migrate v1 `state.json` when v2 was absent; sets `migratedPending` so `open()` persists v2. */
+  private async loadV1Migrated(): Promise<BindingsDocument | null> {
+    if (!this.loadV2Absent || this.legacyFilePath === undefined) return null
+    let parsed: unknown
+    try { parsed = JSON.parse(await readFile(this.legacyFilePath, 'utf8')) as unknown } catch (error) {
+      if ((error as { code?: string }).code !== 'ENOENT') this.logger?.warn(`aaid: legacy state file unreadable, starting empty: ${String(error)}`)
+      return null
+    }
+    if (!isRecord(parsed) || parsed['version'] !== 1) {
+      this.logger?.warn('aaid: legacy state file has an unrecognised version, starting empty')
+      return null
+    }
+    const bindings: Record<string, PersistedSessionBinding> = {}
+    if (isRecord(parsed['bindings'])) {
+      for (const [id, raw] of Object.entries(parsed['bindings'])) {
+        const binding = migrateV1(raw)
+        if (binding !== undefined) bindings[id] = binding
+      }
+    }
+    this.migratedPending = true
+    return { version: 2, bindings, lastPicked: null }
+  }
+}

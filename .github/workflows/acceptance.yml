@@ -213,7 +213,7 @@ jobs:
             missing=1
           fi
           if [ ! -f "$GITHUB_WORKSPACE/test/fixtures/acp-echo/agent.mjs" ]; then
-            echo "::error title=missing-acp-fixture::test/fixtures/acp-echo/agent.mjs is missing (contract: docs/ACCEPTANCE.md §4.2)."
+            echo "::error title=missing-acp-fixture::test/fixtures/acp-echo/agent.mjs is missing (contract: docs/ACCEPTANCE.md §7)."
             missing=1
           fi
           if [ ! -f "$GITHUB_WORKSPACE/$AAID_MATRIX" ]; then
@@ -423,8 +423,11 @@ jobs:
           // The profile patch layer is applied after every bundle layer, and a non-insert
           // patch replaces the named key outright — so this row lists the full config we
           // want (missing fields fall back to the plugin's own schema defaults).
-          // `showNotices` stays at its default (true): the error state is asserted through
-          // a plugin notice row, and an acceptance config must not turn that off.
+          // The rewrite has one silent model route (`aaid`/`default`), so there is no
+          // `aaid-<provider>` route to configure. Agent/model choice happens through the
+          // AAID composer control (the Paseo catalog), not the native model picker.
+          // `enabledAgentsMode: selected` keeps the lane on the matrix's providers; the
+          // default `all-ready` would accept every provider the daemon reports.
           // A brand-new DSH home has no model, and DSH then opens its "get started"
           // dialog over the whole window: every real click would land on the dialog's
           // mask instead of the UI under test. A user of this plugin has a configured
@@ -463,9 +466,11 @@ jobs:
             '  config:',
             `    daemonUrl: ${JSON.stringify(process.env.AAID_PASEO_LISTEN)}`,
             `    paseoHome: ${JSON.stringify(process.env.PASEO_HOME)}`,
+            '    enabledAgentsMode: selected',
             '    enabledAgents:',
             ...enabled.map((agent) => `      - ${agent}`),
             '    connectOnStart: true',
+            '    activeTurnBehavior: queue',
             '    showNotices: true',
             '    showPlan: true',
             // A vendor CLI that hangs without emitting anything would otherwise
@@ -504,12 +509,10 @@ jobs:
             console.error('::error title=matrix-schema::acceptance/matrix.json must carry agentCapabilities[] and pageCapabilities[] (docs/ACCEPTANCE.md §3.2)')
             process.exit(1)
           }
-          // `fixtureCapabilities` (optional) are the v0.2.0 rows the echo fixture drives
-          // with a deterministic prompt; they are captured in phase A like any other
-          // agent capability, so they must reach `--only` or the driver would filter
-          // them out of its own selection.
-          const fixture = Array.isArray(matrix.fixtureCapabilities) ? matrix.fixtureCapabilities : []
-          const all = [...matrix.agentCapabilities, ...fixture, ...matrix.pageCapabilities]
+          // `agentCapabilities` already contains every row (including the echo-only
+          // rows `capabilityAgents` scopes); page rows are captured once. The driver
+          // reads the same matrix, so `--only` is a filter, never a second schema.
+          const all = [...matrix.agentCapabilities, ...matrix.pageCapabilities]
           const live = all.filter((capability) => capability !== 'agent.error')
           const lines = [
             `AAID_ONLY_LIVE=${live.join(',')}`,
@@ -773,68 +776,54 @@ jobs:
           echo "dsh is serving (URL and token are masked)"
 
       # A Host half that never mounted looks exactly like a broken daemon from inside
-      # the browser: no model routes, no status, empty agent list. This probe answers
-      # "did the plugin's HTTP surface come up" before a single click, and its output
-      # is uploaded with the rest of the evidence.
+      # the browser: no connection frames, no catalog, no composer control. The rewrite
+      # has no `/aaid/status` route: the Host surface is the authenticated `/aaid` RPC
+      # channel plus the SSE route `/api/aaid/stream`. Exchange the launch token for the
+      # browser-session cookie (the DSH index does that with a 303) and require the SSE
+      # route to answer `200 text/event-stream`; a missing registration is a 401/404.
       - name: Probe the plugin's own Host surface
         run: |
           set -euo pipefail
           origin="${DSH_URL%%/?token=*}"
-          report="$AAID_REPORT/host-probe.json"
+          jar="$AAID_TMP/dsh-cookies.txt"
+          auth_headers="$AAID_REPORT/dsh-auth-headers.txt"
+          sse_headers="$AAID_REPORT/aaid-sse-headers.txt"
+          rm -f "$jar" "$auth_headers" "$sse_headers"
+          auth_code=$(curl -sS -o /dev/null -D "$auth_headers" -c "$jar" -w '%{http_code}' --max-time 20 "$DSH_URL" || true)
+          echo "GET /?token=*** -> HTTP ${auth_code}"
+          if [ ! -s "$jar" ]; then
+            echo "::error title=dsh-auth-missing::the launch token did not mint a browser-session cookie"
+            head -20 "$auth_headers" 2>/dev/null || true
+            exit 1
+          fi
+          code=000
           for attempt in $(seq 1 20); do
-            code=$(curl -sS -o "$report" -w '%{http_code}' --max-time 10 "$origin/aaid/status" || echo 000)
-            [ "$code" = "200" ] && break
+            set +e
+            code=$(curl -sS -D "$sse_headers" -o /dev/null -b "$jar" --max-time 8 -w '%{http_code}' "$origin/api/aaid/stream")
+            set -e
+            if [ "$code" = "200" ] && grep -qi '^content-type: *text/event-stream' "$sse_headers"; then
+              break
+            fi
             sleep 2
           done
-          echo "GET /aaid/status -> HTTP $code"
-          head -c 4000 "$report" || true
-          echo
-          if [ "$code" != "200" ]; then
-            echo "::error title=host-surface-missing::GET /aaid/status returned HTTP $code; the Host half is not serving its routes"
+          echo "GET /api/aaid/stream -> HTTP ${code}"
+          grep -iE '^(HTTP/|content-type:)' "$sse_headers" 2>/dev/null || true
+          if [ "$code" != "200" ] || ! grep -qi '^content-type: *text/event-stream' "$sse_headers"; then
+            echo "::error title=host-surface-missing::GET /api/aaid/stream returned HTTP ${code} without text/event-stream; the Host transport is not registered"
             tail -200 "$AAID_LOGS/dsh.log" || true
             exit 1
           fi
-
-          # A route only exists once its agent publishes models: the catalog spawns
-          # each CLI, which takes tens of seconds, and a model picker opened before
-          # that legitimately has no aaid-* entry. Warming here keeps every later
-          # capability independent of that race and turns "models never arrived"
-          # into one named failure instead of twenty confusing ones.
-          warm="$AAID_REPORT/host-warm.json"
-          deadline=$((SECONDS + 300))
-          while :; do
-            curl -sS --max-time 10 "$origin/aaid/status" > "$warm" || true
-            if state=$(node - "$warm" <<'NODE'
-          const { readFileSync } = require('node:fs')
-          let status
-          try { status = JSON.parse(readFileSync(process.argv[2], 'utf8')) } catch { console.log('unreadable'); process.exit(1) }
-          const agents = Array.isArray(status.agents) ? status.agents : []
-          const enabled = agents.filter((agent) => agent.enabled === true)
-          const pending = enabled.filter((agent) => (agent.models?.length ?? 0) === 0)
-          console.log(JSON.stringify({
-            connected: status.connected === true,
-            enabled: enabled.map((agent) => agent.kind),
-            ready: enabled.filter((agent) => (agent.models?.length ?? 0) > 0).map((agent) => agent.kind),
-            pending: pending.map((agent) => ({ kind: agent.kind, status: agent.status })),
-          }))
-          process.exit(enabled.length > 0 && pending.length === 0 ? 0 : 1)
-          NODE
-            )
-            then
-              echo "catalog ready: $state"
-              break
-            fi
-            echo "catalog: $state"
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "::error title=catalog-not-ready::the enabled agents never published models within 300s: $state"
-              tail -100 "$AAID_LOGS/paseo.log" || true
-              exit 1
-            fi
-            sleep 5
-          done
+          # The driver warms the catalog by waiting for [data-aaid-composer-controls];
+          # a 200 on the stream only proves the route exists, not that a provider is
+          # ready, and the per-capability timeout names that race if it loses.
 
       # --- capture phase A: everything except the daemon-down error state -----------
       - name: Capture screenshots against the live Paseo daemon
+        env:
+          # Phase A leaves one prepared AAID Session per required agent; phase B
+          # reopens those rows after the daemon is stopped. The handoff is written
+          # under docs/acceptance/images/.meta/error-sessions.json.
+          AAID_ERROR_PREP: '1'
         run: |
           set -euo pipefail
           set +e
@@ -842,7 +831,8 @@ jobs:
             --url "$DSH_URL" \
             --out docs/acceptance/images \
             --matrix "$AAID_MATRIX" \
-            --only "$AAID_ONLY_LIVE" 2>&1 | tee "$AAID_LOGS/capture.log"
+            --only "$AAID_ONLY_LIVE" \
+            --agents "${AAID_VENDOR_AGENTS},echo" 2>&1 | tee "$AAID_LOGS/capture.log"
           rc=${PIPESTATUS[0]}
           set -e
           echo "capture phase A exit code: $rc"
@@ -860,14 +850,13 @@ jobs:
         if: always()
         run: |
           set -uo pipefail
-          origin="${DSH_URL%%/?token=*}"
-          curl -sS --max-time 10 "$origin/aaid/status" > "$AAID_REPORT/host-status-after-a.json" || true
-          node -e '
-            const fs = require("node:fs")
-            let status
-            try { status = JSON.parse(fs.readFileSync(process.argv[1], "utf8")) } catch { process.exit(0) }
-            for (const line of status.diagnostics ?? []) console.log(line)
-          ' "$AAID_REPORT/host-status-after-a.json"
+          # There is no `/aaid/status` route in the rewrite. The Host writes its
+          # diagnostics to the DSH process log, and the sidecars name the failing
+          # P0 hook; print the tail so the cause is in the job log as well.
+          tail -n 200 "$AAID_LOGS/dsh.log" || true
+          if [ -d docs/acceptance/images/.meta ]; then
+            ls -1 docs/acceptance/images/.meta | tail -n 20 || true
+          fi
 
       # The daemon-down error state is captured last: once the daemon is stopped the
       # page cannot go back to a connected state without restarting it.
@@ -903,7 +892,8 @@ jobs:
             --url "$DSH_URL" \
             --out docs/acceptance/images \
             --matrix "$AAID_MATRIX" \
-            --only "$AAID_ONLY_ERROR" 2>&1 | tee "$AAID_LOGS/capture-error.log"
+            --only "$AAID_ONLY_ERROR" \
+            --agents "${AAID_VENDOR_AGENTS},echo" 2>&1 | tee "$AAID_LOGS/capture-error.log"
           rc=${PIPESTATUS[0]}
           set -e
           echo "capture phase B exit code: $rc"
@@ -1022,7 +1012,7 @@ jobs:
             '',
             `- agents: matrix \`${process.env.AAID_MATRIX}\` · required capability×agent pairs: **${required}** · captured: **${captured}**`,
             `- url: \`${safeUrl || '(masked)'}\``,
-            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept v0.2.0**') : '**every required screenshot was captured**'}`,
+            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept the rewrite**') : '**every required screenshot was captured**'}`,
             `- images: \`docs/acceptance/images/<capability>--<agent>.png\`; branch runs commit them back, so a broken image in \`docs/ACCEPTANCE.md\` means that capability is unverified`,
             '',
             '| Phase | Driver verdict | Required | Captured | Missing | Errors |',

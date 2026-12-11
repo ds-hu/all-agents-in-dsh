@@ -328,6 +328,8 @@ test('a prompt containing "usage" reports a context window and turn tokens', asy
       inputTokens: 800,
       outputTokens: 37,
       cachedReadTokens: 400,
+      contextWindowMaxTokens: 200_000,
+      contextWindowUsedTokens: 1_237,
     })
     // The acceptance shot compares the turn footer's text with these numbers, and the
     // client compacts anything at or above 1 000 ("1.2k", `src/client/turn/

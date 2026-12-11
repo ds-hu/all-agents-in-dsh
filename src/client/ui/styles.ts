@@ -1,0 +1,803 @@
+/**
+ * The single controlled stylesheet of the AAID browser half.
+ *
+ * This sheet replaces the five area sheets (`client/styles.ts`, `seats/`,
+ * `intake/`, `turn/`, `approval/`) the rewrite deletes. It is injected once
+ * per document by {@link injectAaidStyles}, which returns a cleanup function
+ * the caller wraps in `ctx.effect`, so a plugin reload/unmount removes the
+ * `<style>` element instead of leaking a copy.
+ *
+ * Design decision (unspecified by the plan, chosen conservatively): the
+ * `data-aaid-style` attribute — not the legacy `data-plugin-css` marker — is
+ * the stable test hook, because the rewrite's acceptance tests must be able
+ * to assert "no AAID style remains in the DOM" without depending on the old
+ * bundle's marker name. The attribute value is the constant
+ * {@link AAID_STYLE_MARKER}.
+ *
+ * Native fidelity (DSH-native look, per `docs/research/dsh-native-surfaces.md`
+ * sections C/G):
+ * * every colour comes from a `--dsw-alias-*` semantic token (with a safe
+ *   fallback), so `body[data-ds-dark-theme]` styling follows automatically —
+ *   no theme media queries, no hardcoded colours;
+ * * fonts read `--dsw-font-family` / `--ds-font-family-code` and sizes ride
+ *   the content axis (`--dsh-content-font-size(-secondary)` +
+ *   `--dsh-content-font-delta`), exactly like the shipped tool rows;
+ * * composer chrome copies the shipped chip metrics (28px tall, 13/20 label,
+ *   `radius-sm`) because AAID chips sit in the same row as native controls;
+ * * radii use `--dsw-radius-*` tokens; scrollbars reuse the `--dsh-scrollbar-*`
+ *   bridge the shipped sheets define.
+ *
+ * Class contract: every class is prefixed `.aaid-`; every DOM hook is a
+ * `data-aaid-*` attribute (the historical `data-aad-*` misspelling is gone).
+ * State is expressed with `data-state` / `data-tone` / `data-open` /
+ * `data-armed` / `data-selected` attributes so tests can assert on the DOM
+ * without a screenshot.
+ *
+ * @module all-agents-in-dsh/client/ui/styles
+ */
+
+/** Value of the `data-aaid-style` attribute on the injected `<style>` element. */
+export const AAID_STYLE_MARKER = 'all-agents-in-dsh/ui'
+
+/** Attribute name marking the injected sheet (tests query `style[data-aaid-style]`). */
+export const AAID_STYLE_ATTR = 'data-aaid-style'
+
+/**
+ * The stylesheet text.
+ *
+ * Organised by surface: base primitives, chips/buttons, menu/popover/modal,
+ * state dots/spinner/tooltip, segmented control, then the light layout
+ * helpers (composer tracks, cards, interaction body, settings rows) the
+ * surfaces compose from. ~380 lines on purpose: primitives stay token-only
+ * and surfaces own their one-off layout on top.
+ */
+export const AAID_CSS = `
+/* ---------------------------------------------------------- base / helpers */
+
+/* Screen-reader-only text: reasons that must exist but never draw. */
+.aaid-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.aaid-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.aaid-icon svg {
+  display: block;
+}
+
+/* Ellipsised one-line label used by chips, rows and badges. */
+.aaid-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Quiet metadata line under a turn or above a card body. */
+.aaid-note {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary, #888);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height: calc(20px + var(--dsh-content-font-delta, 0px));
+  overflow-wrap: anywhere;
+}
+
+.aaid-error-text {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary, #c0392b);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height: calc(20px + var(--dsh-content-font-delta, 0px));
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------- chip/badge */
+
+/* Composer chip: the shipped model/permission trigger metrics (28px tall,
+   4px gap, radius-sm), because it sits in the same row. */
+.aaid-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 260px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 8px);
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #555);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.aaid-chip[data-aaid-variant='plain'] {
+  max-width: 220px;
+}
+
+@media (hover: hover) {
+  .aaid-chip:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.06));
+  }
+}
+
+.aaid-chip:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
+  outline-offset: 1px;
+}
+
+.aaid-chip:disabled {
+  color: var(--dsw-alias-label-dimmed, #999);
+  cursor: default;
+}
+
+.aaid-chip-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.aaid-chip-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--dsw-alias-label-caption, #999);
+  transition: transform 120ms ease;
+}
+
+.aaid-chip-chevron[data-aaid-open='true'] {
+  transform: rotate(180deg);
+}
+
+/* Effective value beside the name (thinking level, a choice): shrinks first. */
+.aaid-chip-value {
+  flex-shrink: 1000;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-caption, #999);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pill/badge variant (session header, held queue): 24px, hairline border. */
+.aaid-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l1, #ddd);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  color: var(--dsw-alias-label-secondary, #555);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ button */
+
+.aaid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2, #ddd);
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #222);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aaid-btn[data-aaid-variant='primary'] {
+  border-color: transparent;
+  background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-state-business-primary, #3b82f6));
+  color: var(--dsw-alias-label-on-color, #fff);
+}
+
+.aaid-btn[data-aaid-variant='ghost'] {
+  border-color: transparent;
+  color: var(--dsw-alias-label-secondary, #555);
+}
+
+.aaid-btn[data-aaid-variant='danger'] {
+  border-color: transparent;
+  background: var(--dsw-alias-state-error-primary, #c0392b);
+  color: var(--dsw-alias-label-on-color, #fff);
+}
+
+.aaid-btn[data-aaid-size='sm'] {
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+@media (hover: hover) {
+  .aaid-btn:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.06));
+  }
+
+  .aaid-btn[data-aaid-variant='primary']:hover:not(:disabled) {
+    background: var(--dsw-alias-button-primary-hover, var(--dsw-alias-state-business-primary, #3b82f6));
+  }
+}
+
+.aaid-btn:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
+  outline-offset: 1px;
+}
+
+.aaid-btn:disabled {
+  color: var(--dsw-alias-label-dimmed, #999);
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* Icon-only button: 24px square (28px in the composer row via data-aaid-size). */
+.aaid-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #777);
+  cursor: pointer;
+}
+
+.aaid-iconbtn[data-aaid-size='md'] {
+  width: 28px;
+  height: 28px;
+}
+
+@media (hover: hover) {
+  .aaid-iconbtn:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.06));
+    color: var(--dsw-alias-label-secondary, #555);
+  }
+}
+
+.aaid-iconbtn:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
+  outline-offset: 1px;
+}
+
+.aaid-iconbtn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ------------------------------------------------------------ menu/popover */
+
+/* Portaled panel: menu surface, panel elevation, hairline stroke. Position is
+   set inline by the anchor computation; this class owns only the chrome. */
+.aaid-menu {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-width: min(360px, calc(100vw - 24px));
+  max-height: min(420px, calc(100dvh - 96px));
+  padding: 4px;
+  overflow-y: auto;
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  color: var(--dsw-alias-label-primary, #222);
+  box-shadow: var(--dsw-elevation-panel, 0 8px 32px rgba(0, 0, 0, 0.18));
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(0, 0, 0, 0.25));
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(0, 0, 0, 0.4));
+}
+
+.aaid-menu-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-md, 12px);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--dsh-content-font-delta, 0px));
+  text-align: start;
+  cursor: pointer;
+}
+
+.aaid-menu-item[data-aaid-highlighted='true'],
+.aaid-menu-item:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.06));
+}
+
+.aaid-menu-item:disabled {
+  color: var(--dsw-alias-label-dimmed, #999);
+  cursor: default;
+}
+
+.aaid-menu-item:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
+  outline-offset: -1px;
+}
+
+.aaid-menu-item-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 20px;
+  color: var(--dsw-alias-label-tertiary, #777);
+}
+
+.aaid-menu-item-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.aaid-menu-item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aaid-menu-item-hint {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary, #777);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height: calc(16px + var(--dsh-content-font-delta, 0px));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aaid-menu-item-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+  color: var(--dsw-alias-state-business-primary, #3b82f6);
+}
+
+.aaid-menu-separator {
+  height: 0;
+  margin: 4px 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1, #ddd);
+}
+
+.aaid-menu-heading {
+  margin: 4px 8px 2px;
+  color: var(--dsw-alias-label-tertiary, #777);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.aaid-popover {
+  /* Same chrome as the menu panel; the popover body owns its padding. */
+  padding: 10px 12px;
+}
+
+/* -------------------------------------------------------------------- modal */
+
+.aaid-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--dsw-alias-bg-mask-2, rgba(0, 0, 0, 0.45));
+}
+
+.aaid-modal {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2, #ddd);
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  color: var(--dsw-alias-label-primary, #222);
+  box-shadow: var(--dsw-elevation-panel, 0 8px 32px rgba(0, 0, 0, 0.18));
+}
+
+.aaid-modal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px 0;
+}
+
+.aaid-modal-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.aaid-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px;
+  font-size: var(--dsh-content-font-size, 14px);
+  line-height: 1.5;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(0, 0, 0, 0.25));
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(0, 0, 0, 0.4));
+}
+
+.aaid-modal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 16px 14px;
+}
+
+/* ------------------------------------------------------- state dot/spinner */
+
+/* 8px status dot: ongoing pulses, done/error/warn/idle are steady. */
+.aaid-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dsw-alias-label-caption, #999);
+}
+
+.aaid-dot[data-aaid-state='ongoing'] {
+  background: var(--dsw-alias-state-business-primary, #3b82f6);
+  animation: aaid-dot-pulse 1.4s ease-in-out infinite;
+}
+
+.aaid-dot[data-aaid-state='done'] {
+  background: var(--dsw-alias-state-done-primary, var(--dsw-alias-state-success-primary, #2e9e62));
+}
+
+.aaid-dot[data-aaid-state='success'] {
+  background: var(--dsw-alias-state-success-primary, #2e9e62);
+}
+
+.aaid-dot[data-aaid-state='error'] {
+  background: var(--dsw-alias-state-error-primary, #c0392b);
+}
+
+.aaid-dot[data-aaid-state='warning'] {
+  background: var(--dsw-alias-state-warn-primary, #d9930d);
+}
+
+.aaid-dot[data-aaid-state='idle'] {
+  background: var(--dsw-alias-state-idle-primary, var(--dsw-alias-label-caption, #999));
+}
+
+@keyframes aaid-dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.aaid-spinner {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--dsw-alias-border-l3, #ccc);
+  border-top-color: var(--dsw-alias-brand-primary, var(--dsw-alias-state-business-primary, #3b82f6));
+  border-radius: 50%;
+  animation: aaid-spin 0.8s linear infinite;
+}
+
+@keyframes aaid-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ----------------------------------------------------------------- tooltip */
+
+.aaid-tooltip {
+  position: fixed;
+  z-index: 1001;
+  max-width: 280px;
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: var(--dsw-alias-tooltip-bg, var(--dsw-alias-bg-layer-3, #333));
+  color: var(--dsw-alias-tooltip-label, #fff);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------- segmented */
+
+.aaid-segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--dsw-radius-md, 12px);
+  background: var(--dsw-alias-bg-layer-2, #eee);
+}
+
+.aaid-segmented-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #555);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aaid-segmented-option[data-aaid-selected='true'] {
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  color: var(--dsw-alias-label-primary, #222);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.aaid-segmented-option:disabled {
+  color: var(--dsw-alias-label-dimmed, #999);
+  cursor: default;
+}
+
+.aaid-segmented-option:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------- composer tracks / cards */
+
+/* Full-width composer-dock card (queue track, context meter, banners):
+   borrows the shipped TodoPanel geometry so entries do not jump the footer. */
+.aaid-track {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 12px;
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  box-shadow: var(--dsw-elevation-panel, 0 8px 32px rgba(0, 0, 0, 0.18));
+  color: var(--dsw-alias-label-secondary, #555);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--dsh-content-font-delta, 0px));
+}
+
+.aaid-track-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.aaid-track-title {
+  flex: none;
+  color: var(--dsw-alias-label-primary, #222);
+  font-weight: 500;
+}
+
+.aaid-track-count {
+  flex: auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary, #777);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aaid-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(0, 0, 0, 0.25));
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(0, 0, 0, 0.4));
+}
+
+.aaid-track-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+/* Inline banner above the composer (disconnected / rate-limited / switched). */
+.aaid-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: var(--dsw-radius-md, 12px);
+  background: var(--dsw-alias-bg-layer-2, #eee);
+  color: var(--dsw-alias-label-secondary, #555);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--dsh-content-font-delta, 0px));
+}
+
+.aaid-banner[data-aaid-tone='warning'] {
+  background: var(--dsw-alias-state-warn-tertiary, #fdf3e3);
+  color: var(--dsw-alias-state-warn-primary, #8a5a00);
+}
+
+.aaid-banner[data-aaid-tone='error'] {
+  background: var(--dsw-alias-state-error-tertiary, #fdeceb);
+  color: var(--dsw-alias-state-error-primary, #c0392b);
+}
+
+/* Interaction card body (multi-choice approval/plan): the card owns chrome. */
+.aaid-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-family: var(--dsw-font-family, inherit);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--dsh-content-font-delta, 0px));
+  color: var(--dsw-alias-label-secondary, #555);
+  overflow-wrap: anywhere;
+}
+
+.aaid-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------- settings rows */
+
+.aaid-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary, #222);
+  font-size: var(--dsh-content-font-size, 14px);
+  line-height: 1.5;
+}
+
+.aaid-settings-desc {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary, #555);
+  font-size: 13px;
+}
+
+.aaid-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.aaid-settings-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.aaid-settings-hint {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary, #777);
+  font-size: 12px;
+}
+
+.aaid-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l1, #ddd);
+}
+
+.aaid-settings-switchrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+
+.aaid-settings-diagnostics {
+  margin: 0;
+  padding: 10px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l1, #ddd);
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-alias-markdown-code-block, #f5f5f5);
+  color: var(--dsw-alias-label-secondary, #555);
+  font-family: var(--ds-font-family-code, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+`
+
+/**
+ * Inject the UI-kit stylesheet into a document, once per document.
+ *
+ * Idempotent: a second call while the sheet is present is a no-op (the
+ * `data-aaid-style` attribute is the marker, so tests can assert presence
+ * and absence). The returned cleanup removes the element; callers wrap the
+ * pair in `ctx.effect`:
+ *
+ * ```ts
+ * ctx.effect(() => injectAaidStyles(), 'aaid: ui styles')
+ * ```
+ *
+ * @param doc - document to inject into (defaults to the bundle's page; tests may pass a stub).
+ * @returns cleanup function removing the `<style>` element (safe to call twice).
+ */
+export function injectAaidStyles(doc: Document | undefined = typeof document === 'undefined' ? undefined : document): () => void {
+  if (doc === undefined) return () => undefined
+  const selector = `style[${AAID_STYLE_ATTR}="${AAID_STYLE_MARKER}"]`
+  const existing = doc.head.querySelector(selector)
+  if (existing !== null) {
+    return () => {
+      existing.remove()
+    }
+  }
+  const style = doc.createElement('style')
+  style.setAttribute(AAID_STYLE_ATTR, AAID_STYLE_MARKER)
+  style.setAttribute('data-plugin', 'all-agents-in-dsh')
+  style.textContent = AAID_CSS
+  doc.head.append(style)
+  return () => {
+    style.remove()
+  }
+}

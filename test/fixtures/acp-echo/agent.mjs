@@ -99,7 +99,7 @@ const USAGE_WINDOW = { size: 200_000, used: 12_345 }
  * agent's count, so the acceptance assertion would degrade to "some number". Three
  * small counts keep the footer's text exactly equal to what the agent reported.
  */
-const USAGE_TOKENS = { totalTokens: 1_237, inputTokens: 800, outputTokens: 37, cachedReadTokens: 400 }
+const USAGE_TOKENS = { totalTokens: 1_237, inputTokens: 800, outputTokens: 37, cachedReadTokens: 400, contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 1_237 }
 
 /** One method this agent answers. */
 const METHODS = {
