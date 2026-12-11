@@ -82,14 +82,15 @@ scope column says otherwise.
 ### 2.1 Phone-width proof
 
 The `layout.narrow` row drives the echo Session at 390×844 after the turn
-settles. On the captured run, the page scroll width stayed at 390px, the
-composer card measured 351×98px inside the viewport, the single composer
-trigger kept its 28px row with the agent name and thinking caption hidden
-and only the ellipsised model visible, the mode chip collapsed to icon
-width and shared the row, the header badge (bot mark + state dot) measured
-36px, the fork action measured 24px, and the context reading measured 22px
-instead of a 44px card. The opened locked menu — no agent section, zero
-provider rows — stayed inside the viewport (360×420px, `left=8`, `top=351`).
+settles. On the captured run (acceptance 48756897550), the page scroll width
+stayed at 390px, the composer card measured 351×98px inside the viewport, the
+single composer trigger measured 96×28px with the agent name and thinking
+caption hidden and only the ellipsised model visible, the mode chip measured
+38px and shared the row, the composer stayed 98px tall, the header badge (bot
+mark + state dot) measured 36px, the fork action measured 24px, and the
+context reading measured 22px instead of a 44px card. The opened locked
+menu — no agent section, zero provider rows — measured 208×68px and stayed
+inside the viewport (`left=8`, `top=703`).
 
 ![AAID at 390×844](acceptance/images/layout.narrow--echo.png)
 

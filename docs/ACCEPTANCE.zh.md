@@ -51,12 +51,12 @@ P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 
 
 ### 2.1 窄屏证据
 
-`layout.narrow` 行在回合结束后把 echo 会话切到 390×844。本次截图运行中，页面
-滚动宽度保持 390px，composer 卡片在视口内实测 351×98px，单个 composer trigger
-保持 28px 一行（智能体名与思考强度说明隐藏，只剩省略号截断的模型名），模式 chip
-收成图标宽度且同处一行，头部徽标（bot 图标 + 状态点）36px，fork 动作 24px，上下文
-读数从 44px 卡片压成 22px 一行；打开的锁定菜单（无智能体分区、零 provider 行）
-完整落在视口内（360×420px，`left=8`，`top=351`）。
+`layout.narrow` 行在回合结束后把 echo 会话切到 390×844。本次截图运行中（验收
+48756897550），页面滚动宽度保持 390px，composer 卡片在视口内实测 351×98px，单个
+composer trigger 实测 96×28px（智能体名与思考强度说明隐藏，只剩省略号截断的模型名），
+模式 chip 实测 38px 且同处一行，composer 高度 98px，头部徽标（bot 图标 + 状态点）36px，
+fork 动作 24px，上下文读数从 44px 卡片压成 22px 一行；打开的锁定菜单（无智能体分区、
+零 provider 行）实测 208×68px，完整落在视口内（`left=8`，`top=703`）。
 
 ![390×844 下的 AAID](acceptance/images/layout.narrow--echo.png)
 
