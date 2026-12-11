@@ -8,7 +8,7 @@
 
 ## 0. 一句话结论与范围
 
-验收为每条能力启动一个 DSH Session，走 AAID preset，发送一条真实 Paseo agent（或确定性 ACP echo 夹具）能完成的 prompt，然后同时判定截图像素和 DOM 断言。它证明：DSH 原生会话、AAID composer 的 agent/model 与 mode 控件、通过 `ctx.userQuestions` 的 Host 权限桥、原生工具卡与待办卡、usage、附件、在声明支持 rewind 的 provider 上的 rewind、设置页，以及 daemon 下线后的错误路径。当前重写版有五个展示面（或确定性生产者，或本车道可达 provider）缺失的行，被声明为 product-gap。
+验收为每条能力启动一个 DSH Session，走 AAID preset，发送一条真实 Paseo agent（或确定性 ACP echo 夹具）能完成的 prompt，然后同时判定截图像素和 DOM 断言。它证明：DSH 原生会话、AAID composer 的 agent/model 与 mode 控件、通过 `ctx.userQuestions` 的 Host 权限桥、原生工具卡与待办卡、usage、附件、agent 的 ACP 命令列表、在声明支持 rewind 的 provider 上的 rewind、设置页、标准 preset 的零干扰页面，以及 daemon 下线后的错误路径。当前重写版有四个行被声明为缺口：三个 product-gap 是产品展示面（或确定性生产者）缺失；rewind 是环境缺口，因为本车道没有 provider 声明支持它。
 
 ## 1. 判定口径
 
@@ -39,11 +39,12 @@ P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 
 | `agent.model-seat` | echo | `[data-aaid-composer-controls]` 带 `data-aaid-provider` 与 `data-aaid-model`；菜单为每个 matrix agent 暴露一个 `[data-aaid-provider-option]`，并至少有一个 `[data-aaid-model-option]` | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` 提交 `data-aaid-mode="read-only"`；下一次 agent 回复报告 `mode: read-only` | required |
 | `agent.interrupt` | echo | agent 运行期间 Host patch `turnState: streaming`，因此 `[data-aaid-cancel]` 出现；点击它调用 `turn.cancel`，badge 必须在时限内离开 active 状态。AAID 控件不出现则该行失败 | required |
+| `standard.isolation` | page | 全新 context 使用 DSH 自带的 Standard preset：header 显示 `标准模式`；没有 `[data-aaid-*]` 控件；`[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` 列出带 `[data-provider-id]`/`[data-model-id]` 的 `[role="menuitemradio"]` 行且没有 `aaid`；`[data-slot="conversation.input.permission"] button` 能打开选项菜单；`[data-trigger-menu]` 列出 DSH commands 与 `[data-source="skill"]` 分组；`/api/aaid` 请求数为零 | required |
 | `settings.page` | page | DSH 设置弹窗内的 `[data-aaid-settings-section]`；`[data-aaid-open-settings]` 打开 `[data-aaid-settings-page]`、`[data-aaid-connection]`，且每个 matrix agent 有一行 `[data-aaid-provider]` | required |
 | `agent.queue` | echo | 声明 gap：队列 dock 存在，但 ACP echo provider 在 turn 运行期间没有确定性排队项 | product-gap |
 | `agent.subagents` | echo | 声明 gap：ACP 没有确定性的“子 agent 已创建”事件，镜像 footer 无法在不依赖模型自由发挥的情况下填充 | product-gap |
-| `agent.commands` | echo | 声明 gap：重写版没有注册 agent 命令面板或 `+` 入口 | product-gap |
-| `dashboard.sidebar-agent` | page | 声明 gap：没有注册 `sidebar.session.row.leading` marker，侧栏行无法标出绑定的 provider | product-gap |
+| `agent.commands` | echo | 发送包含 “commands” 的 prompt 后输入 `/`：DSH 自己的 `[data-trigger-menu]` 打开，AAID 分组 `[data-trigger-menu] [data-source="aaid"]` 可见，`[role="option"]` 行包含 `review`、`test`、`release-notes` | required |
+| `dashboard.sidebar-agent` | page | 展开 Workspace 分组后的原生侧栏：`[data-row-key^="workspace:"]` 分组与至少两行 `[data-row-key^="session:"]`。provider marker `sidebar.session.row.leading` 仍是声明 gap | product-gap |
 
 五个 `paseo_*` 工具卡（`paseo_subagent`、`paseo_worktree_setup`、`paseo_plan`、`paseo_mcp`、`paseo_tool`）不作为 required 断言。这些卡是真实存在的（`[data-aaid-tool-kind="<kind>"]`、`[data-aaid-tool-state]`），但 echo 夹具无法强制 Host 发出这些 wire name，vendor agent 是否调用也取决于模型。观察到时，sidecar 会把它们记入 `tools.paseo`；它们永远不能满足 required 行。
 
@@ -89,6 +90,16 @@ sidecar 是证据的机器可读部分，包含行 id、capability、agent/provi
 
 为本验收新增的属性都是纯展示属性，并在对应文件处注明：composer/mode 的 option 包裹层、badge 的 `data-aaid-error`/cancel hook、settings 的 open hook。它们不改变行为。旧的 `data-aad-*` 表被刻意移除；截图不能靠已删除客户端的兼容选择器通过。
 
+page 行还使用下列 DSH 自有选择器。它们是 `scripts/e2e/screenshots.mjs` 中的常量（page 行的归属文件），并写入每个 sidecar，因此失败会点名确切选择器：
+
+| 行 | 选择器 | 证明 |
+|----|--------|------|
+| `standard.isolation` | `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]`，随后 `[role="menuitemradio"] [data-provider-id]` / `[data-model-id]` | 原生 model 选项仍存在，且没有 provider 为 `aaid` |
+| `standard.isolation` | `[data-slot="conversation.input.permission"] button` + 可见 `[role="menu"]` 行 | 原生权限选择器与选项完好 |
+| `standard.isolation` | `[data-composer-card] button[aria-haspopup="listbox"]`、`[data-trigger-menu]`、`[data-trigger-menu] [role="listbox"]`、`[data-source="skill"]` | 原生 `/` 菜单列出 DSH commands 与 skills |
+| `dashboard.sidebar-agent` | `[data-row-key^="workspace:"][role="treeitem"][aria-expanded]`，随后 `[data-row-key^="session:"]` | 展开折叠的 Workspace 分组后，真实 Session 行可见 |
+| `agent.commands` | `[data-trigger-menu] [data-source="aaid"]` 与 `[data-trigger-menu] [role="option"]` | AAID slash source 在原生 input-trigger 菜单中渲染 agent 的 ACP 命令 |
+
 有两个已发布展示面被刻意**不**假设：
 
 - `conversation.approval.card` 没有被 `src/client/index.tsx` 注册。权限问题通过 `ctx.userQuestions` 到达，所以验收走原生通用问答流（`[data-question-key]`、`[data-option-row]`、提交）。回退的 `[data-aaid-interaction-card]` 会被记录，但不是 required。
@@ -100,7 +111,7 @@ matrix 是 agent、prompt、作用域和声明 gap 的唯一事实来源；驱�
 
 | 键 | 含义 |
 |----|------|
-| `agents[]` | Paseo provider id、label 和 prompt 字段：`promptStream`、`promptTools`、`permissionPrompt`、`interruptPrompt`、`errorPrompt`；echo 专属：`promptTodo`、`promptUsage`、`promptAttachments`、`promptModeCheck`、`promptModeReadback`、`promptQueue`、`promptQueueSecond`，以及可选的 `permissionDeniedMarker`（echo） |
+| `agents[]` | Paseo provider id、label 和 prompt 字段：`promptStream`、`promptTools`、`permissionPrompt`、`interruptPrompt`、`errorPrompt`；echo 专属：`promptTodo`、`promptUsage`、`promptAttachments`、`promptModeCheck`、`promptModeReadback`、`promptQueue`、`promptQueueSecond`、`promptCommands`，以及可选的 `permissionDeniedMarker`（echo） |
 | `agentCapabilities[]` | 所有 agent 行；`agent.error` 只在阶段 B 截图 |
 | `pageCapabilities[]` | 只截一次的 page 行 |
 | `capabilityAgents` | 缩小某行的作用域（echo 专属行、claude 上的 rewind） |
@@ -110,7 +121,7 @@ matrix 是 agent、prompt、作用域和声明 gap 的唯一事实来源；驱�
 | `errorReadyPrompt` | 阶段 A 留下的、供阶段 B 使用的已绑定 Session 的 prompt |
 | `timeoutsMs` | 每能力超时上限；`AAID_TURN_SETTLE_MS` 限制 settle 时间 |
 
-Agent prompt 是普通用户消息，不选择路由，也不编码旧的 `aaid-*` model id。`promptStream` 要求精确回复；`promptTools` 要求执行一条 shell 命令并给出精确后缀；`permissionPrompt` 要求在 workspace 之外写文件；`errorPrompt` 只在 daemon 下线时运行。
+Agent prompt 是普通用户消息，不选择路由，也不编码旧的 `aaid-*` model id。`promptStream` 要求精确回复；`promptTools` 要求执行一条 shell 命令并给出精确后缀；`permissionPrompt` 要求在 workspace 之外写文件；`promptCommands` 包含 “commands”，让夹具声明 `review`、`test`、`release-notes`；`errorPrompt` 只在 daemon 下线时运行。
 
 ## 6. 验收流程
 
@@ -122,10 +133,11 @@ Agent prompt 是普通用户消息，不选择路由，也不编码旧的 `aaid-
 
 阶段 A 按 matrix 顺序截取除 `agent.error` 外的所有行：
 
-1. 在独立 context 中截 `settings.page`。
-2. 每个 agent 一个 context；每条能力都新建一个 AAID Session（workspace、preset、空会话、通过 composer 控件绑定 provider）。
-3. 截 `dashboard.sidebar-agent`。
-4. 若 `AAID_ERROR_PREP=1`，为每个 required agent 留下一个已绑定的 Session，并把其侧栏 row key 写入 `docs/acceptance/images/.meta/error-sessions.json`。
+1. 在独立 context 中截 `standard.isolation`（DSH 自带 Standard preset）。
+2. 在独立 context 中截 `settings.page`。
+3. 每个 agent 一个 context；每条能力都新建一个 AAID Session（workspace、preset、空会话、通过 composer 控件绑定 provider）。
+4. 截 `dashboard.sidebar-agent`；截图前会展开折叠的 Workspace 分组，再统计 Session 行。
+5. 若 `AAID_ERROR_PREP=1`，为每个 required agent 留下一个已绑定的 Session，并把其侧栏 row key 写入 `docs/acceptance/images/.meta/error-sessions.json`。
 
 该阶段写自己的 `AAID_ACCEPTANCE_RESULT` 和 `index.json`。某条能力失败不会中断后续能力；失败被记录，运行继续。
 
@@ -147,7 +159,7 @@ workflow_dispatch 输入 `screenshot_only: true` 只截图并上传，不因缺�
 | Claude Code | `claude` | 真实 agent：工具、权限、流式、错误，以及唯一的 rewind 证明 |
 | ACP echo | `echo` | 确定性夹具，覆盖 vendor agent 无法稳定触发的展示面 |
 
-`test/fixtures/acp-echo/agent.mjs` 通过 stdio 说 ACP。它的触发条件是实测行为，不是第二套产品 API：`permission`/`write` 请求权限；`todo` 间隔 2.5 秒发两次计划快照；`usage` 报告 200,000 中的 12,345；`mode-switch` 报告当前 mode；`slow` 用 `AAID_ECHO_SLOW_MS`（默认 25 秒）延迟；附加的图片会得到 `saw image <mime> <bytes> bytes` 回复。echo 行是 todos、usage、attachments、model/mode seat 和队列尝试的确定性证据。vendor 行证明真实路径：真实 ACP agent、真实权限提示、真实工具调用。
+`test/fixtures/acp-echo/agent.mjs` 通过 stdio 说 ACP。它的触发条件是实测行为，不是第二套产品 API：`permission`/`write` 请求权限；`todo` 间隔 2.5 秒发两次计划快照；`usage` 报告 200,000 中的 12,345；`mode-switch` 报告当前 mode；`commands` 声明 `review`、`test`、`skill:release-notes`；`slow` 用 `AAID_ECHO_SLOW_MS`（默认 25 秒）延迟；附加的图片会得到 `saw image <mime> <bytes> bytes` 回复。echo 行是 todos、usage、attachments、model/mode seat、ACP 命令菜单和队列尝试的确定性证据。vendor 行证明真实路径：真实 ACP agent、真实权限提示、真实工具调用。
 
 required agent 不在 catalog 中属于验收失败。工作流不会静默丢弃：setup guard 和逐行错误都会点名 provider。
 
@@ -183,6 +195,6 @@ gh run view <run-id> --log
 
 - 不声称已删除的 v1 客户端可用，也不为它保留兼容选择器。
 - 不声称五个 `paseo_*` 卡会确定性出现。
-- 不声称 queue/subagents/commands/sidebar-agent/rewind 已完成：它们是上面五个声明的 gap，各自带一行原因。
+- 不声称 queue/subagents/sidebar-agent 已完成：这三个 product-gap，加上 rewind 环境缺口，就是上面四个声明的 gap。`agent.commands` 不再是 gap：它通过原生 `/` 菜单的 `aaid` 分组证明。
 - 不声称 vendor agent 在未安装其 CLI 与凭据时仍会运行；setup guard 会显式失败，而不是跳过。
 - 不在开发机上运行。CI 是唯一判定者，本地截图不是验收证据。

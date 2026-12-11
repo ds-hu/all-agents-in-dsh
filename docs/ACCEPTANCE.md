@@ -20,9 +20,11 @@ prompt that a real Paseo agent (or the deterministic ACP echo fixture) can
 complete, and judges the resulting pixels and DOM assertions. It proves the
 native DSH conversation, the AAID composer agent/model and mode controls, the
 Host-permission bridge through `ctx.userQuestions`, the native tool and todo
-cards, usage, attachments, rewind on a provider that declares it, settings, and
-the daemon-down error path. Four rows are declared product gaps because the
-current rewrite has no surface (or no deterministic producer) for them.
+cards, usage, attachments, the agent's ACP command list, rewind on a provider
+that declares it, settings, the standard-preset zero-interference page, and the
+daemon-down error path. Three rows are declared product gaps because the
+current rewrite has no surface (or no deterministic producer) for them; rewind
+is an environment gap because no provider in this lane advertises it.
 
 ## 1. Verdict criteria
 
@@ -67,11 +69,12 @@ scope column says otherwise.
 | `agent.model-seat` | echo | `[data-aaid-composer-controls]` carries `data-aaid-provider` and `data-aaid-model`; its menu exposes one `[data-aaid-provider-option]` per matrix agent and at least one `[data-aaid-model-option]` | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` commits `data-aaid-mode="read-only"`; the next agent reply reports `mode: read-only` | required |
 | `agent.interrupt` | echo | The Host patches `turnState: streaming` while the agent runs, so `[data-aaid-cancel]` mounts; clicking it calls `turn.cancel`, and the badge must leave the active state within the bound. A missing AAID control fails the row | required |
+| `standard.isolation` | page | A fresh context on the shipped Standard preset: header reads `标准模式`; no `[data-aaid-*]` control; `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` lists `[role="menuitemradio"]` rows with `[data-provider-id]`/`[data-model-id]` and none is `aaid`; `[data-slot="conversation.input.permission"] button` opens its option menu; `[data-trigger-menu]` lists DSH commands and a `[data-source="skill"]` group; zero `/api/aaid` requests | required |
 | `settings.page` | page | `[data-aaid-settings-section]` inside the shipped settings dialog, `[data-aaid-open-settings]` opens `[data-aaid-settings-page]`, `[data-aaid-connection]`, and one `[data-aaid-provider]` row per required agent | required |
 | `agent.queue` | echo | Declared gap: the queue dock exists, but the daemon reports no deterministic queued item for the ACP echo provider while a turn runs | product-gap |
 | `agent.subagents` | echo | Declared gap: ACP has no deterministic child-spawned event, so the mirrored footer cannot be populated without model discretion | product-gap |
-| `agent.commands` | echo | Declared gap: the rewrite registers no agent-command panel or `+` entry | product-gap |
-| `dashboard.sidebar-agent` | page | Declared gap: no `sidebar.session.row.leading` marker is registered, so a sidebar row cannot name the bound provider | product-gap |
+| `agent.commands` | echo | After a prompt containing “commands”, type `/`: DSH's own `[data-trigger-menu]` opens, the AAID group `[data-trigger-menu] [data-source="aaid"]` is visible, and `[role="option"]` rows include `review`, `test`, and `release-notes` | required |
+| `dashboard.sidebar-agent` | page | The native sidebar with Workspace groups expanded: `[data-row-key^="workspace:"]` groups and at least two `[data-row-key^="session:"]` rows. The provider marker `sidebar.session.row.leading` is still a declared gap | product-gap |
 
 The five `paseo_*` tool cards (`paseo_subagent`, `paseo_worktree_setup`,
 `paseo_plan`, `paseo_mcp`, `paseo_tool`) are not asserted as required. Their
@@ -143,6 +146,18 @@ hooks, and the settings open hook. They do not change behavior. The old
 `data-aad-*` table is deliberately absent; a screenshot cannot pass through a
 compatibility selector for the deleted client.
 
+The page rows additionally use these DSH-owned selectors. They are constants in
+`scripts/e2e/screenshots.mjs` (the page-row owner) and are written into each
+sidecar so a failure names the exact selector:
+
+| Row | Selector | Proof |
+|-----|----------|-------|
+| `standard.isolation` | `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]`, then `[role="menuitemradio"] [data-provider-id]` / `[data-model-id]` | native model options exist and no provider is `aaid` |
+| `standard.isolation` | `[data-slot="conversation.input.permission"] button` + visible `[role="menu"]` rows | native permission selector and options are intact |
+| `standard.isolation` | `[data-composer-card] button[aria-haspopup="listbox"]`, `[data-trigger-menu]`, `[data-trigger-menu] [role="listbox"]`, `[data-source="skill"]` | native `/` menu lists DSH commands and skills |
+| `dashboard.sidebar-agent` | `[data-row-key^="workspace:"][role="treeitem"][aria-expanded]` then `[data-row-key^="session:"]` | expanding folded Workspace groups makes the real Session rows visible |
+| `agent.commands` | `[data-trigger-menu] [data-source="aaid"]` and `[data-trigger-menu] [role="option"]` | the AAID slash source renders the agent's ACP commands in the native input-trigger menu |
+
 Two shipped surfaces are intentionally **not** assumed:
 
 - `conversation.approval.card` is not registered by `src/client/index.tsx`.
@@ -161,7 +176,7 @@ declared gaps. The driver never hardcodes a capability list.
 
 | Key | Meaning |
 |-----|---------|
-| `agents[]` | Paseo provider id, label, and prompt fields: `promptStream`, `promptTools`, `permissionPrompt`, `interruptPrompt`, `errorPrompt`; echo-only `promptTodo`, `promptUsage`, `promptAttachments`, `promptModeCheck`, `promptModeReadback`, `promptQueue`, `promptQueueSecond`, and optional `permissionDeniedMarker` (echo) |
+| `agents[]` | Paseo provider id, label, and prompt fields: `promptStream`, `promptTools`, `permissionPrompt`, `interruptPrompt`, `errorPrompt`; echo-only `promptTodo`, `promptUsage`, `promptAttachments`, `promptModeCheck`, `promptModeReadback`, `promptQueue`, `promptQueueSecond`, `promptCommands`, and optional `permissionDeniedMarker` (echo) |
 | `agentCapabilities[]` | All agent rows; `agent.error` is captured only in phase B |
 | `pageCapabilities[]` | Page rows captured once |
 | `capabilityAgents` | Narrows a row (the echo-only rows, rewind on claude) |
@@ -174,7 +189,9 @@ declared gaps. The driver never hardcodes a capability list.
 Agent prompts are ordinary user messages; they do not select a route or encode
 old `aaid-*` model ids. `promptStream` is answered exactly, `promptTools` asks
 for a shell command with an exact suffix, `permissionPrompt` asks for a write
-outside the workspace, and `errorPrompt` runs only with the daemon down.
+outside the workspace, `promptCommands` contains “commands” so the fixture
+advertises `review`, `test` and `release-notes`, and `errorPrompt` runs only
+with the daemon down.
 
 ## 6. Harness flow
 
@@ -194,11 +211,13 @@ composer.
 
 Phase A captures every row except `agent.error`, in matrix order:
 
-1. `settings.page` in a fresh context.
-2. One context per agent; each capability gets a fresh AAID Session (workspace,
+1. `standard.isolation` in a fresh context on the shipped Standard preset.
+2. `settings.page` in a fresh context.
+3. One context per agent; each capability gets a fresh AAID Session (workspace,
    preset, blank conversation, provider bound through the composer control).
-3. `dashboard.sidebar-agent`.
-4. If `AAID_ERROR_PREP=1`, one prepared Session per required agent is left
+4. `dashboard.sidebar-agent`; the capture expands the folded Workspace groups
+   before counting Session rows.
+5. If `AAID_ERROR_PREP=1`, one prepared Session per required agent is left
    bound, and its sidebar row key is written to
    `docs/acceptance/images/.meta/error-sessions.json`.
 
@@ -235,12 +254,13 @@ The matrix runs three agents when their CLIs and credentials are present:
 The fixture at `test/fixtures/acp-echo/agent.mjs` speaks ACP over stdio. Its
 triggers are measured behavior, not a second product API: `permission`/`write`
 ask for a permission, `todo` emits two plan snapshots 2.5 s apart, `usage`
-reports 12,345 of 200,000, `mode-switch` reports the current mode, `slow`
+reports 12,345 of 200,000, `mode-switch` reports the current mode,
+`commands` advertises `review`, `test` and `skill:release-notes`, `slow`
 delays with `AAID_ECHO_SLOW_MS` (default 25 s), and an attached image is
 reported as `saw image <mime> <bytes> bytes`. The echo row is the deterministic
-proof for todos, usage, attachments, model/mode seats and the queue attempt.
-Vendor rows prove the real path: a real ACP agent, a real permission prompt, a
-real tool call.
+proof for todos, usage, attachments, model/mode seats, the ACP command menu and
+the queue attempt. Vendor rows prove the real path: a real ACP agent, a real
+permission prompt, a real tool call.
 
 A required agent missing from the catalog is a lane failure. The workflow does
 not silently drop it: the setup guard and the per-row error name the provider.
@@ -305,8 +325,10 @@ workflow commits it.
   compatibility selector for it.
 - It does not claim the five `paseo_*` cards appear deterministically.
 - It does not claim rewind is exercised: no provider in this lane advertises it, so the row is a declared gap.
-- It does not claim queue/subagents/commands/sidebar-agent are done: those
-  four, plus the rewind environment gap, are the five declared gaps above.
+- It does not claim queue/subagents/sidebar-agent are done: those three
+  product gaps, plus the rewind environment gap, are the four declared gaps
+  above. `agent.commands` is no longer a gap: it is proven through the native
+  `/` menu's `aaid` group.
 - It does not claim a vendor agent runs unless its CLI and credentials are
   installed; the setup guard fails loudly instead of skipping.
 - It does not run on a developer machine. CI is the oracle, and a local
