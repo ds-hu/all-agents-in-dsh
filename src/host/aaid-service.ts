@@ -187,6 +187,7 @@ export class AaidHostService extends Service {
     if (this.settingsState.connectOnStart) void this.ensureConnected().catch((error: unknown) => this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`))
     const interaction = new InteractionBridge({ ctx: this.ctx, logger: this.log, agentFor: (id) => this.ctx.agents.get(id as never) as Agent | undefined })
     const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: this.config, idleTimeoutMs: this.settingsState.turnIdleTimeoutMs, onUsage: (sessionId, usage) => {
+      this.log.add('debug', `aaid: usage patch ${JSON.stringify(usage)} for ${sessionId}`)
       this.transport?.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch: { usage } })
     } })
     this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id) })

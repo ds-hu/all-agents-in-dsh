@@ -157,6 +157,12 @@ export function usageOf(value: unknown): PaseoUsage | undefined {
   const keys = ['inputTokens', 'cachedInputTokens', 'outputTokens', 'totalCostUsd', 'contextWindowMaxTokens', 'contextWindowUsedTokens'] as const
   const usage: Record<string, number> = {}
   for (const k of keys) { const v = numberField(value, k); if (v !== undefined) usage[k] = v }
+  // ACP's `usage_update` carries the context window as `size`/`used`; some
+  // Paseo routes forward those two names verbatim, so accept both spellings.
+  const max = numberField(value, 'contextWindowMaxTokens') ?? numberField(value, 'size')
+  const used = numberField(value, 'contextWindowUsedTokens') ?? numberField(value, 'used')
+  if (max !== undefined) usage.contextWindowMaxTokens = max
+  if (used !== undefined) usage.contextWindowUsedTokens = used
   return Object.keys(usage).length === 0 ? undefined : usage as unknown as PaseoUsage
 }
 /** Control snapshot: identity + features/controls/capabilities/options/usage/background count. */
