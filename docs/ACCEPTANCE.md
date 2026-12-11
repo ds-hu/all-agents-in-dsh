@@ -77,6 +77,20 @@ scope column says otherwise.
 | `agent.commands` | echo | After a prompt containing “commands”, type `/`: DSH's own `[data-trigger-menu]` opens, the AAID group `[data-trigger-menu] [data-source="aaid"]` is visible, and `[role="option"]` rows include `review`, `test`, and `release-notes` | required |
 | `dashboard.sidebar-agent` | page | The native sidebar with Workspace groups expanded: `[data-row-key^="workspace:"]` groups, at least two `[data-row-key^="session:"]` rows, and `[data-row-key^="session:"] [data-aaid-sidebar-agent]` marks the AAID row | required |
 
+### 2.1 Phone-width proof
+
+The `layout.narrow` row drives the echo Session at 390×844 after the turn
+settles. On the captured run, the page scroll width stayed at 390px, the
+composer card measured 351×98px inside the viewport, both AAID chips collapsed
+to 38px and shared one row, the header badge (bot mark + state dot) measured
+36px, the fork action measured 24px, and the context reading measured 22px
+instead of a 44px card. The opened agent menu stayed inside the viewport
+(360×420px, `left=8`, `top=351`).
+
+![AAID at 390×844](acceptance/images/layout.narrow--echo.png)
+
+![AAID agent menu at 390×844](acceptance/images/layout.narrow-menu--echo.png)
+
 The five `paseo_*` tool cards (`paseo_subagent`, `paseo_worktree_setup`,
 `paseo_plan`, `paseo_mcp`, `paseo_tool`) are not asserted as required. Their
 cards are real (`[data-aaid-tool-kind="<kind>"]`, `[data-aaid-tool-state]`), but

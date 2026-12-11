@@ -47,6 +47,18 @@ P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 
 | `agent.commands` | echo | 发送包含 “commands” 的 prompt 后输入 `/`：DSH 自己的 `[data-trigger-menu]` 打开，AAID 分组 `[data-trigger-menu] [data-source="aaid"]` 可见，`[role="option"]` 行包含 `review`、`test`、`release-notes` | required |
 | `dashboard.sidebar-agent` | page | 原生侧栏展开 Workspace 分组后，至少两行 `[data-row-key^="session:"]`，AAID 行带 `[data-aaid-sidebar-agent]` 标记 | required |
 
+### 2.1 窄屏证据
+
+`layout.narrow` 行在回合结束后把 echo 会话切到 390×844。本次截图运行中，页面
+滚动宽度保持 390px，composer 卡片在视口内实测 351×98px，两个 AAID chip 都收成
+38px 且位于同一行，头部徽标（bot 图标 + 状态点）36px，fork 动作 24px，上下文
+读数从 44px 卡片压成 22px 一行；打开的 agent 菜单完整落在视口内
+（360×420px，`left=8`，`top=351`）。
+
+![390×844 下的 AAID](acceptance/images/layout.narrow--echo.png)
+
+![390×844 下的 AAID agent 菜单](acceptance/images/layout.narrow-menu--echo.png)
+
 五个 `paseo_*` 工具卡（`paseo_subagent`、`paseo_worktree_setup`、`paseo_plan`、`paseo_mcp`、`paseo_tool`）不作为 required 断言。这些卡是真实存在的（`[data-aaid-tool-kind="<kind>"]`、`[data-aaid-tool-state]`），但 echo 夹具无法强制 Host 发出这些 wire name，vendor agent 是否调用也取决于模型。观察到时，sidecar 会把它们记入 `tools.paseo`；它们永远不能满足 required 行。
 
 ## 3. 证据契约
