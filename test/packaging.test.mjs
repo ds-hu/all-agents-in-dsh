@@ -55,8 +55,9 @@ test('the package is the unscoped name the user installs', () => {
   // deliberate act: it changes the acceptance document's title and the tag the
   // publish workflow expects, so the test names the line instead of allowing any.
   // A patch release stays on the line, which is why the patch is not pinned here.
-  // v0.3.0 is the first release of the rewritten architecture.
-  assert.match(manifest.version, /^0\.3\./)
+  // v0.4.0 adds the native agent/reasoning picker and vendored original
+  // brand marks on top of the rewritten architecture (v0.3.0).
+  assert.match(manifest.version, /^0\.4\./)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })
