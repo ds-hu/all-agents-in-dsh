@@ -76,6 +76,8 @@ export const SettingsIcon = createIcon(<><circle cx="8" cy="8" r="2" /><path d="
 export const ChevronDownIcon = createIcon(<path d="m4 6 4 4 4-4" />)
 /** Right chevron glyph. */
 export const ChevronRightIcon = createIcon(<path d="m6 4 4 4-4 4" />)
+/** Left chevron glyph (drill-in back rows). */
+export const ChevronLeftIcon = createIcon(<path d="m10 4-4 4 4 4" />)
 /** Check glyph. */
 export const CheckIcon = createIcon(<path d="m3.4 8.6 3 3L12.6 4.6" />)
 /** Close/X glyph. */
@@ -120,6 +122,7 @@ export const AAID_ICONS = {
   settings: SettingsIcon,
   chevronDown: ChevronDownIcon,
   chevronRight: ChevronRightIcon,
+  chevronLeft: ChevronLeftIcon,
   check: CheckIcon,
   close: CloseIcon,
   warning: WarningIcon,
@@ -157,6 +160,7 @@ export {
   SettingsIcon as settings,
   ChevronDownIcon as chevronDown,
   ChevronRightIcon as chevronRight,
+  ChevronLeftIcon as chevronLeft,
   CheckIcon as check,
   CloseIcon as close,
   WarningIcon as warning,

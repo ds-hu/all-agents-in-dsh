@@ -196,6 +196,13 @@ export const AAID_CSS = `
    same unstyled cut works from this global sheet. Only chips that actually
    carry a glyph shed text; the label/value nodes stay in the DOM, because the
    accessible name is the chip's aria-label (and title stays on the trigger). */
+
+/* Composer agent trigger: one native 28px row naming bound agent, model and
+   thinking effort. The model is the only ellipsising cell beside the mark. */
+.aaid-composer-trigger {
+  max-width: 320px;
+}
+
 @container (max-width: 460px) {
   .aaid-chip:has(.aaid-chip-icon) {
     max-width: 96px;
@@ -207,6 +214,99 @@ export const AAID_CSS = `
   .aaid-chip:has(.aaid-chip-icon) .aaid-chip-value {
     display: none;
   }
+
+  /* Composer agent trigger: keep brand mark + ellipsised model + chevron in
+     one 28px row; the agent name and thinking caption shed their width so
+     the native send button stays reachable at phone size. */
+  .aaid-composer-trigger {
+    max-width: calc(100cqw - 150px);
+  }
+
+  .aaid-composer-trigger .aaid-composer-agent-name,
+  .aaid-composer-trigger .aaid-composer-thinking-caption {
+    display: none;
+  }
+}
+
+.aaid-composer-trigger-model {
+  flex-shrink: 1000;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary, #555);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aaid-composer-thinking-caption {
+  flex: none;
+  color: var(--dsw-alias-label-caption, #999);
+  white-space: nowrap;
+}
+
+/* Brand marks: color assets sit in a subtle rounded ring so a white tile
+   (Codex) stays visible on a light theme; mono assets mask in currentColor. */
+.aaid-agent-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--dsw-radius-sm, 8px);
+  line-height: 0;
+}
+
+.aaid-agent-mark-color {
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l2, #ddd);
+}
+
+.aaid-agent-mark-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.aaid-agent-mark-mono {
+  background: currentColor;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+/* Drill-in root rows: current value sits before the chevron, vertically centered. */
+.aaid-menu-value-row {
+  align-items: center;
+}
+
+.aaid-menu-value {
+  flex: none;
+  max-width: 160px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary, #777);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aaid-menu-value-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--dsw-alias-label-tertiary, #777);
+}
+
+.aaid-menu-back-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dsw-alias-label-secondary, #555);
+}
+
+.aaid-menu-back-row .aaid-menu-item-title {
+  font-weight: 600;
 }
 
 /* Pill/badge variant (session header, held queue): 24px, hairline border. */

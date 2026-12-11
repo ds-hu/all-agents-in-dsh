@@ -66,9 +66,11 @@ scope column says otherwise.
 | `agent.usage` | echo | `[data-aaid-context-meter]` with `[data-aaid-context-bar]` carrying `aria-valuenow=12345` and `aria-valuemax=200000`, plus the formatted counts | required |
 | `agent.rewind` | — | Declared environment gap: no provider reachable in this lane advertises rewind (the echo fixture does not; Claude Code cannot run without the gateway's missing `/v1/messages`). The menu is unit-covered but not proven here | product-gap |
 | `agent.attachments` | echo | A real PNG is attached through the composer's file input; the agent reports `saw image image/png <bytes> bytes` and `attachments: 1 received` | required |
-| `agent.model-seat` | echo | `[data-aaid-composer-controls]` carries `data-aaid-provider` and `data-aaid-model`; its menu exposes one `[data-aaid-provider-option]` per matrix agent and at least one `[data-aaid-model-option]` | required |
+| `agent.agent-picker` | echo | Unstarted session (`data-aaid-started="false"`): `[data-aaid-composer-trigger]` opens the root menu (`模型`/`思考强度`/`智能体` rows); the agent section lists one `[data-aaid-provider-option]` per catalog agent, each with `[data-aaid-agent-icon]`; Claude renders `claudecode-color` + `source=bundled` + isolated `img[src^="data:image/svg+xml"]`, Codex likewise, Cursor monochrome when present | required |
+| `agent.thinking-seat` | echo | Started session: root menu has **no** agent row; the thinking section (`[data-aaid-menu-section="thinking"]`) lists Default plus the model's `[data-aaid-thinking-option]` rows with the current checked | required |
+| `agent.model-seat` | echo | Started session (`data-aaid-started="true"`): `[data-aaid-composer-controls]` carries `data-aaid-provider`, `data-aaid-model` and `data-aaid-thinking`; the root menu omits the agent section and zero `[data-aaid-provider-option]` rows render; the model section lists `[data-aaid-model-option]` rows with the current checked | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` commits `data-aaid-mode="read-only"`; the next agent reply reports `mode: read-only` | required |
-| `layout.narrow` | echo | At 390×844 the page has no horizontal scroll, the composer card fits, AAID chips collapse to ≤96px and share one composer row, the composer stays ≤125px tall, the header badge drops its word, the context reading stays ≤26px, and the opened agent menu fits inside the viewport | required |
+| `layout.narrow` | echo | At 390×844 the page has no horizontal scroll, the composer card fits, the composer trigger is a single 28px row with the agent name and thinking caption hidden and the model visible, the mode chip collapses to ≤96px and shares the row, the composer stays ≤125px tall, the header badge drops its word, the context reading stays ≤26px, send/mode stay reachable, and the locked menu (no agent section, zero provider rows) fits inside the viewport | required |
 | `agent.interrupt` | echo | The Host patches `turnState: streaming` while the agent runs, so `[data-aaid-cancel]` mounts; clicking it calls `turn.cancel`, and the badge must leave the active state within the bound. A missing AAID control fails the row | required |
 | `standard.isolation` | page | A fresh context on the shipped Standard preset: the home preset chip reads `标准模式`; no `[data-aaid-*]` control; `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` lists `[role="menuitemradio"]` rows with `[data-provider-id]`/`[data-model-id]` and none is `aaid`; `[data-slot="conversation.input.permission"] button` opens its option menu; `[data-trigger-menu]` lists DSH commands (a `[data-source="skill"]` group is recorded when the isolated profile installs skills, supplementary); zero `/api/aaid` requests | required |
 | `settings.page` | page | `[data-aaid-settings-section]` inside the shipped settings dialog, `[data-aaid-open-settings]` opens `[data-aaid-settings-page]`, `[data-aaid-connection]`, and one `[data-aaid-provider]` row per required agent | required |
@@ -81,15 +83,17 @@ scope column says otherwise.
 
 The `layout.narrow` row drives the echo Session at 390×844 after the turn
 settles. On the captured run, the page scroll width stayed at 390px, the
-composer card measured 351×98px inside the viewport, both AAID chips collapsed
-to 38px and shared one row, the header badge (bot mark + state dot) measured
+composer card measured 351×98px inside the viewport, the single composer
+trigger kept its 28px row with the agent name and thinking caption hidden
+and only the ellipsised model visible, the mode chip collapsed to icon
+width and shared the row, the header badge (bot mark + state dot) measured
 36px, the fork action measured 24px, and the context reading measured 22px
-instead of a 44px card. The opened agent menu stayed inside the viewport
-(360×420px, `left=8`, `top=351`).
+instead of a 44px card. The opened locked menu — no agent section, zero
+provider rows — stayed inside the viewport (360×420px, `left=8`, `top=351`).
 
 ![AAID at 390×844](acceptance/images/layout.narrow--echo.png)
 
-![AAID agent menu at 390×844](acceptance/images/layout.narrow-menu--echo.png)
+![AAID locked composer menu at 390×844](acceptance/images/layout.narrow-menu--echo.png)
 
 The five `paseo_*` tool cards (`paseo_subagent`, `paseo_worktree_setup`,
 `paseo_plan`, `paseo_mcp`, `paseo_tool`) are not asserted as required. Their
@@ -144,7 +148,7 @@ P0 hooks in use (all emitted by the rewrite):
 | Hook | Surface |
 |------|---------|
 | `[data-aaid-session-badge]`, `-turn-state`, `-error`, `-cancel` | `surfaces/session-badge.tsx` |
-| `[data-aaid-composer-controls]`, `-provider`, `-model`, `-provider-option`, `-model-option`, `-thinking-option` | `surfaces/composer-controls.tsx` |
+| `[data-aaid-composer-controls]`, `-provider`, `-model`, `-thinking`, `-started`, `-composer-trigger`, `-provider-option`, `-model-option`, `-thinking-option`, `-menu-section`, `-menu-back`, `-agent-icon`, `-agent-icon-source` | `surfaces/composer-controls.tsx`, `ui/agent-icon.tsx` |
 | `[data-aaid-mode-controls]`, `-mode`, `-mode-option`, `-feature`, `-feature-option` | `surfaces/mode-controls.tsx` |
 | `[data-aaid-context-meter]`, `-context-bar` | `surfaces/context-meter.tsx` |
 | `[data-aaid-queue]`, `-queue-row`, `-queue-held` | `surfaces/queue-dock.tsx` |

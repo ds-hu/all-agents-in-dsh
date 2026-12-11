@@ -90,6 +90,30 @@ export const P0 = {
   badgeError: '[data-aaid-session-badge][data-aaid-error]',
   /** Composer agent/model cluster (`conversation.input.right`). */
   composerControls: '[data-aaid-composer-controls]',
+  /** Session lock state on the composer cluster: `true` once started (agent section removed). */
+  composerStarted: '[data-aaid-composer-controls][data-aaid-started]',
+  /** The single 28px composer trigger inside the cluster. */
+  composerTrigger: '[data-aaid-composer-trigger]',
+  /** Trigger agent-name cell (hidden at <=460px containers). */
+  composerAgentName: '[data-aaid-composer-trigger] .aaid-composer-agent-name',
+  /** Trigger model cell (ellipsises; stays visible at phone width). */
+  composerTriggerModel: '[data-aaid-composer-trigger] .aaid-composer-trigger-model',
+  /** Trigger thinking caption cell (hidden at <=460px containers). */
+  composerThinkingCaption: '[data-aaid-composer-trigger] .aaid-composer-thinking-caption',
+  /** Current drill-in section of the open composer menu (`root|model|thinking|agent`). */
+  menuSection: (section) => `[data-aaid-menu-section="${attrValue(section)}"]`,
+  /** Any drilled-in section marker. */
+  anyMenuSection: '[data-aaid-menu-section]',
+  /** Drill-in back row shown at the head of a section. */
+  menuBack: '[data-aaid-menu-back] [role="menuitem"]',
+  /** Root drill-in row by label text is matched in the driver; this names the row class. */
+  menuValueRow: '.aaid-menu-value-row',
+  /** One brand mark (trigger or agent row). */
+  agentIcon: '[data-aaid-agent-icon]',
+  /** One brand mark by its bundled slug. */
+  agentIconSlug: (slug) => `[data-aaid-agent-icon="${attrValue(slug)}"]`,
+  /** One brand mark by source (`bundled|catalog|fallback`). */
+  agentIconSource: (source) => `[data-aaid-agent-icon-source="${attrValue(source)}"]`,
   /** One provider row in the composer menu. */
   providerOption: (id) => `[data-aaid-provider-option="${attrValue(id)}"]`,
   /** One model row in the composer menu. */

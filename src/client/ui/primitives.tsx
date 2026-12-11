@@ -16,7 +16,7 @@
 import { cloneElement, createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 // `createPortal` is intentionally unused: react-dom sits outside this kit's allowed import set (react only), so overlays anchor `fixed` to their trigger instead — see the module header.
 import type { ButtonHTMLAttributes, CSSProperties, KeyboardEvent, MouseEvent, ReactElement, ReactNode, RefObject } from 'react'
-import { CheckIcon, ChevronDownIcon, CloseIcon } from './icons.js'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from './icons.js'
 
 /** Placement of an anchored panel relative to its trigger. */
 export type AaidPlacement = 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end'
@@ -346,6 +346,8 @@ const MenuCloseContext = createContext<() => void>(() => undefined)
 export interface MenuItemProps {
   /** Row title (truncates). */
   readonly label?: string
+  /** Native title tooltip on the row button. */
+  readonly title?: string
   /** Supporting second line under the title. */
   readonly hint?: string
   /** Leading icon element. */
@@ -354,8 +356,10 @@ export interface MenuItemProps {
   readonly checked?: boolean
   /** Disabled state (skipped by arrow navigation). */
   readonly disabled?: boolean
-  /** Fired on activation; the enclosing Menu then closes. */
+  /** Fired on activation; the enclosing Menu closes unless `closeOnSelect` is false. */
   readonly onSelect?: () => void
+  /** Keep the enclosing Menu open after activation (default true closes). Drill-in rows use this. */
+  readonly closeOnSelect?: boolean
   /** Extra class appended to `.aaid-menu-item`. */
   readonly className?: string
   /** Row content override (label/hint/icon props are ignored when set). */
@@ -368,7 +372,7 @@ export interface MenuItemProps {
  * @param props - see {@link MenuItemProps}.
  * @returns the row button.
  */
-export function MenuItem({ label, hint, icon, checked = false, disabled, onSelect, className, children }: MenuItemProps): ReactNode {
+export function MenuItem({ label, hint, icon, checked = false, disabled, onSelect, closeOnSelect = true, className, children, title }: MenuItemProps): ReactNode {
   const close = useContext(MenuCloseContext)
   return (
     <button
@@ -376,7 +380,8 @@ export function MenuItem({ label, hint, icon, checked = false, disabled, onSelec
       role="menuitem"
       className={className === undefined ? 'aaid-menu-item' : `aaid-menu-item ${className}`}
       disabled={disabled}
-      onClick={() => { onSelect?.(); close() }}
+      title={title}
+      onClick={() => { onSelect?.(); if (closeOnSelect) close() }}
     >
       {children ?? (
         <>
@@ -408,6 +413,38 @@ export function MenuHeading({ children }: MenuHeadingProps): ReactNode {
   return <div className="aaid-menu-heading">{children}</div>
 }
 
+/** Props of {@link MenuValueRow}: a root drill-in row naming its current value. */
+export interface MenuValueRowProps {
+  /** Section title (e.g. `模型` / `Model`). */
+  readonly label?: string
+  /** Current effective value text (e.g. the model name). */
+  readonly value?: string
+  /** Fired on activation; the enclosing Menu stays open (drill-in). */
+  readonly onSelect?: () => void
+  /** Extra class appended to `.aaid-menu-item`. */
+  readonly className?: string
+}
+
+/**
+ * Root drill-in row (`role="menuitem"`): title, current value at the
+ * trailing edge, and a right chevron. Activation never closes the menu —
+ * the caller swaps the panel to the drilled-in section.
+ *
+ * @param props - see {@link MenuValueRowProps}.
+ * @returns the row button.
+ */
+export function MenuValueRow({ label, value, onSelect, className }: MenuValueRowProps): ReactNode {
+  return (
+    <MenuItem closeOnSelect={false} onSelect={onSelect} className={className === undefined ? 'aaid-menu-value-row' : `aaid-menu-value-row ${className}`}>
+      <span className="aaid-menu-item-body">
+        {label !== undefined && <span className="aaid-menu-item-title">{label}</span>}
+      </span>
+      {value !== undefined && <span className="aaid-menu-value">{value}</span>}
+      <span className="aaid-menu-value-chevron" aria-hidden="true"><ChevronRightIcon width={14} height={14} /></span>
+    </MenuItem>
+  )
+}
+
 /** Props of {@link Menu}. */
 export interface MenuProps {
   /** The trigger element; gets `aria-haspopup/expanded/controls` injected. */
@@ -420,6 +457,8 @@ export interface MenuProps {
   readonly onOpenChange?: (open: boolean) => void
   /** Panel placement (default `bottom-start`; composer triggers use `top-*`). */
   readonly placement?: AaidPlacement
+  /** External ref for the panel element (drill-in menus re-focus the back row after a section swap). */
+  readonly panelRef?: RefObject<HTMLDivElement | null>
   /** Menu rows ({@link MenuItem}, separators, headings). */
   readonly children?: ReactNode
 }
@@ -431,9 +470,10 @@ export interface MenuProps {
  * @param props - see {@link MenuProps}.
  * @returns the trigger plus, while open, the anchored panel.
  */
-export function Menu({ trigger, open, defaultOpen = false, onOpenChange, placement = 'bottom-start', children }: MenuProps): ReactNode {
+export function Menu({ trigger, open, defaultOpen = false, onOpenChange, placement = 'bottom-start', panelRef: externalPanelRef, children }: MenuProps): ReactNode {
   const anchorRef = useRef<HTMLSpanElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
+  const innerPanelRef = useRef<HTMLDivElement>(null)
+  const panelRef = externalPanelRef ?? innerPanelRef
   const menuId = useId()
   const [innerOpen, setInnerOpen] = useState(defaultOpen)
   const isOpen = open ?? innerOpen

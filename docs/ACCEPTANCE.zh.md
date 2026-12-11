@@ -36,9 +36,11 @@ P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 
 | `agent.usage` | echo | `[data-aaid-context-meter]` 内的 `[data-aaid-context-bar]` 带 `aria-valuenow=12345` 与 `aria-valuemax=200000`，并显示格式化后的计数 | required |
 | `agent.rewind` | — | 声明的环境缺口：本车道可达的 provider 都不声明 rewind（echo 夹具不支持；Claude Code 因网关缺少 `/v1/messages` 无法运行）。菜单有单测覆盖，但此处不算已证明 | product-gap |
 | `agent.attachments` | echo | 通过 composer 的 file input 附加一张真实 PNG；agent 报告 `saw image image/png <bytes> bytes` 与 `attachments: 1 received` | required |
-| `agent.model-seat` | echo | `[data-aaid-composer-controls]` 带 `data-aaid-provider` 与 `data-aaid-model`；菜单为每个 matrix agent 暴露一个 `[data-aaid-provider-option]`，并至少有一个 `[data-aaid-model-option]` | required |
+| `agent.agent-picker` | echo | 未启动会话（`data-aaid-started="false"`）：`[data-aaid-composer-trigger]` 打开根菜单（`模型`/`思考强度`/`智能体` 行）；智能体分区为每个 catalog agent 列出一行 `[data-aaid-provider-option]`，每行带 `[data-aaid-agent-icon]`；Claude 渲染 `claudecode-color` + `source=bundled` + 独立 `img[src^="data:image/svg+xml"]`，Codex 同理，Cursor 存在时为单色 mark | required |
+| `agent.thinking-seat` | echo | 已启动会话：根菜单**没有**智能体行；思考强度分区（`[data-aaid-menu-section="thinking"]`）列出“默认”与当前模型的 `[data-aaid-thinking-option]` 行，当前项已勾选 | required |
+| `agent.model-seat` | echo | 已启动会话（`data-aaid-started="true"`）：`[data-aaid-composer-controls]` 带 `data-aaid-provider`、`data-aaid-model` 与 `data-aaid-thinking`；根菜单不渲染智能体分区，`[data-aaid-provider-option]` 为零行；模型分区列出 `[data-aaid-model-option]` 行且当前项已勾选 | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` 提交 `data-aaid-mode="read-only"`；下一次 agent 回复报告 `mode: read-only` | required |
-| `layout.narrow` | echo | 390×844 下页面无横向滚动、composer 卡片完整可见、AAID chip 收成 ≤96px 且同处一行、composer 高度 ≤125px、头部徽标隐藏文字、上下文读数 ≤26px，打开的 agent 菜单完整落在视口内 | required |
+| `layout.narrow` | echo | 390×844 下页面无横向滚动、composer 卡片完整可见、composer trigger 为单个 28px 行（智能体名与思考强度说明隐藏、模型可见）、模式 chip 收成 ≤96px 且同处一行、composer 高度 ≤125px、头部徽标隐藏文字、上下文读数 ≤26px、发送/模式可达，打开的锁定菜单（无智能体分区、零 provider 行）完整落在视口内 | required |
 | `agent.interrupt` | echo | agent 运行期间 Host patch `turnState: streaming`，因此 `[data-aaid-cancel]` 出现；点击它调用 `turn.cancel`，badge 必须在时限内离开 active 状态。AAID 控件不出现则该行失败 | required |
 | `standard.isolation` | page | 全新 context 使用 DSH 自带的 Standard preset：首页 preset chip 显示 `标准模式`；没有 `[data-aaid-*]` 控件；`[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` 列出带 `[data-provider-id]`/`[data-model-id]` 的 `[role="menuitemradio"]` 行且没有 `aaid`；`[data-slot="conversation.input.permission"] button` 能打开选项菜单；`[data-trigger-menu]` 列出 DSH commands（`[data-source="skill"]` 分组仅作补充记录）；`/api/aaid` 请求数为零 | required |
 | `settings.page` | page | DSH 设置弹窗内的 `[data-aaid-settings-section]`；`[data-aaid-open-settings]` 打开 `[data-aaid-settings-page]`、`[data-aaid-connection]`，且每个 matrix agent 有一行 `[data-aaid-provider]` | required |
@@ -50,14 +52,15 @@ P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 
 ### 2.1 窄屏证据
 
 `layout.narrow` 行在回合结束后把 echo 会话切到 390×844。本次截图运行中，页面
-滚动宽度保持 390px，composer 卡片在视口内实测 351×98px，两个 AAID chip 都收成
-38px 且位于同一行，头部徽标（bot 图标 + 状态点）36px，fork 动作 24px，上下文
-读数从 44px 卡片压成 22px 一行；打开的 agent 菜单完整落在视口内
-（360×420px，`left=8`，`top=351`）。
+滚动宽度保持 390px，composer 卡片在视口内实测 351×98px，单个 composer trigger
+保持 28px 一行（智能体名与思考强度说明隐藏，只剩省略号截断的模型名），模式 chip
+收成图标宽度且同处一行，头部徽标（bot 图标 + 状态点）36px，fork 动作 24px，上下文
+读数从 44px 卡片压成 22px 一行；打开的锁定菜单（无智能体分区、零 provider 行）
+完整落在视口内（360×420px，`left=8`，`top=351`）。
 
 ![390×844 下的 AAID](acceptance/images/layout.narrow--echo.png)
 
-![390×844 下的 AAID agent 菜单](acceptance/images/layout.narrow-menu--echo.png)
+![390×844 下的 AAID 锁定 composer 菜单](acceptance/images/layout.narrow-menu--echo.png)
 
 五个 `paseo_*` 工具卡（`paseo_subagent`、`paseo_worktree_setup`、`paseo_plan`、`paseo_mcp`、`paseo_tool`）不作为 required 断言。这些卡是真实存在的（`[data-aaid-tool-kind="<kind>"]`、`[data-aaid-tool-state]`），但 echo 夹具无法强制 Host 发出这些 wire name，vendor agent 是否调用也取决于模型。观察到时，sidecar 会把它们记入 `tools.paseo`；它们永远不能满足 required 行。
 
@@ -90,7 +93,7 @@ sidecar 是证据的机器可读部分，包含行 id、capability、agent/provi
 | Hook | 展示面 |
 |------|--------|
 | `[data-aaid-session-badge]`、`-turn-state`、`-error`、`-cancel` | `surfaces/session-badge.tsx` |
-| `[data-aaid-composer-controls]`、`-provider`、`-model`、`-provider-option`、`-model-option`、`-thinking-option` | `surfaces/composer-controls.tsx` |
+| `[data-aaid-composer-controls]`、`-provider`、`-model`、`-thinking`、`-started`、`-composer-trigger`、`-provider-option`、`-model-option`、`-thinking-option`、`-menu-section`、`-menu-back`、`-agent-icon`、`-agent-icon-source` | `surfaces/composer-controls.tsx`、`ui/agent-icon.tsx` |
 | `[data-aaid-mode-controls]`、`-mode`、`-mode-option`、`-feature`、`-feature-option` | `surfaces/mode-controls.tsx` |
 | `[data-aaid-context-meter]`、`-context-bar` | `surfaces/context-meter.tsx` |
 | `[data-aaid-queue]`、`-queue-row`、`-queue-held` | `surfaces/queue-dock.tsx` |

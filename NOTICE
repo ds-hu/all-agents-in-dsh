@@ -6,6 +6,13 @@ coding agents it can drive, nor by Paseo. Names such as Codex, Claude Code,
 Antigravity and Cursor are trademarks of their respective owners and are used
 only to describe interoperability.
 
+Bundled brand marks: the original agent marks in
+`src/client/ui/agent-marks.generated.ts` are vendored from
+@lobehub/icons-static-svg 1.107.0 (Lobe Icons, MIT License,
+https://github.com/lobehub/lobe-icons), fetched at development time by
+`scripts/sync-agent-marks.mjs`. They are embedded in the client bundle; no
+CDN is contacted at runtime. Trademarks belong to their respective owners.
+
 Runtime dependencies keep their own licenses:
 
 * @getpaseo/client, @getpaseo/protocol — Apache-2.0, (c) Paseo contributors.

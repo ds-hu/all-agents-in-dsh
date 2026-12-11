@@ -67,6 +67,14 @@ test('every require resolves through the platform table', () => {
   }
 })
 
+test('the bundle embeds the agent marks without naming a CDN host', () => {
+  // Provenance URLs live only in the sync script / generated-file header;
+  // the shipped bundle carries the SVG strings, never a CDN host name.
+  for (const slug of ['claudecode-color', 'codex-color', 'cursor']) {
+    assert.ok(bundle.includes(slug), `missing bundled mark ${slug}`)
+  }
+})
+
 test('the bundle owns its UI: no primitive or store package is required', () => {
   const banned = [
     '@deepseek-ai/dsh-client-ui-primitives',
@@ -88,6 +96,12 @@ test('the bundle is the new client tree, not the deleted v1', () => {
 test('no Node builtin leaks into the browser bundle', () => {
   assert.doesNotMatch(bundle, /require\(\s*["']node:/)
   assert.doesNotMatch(bundle, /from\s+["']node:/)
+})
+
+test('brand marks are vendored: no runtime CDN fetch in the bundle', () => {
+  assert.ok(!bundle.includes('unpkg.com'), 'bundle must not reference unpkg.com')
+  assert.ok(!bundle.includes('raw.githubusercontent.com'), 'bundle must not reference raw.githubusercontent.com')
+  assert.ok(bundle.includes('claudecode-color'), 'bundled claudecode-color mark must ship in the bundle')
 })
 
 test('the artifact stays small enough to load synchronously', async () => {
