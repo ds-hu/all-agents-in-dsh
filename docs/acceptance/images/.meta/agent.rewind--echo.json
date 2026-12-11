@@ -13,13 +13,13 @@
   "error": null,
   "assertions": [],
   "dismissed": [],
-  "startedAt": "2026-12-11T05:21:28.459Z",
-  "durationMs": 82,
-  "runId": "48718948312",
+  "startedAt": "2026-12-11T09:36:46.031Z",
+  "durationMs": 88,
+  "runId": "48754224441",
   "runAttempt": "1",
-  "headSha": "86eaa5d40f6a4a968685464fc7e4e7f754119509",
+  "headSha": "2b732d82f62bab75cba8148b8dfb083282228fae",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:44847/",
+  "safeUrl": "http://127.0.0.1:45179/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -89,6 +89,7 @@
       }
     ],
     "agentCapabilities": [
+      "agent.agent-picker",
       "agent.stream",
       "agent.tools",
       "agent.permission",
@@ -101,6 +102,7 @@
       "agent.subagents",
       "agent.commands",
       "agent.attachments",
+      "agent.thinking-seat",
       "agent.model-seat",
       "agent.mode-seat",
       "layout.narrow"
@@ -118,6 +120,12 @@
         "echo"
       ],
       "agent.attachments": [
+        "echo"
+      ],
+      "agent.agent-picker": [
+        "echo"
+      ],
+      "agent.thinking-seat": [
         "echo"
       ],
       "agent.model-seat": [
