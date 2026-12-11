@@ -58,6 +58,27 @@ const FAILURE_SHOT_TIMEOUT_MS = 10_000
 /** Time the preset seat gets to apply and re-enable its chip. */
 const PRESET_SETTLE_MS = 15_000
 
+/** The shipped non-AAID preset used by the zero-interference page row. */
+const STANDARD_PRESET_NAME = '标准模式'
+
+/** Native model picker trigger (the hero options and the composer share it). */
+const NATIVE_MODEL_TRIGGER = '[data-slot="conversation.input.model"] button[aria-haspopup="menu"]'
+
+/** Native permission selector trigger, rendered by the permission-presets package. */
+const NATIVE_PERMISSION_TRIGGER = '[data-slot="conversation.input.permission"] button'
+
+/** The composer `+`/`/` launcher: a listbox trigger, not a menu trigger. */
+const NATIVE_COMMAND_TRIGGER = '[data-composer-card] button[aria-haspopup="listbox"]'
+
+/** The native slash/input-trigger surface. */
+const NATIVE_SLASH_MENU = '[data-trigger-menu]'
+
+/** DSH sidebar's collapsible workspace group row. */
+const SIDEBAR_WORKSPACE_ROW = '[data-row-key^="workspace:"][role="treeitem"]'
+
+/** Known DSH command labels in the zh-CN UI (the driver's locale). */
+const STANDARD_COMMAND_LABELS = /压缩|目标|计划|反馈|权限|模型|导出|compact|goal|plan|feedback|permission|model|export/i
+
 /** Chunk size for real-key typing into Lexical. */
 const TYPE_CHUNK_CHARS = 32
 
@@ -322,6 +343,11 @@ async function openApp(browser, run, log) {
   const page = await context.newPage()
   page.setDefaultTimeout(20_000)
   const problems = []
+  /** Every request this page made, for the zero-interference route assertion. */
+  const requests = []
+  page.on('request', request => {
+    if (requests.length < 2_000) requests.push(request.url())
+  })
   page.on('pageerror', error => {
     if (problems.length < MAX_CONSOLE_PROBLEMS) problems.push(`pageerror: ${String(error?.message ?? error)}`)
   })
@@ -338,7 +364,7 @@ async function openApp(browser, run, log) {
   await waitAppReady(page, run.timeoutsMs.appReady)
   await dismissFirstRun(page, context, log)
   await ensureNoBlockingOverlay(page, run, 'app ready')
-  return { context, page, problems }
+  return { context, page, problems, requests }
 }
 
 /** Read the badge's turn state, or null before the badge mounts. */
@@ -1100,6 +1126,316 @@ async function useCapabilityViewport(page, run) {
 // Page-level capabilities
 // ---------------------------------------------------------------------------
 
+/**
+ * Wait for the hero preset chip to read one name.
+ *
+ * The chip is disabled while the Host applies a staged choice, so the text can
+ * lag the click by a frame even after the menu has closed.
+ * @param page - browser page.
+ * @param chip - preset chip locator.
+ * @param expected - display name (already localized for this run).
+ * @param timeout - upper bound in milliseconds.
+ * @returns the last chip text.
+ */
+async function waitForChipLabel(page, chip, expected, timeout) {
+  const deadline = Date.now() + timeout
+  let text = ''
+  while (Date.now() < deadline) {
+    text = await chipText(chip)
+    if (text.includes(expected)) return text
+    await sleep(page, 150)
+  }
+  return text
+}
+
+/**
+ * Put the home draft on DSH's shipped Standard preset.
+ *
+ * The AAID preset is the lane's default in most fixtures; the zero-interference
+ * row must prove the *non-AAID* tree, so it selects the shipped preset by its
+ * localized menu label and then reads the chip back. The chip may already read
+ * Standard on a fresh deployment, in which case no menu is opened.
+ * @param page - browser page.
+ * @param run - run record (timeouts).
+ * @param log - logger.
+ * @returns the settled chip text.
+ */
+async function chooseStandardPreset(page, run, log) {
+  await quiescePage(page, run, 'opening the Standard preset menu')
+  await requireNoOpenMenus(page, 'opening the Standard preset menu')
+  const chip = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]:visible`).first()
+  await chip.waitFor({ state: 'visible', timeout: 20_000 })
+  const before = await chipText(chip)
+  if (before.includes(STANDARD_PRESET_NAME)) {
+    log.info(`agent preset already standard: ${before}`)
+    return before
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const ready = Date.now() + 10_000
+    while (Date.now() < ready && !(await chip.isEnabled().catch(() => false))) await sleep(page, 100)
+    await chip.click({ timeout: 10_000 })
+    const menu = page.locator(`${P2.menuSurface}:visible`).first()
+    await menu.waitFor({ state: 'visible', timeout: 10_000 })
+    const option = menu.locator(P2.menuItem).filter({ hasText: /标准模式|Standard mode/i }).first()
+    const found = await option.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false)
+    if (!found) {
+      log.warn('the Standard preset is absent from the agent-preset menu')
+      await closeAllMenus(page)
+      continue
+    }
+    await option.click()
+    await page.locator(`${P2.menuSurface}:visible`).first()
+      .waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => undefined)
+    const after = await waitForChipLabel(page, chip, STANDARD_PRESET_NAME, PRESET_SETTLE_MS)
+    if (after.includes(STANDARD_PRESET_NAME)) {
+      log.info(`agent preset: ${after}`)
+      return after
+    }
+    await closeAllMenus(page)
+  }
+  throw new Error(`the Standard preset chip never settled (last text: ${await chipText(chip)})`)
+}
+
+/**
+ * Expand every collapsed Workspace group in DSH's sidebar.
+ *
+ * A fresh browser context has no current Session, so the workspace tree starts
+ * collapsed and `[data-row-key^="session:"]` rows are not in the DOM at all.
+ * Clicking each `aria-expanded="false"` group restores the rows the dashboard
+ * row is meant to show; the capture records how many groups it opened.
+ * @param page - browser page.
+ * @param log - logger.
+ * @returns workspace/expanded/row counts.
+ */
+async function expandSidebarWorkspaces(page, log) {
+  const groups = page.locator(SIDEBAR_WORKSPACE_ROW)
+  const appeared = await groups.first().waitFor({ state: 'visible', timeout: 15_000 })
+    .then(() => true).catch(() => false)
+  let expanded = 0
+  if (appeared) {
+    for (let round = 0; round < 3; round += 1) {
+      const count = await groups.count().catch(() => 0)
+      let changed = false
+      for (let index = 0; index < count; index += 1) {
+        const group = groups.nth(index)
+        if ((await group.getAttribute('aria-expanded').catch(() => null)) !== 'false') continue
+        await group.click({ timeout: 5_000 }).catch(() => undefined)
+        expanded += 1
+        changed = true
+        await sleep(page, 300)
+      }
+      if (!changed) break
+    }
+  }
+  const sidebarWorkspaceCount = await groups.count().catch(() => 0)
+  const rows = await countOf(page, P1.sessionRow)
+  const settle = Date.now() + 5_000
+  let settledRows = rows
+  while (Date.now() < settle && settledRows === 0 && sidebarWorkspaceCount > 0) {
+    await sleep(page, 200)
+    settledRows = await countOf(page, P1.sessionRow)
+  }
+  log.info(`dashboard sidebar: workspaces=${String(sidebarWorkspaceCount)} expanded=${String(expanded)} session-rows=${String(settledRows)}`)
+  return { workspaces: sidebarWorkspaceCount, expanded, rows: settledRows }
+}
+
+/**
+ * Open the native model picker and read its model rows.
+ *
+ * The package renders a root menu whose first cell drills into the model pane;
+ * after the drill each row is a `menuitemradio` carrying `data-provider-id` and
+ * `data-model-id` on its label span. The driver records those ids so "no AAID
+ * entry" is a value assertion, not a text guess.
+ * @param page - browser page.
+ * @returns provider/model rows and whether the trigger was available.
+ */
+async function readNativeModelOptions(page) {
+  const trigger = page.locator(NATIVE_MODEL_TRIGGER).first()
+  const visible = await trigger.waitFor({ state: 'visible', timeout: 20_000 })
+    .then(() => true).catch(() => false)
+  if (!visible) return { trigger: false, options: [] }
+  await trigger.click({ timeout: 10_000 })
+  const menu = page.locator(`${P2.menuSurface}:visible`).first()
+  await menu.waitFor({ state: 'visible', timeout: 10_000 })
+  const modelCell = menu.locator(P2.menuItem).filter({ hasText: /模型|Model/i }).first()
+  if (await modelCell.isVisible().catch(() => false)) await modelCell.click({ timeout: 5_000 })
+  await page.locator('[role="menuitemradio"]:visible').first()
+    .waitFor({ state: 'visible', timeout: 15_000 })
+  const options = await page.locator('[role="menuitemradio"]:visible').evaluateAll(nodes => nodes.map(node => {
+    const provider = node.querySelector('[data-provider-id]')
+    const model = node.querySelector('[data-model-id]')
+    return {
+      provider: provider?.getAttribute('data-provider-id') ?? '',
+      model: model?.getAttribute('data-model-id') ?? '',
+      text: (node.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    }
+  }))
+  await closeAllMenus(page)
+  return { trigger: true, options }
+}
+
+/**
+ * Open the native permission selector and read its rows.
+ *
+ * The permission-presets package owns this trigger (no AAID hook): the slot
+ * anchor finds it and the menu rows are the shipped permission options. Only
+ * presence and option count are asserted, so the row does not change the
+ * session's permission.
+ * @param page - browser page.
+ * @returns trigger label, row labels and whether it mounted.
+ */
+async function readNativePermissionOptions(page) {
+  const trigger = page.locator(NATIVE_PERMISSION_TRIGGER).first()
+  const visible = await trigger.waitFor({ state: 'visible', timeout: 20_000 })
+    .then(() => true).catch(() => false)
+  if (!visible) return { trigger: false, label: '', options: [] }
+  const label = (await trigger.getAttribute('aria-label').catch(() => '')) ?? ''
+  const enabled = await trigger.isEnabled().catch(() => false)
+  if (!enabled) return { trigger: true, label, enabled, options: [] }
+  await trigger.click({ timeout: 10_000 })
+  const menu = page.locator(`${P2.menuSurface}:visible`).first()
+  await menu.waitFor({ state: 'visible', timeout: 10_000 })
+  const rows = menu.locator(P2.menuItem)
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline && (await rows.count().catch(() => 0)) === 0) await sleep(page, 150)
+  const options = (await rows.allInnerTexts().catch(() => []))
+    .map(text => text.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  await closeAllMenus(page)
+  return { trigger: true, label, enabled, options }
+}
+
+/**
+ * Open the native `/` command menu in a Standard session.
+ *
+ * The `+` button and the typed `/` share DSH's input-trigger surface. This reads
+ * that surface's listbox plus its `data-source` group titles: DSH commands use
+ * the `command` source (rendered as two sections), and skills use `skill`.
+ * @param page - browser page.
+ * @returns menu/option evidence and whether the launcher was usable.
+ */
+async function readNativeCommandMenu(page) {
+  const trigger = page.locator(NATIVE_COMMAND_TRIGGER).first()
+  const visible = await trigger.waitFor({ state: 'visible', timeout: 15_000 })
+    .then(() => true).catch(() => false)
+  const enabled = visible && await trigger.isEnabled().catch(() => false)
+  if (!enabled) return { trigger: visible, enabled, opened: false, options: [], skillGroup: false }
+  await trigger.click({ timeout: 10_000 })
+  const menu = page.locator(NATIVE_SLASH_MENU).first()
+  const opened = await menu.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false)
+  if (!opened) return { trigger: true, enabled, opened: false, options: [], skillGroup: false }
+  const listbox = menu.locator('[role="listbox"]').first()
+  await listbox.waitFor({ state: 'visible', timeout: 10_000 })
+  const rows = menu.locator('[role="option"]')
+  const rowDeadline = Date.now() + 15_000
+  while (Date.now() < rowDeadline && (await rows.count().catch(() => 0)) === 0) await sleep(page, 150)
+  let skillGroup = false
+  const skillDeadline = Date.now() + 10_000
+  while (Date.now() < skillDeadline && !skillGroup) {
+    skillGroup = await menu.locator('[data-source="skill"]').first().isVisible().catch(() => false)
+    if (!skillGroup) await sleep(page, 150)
+  }
+  const options = (await rows.allInnerTexts().catch(() => []))
+    .map(text => text.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  return { trigger: true, enabled, opened: true, options, skillGroup }
+}
+
+/** Request pathnames under `/api/aaid`, keeping no query/token. */
+function aaidRequestPaths(requests) {
+  const paths = []
+  for (const raw of requests ?? []) {
+    try {
+      const url = new URL(raw)
+      if (url.pathname === '/api/aaid' || url.pathname.startsWith('/api/aaid/')) paths.push(url.pathname)
+    } catch {
+      // A non-URL request is not an AAID transport request; ignore it.
+    }
+  }
+  return paths
+}
+
+/**
+ * `standard.isolation`: a non-AAID Session leaves DSH's own pickers and command
+ * sources untouched, and never opens an AAID transport.
+ *
+ * A fresh browser context starts on the shipped Standard preset. The row proves
+ * the preset from the session header, opens the native model picker and reads
+ * provider/model ids directly (so the absence of `aaid` is a value assertion),
+ * opens the permission selector, opens the `/` command menu and records its
+ * command/skill groups, and asserts that no page request touched `/api/aaid`.
+ */
+async function captureStandardIsolation(ctx) {
+  const { page, run, log, requests } = ctx
+  const assertions = []
+  await dismissFirstRun(page, page.context(), { warn: () => undefined })
+  await startNewSession(page, run, log)
+  const presetText = await chooseStandardPreset(page, run, log)
+  assertions.push(assertion('selector', 'the home preset chip reads Standard', presetText, presetText.includes(STANDARD_PRESET_NAME)))
+  const workspaceChosen = await workspaceIsChosen(page, run)
+  if (!workspaceChosen) await ensureWorkspace(page, run, log)
+  assertions.push(assertion('status', 'the Standard draft has the run workspace', String(workspaceChosen || await workspaceIsChosen(page, run)),
+    workspaceChosen || await workspaceIsChosen(page, run)))
+
+  await page.locator(NATIVE_MODEL_TRIGGER).first().waitFor({ state: 'visible', timeout: 60_000 })
+  await page.locator(NATIVE_PERMISSION_TRIGGER).first().waitFor({ state: 'visible', timeout: 60_000 })
+  await waitDomQuiet(page, run.timeoutsMs.domQuiet, 5_000)
+  const aaidBadges = await countOf(page, P0.sessionBadge)
+  const aaidControls = await countOf(page, P0.composerControls)
+  const aaidModes = await countOf(page, P0.modeControls)
+  assertions.push(assertion('selector', 'no AAID session badge on a Standard Session', String(aaidBadges), aaidBadges === 0))
+  assertions.push(assertion('selector', 'no AAID composer controls on a Standard Session', String(aaidControls), aaidControls === 0))
+  assertions.push(assertion('selector', 'no AAID mode controls on a Standard Session', String(aaidModes), aaidModes === 0))
+
+  const model = await readNativeModelOptions(page)
+  const providers = [...new Set(model.options.map(option => option.provider).filter(Boolean))]
+  assertions.push(assertion('selector', NATIVE_MODEL_TRIGGER, String(model.trigger), model.trigger))
+  assertions.push(assertion('assert.native-models', 'the native model picker still lists options',
+    String(model.options.length), model.options.length > 0))
+  assertions.push(assertion('assert.no-aaid-model', 'no native model option has provider aaid',
+    providers.join(',') || 'none', !providers.includes('aaid') && !model.options.some(option => /aaid/i.test(option.text))))
+
+  const permission = await readNativePermissionOptions(page)
+  assertions.push(assertion('selector', NATIVE_PERMISSION_TRIGGER, String(permission.trigger), permission.trigger))
+  assertions.push(assertion('assert.permission-options', 'the permission selector still offers its options',
+    permission.options.join(' | '), permission.options.length >= 2))
+  assertions.push(assertion('text', 'the permission selector has a label', permission.label, permission.label.trim().length > 0))
+
+  const commands = await readNativeCommandMenu(page)
+  assertions.push(assertion('selector', NATIVE_COMMAND_TRIGGER, String(commands.trigger && commands.enabled),
+    commands.trigger && commands.enabled))
+  assertions.push(assertion('selector', NATIVE_SLASH_MENU, String(commands.opened), commands.opened))
+  assertions.push(assertion('assert.dsh-commands', 'the native command menu lists DSH commands',
+    commands.options.join(' | ').slice(0, 240), commands.options.length >= 3
+      && commands.options.some(label => STANDARD_COMMAND_LABELS.test(label))))
+  assertions.push(assertion('assert.dsh-skills', 'the native command menu lists a Skills group (supplementary: the isolated profile may install none)',
+    String(commands.skillGroup), commands.skillGroup, false))
+
+  const aaidRequests = aaidRequestPaths(requests)
+  assertions.push(assertion('network', '/api/aaid requests in the Standard context', String(aaidRequests.length),
+    aaidRequests.length === 0))
+
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await closeAllMenus(page)
+  log.info(`standard.isolation ok=${String(assertions.every(item => item.ok))}`
+    + ` models=${String(model.options.length)} permissions=${String(permission.options.length)}`
+    + ` commands=${String(commands.options.length)} aaidRequests=${String(aaidRequests.length)}`)
+  return {
+    assertions,
+    meta: {
+      standard: { preset: presetText, workspace: run.workspace },
+      modelPicker: { trigger: NATIVE_MODEL_TRIGGER, options: model.options, providers },
+      permission: { trigger: NATIVE_PERMISSION_TRIGGER, label: permission.label, options: permission.options },
+      commandMenu: {
+        trigger: NATIVE_COMMAND_TRIGGER,
+        surface: NATIVE_SLASH_MENU,
+        listbox: `${NATIVE_SLASH_MENU} [role="listbox"]`,
+        skillGroup: `${NATIVE_SLASH_MENU} [data-source="skill"]`,
+        options: commands.options,
+      },
+      network: { aaidRequests: aaidRequests.length, paths: [...new Set(aaidRequests)] },
+    },
+  }
+}
+
 /** Open DSH's settings dialog. */
 async function openSettings(page, run, log) {
   await ensureNoBlockingOverlay(page, run, 'opening settings')
@@ -1181,22 +1517,27 @@ async function captureSettings(ctx) {
 }
 
 /**
- * `dashboard.sidebar-agent`: product-gap in the rewrite.
+ * `dashboard.sidebar-agent`: the native sidebar rows the lane created.
  *
- * The new browser half registers no `sidebar.session.row.leading` marker, so a
- * native sidebar row cannot name the provider bound to that Session. The shot is
- * still captured (the sidebar with the sessions the lane created) and the row is
- * reported as a declared gap instead of asserting a hook that does not exist.
+ * A fresh context starts with every Workspace group collapsed, so a bare
+ * `[data-row-key^="session:"]` count is zero even though the Sessions exist.
+ * The capture expands the groups first and records the counts it observed. The
+ * provider marker is still a declared gap: the rewrite registers no
+ * `sidebar.session.row.leading` entry, so the row cannot name its provider.
  */
 async function captureDashboard(ctx) {
   const { page, run, log } = ctx
   const assertions = []
   await usePageViewport(page, run)
-  const rows = await countOf(page, P1.sessionRow)
+  const sidebar = await expandSidebarWorkspaces(page, log)
+  const rows = sidebar.rows
+  assertions.push(assertion('selector', SIDEBAR_WORKSPACE_ROW, String(sidebar.workspaces), sidebar.workspaces > 0))
+  assertions.push(assertion('assert.sidebar-workspaces-expanded', 'the capture expanded the folded Workspace groups (or they were already open)',
+    `expanded=${String(sidebar.expanded)} rows=${String(rows)}`, sidebar.expanded > 0 || sidebar.workspaces === 0 || rows >= 2))
   assertions.push(assertion('selector', P1.sessionRow, String(rows), rows >= 2))
-  const markerCount = await countOf(page, `${P1.sessionRow} ${P0.sessionBadge}`)
-  assertions.push(assertion('selector', `${P1.sessionRow} ${P0.sessionBadge}`,
-    String(markerCount), markerCount > 0, false))
+  const markerSelector = `${P1.sessionRow} [data-aaid-sidebar-agent]`
+  const markerCount = await countOf(page, markerSelector)
+  assertions.push(assertion('selector', markerSelector, String(markerCount), markerCount > 0))
   const text = collapseText(await page.locator('body').innerText().catch(() => ''))
   assertions.push(assertion('text', 'the sidebar lists at least two Sessions', text.slice(0, 200), rows >= 2))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
@@ -1205,8 +1546,12 @@ async function captureDashboard(ctx) {
   return {
     assertions,
     meta: {
-      selectors: { root: P1.sessionRow, marker: `${P1.sessionRow} ${P0.sessionBadge}` },
-      productGap: 'no sidebar.session.row.leading marker is registered by the rewrite',
+      selectors: {
+        workspaceGroup: SIDEBAR_WORKSPACE_ROW,
+        sessionRow: P1.sessionRow,
+        marker: markerSelector,
+      },
+      sidebar,
     },
   }
 }
@@ -1478,17 +1823,71 @@ async function captureAgentModeSeat(ctx) {
 }
 
 /** `agent.commands`: declared product-gap (no command surface in the rewrite). */
+/**
+ * `agent.commands`: the agent's ACP command list projected into DSH's own `/`
+ * input-trigger menu.
+ *
+ * The AAID source is named `aaid`, so its group title carries
+ * `[data-source="aaid"]`; the native MenuView owns the surface
+ * (`[data-trigger-menu]`) and every row is `[role="option"]`. The fixture
+ * advertises `review`, `test`, and `skill:release-notes` after a prompt that
+ * contains "commands". This replaced the old, never-mounted
+ * `[data-aaid-command-list]` assertion.
+ */
 async function captureAgentCommands(ctx) {
-  const { page, run, log } = ctx
+  const { page, run, agent, matrix, log } = ctx
   const assertions = []
-  const panel = await countOf(page, '[data-aaid-command-list]')
-  assertions.push(assertion('selector', 'no AAID command panel is mounted', String(panel), panel === 0, false))
+  const prompt = agent.promptCommands ?? matrix.promptCommands
+  if (typeof prompt !== 'string' || prompt.length === 0) {
+    throw new Error('agent.commands: the matrix has no promptCommands for this agent')
+  }
+  await sendPrompt(page, prompt, run)
+  const settlement = await settleTurn(page, run, { timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'turn settled before reading the command catalog', String(settlement.state), settlement.settled))
+
+  const editor = page.locator(P2.editor).first()
+  await clearDraft(page, editor)
+  await editor.click()
+  await editor.pressSequentially('/')
+  const menu = page.locator(NATIVE_SLASH_MENU).first()
+  const opened = await menu.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
+  assertions.push(assertion('selector', NATIVE_SLASH_MENU, String(opened), opened))
+  let groupVisible = false
+  let labels = []
+  if (opened) {
+    await menu.locator('[role="listbox"]').first().waitFor({ state: 'visible', timeout: 10_000 })
+    const group = menu.locator('[data-source="aaid"]').first()
+    groupVisible = await group.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
+    const rows = menu.locator('[role="option"]')
+    const deadline = Date.now() + 20_000
+    while (Date.now() < deadline && (await rows.count().catch(() => 0)) < 3) await sleep(page, 200)
+    labels = (await rows.allInnerTexts().catch(() => []))
+      .map(text => text.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  }
+  const slashState = await page.locator('html').getAttribute('data-aaid-slash').catch(() => null)
+  assertions.push(assertion('status', 'the AAID slash roster is active for this Session', String(slashState), slashState === 'active'))
+  assertions.push(assertion('selector', `${NATIVE_SLASH_MENU} [data-source="aaid"]`, String(groupVisible), groupVisible))
+  assertions.push(assertion('assert.aaid-command-count', 'the AAID group lists at least three rows',
+    labels.join(' | ').slice(0, 240), labels.length >= 3))
+  for (const expected of ['review', 'test', 'release-notes']) {
+    assertions.push(assertion('text', `the AAID menu advertises ${expected}`,
+      labels.join(' | ').slice(0, 240), labels.some(label => label.includes(expected))))
+  }
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-  log.info('agent.commands captured as a product gap (no command surface registered)')
+  await closeAllMenus(page)
+  await clearDraft(page, editor)
+  log.info(`agent.commands ok=${String(assertions.every(item => item.ok))} rows=${String(labels.length)}`)
   return {
     assertions,
     meta: {
-      productGap: 'the rewrite registers no agent-command panel or `+` entry; only slash isolation exists in the client tree',
+      commandMenu: {
+        surface: NATIVE_SLASH_MENU,
+        listbox: `${NATIVE_SLASH_MENU} [role="listbox"]`,
+        group: `${NATIVE_SLASH_MENU} [data-source="aaid"]`,
+        row: `${NATIVE_SLASH_MENU} [role="option"]`,
+        expected: ['review', 'test', 'release-notes'],
+        observed: labels,
+      },
     },
   }
 }
@@ -1945,6 +2344,7 @@ const CAPTURE_FUNCTIONS = {
 
 /** Page-level capture functions. */
 const PAGE_FUNCTIONS = {
+  'standard.isolation': captureStandardIsolation,
   'settings.page': captureSettings,
   'dashboard.sidebar-agent': captureDashboard,
 }
@@ -1965,7 +2365,7 @@ async function phasePage(run, browser, matrix, capability, log) {
       outDir: run.outDir,
       file: `${capability}--all.png`,
       required: run.requiredPairs.some(item => item.capability === capability && item.agent === null),
-      extra: { matrix, pageLevel: true },
+      extra: { matrix, pageLevel: true, requests: opened.requests },
     }, fn, log)
   } finally {
     await opened.context.close().catch(() => undefined)
@@ -2147,6 +2547,7 @@ async function main() {
     if (run.phase === 'B') {
       await phaseErrors(run, browser, matrix, log)
     } else {
+      await phasePage(run, browser, matrix, 'standard.isolation', log)
       await phasePage(run, browser, matrix, 'settings.page', log)
       for (const agent of matrix.agents) await phaseAgent(run, browser, matrix, agent, log)
       await phasePage(run, browser, matrix, 'dashboard.sidebar-agent', log)

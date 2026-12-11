@@ -185,6 +185,23 @@ test('global stop closes its subscription, is idempotent, and allows restart', a
   store.stop()
 })
 
+test('global retain/release is reference-counted and closes on the last owner', async () => {
+  const { transport, subscriptions } = fakeTransport()
+  const store = new AaidGlobalStore(transport)
+  store.retain()
+  store.retain()
+  assert.equal(subscriptions.length, 1, 'two owners share one subscription')
+  store.release()
+  assert.equal(subscriptions[0].closedCount, 0, 'one owner still needs the stream')
+  store.release()
+  assert.equal(subscriptions[0].closedCount, 1, 'last owner closes it')
+  store.release()
+  assert.equal(subscriptions[0].closedCount, 1, 'extra release is a no-op')
+  store.retain()
+  assert.equal(subscriptions.length, 2, 'retaining after release reopens the stream')
+  store.release()
+})
+
 test('global snapshot identity is stable between changes', async () => {
   const { transport, subscriptions } = fakeTransport()
   const store = new AaidGlobalStore(transport)

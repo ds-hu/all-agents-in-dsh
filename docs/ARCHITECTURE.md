@@ -97,13 +97,12 @@ disposes the driver and mirror, tears down transport, catalog, pool and store.
 | `src/host/paseo/catalog.ts` | `PaseoCatalog`: the daemon provider snapshot normalized to plain JSON, served stale (`stale:true`) when the daemon is down. Offered agents follow `enabledAgentsMode`, re-read on every build: `all-ready` = every ready provider; `selected` = exactly `enabledAgents` (empty = none, never a fallback to all-ready). |
 | `src/host/paseo/model.ts` | The `@getpaseo/protocol` types this bundle consumes, imported (not mirrored), as the single naming point. |
 | `src/host/paseo/normalizer.ts` | Pure, never-throwing normalization of daemon wire values (providers, timeline items, tool calls, queue/background rows) into the shapes the runtime consumes; junk is dropped or defaulted, never crashes a turn. |
-| `src/host/paseo/link.ts` | Legacy single-host link, **untouched and unused by the new service path** (the pool + adapter supersede it; grep shows no importer). Retained only as historical reference. |
 
 ### Runtime (`src/host/runtime/`)
 
 | Module | Responsibility |
 | --- | --- |
-| `src/host/runtime/turn-driver.ts` | `TurnDriver`: turns one `agent/pre-step` invocation into one complete Paseo turn (see *Turn data flow*). Reads only the claimed messages, forwards them once, subscribes to the agent timeline, and settles the turn. Handles explicit `forwardSteer`/`forwardQueue` sends and cancel/close; the config `activeTurnBehavior` value is accepted but not yet consulted. |
+| `src/host/runtime/turn-driver.ts` | `TurnDriver`: turns one `agent/pre-step` invocation into one complete Paseo turn (see *Turn data flow*). Reads only the claimed messages, forwards them once, subscribes to the agent timeline, and settles the turn. Exposes `isDriving` and the explicit `forwardSteer`/`forwardQueue` sends used by the preset's live inbox route; `interrupt` still only cancels (delivery is a later pass). |
 | `src/host/runtime/stream-emitter.ts` | `TurnStreamEmitter`: the live `agent/assistant-stream` frame protocol (start/chunk/end, dense chunk indexes, monotone per-lifecycle revision) and durable settlement — exactly one surface `assistant/message` (or invisible `assistant/attempt`) per step, with the committed `end` emitted only after the append returns its `seq`. Durable messages are stamped with the silent route (`aaid`/`default`), never the Paseo provider. |
 | `src/host/runtime/tool-mapper.ts` | Pure mapping of one Paseo `tool_call` entry to the DSH tool plane: native names (`bash`, `read`, `edit`, `write`, `grep`, `glob`, `web_search`, `web_fetch`) with arguments/meta satisfying DSH's own card models, or the five `paseo_*` names (`paseo_mcp`, `paseo_plan`, `paseo_subagent`, `paseo_tool`, `paseo_worktree_setup`) rendered by AAID's own cards. MCP identity is read from the tool-call item first (Paseo 0.20.2). A call that cannot satisfy a native card degrades at call time to `paseo_tool`; the wire name never changes on settlement. No `aaid_*` name is ever emitted. |
 | `src/host/runtime/interaction-bridge.ts` | `InteractionBridge`: one Paseo permission/question/plan/mode-switch request becomes one `ctx.userQuestions.ask` (live `Agent` mandatory). Four-way routing (question form, two-action plan → `plan-review`, reducible tool permission → `approval` intent without `callId`, else a generic choice question). Requests queue serially per session. **No timer lives here**: there is no card-switch timeout and no fallback card; a request settles only by answer, turn abort, cancel or close. Fail-closed: without a live agent the request is denied. |
@@ -129,6 +128,12 @@ in the `aaid` preset scope only. All handlers re-check the preset verdict
 - `agent/created`, `agent/inbox/inserted`, `agent/inbox/claimed` — bind/re-assert
   the silent route `aaid`/`default` on the agent *before* step preparation
   captures `model.current()`. Per-agent only; never touches the global default.
+- `agent/inbox/inserted` while a turn driver is active — a plain-text human
+  prompt is routed into the running Paseo turn as `steer` or `queue` (the
+  live `activeTurnBehavior` setting), then removed from the DSH inbox. The
+  visible `user/message` row is appended once after the forward succeeds; a
+  failed forward restores the message to its original pending list. `interrupt`
+  and messages with images/files are left pending on the native path.
 - `agent/pre-step` (waterfall, prepended) — for step 1 with claimed input,
   calls `ctx.aaid.drivePreStep(...)`. `'driven'` answers
   `{ kind:'enter', messages: [] }`; `'delegated'` runs `next()`. Errors
@@ -165,14 +170,23 @@ registered: native question cards own the bridge's asks.
   The real agent controls render in AAID's own composer/mode surfaces instead.
   The moment the verdict is not AAID the claims are released. There is no global
   seat hijack.
-- **Slash isolation** (`src/client/isolation/slash.ts`): while staged-AAID,
+- **Slash isolation** (`src/client/isolation/slash.ts`): installed through a reactive `ctx.inject(['inputTriggers'])` scope, because the trigger service may compose after this plugin. While staged-AAID,
   `InputTriggerService.live.sources` (private, probed structurally) is swapped
   for an AAID-only array and the exact original array is restored on stand-down.
-  Fail-open: if the private field is absent it installs nothing and logs once.
-  The installed AAID source currently returns no candidates (see README limits).
+  The staged verdict handed to `sync()` is the only authority; the wrapper
+  never re-reads the host services, because a transient list snapshot during a
+  turn could otherwise restore native sources while AAID controls stay mounted.
+  The installed AAID source loads the agent's own commands through
+  `commands.get` (name/description/hint rows; picking inserts `/name`), and
+  returns nothing on a non-AAID or unready session. Fail-open: if the private
+  field is absent it installs nothing and logs once, so DSH commands stay in
+  charge instead of breaking the composer.
 - **Stores** (`src/client/store/`): `AaidClientTransport` (`transport.ts`) —
   authenticated RPC + SSE fetch over `ctx.connection`, `call` never throws;
-  `AaidGlobalStore` (`global.ts`) — status/catalog/connection read model;
+  `AaidGlobalStore` (`global.ts`) — status/catalog/connection read model,
+  **demand-driven** via `retain()`/`release()`: AAID staging and an open
+  settings modal are the only owners, so a native Session leaves `/api/aaid`
+  traffic at zero;
   `AaidSessionStore` (`session.ts`) — per-session view/queue/background/
   subagents/usage/pending, one store per session via `AaidSessionStoreHub`
   (`hub.ts`), single-flight attach. Every frame is validated before dispatch;
@@ -181,7 +195,9 @@ registered: native question cards own the bridge's asks.
   pickers in `conversation.input.right`), mode controls
   (`conversation.input.left`), context meter (dock), session badge + cancel,
   rewind menu and fork button (header actions), queue dock and background pill
-  (composer dock), subagent footer, and the root settings section/page
+  (composer dock), subagent footer, the root `sidebar.session.row.leading`
+  marker for AAID rows (`sidebar-agent.tsx`, no transport), and the root
+  settings section/page
   (`settings.section`, `settings.tsx`/`settings-entry.tsx` — daemon URL,
   enabled-agent mode/list, active-turn behavior, connect-on-start, idle timeout,
   default modes, diagnostics tail). Subagent rows dispatch the documented
@@ -256,7 +272,9 @@ These rules are structural, enforced by where the code lives:
 - **The driver writes `user/message` for every claimed prompt**, unmodified
   and in claim order. The loop normally appends these inside its model step,
   but a driven turn never enters that step, so suppressing them there would
-  lose the person's own bubble. `forwardSteer`/`forwardQueue` only forward
+  lose the person's own bubble. A live inbox insertion routed mid-turn is
+  removed before the native claim and mirrored once by the preset listener
+  after the Paseo send succeeds. `forwardSteer`/`forwardQueue` only forward
   content to Paseo; the preset's idle-wake sends an invisible empty message
   through the agent inbox, not a session event.
 - Only `surfaceOp:'append'` is used on surface events (`user/message`,

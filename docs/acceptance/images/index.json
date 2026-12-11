@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-11T02:44:19.998Z",
+  "generatedAt": "2026-12-11T03:54:44.649Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:39343/",
+  "safeUrl": "http://127.0.0.1:34187/",
   "phase": "B",
   "entries": [
     {
@@ -37,7 +37,7 @@
           "required": true
         }
       ],
-      "durationMs": 44352
+      "durationMs": 23957
     },
     {
       "id": "agent.commands--echo",
@@ -45,20 +45,69 @@
       "agent": "echo",
       "provider": "echo",
       "file": "agent.commands--echo.png",
-      "required": false,
+      "required": true,
       "ok": true,
       "skipped": null,
       "error": null,
       "assertions": [
         {
-          "kind": "selector",
-          "name": "no AAID command panel is mounted",
-          "actual": "0",
+          "kind": "status",
+          "name": "turn settled before reading the command catalog",
+          "actual": "idle",
           "ok": true,
-          "required": false
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-trigger-menu]",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "status",
+          "name": "the AAID slash roster is active for this Session",
+          "actual": "active",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-trigger-menu] [data-source=\"aaid\"]",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.aaid-command-count",
+          "name": "the AAID group lists at least three rows",
+          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "text",
+          "name": "the AAID menu advertises review",
+          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "text",
+          "name": "the AAID menu advertises test",
+          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "text",
+          "name": "the AAID menu advertises release-notes",
+          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+          "ok": true,
+          "required": true
         }
       ],
-      "durationMs": 213
+      "durationMs": 24295
     },
     {
       "id": "agent.error--echo",
@@ -74,8 +123,8 @@
         {
           "kind": "status",
           "name": "the error prompt was submitted",
-          "actual": "false",
-          "ok": false,
+          "actual": "true",
+          "ok": true,
           "required": false
         },
         {
@@ -88,7 +137,7 @@
         {
           "kind": "status",
           "name": "badge reached failed (supplementary)",
-          "actual": "idle",
+          "actual": "streaming",
           "ok": false,
           "required": false
         },
@@ -107,7 +156,7 @@
           "required": true
         }
       ],
-      "durationMs": 61193
+      "durationMs": 34703
     },
     {
       "id": "agent.interrupt--echo",
@@ -149,7 +198,7 @@
           "required": false
         }
       ],
-      "durationMs": 1808
+      "durationMs": 1791
     },
     {
       "id": "agent.mode-seat--echo",
@@ -186,12 +235,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": " 已完成，用时 1秒 The agent completed without producing output. 02:40 which mode are you in 02:40 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 02:40 已完成 已完成，用时 1秒 The agent completed without producing output. 02:40 which mode are you in 02:41 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 02:41 已完成 已完成，用时 1秒 The agent completed without producing output. 02:41",
+          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 03:51 describe this image 03:51 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 03:51 which mode are you in 03:52 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 03:52 which mode are you in 03:52 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 03:52",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 68451
+      "durationMs": 48291
     },
     {
       "id": "agent.model-seat--echo",
@@ -240,7 +289,7 @@
           "required": true
         }
       ],
-      "durationMs": 446
+      "durationMs": 472
     },
     {
       "id": "agent.permission--echo",
@@ -289,7 +338,7 @@
           "required": false
         }
       ],
-      "durationMs": 24442
+      "durationMs": 24393
     },
     {
       "id": "agent.queue--echo",
@@ -324,7 +373,7 @@
           "required": false
         }
       ],
-      "durationMs": 53046
+      "durationMs": 26831
     },
     {
       "id": "agent.rewind--echo",
@@ -340,7 +389,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 61
+      "durationMs": 86
     },
     {
       "id": "agent.stream--echo",
@@ -389,7 +438,7 @@
           "required": false
         }
       ],
-      "durationMs": 109246
+      "durationMs": 87891
     },
     {
       "id": "agent.subagents--echo",
@@ -410,7 +459,7 @@
           "required": false
         }
       ],
-      "durationMs": 250
+      "durationMs": 208
     },
     {
       "id": "agent.todos--echo",
@@ -452,7 +501,7 @@
           "required": true
         }
       ],
-      "durationMs": 26627
+      "durationMs": 26557
     },
     {
       "id": "agent.tools--echo",
@@ -508,7 +557,7 @@
           "required": false
         }
       ],
-      "durationMs": 24442
+      "durationMs": 24466
     },
     {
       "id": "agent.usage--echo",
@@ -550,7 +599,7 @@
           "required": true
         }
       ],
-      "durationMs": 24044
+      "durationMs": 23985
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -558,34 +607,48 @@
       "agent": null,
       "provider": null,
       "file": "dashboard.sidebar-agent--all.png",
-      "required": false,
-      "ok": false,
+      "required": true,
+      "ok": true,
       "skipped": null,
-      "error": "[data-row-key^=\"session:\"]: expected it to hold, got 0; the sidebar lists at least two Sessions: expected it to hold, got 新会话 插件 自动化任务 更多 工作区 workspace 更多 探索未至之境 预览版 选择工作区 标准模式 选择一个工作区开始",
+      "error": null,
       "assertions": [
         {
           "kind": "selector",
-          "name": "[data-row-key^=\"session:\"]",
-          "actual": "0",
-          "ok": false,
+          "name": "[data-row-key^=\"workspace:\"][role=\"treeitem\"]",
+          "actual": "1",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.sidebar-workspaces-expanded",
+          "name": "the capture expanded the folded Workspace groups (or they were already open)",
+          "actual": "expanded=0 rows=2",
+          "ok": true,
           "required": true
         },
         {
           "kind": "selector",
-          "name": "[data-row-key^=\"session:\"] [data-aaid-session-badge]",
-          "actual": "0",
-          "ok": false,
-          "required": false
+          "name": "[data-row-key^=\"session:\"]",
+          "actual": "2",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-row-key^=\"session:\"] [data-aaid-sidebar-agent]",
+          "actual": "1",
+          "ok": true,
+          "required": true
         },
         {
           "kind": "text",
           "name": "the sidebar lists at least two Sessions",
-          "actual": "新会话 插件 自动化任务 更多 工作区 workspace 更多 探索未至之境 预览版 选择工作区 标准模式 选择一个工作区开始",
-          "ok": false,
+          "actual": "新会话 插件 自动化任务 更多 工作区 workspace 新会话 Reply with exactly: AAID_STREAM_OK. Do 刚刚 更多 探索未至之境 预览版 workspace 标准模式 描述你想要构建的内容, / 调用指令, @ 文件或对话 工作区内修改 请选择模型",
+          "ok": true,
           "required": true
         }
       ],
-      "durationMs": 20342
+      "durationMs": 20274
     },
     {
       "id": "settings.page",
@@ -648,15 +711,136 @@
           "required": true
         }
       ],
-      "durationMs": 22711
+      "durationMs": 22659
+    },
+    {
+      "id": "standard.isolation",
+      "capability": "standard.isolation",
+      "agent": null,
+      "provider": null,
+      "file": "standard.isolation--all.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertions": [
+        {
+          "kind": "selector",
+          "name": "the home preset chip reads Standard",
+          "actual": "标准模式",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "status",
+          "name": "the Standard draft has the run workspace",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "no AAID session badge on a Standard Session",
+          "actual": "0",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "no AAID composer controls on a Standard Session",
+          "actual": "0",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "no AAID mode controls on a Standard Session",
+          "actual": "0",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-slot=\"conversation.input.model\"] button[aria-haspopup=\"menu\"]",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.native-models",
+          "name": "the native model picker still lists options",
+          "actual": "1",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.no-aaid-model",
+          "name": "no native model option has provider aaid",
+          "actual": "acceptance-gateway",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-slot=\"conversation.input.permission\"] button",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.permission-options",
+          "name": "the permission selector still offers its options",
+          "actual": "仅可查看 | 工作区内修改 | 完全权限",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "text",
+          "name": "the permission selector has a label",
+          "actual": "访问模式，当前：工作区内修改",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-composer-card] button[aria-haspopup=\"listbox\"]",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-trigger-menu]",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.dsh-commands",
+          "name": "the native command menu lists DSH commands",
+          "actual": "文件 file | 目标 goal 设置或查看长期任务目标 | 计划 plan 进入或退出计划模式 | 反馈 feedback 发送关于当前会话的反馈 | 压缩 compact 压缩以上对话内容 | 权限 permission 切换权限预设（沙箱模式与审批策略） | 模型 model 选择本会话使用的模型 | 下载日志 export 将当前会话内容导出为 ZIP",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.dsh-skills",
+          "name": "the native command menu lists a Skills group (supplementary: the isolated profile may install none)",
+          "actual": "false",
+          "ok": false,
+          "required": false
+        },
+        {
+          "kind": "network",
+          "name": "/api/aaid requests in the Standard context",
+          "actual": "0",
+          "ok": true,
+          "required": true
+        }
+      ],
+      "durationMs": 93614
     }
   ],
   "pending": [
-    {
-      "id": "agent.commands--echo",
-      "reason": "captured",
-      "note": "the rewrite registers no agent-command panel or `+` entry; slash isolation lives in the client tree but no command surface is mounted."
-    },
     {
       "id": "agent.queue--echo",
       "reason": "captured",
@@ -666,11 +850,6 @@
       "id": "agent.subagents--echo",
       "reason": "captured",
       "note": "ACP has no deterministic 'child spawned' event and a vendor agent spawns at model discretion; the mirror footer cannot be populated deterministically in this lane."
-    },
-    {
-      "id": "dashboard.sidebar-agent",
-      "reason": "failed",
-      "note": "the rewrite registers no sidebar.session.row.leading marker, so a native sidebar row cannot name the provider bound to that Session."
     },
     {
       "id": "agent.rewind--echo",

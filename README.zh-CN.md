@@ -19,7 +19,7 @@
 - **原生工具卡。** agent 的 shell、read、edit、write、search、fetch 调用渲染成 DSH 自己的卡片，状态实时更新（`running` → `completed` / `failed` / `canceled`）。五种 Paseo 专有调用（`paseo_mcp`、`paseo_plan`、`paseo_subagent`、`paseo_tool`、`paseo_worktree_setup`）有自己的卡片。agent 的计划写成 DSH 自己的 `todo/write` 事件，自带待办坞负责渲染，刷新重启后仍在。
 - **附件真的能送到。** 图片以图片送给 agent，文件先上传再作为附件发出——内容直接从本轮已认领的消息里取，不会回扫历史消息。
 - **审批走 DSH 原生提问卡。** agent 的权限、计划、问题或切模式请求变成一张 DSH 用户提问卡，答复按 agent 自己的动作 id 回写。没有把卡片偷偷切换走的超时：请求只能由作答、取消或回合结束来终结。
-- **`/` 菜单只属于当前 agent。** AAID 会话被选中时，composer 的 `/` 菜单只显示 AAID 自己的来源，DSH 自带 skill 不会混进来；切回原生会话，菜单恢复原样。（AAID 来源目前候选为空，见「已知限制」。）
+- **`/` 菜单只属于当前 agent。** AAID 会话被选中时，composer 的 `/` 菜单只显示 AAID 自己的来源，DSH 自带 skill 不会混进来；切回原生会话，菜单恢复原样。（AAID 来源的候选就是 agent 自己的命令，见「已知限制」。）
 - **队列、插话、用量、回滚。** daemon 里排队的提示出现在坞里，可以撤回或提升；回合中途发消息按配置的 active-turn 行为走；回合结束显示 agent 自己的用量指标，也可以对已完成的回合回滚。
 - **一个说真话的设置页。** daemon 连接状态、daemon 地址、启用 agent 的模式与列表、active-turn 行为、启动即连接、静默超时、默认模式，以及最新诊断。
 - **provider 子 agent 是真实的子会话。** 每个 provider 子 agent 都是一个真实的 DSH 子会话，可以从会话头页脚打开。打开动作走外壳的 `aaid:open-session` 事件——本 bundle 没有直接跳转的 API。
@@ -92,8 +92,8 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 | `enabledAgentsMode` | `all-ready` | `all-ready` 表示提供 daemon 报告为就绪的全部 provider 并忽略 `enabledAgents`；`selected` 表示只提供列表里的种类（空列表表示一个都不提供） |
 | `enabledAgents` | `[]` | `selected` 模式下提供的 agent 种类（Paseo provider id）。*volatile* |
 | `defaultModes` | `{}` | 每个 agent 新开会话时使用的默认 Paseo 模式 |
-| `activeTurnBehavior` | `queue` | 为兼容保留。回合进行中的用户消息会留在 DSH inbox 作为下一回合发送，目前不改变路由行为 |
-| `allowMidChatProviderSwitch` | `false` | 为兼容保留。会话一旦启动，composer 会锁定到已绑定的 provider，所以该值目前不会放开切换 |
+| `activeTurnBehavior` | `queue` | 回合进行中发送的纯文本如何抵达正在运行的外部 agent：`steer` 立即注入，`queue` 留到本轮的下一个 step。`interrupt` 目前仍然只取消回合，消息保持待发送 |
+| `allowMidChatProviderSwitch` | `false` | 设置页会保存并展示，但会话一旦启动 composer 仍锁定到已绑定的 provider，所以该值目前不会放开切换 |
 | `connectOnStart` | `true` | Host 启动时就连 daemon，而不是等第一个会话 |
 | `turnIdleTimeoutMs` | `900000` | 一轮外部对话允许的静默时长，超过即报告为停滞 |
 
@@ -114,7 +114,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 - **子 agent 导航优先用 `uiWorkspace.openSession`。** 服务不存在时，页脚派发 `aaid:open-session`（详情为子会话 id）；两条路径都不可用时这一行不动作。
 - **没有 changes 标签页。** 本 bundle 尚未提供文件变更界面。
 - **设置页修改仅限当前进程。** 不会写回 profile 的配置行。
-- **`/` 候选目前为空。** AAID 会话被选中时菜单只剩 AAID 来源，但 agent 自己的命令列表还没有填充，所以 AAID 这一组暂无候选。
+- **`/` 命令来自 agent。** AAID 会话的 `/` 菜单隔离到 AAID 来源，并从外部 agent 自己的命令目录填充；选中一行会插入 `/name`，由 agent 解释执行。
 - **DSH 自己的 goal/todo 工具不进 AAID 会话**——只有 agent 的计划会被投影成 `todo/write`。
 
 ## 文档

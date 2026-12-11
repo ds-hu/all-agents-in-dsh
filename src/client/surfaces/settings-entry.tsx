@@ -45,6 +45,15 @@ export function SettingsEntry({ store, transport, t }: SettingsEntryProps): Reac
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState<AaidSettingsView | undefined>(undefined)
 
+  // The settings section is the one native-scoped consumer of the global
+  // connection: retain it while this section is mounted so a Standard Session
+  // that never opens settings still makes zero `/api/aaid` requests.
+  useEffect(() => {
+    if (!open) return
+    store.retain()
+    return () => { store.release() }
+  }, [open, store])
+
   useEffect(() => {
     if (!open) return
     let cancelled = false

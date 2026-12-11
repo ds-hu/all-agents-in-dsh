@@ -1,6 +1,5 @@
 /**
- * RPC adapter over one pooled Paseo daemon (Phase 1 item 2), ported from
- * legacy `link.ts` (`PaseoLink`, left untouched). Every method dials via
+ * RPC adapter over one pooled Paseo daemon (Phase 1 item 2). Every method dials via
  * `PaseoHostPool.ensureConnected()` and, for agent-scoped calls,
  * `resolveHandle()`: cached hit when the socket is unchanged, otherwise
  * `agents.ref().refresh()` re-attach (post-restart `UNKNOWN_AGENT` fix);

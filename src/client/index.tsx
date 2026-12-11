@@ -37,7 +37,7 @@ import { useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { stagedVerdictSource } from './gate.js'
 import { installSeatGate, type SeatEntry, type SeatSlots } from './isolation/model-seat.js'
-import { installSlashIsolation, type SlashTriggers } from './isolation/slash.js'
+import { installSlashIsolation, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
 import { slotsOf, type SlotComponent, type SlotRegisterOptions } from './slots.js'
 import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
 import { AaidSessionStoreHub } from './store/hub.js'
@@ -50,12 +50,13 @@ import { QueueDock } from './surfaces/queue-dock.js'
 import { ForkButton, RewindMenu, type RewindMode } from './surfaces/rewind.js'
 import { SessionBadge } from './surfaces/session-badge.js'
 import { SettingsEntry } from './surfaces/settings-entry.js'
+import { SidebarAgent } from './surfaces/sidebar-agent.js'
 import { SubagentFooter } from './surfaces/subagent-footer.js'
 import { AAID_TOOL_VIEWS } from './tools/index.js'
 import { NS, en, zh, type AaidKey } from './ui/locales.js'
 import { injectAaidStyles } from './ui/styles.js'
 import type { StagedVerdict } from './verdict.js'
-import type { AaidSessionView } from '../shared/protocol.js'
+import type { AaidRpcValue, AaidSessionView } from '../shared/protocol.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -135,7 +136,8 @@ export function apply(ctx: Context): void {
   const transport = new AaidClientTransport({ connection })
   const global = new AaidGlobalStore(transport)
   const hub = new AaidSessionStoreHub(transport)
-  global.start()
+  // The global store is demand-driven: AAID staging and the settings section
+  // retain it; a native Session leaves `/api/aaid` untouched.
   ctx.effect(
     () => () => {
       global.stop()
@@ -176,29 +178,53 @@ export function apply(ctx: Context): void {
     onDiag: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
   })
 
-  // Slash isolation is fail-open and never blocks the rest: install only
-  // when the host exposes `inputTriggers`, with our own source visible
-  // solely on AAID sessions. The AAID source carries no candidates of its
-  // own yet (the agent command list rides a later phase), so while wrapped
-  // the menu shows the AAID group alone -- the isolation contract, not a
-  // fake catalog.
-  const triggers = slashTriggersOf(ctx)
-  const slash = triggers === undefined
-    ? undefined
-    : installSlashIsolation({
-        triggers,
-        isAaid: (sessionId) => {
-          const verdict = verdictOf()
-          return verdict?.sessionId === sessionId && verdict.isAaid === true
+  // Slash isolation is fail-open and never blocks the rest. The trigger
+  // service may compose after this plugin, so install through a reactive
+  // `ctx.inject` scope instead of probing once at apply time; a missing
+  // service simply means DSH's own sources stay in charge.
+  let slash: SlashIsolation | undefined
+  ctx.inject(['inputTriggers'], (scope) => {
+    const triggers = slashTriggersOf(scope)
+    if (triggers === undefined) return
+    const isolation = installSlashIsolation({
+      triggers,
+      aaidSource: {
+        trigger: '/',
+        name: 'aaid',
+        candidates: async (session: { readonly sessionId: string }) => {
+          try {
+            const response = await transport.call('commands.get', { sessionId: session.sessionId } as unknown as AaidRpcValue<'commands.get'>)
+            if (!response.ok || response.value.status !== 'ready') return []
+            const seen = new Set<string>()
+            const rows: Array<{ readonly name: string; readonly description?: string; readonly hint?: string }> = []
+            for (const command of response.value.commands) {
+              const name = command.name.trim()
+              if (name === '' || seen.has(name)) continue
+              seen.add(name)
+              rows.push({
+                name,
+                ...(command.description !== '' ? { description: command.description } : {}),
+                ...(command.argumentHint !== '' ? { hint: command.argumentHint } : {}),
+              })
+            }
+            return rows
+          } catch {
+            return []
+          }
         },
-        aaidSource: {
-          trigger: '/',
-          name: 'aaid',
-          candidates: () => Promise.resolve([]),
-          onPick: () => ({ text: '/' }),
-        },
-        logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
-      })
+        onPick: (pick: { readonly candidate: { readonly name: string } }) => ({ text: '/' + pick.candidate.name }),
+      },
+      logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
+    })
+    slash = isolation
+    // The gate may already have evaluated before the service arrived; apply
+    // the current verdict once now, then ride every later gate evaluation.
+    isolation.sync(verdictOf())
+    scope.effect(() => () => {
+      if (slash === isolation) slash = undefined
+      isolation.dispose()
+    }, 'all-agents-in-dsh: slash isolation')
+  })
 
   // ---- Gated AAID surfaces ----------------------------------------------
   // Mounted exactly while the staged verdict is AAID; every registration is
@@ -213,6 +239,7 @@ export function apply(ctx: Context): void {
 
   const unmount = (): void => {
     mountedFor = undefined
+    global.release()
     while (disposers.length > 0) {
       try {
         disposers.pop()?.()
@@ -224,6 +251,7 @@ export function apply(ctx: Context): void {
 
   const mount = (sessionId: string): void => {
     mountedFor = sessionId
+    global.retain()
     const store = hub.get(sessionId)
     // Single-flight per store; the hub instance is shared by every surface
     // of this Session, so the first attach wins and later ones are no-ops.
@@ -421,6 +449,23 @@ export function apply(ctx: Context): void {
       }
     },
     'all-agents-in-dsh: staged gate',
+  )
+
+  // Root sidebar seat: every Session row is offered the marker, and the
+  // component renders only when that row's preset is AAID. It therefore
+  // needs the session-list service but never the AAID transport, so a
+  // native Session opens no `/api/aaid` connection just by having rows.
+  ctx.effect(
+    () => slots.inject('sidebar.session.row.leading', () => slots.register(
+      {
+        name: 'sidebar.session.row.leading',
+        id: 'aaid-sidebar-agent',
+        locale: NS,
+        inject: () => ({ sessions: ctx.get('sessions'), t: fallbackT }),
+      } as unknown as SlotRegisterOptions,
+      SidebarAgent as unknown as SlotComponent,
+    )),
+    'all-agents-in-dsh: sidebar marker',
   )
 
   // Root settings section: NOT gated (connection-wide, like the shipped

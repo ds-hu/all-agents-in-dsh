@@ -83,6 +83,8 @@ export class AaidGlobalStore {
   private subscription: AaidSubscription | undefined
   private started = false
   private stopped = false
+  /** Owners that currently need the connection (AAID staging + settings). */
+  private refs = 0
   private generation = 0
   private refreshInFlight: Promise<void> | undefined
   private lastSeq: number | undefined
@@ -156,6 +158,25 @@ export class AaidGlobalStore {
       },
     })
     void this.refresh()
+  }
+
+  /**
+   * Add one owner that needs the global connection. The first owner opens
+   * the subscription; every later owner reuses it. Pair with {@link release}.
+   */
+  retain(): void {
+    this.refs += 1
+    if (this.refs === 1) this.start()
+  }
+
+  /**
+   * Drop one owner. The last owner closes the subscription so a native
+   * Session never leaves an idle `/api/aaid` stream open (REFACTOR_PLAN §七.1).
+   */
+  release(): void {
+    if (this.refs === 0) return
+    this.refs -= 1
+    if (this.refs === 0) this.stop()
   }
 
   /** Close this store's subscription; no-op when already stopped. */

@@ -46,8 +46,6 @@ export interface SlashTriggers {
 export interface SlashIsolationOptions {
   /** The live `inputTriggers` service (`ctx.inputTriggers`). */
   triggers: SlashTriggers
-  /** Whether `sessionId` currently stages an AAID conversation. */
-  isAaid(sessionId: string): boolean
   /**
    * The AAID-owned source (`{ trigger: '/', name: 'aaid', … }`) visible while
    * the staged session is AAID. Registered through `registerSource` on the
@@ -68,6 +66,21 @@ export interface SlashIsolation {
 
 /** The private field path this wrapper touches: `InputTriggerService.live.sources`. */
 const LIVE_SOURCES = 'live.sources'
+
+/**
+ * Publish the wrapper's state for diagnostics and native-UI acceptance. The
+ * attribute is inert; it exists because the private-array swap has no public
+ * observable and a screenshot-only lane must be able to name the failure.
+ * @param state - `active` while AAID sources own the menu, else `inactive`.
+ */
+const publishState = (state: 'active' | 'inactive'): void => {
+  try {
+    if (typeof document === 'undefined') return
+    document.documentElement.dataset['aaidSlash'] = state
+  } catch {
+    // Diagnostics must never break the composer.
+  }
+}
 
 const readLiveSources = (triggers: SlashTriggers): unknown => {
   try {
@@ -112,6 +125,7 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
   }
 
   const deactivate = (): void => {
+    publishState('inactive')
     if (original !== null) {
       // Restore the EXACT original array object — but only while our wrapper
       // is still the live array. If the host replaced it meanwhile, leave the
@@ -141,9 +155,11 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
       if (disposed) return
       let active = false
       try {
-        active = staged !== undefined
-          && staged.isAaid === true
-          && options.isAaid(staged.sessionId) === true
+        // Trust the verdict handed in with this sync. Re-reading the host
+        // services here can disagree transiently (a list snapshot during a
+        // turn), which would restore the native sources while the AAID
+        // controls remain mounted.
+        active = staged !== undefined && staged.isAaid === true
       } catch {
         active = false
       }
@@ -175,6 +191,8 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
         // through and report once, exactly like an absent private field.
         original = null
         sayAbsent()
+      } else {
+        publishState('active')
       }
     },
     dispose(): void {

@@ -8,24 +8,28 @@
  * handler still re-checks the preset verdict and fails closed, so a standard
  * session is never touched: no `model/selection`, no drive, no wake (S49).
  *
- * The one durable write these listeners perform themselves is the silent
- * route selection (`aaid`/`default`, matching
- * `model/selection`): `preStep` captures `model.current()` *before* the
- * `agent/pre-step` waterfall runs and throws when nothing is selected
- * (S19), so the selection is bound at `agent/created` and re-asserted on
- * inbox insertion/claim — always before step preparation. It is per-agent
- * and never touches the process-wide default model (S47).
+ * The durable writes these listeners perform themselves are the silent route
+ * selection (`aaid`/`default`, matching `model/selection`) and the
+ * `user/message` mirror for a plain-text insertion routed mid-turn.
+ * `preStep` captures `model.current()` *before* the `agent/pre-step`
+ * waterfall runs and throws when nothing is selected (S19), so the selection
+ * is bound at `agent/created` and re-asserted on inbox insertion/claim —
+ * always before step preparation. It is per-agent and never touches the
+ * process-wide default model (S47).
  *
- * This module mounts no tool executor and writes no `user/message`,
- * `turn/*`, `system/message` or `request/*` events: the turn driver behind
- * `drivePreStep` owns every event of a driven turn (S5, S10).
+ * This module mounts no tool executor and writes no `turn/*`, `system/message`
+ * or `request/*` events. The turn driver behind `drivePreStep` owns every
+ * event of a driven turn (S5, S10); the one `user/message` this module writes
+ * is the mirror of a plain-text insertion it removed from the live inbox
+ * before the native claim could see it.
  *
  * @module all-agents-in-dsh/preset/aaid-listeners
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
+import type { Agent, InboxTarget, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { UserMessage } from '@deepseek-ai/dsh-session'
 import type { TurnDriveInput } from '../host/aaid-service.js'
 import { SILENT_PROVIDER } from '../shared/ids.js'
 import { presetVerdict } from '../shared/state-machines.js'
@@ -57,6 +61,12 @@ interface AaidPresetPort {
   closeSession?(sessionId: string): Promise<void>
   syncSubagents?(sessionId: string): Promise<void>
   closeSubagents?(sessionId: string): Promise<void>
+  /** True only while a live turn driver owns this Session. */
+  isDriving?(sessionId: string): boolean
+  /** Route one inserted message into the running external turn. */
+  forwardActive?(sessionId: string, message: UserMessage, behavior: 'steer' | 'queue'): Promise<boolean>
+  /** Current deployment behavior; absent on older Host rows. */
+  activeTurnBehavior?(): 'steer' | 'queue' | 'interrupt'
 }
 
 /** Structural face of the optional `agentPresets` registry (verdict probe). */
@@ -101,6 +111,130 @@ function isAaidAgent(ctx: Context, agent: Agent): boolean {
 }
 
 /**
+ * Plain text of one inserted message, or `undefined` when it is not a human
+ * prompt or carries anything a text-only forward cannot reproduce.
+ *
+ * The current steer/queue path sends text only: a message with an image or
+ * file block stays in the DSH inbox and runs through the native claim path,
+ * which owns attachment extraction. This is the documented limitation until
+ * `forwardActive` learns the driver's upload path.
+ *
+ * @param message - the message the inbox just inserted.
+ * @returns the text to forward, or `undefined` to leave the message native.
+ */
+function plainForwardText(message: UserMessage): string | undefined {
+  const source = (message.source as { kind?: unknown }).kind
+  if (source !== 'user') return undefined
+  const parts: string[] = []
+  for (const block of message.content) {
+    if (block.type !== 'text') return undefined
+    parts.push(block.text)
+  }
+  const text = parts.join('\n')
+  return text.trim().length === 0 ? undefined : text
+}
+
+/**
+ * Locate the pending list that currently holds one message. The inserted
+ * event carries no target, so the listener captures it before removal and
+ * restores to the same boundary on a failed forward.
+ *
+ * @param agent - the owning agent.
+ * @param messageId - id of the inserted message.
+ * @returns its pending list, or `undefined` when it was already claimed.
+ */
+function inboxTargetOf(agent: Agent, messageId: UserMessage['id']): InboxTarget | undefined {
+  if (agent.inbox.nextStep.some(message => message.id === messageId)) return 'next-step'
+  if (agent.inbox.nextTurn.some(message => message.id === messageId)) return 'next-turn'
+  return undefined
+}
+
+/**
+ * Put a message back after a forward failed. The restored id is recorded so
+ * the synchronous `inserted` event raised by this append cannot route it a
+ * second time; the native claim path owns it from here.
+ *
+ * @param ctx - the preset scope's context (logging only).
+ * @param agent - the owning agent.
+ * @param message - the message to restore.
+ * @param target - the pending list it came from.
+ * @param keepNative - ids that must never be routed again.
+ */
+function restoreInbox(ctx: Context, agent: Agent, message: UserMessage, target: InboxTarget, keepNative: Set<string>): void {
+  const id = String(message.id)
+  keepNative.add(id)
+  try {
+    agent.inbox.append(target, message)
+  } catch (error) {
+    keepNative.delete(id)
+    logWarning(ctx, `aaid: could not restore inbox message ${id}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/** Log a routing warning without assuming the logger is mounted. */
+function logWarning(ctx: Context, message: string): void {
+  try { const logger = ctx.logger?.('all-agents-in-dsh'); logger?.warn?.(message) } catch { /* diagnostics must not break routing */ }
+}
+
+/**
+ * Route one live insertion into the running Paseo turn.
+ *
+ * Ordering is the duplicate guarantee: the message is removed from the DSH
+ * inbox *synchronously* before any RPC, so the native claim path can never
+ * deliver it; the visible `user/message` row is appended only after the
+ * forward succeeds, so a restored message cannot leave a second row behind.
+ * `interrupt` is deliberately left pending for a later pass: today it keeps
+ * the native behavior instead of canceling the turn here.
+ *
+ * @param ctx - the preset scope's context.
+ * @param agent - the agent whose inbox changed.
+ * @param message - the inserted message.
+ * @param keepNative - ids restored after a failure (never routed again).
+ */
+async function routeInsertedMessage(ctx: Context, agent: Agent, message: UserMessage, keepNative: Set<string>): Promise<void> {
+  const id = String(message.id)
+  if (keepNative.has(id) || !isAaidAgent(ctx, agent)) return
+  const service = aaidService(ctx)
+  const isDriving = service?.isDriving?.bind(service)
+  const forwardActive = service?.forwardActive?.bind(service)
+  if (service === undefined || isDriving === undefined || forwardActive === undefined) return
+  const sessionId = String(agent.session.id)
+  if (!isDriving(sessionId)) return
+  if (plainForwardText(message) === undefined) return
+  const behavior = service.activeTurnBehavior?.() ?? 'queue'
+  // Next pass: `interrupt` cancels the Paseo turn, then delivers. Leaving the
+  // message pending here preserves today's cancel-only behavior and never
+  // drops the prompt.
+  if (behavior === 'interrupt') return
+  const target = inboxTargetOf(agent, message.id)
+  if (target === undefined) return
+  try {
+    if (!agent.inbox.remove(message.id)) return
+  } catch (error) {
+    logWarning(ctx, `aaid: could not remove inbox message ${id}: ${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
+  try {
+    const forwarded = await forwardActive(sessionId, message, behavior)
+    if (!forwarded) {
+      restoreInbox(ctx, agent, message, target, keepNative)
+      return
+    }
+  } catch (error) {
+    restoreInbox(ctx, agent, message, target, keepNative)
+    logWarning(ctx, `aaid: ${behavior} forward failed for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
+  try {
+    agent.session.append('user/message', message, { surfaceOp: 'append' })
+  } catch (error) {
+    // The prompt reached Paseo; only the local mirror failed. Never restore
+    // here or the native claim path would append a second visible row.
+    logWarning(ctx, `aaid: could not mirror forwarded message ${id}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
  * Bind the silent `aaid`/`default` route for one agent, before any step can
  * prepare. `select` is a no-op when the recorded selection already matches,
  * so re-asserting on every inbox event costs nothing and writes no log spam.
@@ -120,7 +254,9 @@ function ensureSilentModel(agent: Agent): void {
  * Listeners (all scope-filtered to this preset generation):
  * - `agent/created` (serial): bind the silent route — never drives a turn.
  * - `agent/inbox/inserted`, `agent/inbox/claimed` (emit): re-assert the
- *   silent route before step preparation captures `model.current()`.
+ *   silent route before step preparation captures `model.current()`; while a
+ *   driver is live, a plain-text insertion is also steered/queued into Paseo
+ *   and mirrored once (see `routeInsertedMessage`).
  * - `agent/pre-step` (waterfall, prepended): `drivePreStep`; `'driven'`
  *   answers an empty `enter`, `'delegated'` runs `next()`. Thrown errors
  *   propagate — the loop owns reporting (`agent/error`, `turn/end`).
@@ -141,6 +277,8 @@ function ensureSilentModel(agent: Agent): void {
 export function installAaidPreset(ctx: Context): () => void {
   /** Last idle-wake timestamp per session id; dies with this install. */
   const lastWakeAt = new Map<string, number>()
+  /** Restored/failed ids the native path owns; their re-insertion must not route. */
+  const keepNative = new Set<string>()
   const dispose = ctx.effect(() => {
     const offs: Array<() => boolean> = []
 
@@ -158,8 +296,18 @@ export function installAaidPreset(ctx: Context): () => void {
     const ensureOnInbox = (agent: Agent): void => {
       if (isAaidAgent(ctx, agent)) ensureSilentModel(agent)
     }
-    offs.push(ctx.on('agent/inbox/inserted', ({ agent }) => ensureOnInbox(agent)))
-    offs.push(ctx.on('agent/inbox/claimed', ({ agent }) => ensureOnInbox(agent)))
+    offs.push(ctx.on('agent/inbox/inserted', ({ agent, message }) => {
+      ensureOnInbox(agent)
+      void routeInsertedMessage(ctx, agent, message, keepNative)
+        .catch((error: unknown) => logWarning(ctx, `aaid: inbox routing failed for ${String(message.id)}: ${error instanceof Error ? error.message : String(error)}`))
+    }))
+    offs.push(ctx.on('agent/inbox/claimed', ({ agent, message }) => {
+      keepNative.delete(String(message.id))
+      ensureOnInbox(agent)
+    }))
+    offs.push(ctx.on('agent/inbox/discarded', ({ message }) => {
+      keepNative.delete(String(message.id))
+    }))
 
     offs.push(ctx.on(
       'agent/pre-step',

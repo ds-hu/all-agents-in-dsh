@@ -1,8 +1,8 @@
 /**
  * Multi-host Paseo daemon connection pool (REFACTOR_PLAN Phase 1 item 2).
  * Owns one connection per target (`config.daemonUrl` + `config.hosts`),
- * replacing the single-host dial in legacy `link.ts` (left untouched).
- * Dial, provider subscription and failure wording are ported from it.
+ * replacing the retired single-host `link.ts` dial. Dial, provider
+ * subscription and failure wording were ported from it before removal.
  * Credentials per attempt (secret never logged): injected
  * `fetchCredentials` (service layer adapts `ctx.credentials`, S43) →
  * configured env (`daemonPasswordEnv`, default `PASEO_PASSWORD`) →
@@ -49,7 +49,7 @@ export interface PaseoHostPoolOptions {
   readonly logger?: PaseoHostPoolLogger
   readonly fetchCredentials?: PaseoCredentialFetcher
 }
-/** User-facing failure with a stable code (ported from `link.ts`). */
+/** User-facing failure with a stable code (ported from the retired link). */
 export class PaseoUnavailableError extends Error {
   constructor(message: string, readonly code: string, readonly hostId?: string) {
     super(message)
@@ -98,7 +98,7 @@ interface HostRecord {
 function readString(value: string | { get(): string }): string {
   return typeof value === 'string' ? value : value.get()
 }
-/** Bound one connect attempt (ported from `link.ts`); caller closes client on timeout. */
+/** Bound one connect attempt (ported from the retired link); caller closes client on timeout. */
 async function withDeadline(attempt: Promise<void>, timeoutMs: number): Promise<string | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const expired = new Promise<'timeout'>((r) => { timer = setTimeout(() => r('timeout'), timeoutMs) })
