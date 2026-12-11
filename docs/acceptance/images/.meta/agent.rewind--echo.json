@@ -13,13 +13,13 @@
   "error": null,
   "assertions": [],
   "dismissed": [],
-  "startedAt": "2026-12-11T03:51:12.199Z",
+  "startedAt": "2026-12-11T04:49:11.694Z",
   "durationMs": 86,
-  "runId": "48707862385",
+  "runId": "48715057072",
   "runAttempt": "1",
-  "headSha": "3c4508d2559747ac160362c39013b887600da134",
+  "headSha": "52f68ff64620b8757f8940d21cb6cd304dfef16d",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:34187/",
+  "safeUrl": "http://127.0.0.1:44747/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -102,7 +102,8 @@
       "agent.commands",
       "agent.attachments",
       "agent.model-seat",
-      "agent.mode-seat"
+      "agent.mode-seat",
+      "layout.narrow"
     ],
     "pageCapabilities": [
       "standard.isolation",
@@ -151,6 +152,9 @@
       ],
       "agent.error": [
         "echo"
+      ],
+      "layout.narrow": [
+        "echo"
       ]
     },
     "capabilityStatus": {
@@ -165,6 +169,10 @@
       "agent.rewind": {
         "status": "product-gap",
         "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
+      },
+      "layout.narrow": {
+        "status": "product-gap",
+        "note": "baseline narrow-width capture: the phone-width layout has not been tuned yet; screenshot and metrics are recorded before the responsive pass."
       }
     },
     "required": {

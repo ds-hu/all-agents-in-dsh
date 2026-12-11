@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-11T03:54:44.649Z",
+  "generatedAt": "2026-12-11T04:53:09.189Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:34187/",
+  "safeUrl": "http://127.0.0.1:44747/",
   "phase": "B",
   "entries": [
     {
@@ -37,7 +37,7 @@
           "required": true
         }
       ],
-      "durationMs": 23957
+      "durationMs": 23956
     },
     {
       "id": "agent.commands--echo",
@@ -107,7 +107,7 @@
           "required": true
         }
       ],
-      "durationMs": 24295
+      "durationMs": 24292
     },
     {
       "id": "agent.error--echo",
@@ -156,7 +156,7 @@
           "required": true
         }
       ],
-      "durationMs": 34703
+      "durationMs": 34560
     },
     {
       "id": "agent.interrupt--echo",
@@ -198,7 +198,7 @@
           "required": false
         }
       ],
-      "durationMs": 1791
+      "durationMs": 1780
     },
     {
       "id": "agent.mode-seat--echo",
@@ -235,12 +235,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 03:51 describe this image 03:51 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 03:51 which mode are you in 03:52 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 03:52 which mode are you in 03:52 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 03:52",
+          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 04:49 describe this image 04:49 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 04:49 which mode are you in 04:50 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 04:50 which mode are you in 04:50 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 04:50",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 48291
+      "durationMs": 48308
     },
     {
       "id": "agent.model-seat--echo",
@@ -289,7 +289,7 @@
           "required": true
         }
       ],
-      "durationMs": 472
+      "durationMs": 483
     },
     {
       "id": "agent.permission--echo",
@@ -338,7 +338,7 @@
           "required": false
         }
       ],
-      "durationMs": 24393
+      "durationMs": 24416
     },
     {
       "id": "agent.queue--echo",
@@ -373,7 +373,7 @@
           "required": false
         }
       ],
-      "durationMs": 26831
+      "durationMs": 26817
     },
     {
       "id": "agent.rewind--echo",
@@ -438,7 +438,7 @@
           "required": false
         }
       ],
-      "durationMs": 87891
+      "durationMs": 87894
     },
     {
       "id": "agent.subagents--echo",
@@ -459,7 +459,7 @@
           "required": false
         }
       ],
-      "durationMs": 208
+      "durationMs": 191
     },
     {
       "id": "agent.todos--echo",
@@ -501,7 +501,7 @@
           "required": true
         }
       ],
-      "durationMs": 26557
+      "durationMs": 26590
     },
     {
       "id": "agent.tools--echo",
@@ -557,7 +557,7 @@
           "required": false
         }
       ],
-      "durationMs": 24466
+      "durationMs": 24422
     },
     {
       "id": "agent.usage--echo",
@@ -599,7 +599,7 @@
           "required": true
         }
       ],
-      "durationMs": 23985
+      "durationMs": 23986
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -648,7 +648,77 @@
           "required": true
         }
       ],
-      "durationMs": 20274
+      "durationMs": 20330
+    },
+    {
+      "id": "layout.narrow--echo",
+      "capability": "layout.narrow",
+      "agent": "echo",
+      "provider": "echo",
+      "file": "layout.narrow--echo.png",
+      "required": false,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertions": [
+        {
+          "kind": "status",
+          "name": "the turn settled before the resize",
+          "actual": "idle",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "viewport",
+          "name": "the viewport is phone-width",
+          "actual": "390x844",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "the composer card is visible at phone width",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "the AAID badge is visible at phone width",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the composer card fits inside the viewport",
+          "actual": "{\"left\":16,\"right\":367,\"top\":675,\"bottom\":814,\"width\":351,\"height\":139}",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the AAID badge fits inside the viewport",
+          "actual": "{\"left\":96,\"right\":152,\"top\":12,\"bottom\":38,\"width\":56,\"height\":26}",
+          "ok": true,
+          "required": false
+        },
+        {
+          "kind": "layout",
+          "name": "no AAID control is painted outside the viewport",
+          "actual": "none",
+          "ok": true,
+          "required": false
+        },
+        {
+          "kind": "layout",
+          "name": "the AAID menu fits inside the viewport",
+          "actual": "{\"left\":8,\"right\":368,\"top\":351,\"bottom\":771}",
+          "ok": true,
+          "required": false
+        }
+      ],
+      "durationMs": 25085
     },
     {
       "id": "settings.page",
@@ -711,7 +781,7 @@
           "required": true
         }
       ],
-      "durationMs": 22659
+      "durationMs": 23038
     },
     {
       "id": "standard.isolation",
@@ -837,7 +907,7 @@
           "required": true
         }
       ],
-      "durationMs": 93614
+      "durationMs": 93623
     }
   ],
   "pending": [
@@ -855,6 +925,11 @@
       "id": "agent.rewind--echo",
       "reason": "no rewind-capable provider in this lane",
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
+    },
+    {
+      "id": "layout.narrow--echo",
+      "reason": "captured",
+      "note": "baseline narrow-width capture: the phone-width layout has not been tuned yet; screenshot and metrics are recorded before the responsive pass."
     }
   ],
   "missing": [],
