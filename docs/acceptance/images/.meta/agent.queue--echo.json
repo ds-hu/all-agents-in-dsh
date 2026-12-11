@@ -26,33 +26,19 @@
     {
       "kind": "selector",
       "name": "[data-aaid-queue]",
-      "actual": "true",
-      "ok": true,
+      "actual": "false",
+      "ok": false,
       "required": false
-    },
-    {
-      "kind": "assert.queue-rows",
-      "name": "the dock lists the waiting prompt",
-      "actual": "1",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "name": "queued prompt text is visible",
-      "actual": "等待发送 1 条等待发送 发送中 Reply with exactly AAID_QUEUED_PROMPT. #9 撤回",
-      "ok": true,
-      "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T02:24:57.481Z",
-  "durationMs": 31757,
-  "runId": "48697047090",
+  "startedAt": "2026-12-11T02:38:50.816Z",
+  "durationMs": 53046,
+  "runId": "48698950504",
   "runAttempt": "1",
-  "headSha": "e69eedc578ba3328af0dabcda58f3a36ed759a6d",
+  "headSha": "ffa5d0ccc092b7358d8c16b1860839ae4a4c6543",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:46645/",
+  "safeUrl": "http://127.0.0.1:39343/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
@@ -246,6 +232,7 @@
     "badge": "[data-aaid-session-badge]"
   },
   "queue": {
-    "dock": true
-  }
+    "dock": false
+  },
+  "productGap": "the daemon reported no queued item for this provider while a turn was running"
 }

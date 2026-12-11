@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-11T02:30:08.893Z",
+  "generatedAt": "2026-12-11T02:44:19.998Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:46645/",
+  "safeUrl": "http://127.0.0.1:39343/",
   "phase": "B",
   "entries": [
     {
@@ -37,7 +37,7 @@
           "required": true
         }
       ],
-      "durationMs": 44864
+      "durationMs": 44352
     },
     {
       "id": "agent.commands--echo",
@@ -58,7 +58,7 @@
           "required": false
         }
       ],
-      "durationMs": 286
+      "durationMs": 213
     },
     {
       "id": "agent.error--echo",
@@ -107,7 +107,7 @@
           "required": true
         }
       ],
-      "durationMs": 61390
+      "durationMs": 61193
     },
     {
       "id": "agent.interrupt--echo",
@@ -149,7 +149,7 @@
           "required": false
         }
       ],
-      "durationMs": 1926
+      "durationMs": 1808
     },
     {
       "id": "agent.mode-seat--echo",
@@ -186,12 +186,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": " 已完成，用时 1秒 The agent completed without producing output. 02:26 which mode are you in 02:26 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 02:26 已完成 已完成，用时 1秒 The agent completed without producing output. 02:26 which mode are you in 02:26 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 02:27 已完成 已完成，用时 1秒 The agent completed without producing output. 02:27",
+          "actual": " 已完成，用时 1秒 The agent completed without producing output. 02:40 which mode are you in 02:40 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 02:40 已完成 已完成，用时 1秒 The agent completed without producing output. 02:40 which mode are you in 02:41 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 02:41 已完成 已完成，用时 1秒 The agent completed without producing output. 02:41",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 68668
+      "durationMs": 68451
     },
     {
       "id": "agent.model-seat--echo",
@@ -240,7 +240,7 @@
           "required": true
         }
       ],
-      "durationMs": 565
+      "durationMs": 446
     },
     {
       "id": "agent.permission--echo",
@@ -289,7 +289,7 @@
           "required": false
         }
       ],
-      "durationMs": 24618
+      "durationMs": 24442
     },
     {
       "id": "agent.queue--echo",
@@ -319,26 +319,12 @@
         {
           "kind": "selector",
           "name": "[data-aaid-queue]",
-          "actual": "true",
-          "ok": true,
+          "actual": "false",
+          "ok": false,
           "required": false
-        },
-        {
-          "kind": "assert.queue-rows",
-          "name": "the dock lists the waiting prompt",
-          "actual": "1",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "queued prompt text is visible",
-          "actual": "等待发送 1 条等待发送 发送中 Reply with exactly AAID_QUEUED_PROMPT. #9 撤回",
-          "ok": true,
-          "required": true
         }
       ],
-      "durationMs": 31757
+      "durationMs": 53046
     },
     {
       "id": "agent.rewind--echo",
@@ -354,7 +340,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 81
+      "durationMs": 61
     },
     {
       "id": "agent.stream--echo",
@@ -403,7 +389,7 @@
           "required": false
         }
       ],
-      "durationMs": 109869
+      "durationMs": 109246
     },
     {
       "id": "agent.subagents--echo",
@@ -424,7 +410,7 @@
           "required": false
         }
       ],
-      "durationMs": 259
+      "durationMs": 250
     },
     {
       "id": "agent.todos--echo",
@@ -466,7 +452,7 @@
           "required": true
         }
       ],
-      "durationMs": 26819
+      "durationMs": 26627
     },
     {
       "id": "agent.tools--echo",
@@ -522,7 +508,7 @@
           "required": false
         }
       ],
-      "durationMs": 24671
+      "durationMs": 24442
     },
     {
       "id": "agent.usage--echo",
@@ -564,7 +550,7 @@
           "required": true
         }
       ],
-      "durationMs": 24150
+      "durationMs": 24044
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -575,7 +561,7 @@
       "required": false,
       "ok": false,
       "skipped": null,
-      "error": "[data-row-key^=\"session:\"]: expected it to hold, got 0; the sidebar lists at least two Sessions: expected it to hold, got 新会话 插件 自动化任务 更多 工作区 workspace 新会话 Reply with exactly: AAID_STREAM_OK. Do 刚刚 更多 探索未至之境 预览版 workspace 描述你想要构建的内容, / 调用指令, @ 文件或对话 工作区内修改 请选择模型",
+      "error": "[data-row-key^=\"session:\"]: expected it to hold, got 0; the sidebar lists at least two Sessions: expected it to hold, got 新会话 插件 自动化任务 更多 工作区 workspace 更多 探索未至之境 预览版 选择工作区 标准模式 选择一个工作区开始",
       "assertions": [
         {
           "kind": "selector",
@@ -594,12 +580,12 @@
         {
           "kind": "text",
           "name": "the sidebar lists at least two Sessions",
-          "actual": "新会话 插件 自动化任务 更多 工作区 workspace 新会话 Reply with exactly: AAID_STREAM_OK. Do 刚刚 更多 探索未至之境 预览版 workspace 描述你想要构建的内容, / 调用指令, @ 文件或对话 工作区内修改 请选择模型",
+          "actual": "新会话 插件 自动化任务 更多 工作区 workspace 更多 探索未至之境 预览版 选择工作区 标准模式 选择一个工作区开始",
           "ok": false,
           "required": true
         }
       ],
-      "durationMs": 20540
+      "durationMs": 20342
     },
     {
       "id": "settings.page",
@@ -662,7 +648,7 @@
           "required": true
         }
       ],
-      "durationMs": 23731
+      "durationMs": 22711
     }
   ],
   "pending": [

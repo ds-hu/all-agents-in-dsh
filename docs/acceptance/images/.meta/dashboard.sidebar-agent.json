@@ -7,7 +7,7 @@
   "required": false,
   "ok": false,
   "skipped": null,
-  "error": "[data-row-key^=\"session:\"]: expected it to hold, got 0; the sidebar lists at least two Sessions: expected it to hold, got 新会话 插件 自动化任务 更多 工作区 workspace 新会话 Reply with exactly: AAID_STREAM_OK. Do 刚刚 更多 探索未至之境 预览版 workspace 描述你想要构建的内容, / 调用指令, @ 文件或对话 工作区内修改 请选择模型",
+  "error": "[data-row-key^=\"session:\"]: expected it to hold, got 0; the sidebar lists at least two Sessions: expected it to hold, got 新会话 插件 自动化任务 更多 工作区 workspace 更多 探索未至之境 预览版 选择工作区 标准模式 选择一个工作区开始",
   "assertions": [
     {
       "kind": "selector",
@@ -26,19 +26,19 @@
     {
       "kind": "text",
       "name": "the sidebar lists at least two Sessions",
-      "actual": "新会话 插件 自动化任务 更多 工作区 workspace 新会话 Reply with exactly: AAID_STREAM_OK. Do 刚刚 更多 探索未至之境 预览版 workspace 描述你想要构建的内容, / 调用指令, @ 文件或对话 工作区内修改 请选择模型",
+      "actual": "新会话 插件 自动化任务 更多 工作区 workspace 更多 探索未至之境 预览版 选择工作区 标准模式 选择一个工作区开始",
       "ok": false,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T02:27:25.229Z",
-  "durationMs": 20540,
-  "runId": "48697047090",
+  "startedAt": "2026-12-11T02:41:38.533Z",
+  "durationMs": 20342,
+  "runId": "48698950504",
   "runAttempt": "1",
-  "headSha": "e69eedc578ba3328af0dabcda58f3a36ed759a6d",
+  "headSha": "ffa5d0ccc092b7358d8c16b1860839ae4a4c6543",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:46645/",
+  "safeUrl": "http://127.0.0.1:39343/",
   "versions": {
     "dsh": "0.2.2-rc.5",
     "paseo": "0.20.2",
