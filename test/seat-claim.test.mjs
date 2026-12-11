@@ -269,7 +269,6 @@ function fakeSlash(overrides = {}) {
   const logs = []
   const isolation = installSlashIsolation({
     triggers,
-    isAaid: (id) => id === 's-aaid',
     aaidSource,
     logger: (line) => logs.push(line),
     ...overrides,
@@ -343,10 +342,12 @@ test('a native verdict never touches the live array', () => {
   assert.equal(triggers.registered.length, 0)
 })
 
-test('isAaid disagrees with the verdict object: pass-through', () => {
+test('the staged verdict is authoritative; no second host read can stand it down', () => {
   const { triggers, isolation } = fakeSlash()
   const original = triggers.live.sources
   isolation.sync({ sessionId: 'someone-else', isAaid: true })
+  assert.deepEqual([...triggers.live.sources], [aaidSource])
+  isolation.sync(undefined)
   assert.equal(triggers.live.sources, original)
 })
 
@@ -355,7 +356,6 @@ test('an absent live.sources logs once and passes through', () => {
   const triggers = { live: {}, registerSource: () => () => {} }
   const isolation = installSlashIsolation({
     triggers,
-    isAaid: () => true,
     aaidSource,
     logger: (line) => logs.push(line),
   })
@@ -375,7 +375,6 @@ test('a frozen live object passes through and logs once', () => {
   }
   const isolation = installSlashIsolation({
     triggers,
-    isAaid: () => true,
     aaidSource,
     logger: (line) => logs.push(line),
   })
