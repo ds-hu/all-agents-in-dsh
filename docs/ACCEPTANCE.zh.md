@@ -39,7 +39,7 @@ P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 
 | `agent.model-seat` | echo | `[data-aaid-composer-controls]` 带 `data-aaid-provider` 与 `data-aaid-model`；菜单为每个 matrix agent 暴露一个 `[data-aaid-provider-option]`，并至少有一个 `[data-aaid-model-option]` | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` 提交 `data-aaid-mode="read-only"`；下一次 agent 回复报告 `mode: read-only` | required |
 | `agent.interrupt` | echo | agent 运行期间 Host patch `turnState: streaming`，因此 `[data-aaid-cancel]` 出现；点击它调用 `turn.cancel`，badge 必须在时限内离开 active 状态。AAID 控件不出现则该行失败 | required |
-| `standard.isolation` | page | 全新 context 使用 DSH 自带的 Standard preset：header 显示 `标准模式`；没有 `[data-aaid-*]` 控件；`[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` 列出带 `[data-provider-id]`/`[data-model-id]` 的 `[role="menuitemradio"]` 行且没有 `aaid`；`[data-slot="conversation.input.permission"] button` 能打开选项菜单；`[data-trigger-menu]` 列出 DSH commands 与 `[data-source="skill"]` 分组；`/api/aaid` 请求数为零 | required |
+| `standard.isolation` | page | 全新 context 使用 DSH 自带的 Standard preset：首页 preset chip 显示 `标准模式`；没有 `[data-aaid-*]` 控件；`[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` 列出带 `[data-provider-id]`/`[data-model-id]` 的 `[role="menuitemradio"]` 行且没有 `aaid`；`[data-slot="conversation.input.permission"] button` 能打开选项菜单；`[data-trigger-menu]` 列出 DSH commands（`[data-source="skill"]` 分组仅作补充记录）；`/api/aaid` 请求数为零 | required |
 | `settings.page` | page | DSH 设置弹窗内的 `[data-aaid-settings-section]`；`[data-aaid-open-settings]` 打开 `[data-aaid-settings-page]`、`[data-aaid-connection]`，且每个 matrix agent 有一行 `[data-aaid-provider]` | required |
 | `agent.queue` | echo | 声明 gap：队列 dock 存在，但 ACP echo provider 在 turn 运行期间没有确定性排队项 | product-gap |
 | `agent.subagents` | echo | 声明 gap：ACP 没有确定性的“子 agent 已创建”事件，镜像 footer 无法在不依赖模型自由发挥的情况下填充 | product-gap |
@@ -96,8 +96,8 @@ page 行还使用下列 DSH 自有选择器。它们是 `scripts/e2e/screenshots
 |----|--------|------|
 | `standard.isolation` | `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]`，随后 `[role="menuitemradio"] [data-provider-id]` / `[data-model-id]` | 原生 model 选项仍存在，且没有 provider 为 `aaid` |
 | `standard.isolation` | `[data-slot="conversation.input.permission"] button` + 可见 `[role="menu"]` 行 | 原生权限选择器与选项完好 |
-| `standard.isolation` | `[data-composer-card] button[aria-haspopup="listbox"]`、`[data-trigger-menu]`、`[data-trigger-menu] [role="listbox"]`、`[data-source="skill"]` | 原生 `/` 菜单列出 DSH commands 与 skills |
-| `dashboard.sidebar-agent` | `[data-row-key^="workspace:"][role="treeitem"][aria-expanded]`，随后 `[data-row-key^="session:"]` | 展开折叠的 Workspace 分组后，真实 Session 行可见 |
+| `standard.isolation` | `[data-composer-card] button[aria-haspopup="listbox"]`、`[data-trigger-menu]`、`[data-trigger-menu] [role="listbox"]`、`[data-source="skill"]` | 原生 `/` 菜单列出 DSH commands；skills 仅作补充 |
+| `dashboard.sidebar-agent` | `[data-row-key^="workspace:"][role="treeitem"][aria-expanded]`，随后 `[data-row-key^="session:"]` 与 `[data-aaid-sidebar-agent]` | 展开折叠的 Workspace 分组后真实 Session 行可见，且 AAID 行带标记 |
 | `agent.commands` | `[data-trigger-menu] [data-source="aaid"]` 与 `[data-trigger-menu] [role="option"]` | AAID slash source 在原生 input-trigger 菜单中渲染 agent 的 ACP 命令 |
 
 有两个已发布展示面被刻意**不**假设：

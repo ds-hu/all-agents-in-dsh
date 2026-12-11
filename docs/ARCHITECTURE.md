@@ -170,7 +170,7 @@ registered: native question cards own the bridge's asks.
   The real agent controls render in AAID's own composer/mode surfaces instead.
   The moment the verdict is not AAID the claims are released. There is no global
   seat hijack.
-- **Slash isolation** (`src/client/isolation/slash.ts`): while staged-AAID,
+- **Slash isolation** (`src/client/isolation/slash.ts`): installed through a reactive `ctx.inject(['inputTriggers'])` scope, because the trigger service may compose after this plugin. While staged-AAID,
   `InputTriggerService.live.sources` (private, probed structurally) is swapped
   for an AAID-only array and the exact original array is restored on stand-down.
   The staged verdict handed to `sync()` is the only authority; the wrapper

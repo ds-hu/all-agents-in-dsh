@@ -92,8 +92,8 @@ Deployment defaults live in the plugin's config row. The settings page edits the
 | `enabledAgentsMode` | `all-ready` | `all-ready` offers every provider the daemon reports as ready and ignores `enabledAgents`; `selected` offers exactly the listed kinds (an empty list offers none) |
 | `enabledAgents` | `[]` | Agent kinds to offer in `selected` mode, by Paseo provider id. *Volatile* |
 | `defaultModes` | `{}` | Default Paseo mode per agent kind, used when a session opens a new agent |
-| `activeTurnBehavior` | `queue` | Accepted for compatibility. Mid-turn user messages are held in DSH's inbox and sent as the next turn, so this value does not change routing yet |
-| `allowMidChatProviderSwitch` | `false` | Accepted for compatibility. The composer locks a started Session to its bound provider, so this value does not enable a switch yet |
+| `activeTurnBehavior` | `queue` | How a plain-text message sent while an external turn is running reaches the live agent: `steer` injects it now, `queue` holds it for the current turn's next step. `interrupt` still only cancels the turn and leaves the message pending |
+| `allowMidChatProviderSwitch` | `false` | Accepted and surfaced in settings; the composer still locks a started Session to its bound provider, so this value does not enable a switch yet |
 | `connectOnStart` | `true` | Connect to the daemon when the Host starts instead of on the first session |
 | `turnIdleTimeoutMs` | `900000` | How long one external turn may stay silent before it is reported as stalled |
 
@@ -114,7 +114,7 @@ Deployment defaults live in the plugin's config row. The settings page edits the
 - **Subagent navigation prefers `uiWorkspace.openSession`.** When that service is absent, the footer dispatches `aaid:open-session` with the child session id; if neither path is available, the row is inert.
 - **No changes tab.** There is no file-changes surface in this bundle yet.
 - **Settings-page edits are process-local.** They are not persisted to the profile's config row.
-- **Slash candidates are empty for now.** The `/` menu is isolated to AAID while staged, but the agent's own command list is not populated yet, so the AAID group shows no candidates.
+- **Slash commands come from the agent.** On an AAID session the `/` menu is isolated to the AAID source, populated from the external agent's own command catalog; picking a row inserts `/name` for the agent to interpret.
 - **Goal/todo tooling of DSH itself stays out of AAID sessions** — only the agent's own plan is projected, as `todo/write`.
 
 ## Documentation
