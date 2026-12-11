@@ -97,7 +97,6 @@ disposes the driver and mirror, tears down transport, catalog, pool and store.
 | `src/host/paseo/catalog.ts` | `PaseoCatalog`: the daemon provider snapshot normalized to plain JSON, served stale (`stale:true`) when the daemon is down. Offered agents follow `enabledAgentsMode`, re-read on every build: `all-ready` = every ready provider; `selected` = exactly `enabledAgents` (empty = none, never a fallback to all-ready). |
 | `src/host/paseo/model.ts` | The `@getpaseo/protocol` types this bundle consumes, imported (not mirrored), as the single naming point. |
 | `src/host/paseo/normalizer.ts` | Pure, never-throwing normalization of daemon wire values (providers, timeline items, tool calls, queue/background rows) into the shapes the runtime consumes; junk is dropped or defaulted, never crashes a turn. |
-| `src/host/paseo/link.ts` | Legacy single-host link, **untouched and unused by the new service path** (the pool + adapter supersede it; grep shows no importer). Retained only as historical reference. |
 
 ### Runtime (`src/host/runtime/`)
 
