@@ -1635,10 +1635,14 @@ async function captureNarrowLayout(ctx) {
         badge: box('[data-aaid-session-badge]'),
         mode: box('[data-aaid-mode-controls]'),
         context: box('[data-aaid-context-meter]'),
-        chips: Array.from(document.querySelectorAll('[data-aaid-composer-controls] .aaid-chip, [data-aaid-mode-controls] .aaid-chip')).map(rect => {
-          const node = rect
+        chips: Array.from(document.querySelectorAll('[data-aaid-composer-controls] .aaid-chip, [data-aaid-mode-controls] .aaid-chip')).map(node => {
           const r = node.getBoundingClientRect()
-          return { label: node.getAttribute('aria-label') ?? '', left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) }
+          return {
+            label: node.getAttribute('aria-label') ?? '',
+            left: Math.round(r.left), right: Math.round(r.right),
+            top: Math.round(r.top), bottom: Math.round(r.bottom),
+            width: Math.round(r.width),
+          }
         }),
       },
       overflow,
@@ -1653,11 +1657,32 @@ async function captureNarrowLayout(ctx) {
   assertions.push(assertion('selector', 'the AAID badge is visible at phone width', String(badge !== null), badge !== null))
   assertions.push(assertion('layout', 'the composer card fits inside the viewport', JSON.stringify(composer),
     composer !== null && composer.left >= 0 && composer.right <= viewport.width + 1))
+  assertions.push(assertion('layout', 'the page has no horizontal scroll at phone width',
+    `${String(metrics.document.scrollWidth)}px`, metrics.document.scrollWidth <= viewport.width + 1))
   assertions.push(assertion('layout', 'the AAID badge fits inside the viewport', JSON.stringify(badge),
     badge !== null && badge.left >= 0 && badge.right <= viewport.width + 1, false))
   assertions.push(assertion('layout', 'no AAID control is painted outside the viewport',
     metrics.overflow.filter(item => item.attribute !== '').map(item => `${item.attribute}:${String(item.left)}..${String(item.right)}`).join(' | ') || 'none',
     metrics.overflow.every(item => item.attribute === ''), false))
+
+  const chips = metrics.boxes.chips
+  const maxChipWidth = chips.length === 0 ? 0 : Math.max(...chips.map(chip => chip.width))
+  const chipTop = chips.length === 0 ? 0 : Math.min(...chips.map(chip => chip.top))
+  const chipBottom = chips.length === 0 ? 0 : Math.max(...chips.map(chip => chip.bottom))
+  const chipRowOverlap = chipBottom - chipTop < Math.max(28, ...chips.map(chip => chip.bottom - chip.top)) + 8
+  const composerHeight = composer?.height ?? 0
+  const badgeWidth = badge?.width ?? 0
+  const contextHeight = metrics.boxes.context?.height ?? 0
+  assertions.push(assertion('layout', 'the composer chips collapse to icon width',
+    `max ${String(maxChipWidth)}px (${chips.map(chip => String(chip.width)).join(',')})`, maxChipWidth > 0 && maxChipWidth <= 96))
+  assertions.push(assertion('layout', 'mode and model chips share one composer row',
+    `${String(chipTop)}..${String(chipBottom)}`, chips.length >= 2 && chipRowOverlap))
+  assertions.push(assertion('layout', 'the narrow composer stays one compact row',
+    `${String(composerHeight)}px`, composerHeight > 0 && composerHeight <= 125))
+  assertions.push(assertion('layout', 'the header badge drops its word at phone width',
+    `${String(badgeWidth)}px`, badgeWidth > 0 && badgeWidth <= 50))
+  assertions.push(assertion('layout', 'the context meter is a compact reading',
+    `${String(contextHeight)}px`, contextHeight > 0 && contextHeight <= 26))
 
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   await page.locator('[data-aaid-composer-controls] button[aria-haspopup="menu"]').first().click({ timeout: 10_000 })
@@ -1667,7 +1692,7 @@ async function captureNarrowLayout(ctx) {
     return { left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top), bottom: Math.round(rect.bottom) }
   })
   assertions.push(assertion('layout', 'the AAID menu fits inside the viewport',
-    JSON.stringify(menu), menu.left >= 0 && menu.right <= viewport.width + 1 && menu.top >= 0 && menu.bottom <= viewport.height + 1, false))
+    JSON.stringify(menu), menu.left >= 0 && menu.right <= viewport.width + 1 && menu.top >= 0 && menu.bottom <= viewport.height + 1))
   await capture(page, ctx.outDir, 'layout.narrow-menu--echo.png', run.timeoutsMs.screenshot)
   await page.keyboard.press('Escape')
   await page.locator('[role="menu"]:visible').first().waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined)

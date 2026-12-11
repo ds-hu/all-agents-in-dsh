@@ -16,7 +16,7 @@ import { useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidQueueRowView } from '../../shared/protocol.js'
 import type { AaidSessionStore } from '../store/session.js'
-import { Button, Chip, IconButton } from '../ui/primitives.js'
+import { Chip, IconButton } from '../ui/primitives.js'
 import { ChevronDownIcon, ChevronRightIcon, CloseIcon, SteerIcon } from '../ui/icons.js'
 
 /** Translator of the `aaid` namespace; structural so this file has no cross-file race with `types.ts`. */
@@ -86,7 +86,7 @@ function QueueRow(props: {
   const disabled = busy || dispatching
   const preview = previewOf(row.text)
   return (
-    <li className="aaid-track-row" data-aaid-queue-row={row.id}>
+    <li className="aaid-track-row aaid-queue-row" data-aaid-queue-row={row.id}>
       {sender !== undefined && <span className="aaid-note">{sender}</span>}
       {/* The row's own flag, not just the queue-wide one: Stop pauses the rows
           already waiting, while a prompt queued afterwards is not held. */}
@@ -100,7 +100,7 @@ function QueueRow(props: {
           {t('queue.stateDispatching')}
         </span>
       )}
-      <span className="aaid-label" title={preview}>{preview}</span>
+      <span className="aaid-label aaid-queue-preview" title={preview}>{preview}</span>
       {/* AaidQueueRowView carries no timestamp yet; seq is the only order marker. */}
       <span className="aaid-note">#{row.seq}</span>
       <IconButton label={t('queue.withdraw')} size="sm" disabled={disabled} onClick={() => { onWithdraw(row) }}>
@@ -109,9 +109,6 @@ function QueueRow(props: {
       <IconButton label={t('queue.steer')} size="sm" disabled={disabled} onClick={() => { onPromote(row) }}>
         <SteerIcon width={14} height={14} />
       </IconButton>
-      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => { onWithdraw(row) }}>
-        {t('queue.withdraw')}
-      </Button>
     </li>
   )
 }

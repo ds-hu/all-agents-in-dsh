@@ -22,7 +22,7 @@ import { useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { isTurnActive } from '../../shared/state-machines.js'
 import type { AaidSessionStore } from '../store/session.js'
-import { StopIcon } from '../ui/icons.js'
+import { BotIcon, StopIcon } from '../ui/icons.js'
 import { IconButton, StateDot, type AaidStateDotState } from '../ui/primitives.js'
 import type { T } from './surface-types.js'
 
@@ -109,7 +109,8 @@ export function SessionBadge({ store, t, onCancel }: SessionBadgeProps): ReactNo
       {...(view.error === undefined || view.error === '' ? {} : { 'data-aaid-error': view.error })}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
     >
-      <span className="aaid-badge" data-aaid-badge-state={presentation.key}>
+      <span className="aaid-badge" data-aaid-badge-state={presentation.key} title={label}>
+        <BotIcon className="aaid-badge-identity" width={12} height={12} />
         <StateDot state={presentation.dot} label={label} />
         <span className="aaid-label">{label}</span>
       </span>

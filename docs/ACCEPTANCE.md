@@ -21,8 +21,8 @@ complete, and judges the resulting pixels and DOM assertions. It proves the
 native DSH conversation, the AAID composer agent/model and mode controls, the
 Host-permission bridge through `ctx.userQuestions`, the native tool and todo
 cards, usage, attachments, the agent's ACP command list, rewind on a provider
-that declares it, settings, the standard-preset zero-interference page, and the
-daemon-down error path. Three rows are declared product gaps because the
+that declares it, settings, the phone-width layout, the standard-preset zero-interference page,
+and the daemon-down error path. Three rows are declared product gaps because the
 current rewrite has no surface (or no deterministic producer) for them; rewind
 is an environment gap because no provider in this lane advertises it.
 
@@ -68,6 +68,7 @@ scope column says otherwise.
 | `agent.attachments` | echo | A real PNG is attached through the composer's file input; the agent reports `saw image image/png <bytes> bytes` and `attachments: 1 received` | required |
 | `agent.model-seat` | echo | `[data-aaid-composer-controls]` carries `data-aaid-provider` and `data-aaid-model`; its menu exposes one `[data-aaid-provider-option]` per matrix agent and at least one `[data-aaid-model-option]` | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` commits `data-aaid-mode="read-only"`; the next agent reply reports `mode: read-only` | required |
+| `layout.narrow` | echo | At 390×844 the page has no horizontal scroll, the composer card fits, AAID chips collapse to ≤96px and share one composer row, the composer stays ≤125px tall, the header badge drops its word, the context reading stays ≤26px, and the opened agent menu fits inside the viewport | required |
 | `agent.interrupt` | echo | The Host patches `turnState: streaming` while the agent runs, so `[data-aaid-cancel]` mounts; clicking it calls `turn.cancel`, and the badge must leave the active state within the bound. A missing AAID control fails the row | required |
 | `standard.isolation` | page | A fresh context on the shipped Standard preset: the home preset chip reads `标准模式`; no `[data-aaid-*]` control; `[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` lists `[role="menuitemradio"]` rows with `[data-provider-id]`/`[data-model-id]` and none is `aaid`; `[data-slot="conversation.input.permission"] button` opens its option menu; `[data-trigger-menu]` lists DSH commands (a `[data-source="skill"]` group is recorded when the isolated profile installs skills, supplementary); zero `/api/aaid` requests | required |
 | `settings.page` | page | `[data-aaid-settings-section]` inside the shipped settings dialog, `[data-aaid-open-settings]` opens `[data-aaid-settings-page]`, `[data-aaid-connection]`, and one `[data-aaid-provider]` row per required agent | required |

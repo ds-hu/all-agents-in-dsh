@@ -131,10 +131,6 @@
     "agent.rewind": {
       "status": "product-gap",
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
-    },
-    "layout.narrow": {
-      "status": "product-gap",
-      "note": "baseline narrow-width capture: the phone-width layout has not been tuned yet; screenshot and metrics are recorded before the responsive pass."
     }
   },
   "required": {

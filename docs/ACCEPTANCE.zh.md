@@ -38,6 +38,7 @@ P0 缺失即**未验收**，哪怕截图看起来正确。本车道的 required 
 | `agent.attachments` | echo | 通过 composer 的 file input 附加一张真实 PNG；agent 报告 `saw image image/png <bytes> bytes` 与 `attachments: 1 received` | required |
 | `agent.model-seat` | echo | `[data-aaid-composer-controls]` 带 `data-aaid-provider` 与 `data-aaid-model`；菜单为每个 matrix agent 暴露一个 `[data-aaid-provider-option]`，并至少有一个 `[data-aaid-model-option]` | required |
 | `agent.mode-seat` | echo | `[data-aaid-mode-controls]` 提交 `data-aaid-mode="read-only"`；下一次 agent 回复报告 `mode: read-only` | required |
+| `layout.narrow` | echo | 390×844 下页面无横向滚动、composer 卡片完整可见、AAID chip 收成 ≤96px 且同处一行、composer 高度 ≤125px、头部徽标隐藏文字、上下文读数 ≤26px，打开的 agent 菜单完整落在视口内 | required |
 | `agent.interrupt` | echo | agent 运行期间 Host patch `turnState: streaming`，因此 `[data-aaid-cancel]` 出现；点击它调用 `turn.cancel`，badge 必须在时限内离开 active 状态。AAID 控件不出现则该行失败 | required |
 | `standard.isolation` | page | 全新 context 使用 DSH 自带的 Standard preset：首页 preset chip 显示 `标准模式`；没有 `[data-aaid-*]` 控件；`[data-slot="conversation.input.model"] button[aria-haspopup="menu"]` 列出带 `[data-provider-id]`/`[data-model-id]` 的 `[role="menuitemradio"]` 行且没有 `aaid`；`[data-slot="conversation.input.permission"] button` 能打开选项菜单；`[data-trigger-menu]` 列出 DSH commands（`[data-source="skill"]` 分组仅作补充记录）；`/api/aaid` 请求数为零 | required |
 | `settings.page` | page | DSH 设置弹窗内的 `[data-aaid-settings-section]`；`[data-aaid-open-settings]` 打开 `[data-aaid-settings-page]`、`[data-aaid-connection]`，且每个 matrix agent 有一行 `[data-aaid-provider]` | required |
