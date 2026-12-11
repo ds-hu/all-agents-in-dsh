@@ -64,7 +64,8 @@
     "agent.commands",
     "agent.attachments",
     "agent.model-seat",
-    "agent.mode-seat"
+    "agent.mode-seat",
+    "layout.narrow"
   ],
   "pageCapabilities": [
     "standard.isolation",
@@ -112,6 +113,9 @@
       "echo"
     ],
     "agent.error": [
+      "echo"
+    ],
+    "layout.narrow": [
       "echo"
     ]
   },

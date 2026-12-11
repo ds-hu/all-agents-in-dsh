@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-11T03:54:44.649Z",
+  "generatedAt": "2026-12-11T05:25:26.856Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:34187/",
+  "safeUrl": "http://127.0.0.1:44847/",
   "phase": "B",
   "entries": [
     {
@@ -37,7 +37,7 @@
           "required": true
         }
       ],
-      "durationMs": 23957
+      "durationMs": 24020
     },
     {
       "id": "agent.commands--echo",
@@ -107,7 +107,7 @@
           "required": true
         }
       ],
-      "durationMs": 24295
+      "durationMs": 24390
     },
     {
       "id": "agent.error--echo",
@@ -156,7 +156,7 @@
           "required": true
         }
       ],
-      "durationMs": 34703
+      "durationMs": 34600
     },
     {
       "id": "agent.interrupt--echo",
@@ -198,7 +198,7 @@
           "required": false
         }
       ],
-      "durationMs": 1791
+      "durationMs": 1811
     },
     {
       "id": "agent.mode-seat--echo",
@@ -235,12 +235,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 03:51 describe this image 03:51 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 03:51 which mode are you in 03:52 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 03:52 which mode are you in 03:52 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 03:52",
+          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 05:21 describe this image 05:21 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 05:21 which mode are you in 05:22 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 05:22 which mode are you in 05:22 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 05:22",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 48291
+      "durationMs": 48156
     },
     {
       "id": "agent.model-seat--echo",
@@ -289,7 +289,7 @@
           "required": true
         }
       ],
-      "durationMs": 472
+      "durationMs": 494
     },
     {
       "id": "agent.permission--echo",
@@ -338,7 +338,7 @@
           "required": false
         }
       ],
-      "durationMs": 24393
+      "durationMs": 24457
     },
     {
       "id": "agent.queue--echo",
@@ -373,7 +373,7 @@
           "required": false
         }
       ],
-      "durationMs": 26831
+      "durationMs": 26883
     },
     {
       "id": "agent.rewind--echo",
@@ -389,7 +389,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 86
+      "durationMs": 82
     },
     {
       "id": "agent.stream--echo",
@@ -438,7 +438,7 @@
           "required": false
         }
       ],
-      "durationMs": 87891
+      "durationMs": 87951
     },
     {
       "id": "agent.subagents--echo",
@@ -459,7 +459,7 @@
           "required": false
         }
       ],
-      "durationMs": 208
+      "durationMs": 214
     },
     {
       "id": "agent.todos--echo",
@@ -501,7 +501,7 @@
           "required": true
         }
       ],
-      "durationMs": 26557
+      "durationMs": 26642
     },
     {
       "id": "agent.tools--echo",
@@ -557,7 +557,7 @@
           "required": false
         }
       ],
-      "durationMs": 24466
+      "durationMs": 24537
     },
     {
       "id": "agent.usage--echo",
@@ -599,7 +599,7 @@
           "required": true
         }
       ],
-      "durationMs": 23985
+      "durationMs": 24070
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -648,7 +648,126 @@
           "required": true
         }
       ],
-      "durationMs": 20274
+      "durationMs": 20416
+    },
+    {
+      "id": "layout.narrow--echo",
+      "capability": "layout.narrow",
+      "agent": "echo",
+      "provider": "echo",
+      "file": "layout.narrow--echo.png",
+      "required": true,
+      "ok": true,
+      "skipped": null,
+      "error": null,
+      "assertions": [
+        {
+          "kind": "status",
+          "name": "the turn settled before the resize",
+          "actual": "idle",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "viewport",
+          "name": "the viewport is phone-width",
+          "actual": "390x844",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "the composer card is visible at phone width",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "the AAID badge is visible at phone width",
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the composer card fits inside the viewport",
+          "actual": "{\"left\":16,\"right\":367,\"top\":716,\"bottom\":814,\"width\":351,\"height\":98}",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the page has no horizontal scroll at phone width",
+          "actual": "390px",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the AAID badge fits inside the viewport",
+          "actual": "{\"left\":226,\"right\":262,\"top\":12,\"bottom\":38,\"width\":36,\"height\":26}",
+          "ok": true,
+          "required": false
+        },
+        {
+          "kind": "layout",
+          "name": "no AAID control is painted outside the viewport",
+          "actual": "none",
+          "ok": true,
+          "required": false
+        },
+        {
+          "kind": "layout",
+          "name": "the composer chips collapse to icon width",
+          "actual": "max 38px (38,38)",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "mode and model chips share one composer row",
+          "actual": "777..805",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the narrow composer stays one compact row",
+          "actual": "98px",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the header badge drops its word at phone width",
+          "actual": "36px",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the context meter is a compact reading",
+          "actual": "22px",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the fork header action drops its word",
+          "actual": "{\"left\":270,\"right\":294,\"top\":13,\"bottom\":37,\"width\":24,\"height\":24}",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "layout",
+          "name": "the AAID menu fits inside the viewport",
+          "actual": "{\"left\":8,\"right\":368,\"top\":351,\"bottom\":771}",
+          "ok": true,
+          "required": true
+        }
+      ],
+      "durationMs": 25187
     },
     {
       "id": "settings.page",
@@ -711,7 +830,7 @@
           "required": true
         }
       ],
-      "durationMs": 22659
+      "durationMs": 23154
     },
     {
       "id": "standard.isolation",
@@ -837,7 +956,7 @@
           "required": true
         }
       ],
-      "durationMs": 93614
+      "durationMs": 93653
     }
   ],
   "pending": [

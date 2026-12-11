@@ -198,6 +198,7 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
 
   return (
     <span
+      className="aaid-mode-controls"
       data-aaid-mode-controls
       data-aaid-mode={currentModeId ?? ''}
       role="group"

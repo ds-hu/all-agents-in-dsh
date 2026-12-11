@@ -2,11 +2,15 @@
  * Compact context-window meter for the composer dock.
  *
  * Shows the last completed turn's context usage (`context.used` with
- * locale-grouped token counts) and a thin progress bar. Renders nothing
- * until the store reports both a used count and a positive window total,
- * so the dock never shows a meter with nothing behind it.
+ * locale-grouped token counts) as an inline reading: a thin 56px bar plus
+ * one ellipsised line, no card chrome, right-aligned in the full-width dock
+ * row above the composer card. The full reading stays in
+ * `title`/`aria-valuetext`, so truncation never hides the numbers. Renders
+ * nothing until the store reports both a used count and a positive window
+ * total, so the dock never shows a meter with nothing behind it.
  *
- * Cell: `conversation.input.dock` (beside the queue/background tracks).
+ * Cell: `conversation.input.dock` (the full-width seat above the composer
+ * card, shared with the shipped todo dock).
  *
  * @module all-agents-in-dsh/client/surfaces/context-meter
  */
@@ -49,13 +53,12 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
 
   const text = t('context.used', { used: formatCount(used), total: formatCount(total) })
   const pct = Math.min(100, Math.max(0, (used / total) * 100))
+  const tone = pct >= 90 ? 'error' : pct >= 75 ? 'warning' : 'normal'
 
   return (
-    <div className="aaid-track" data-aaid-context-meter style={{ maxWidth: 220 }}>
-      <div className="aaid-track-head">
-        <span className="aaid-track-count" title={text}>{text}</span>
-      </div>
-      <div
+    <div className="aaid-context-meter" data-aaid-context-meter title={text}>
+      <span
+        className="aaid-context-meter-bar"
         role="progressbar"
         aria-label={text}
         aria-valuemin={0}
@@ -63,30 +66,15 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
         aria-valuenow={Math.min(used, total)}
         aria-valuetext={text}
         data-aaid-context-bar
-        style={{
-          marginTop: 4,
-          height: 4,
-          width: '100%',
-          borderRadius: 999,
-          background: 'var(--dsw-alias-border-l2, #ddd)',
-          overflow: 'hidden',
-        }}
       >
-        <div
+        <span
+          className="aaid-context-meter-fill"
           data-aaid-context-fill
-          style={{
-            width: `${pct}%`,
-            height: '100%',
-            borderRadius: 999,
-            background:
-              pct >= 90
-                ? 'var(--dsw-alias-state-error-primary, #c0392b)'
-                : pct >= 75
-                  ? 'var(--dsw-alias-state-warn-primary, #d9930d)'
-                  : 'var(--dsw-alias-state-business-primary, #3b82f6)',
-          }}
+          data-aaid-context-tone={tone}
+          style={{ width: `${pct}%` }}
         />
-      </div>
+      </span>
+      <span className="aaid-context-meter-text">{text}</span>
     </div>
   )
 }

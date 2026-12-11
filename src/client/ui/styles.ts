@@ -24,6 +24,10 @@
  *   `--dsh-content-font-delta`), exactly like the shipped tool rows;
  * * composer chrome copies the shipped chip metrics (28px tall, 13/20 label,
  *   `radius-sm`) because AAID chips sit in the same row as native controls;
+ * * narrow layout mirrors the shipped rules rather than inventing new cuts:
+ *   the anonymous inline-size container query on the native composer row
+ *   (460px, PermissionSelect), the phone-width media cut (767px, the native
+ *   settings sheets) and the dock's inline 20px reading (ContextMeter);
  * * radii use `--dsw-radius-*` tokens; scrollbars reuse the `--dsh-scrollbar-*`
  *   bridge the shipped sheets define.
  *
@@ -187,6 +191,24 @@ export const AAID_CSS = `
   white-space: nowrap;
 }
 
+/* Narrow composer row: the shipped InputBar row is an anonymous inline-size
+   container and its PermissionSelect collapses to icon-only at 460px, so the
+   same unstyled cut works from this global sheet. Only chips that actually
+   carry a glyph shed text; the label/value nodes stay in the DOM, because the
+   accessible name is the chip's aria-label (and title stays on the trigger). */
+@container (max-width: 460px) {
+  .aaid-chip:has(.aaid-chip-icon) {
+    max-width: 96px;
+    padding: 0 2px 0 6px;
+    gap: 2px;
+  }
+
+  .aaid-chip:has(.aaid-chip-icon) .aaid-label,
+  .aaid-chip:has(.aaid-chip-icon) .aaid-chip-value {
+    display: none;
+  }
+}
+
 /* Pill/badge variant (session header, held queue): 24px, hairline border. */
 .aaid-badge {
   display: inline-flex;
@@ -202,6 +224,47 @@ export const AAID_CSS = `
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
+}
+
+/* The bot mark names the external-agent session even when the header's native
+   preset chip has collapsed; the dot carries the turn state. */
+.aaid-badge-identity {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--dsw-alias-label-tertiary, #777);
+}
+
+/* Phone-width header: the 767px cut is the shipped narrow breakpoint (settings
+   sheets). The dot keeps its own aria-label and the cancel icon button keeps
+   its row seat; only the header badge's word is dropped and the pill tightens.
+   The badge title (set on the element) still explains the state on hover. */
+@media (max-width: 767px) {
+  [data-aaid-session-badge] > .aaid-badge {
+    padding: 0 4px;
+  }
+
+  [data-aaid-session-badge] > .aaid-badge > .aaid-label {
+    display: none;
+  }
+}
+
+/* Header actions (fork / rewind): DSH keeps its header controls icon-sized on
+   phones and lets the title keep the freed width. The accessible name lives on
+   the button, so dropping the visible word changes nothing for a screen reader.
+   The 767px cut is the same shipped narrow breakpoint as the badge above. */
+@media (max-width: 767px) {
+  .aaid-header-action {
+    flex: none;
+    width: 24px;
+    min-width: 24px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .aaid-header-action .aaid-label {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------------ button */
@@ -318,6 +381,7 @@ export const AAID_CSS = `
   max-width: min(360px, calc(100vw - 24px));
   max-height: min(420px, calc(100dvh - 96px));
   padding: 4px;
+  overflow-x: hidden;
   overflow-y: auto;
   border-radius: var(--dsw-radius-lg, 16px);
   background: var(--dsw-alias-bg-layer-1, #fff);
@@ -328,6 +392,7 @@ export const AAID_CSS = `
 }
 
 .aaid-menu-item {
+  box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -602,9 +667,22 @@ export const AAID_CSS = `
   outline-offset: 1px;
 }
 
+/* ------------------------------------------------ composer control groups */
+
+/* Mode + provider feature cluster (conversation.input.left). The native
+   tools row cannot wrap, so this group wraps its own toggles instead of
+   pushing the trailing controls out of the composer card. */
+.aaid-mode-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
 /* ------------------------------------------------- composer tracks / cards */
 
-/* Full-width composer-dock card (queue track, context meter, banners):
+/* Full-width composer-dock card (queue track, fallback card, banners):
    borrows the shipped TodoPanel geometry so entries do not jump the footer. */
 .aaid-track {
   box-sizing: border-box;
@@ -657,6 +735,76 @@ export const AAID_CSS = `
   align-items: center;
   gap: 8px;
   min-height: 24px;
+}
+
+/* Queue row: the preview is the only growing cell, so the sender/flag notes
+   and the two 24px icon controls are never pushed out of the dock at phone
+   width. The word controls stay flex:none because they are icon-only. */
+.aaid-queue-row {
+  min-width: 0;
+}
+
+.aaid-queue-row > .aaid-note,
+.aaid-queue-row > .aaid-iconbtn {
+  flex: none;
+}
+
+.aaid-queue-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Context-occupancy reading in the composer stack above the card. The slot is
+   a full-width entry, so the row right-aligns its own contents; the shipped
+   dock reading is a 20px inline line (ring + percentage), here a thin 56px
+   bar plus one ellipsised line, with no card chrome. Full text stays on the
+   root title and the progressbar's aria-valuetext. */
+.aaid-context-meter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: calc(22px + var(--dsh-content-font-delta-secondary, 0px));
+  padding: 0 2px;
+  color: var(--dsw-alias-label-tertiary, #777);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-variant-numeric: tabular-nums;
+  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+}
+
+.aaid-context-meter-bar {
+  display: block;
+  flex: none;
+  width: 56px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l2, #ddd);
+}
+
+.aaid-context-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary, #3b82f6);
+}
+
+.aaid-context-meter-fill[data-aaid-context-tone='warning'] {
+  background: var(--dsw-alias-state-warn-primary, #d9930d);
+}
+
+.aaid-context-meter-fill[data-aaid-context-tone='error'] {
+  background: var(--dsw-alias-state-error-primary, #c0392b);
+}
+
+.aaid-context-meter-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Inline banner above the composer (disconnected / rate-limited / switched). */

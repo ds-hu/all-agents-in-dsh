@@ -202,8 +202,15 @@ export function RewindMenu(props: RewindMenuProps): ReactNode {
       <Menu
         placement="bottom-end"
         trigger={(
-          <Button variant="ghost" size="sm" icon={<RewindIcon width={14} height={14} />} title={t('rewind.action')}>
-            {t('rewind.action')}
+          <Button
+            className="aaid-header-action"
+            variant="ghost"
+            size="sm"
+            icon={<RewindIcon width={14} height={14} />}
+            title={t('rewind.action')}
+            aria-label={t('rewind.action')}
+          >
+            <span className="aaid-label">{t('rewind.action')}</span>
           </Button>
         )}
       >
@@ -280,14 +287,16 @@ export function ForkButton(props: ForkButtonProps): ReactNode {
   return (
     <span data-aaid-fork>
       <Button
+        className="aaid-header-action"
         variant="ghost"
         size="sm"
         icon={<ForkIcon width={14} height={14} />}
         title={t('fork.action')}
+        aria-label={t('fork.action')}
         disabled={busy}
         onClick={() => { setError(undefined); setConfirming(true) }}
       >
-        {t('fork.action')}
+        <span className="aaid-label">{t('fork.action')}</span>
       </Button>
       <Modal
         open={confirming}

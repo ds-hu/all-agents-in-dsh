@@ -1581,6 +1581,130 @@ async function captureAgentStream(ctx) {
   return { assertions, meta: { turn: { state: settled.state, settled: settled.settled, marker } } }
 }
 
+/** `layout.narrow`: the AAID session at a phone-width viewport. */
+async function captureNarrowLayout(ctx) {
+  const { page, run, log } = ctx
+  const assertions = []
+  const viewport = { width: 390, height: 844 }
+  const prompt = 'Reply with exactly NARROW_OK. Do not use tools.'
+  await sendPrompt(page, prompt, run)
+  const settlement = await settleTurn(page, run, { timeout: run.timeoutsMs.reply })
+  assertions.push(assertion('status', 'the turn settled before the resize', String(settlement.state), settlement.settled))
+  await page.setViewportSize(viewport)
+  await page.waitForTimeout(1_000)
+  await page.evaluate(() => { window.scrollTo(0, 0) })
+
+  const measure = async () => page.evaluate(({ width, height }) => {
+    const box = (selector) => {
+      const node = document.querySelector(selector)
+      if (node === null) return null
+      const rect = node.getBoundingClientRect()
+      return {
+        left: Math.round(rect.left), right: Math.round(rect.right),
+        top: Math.round(rect.top), bottom: Math.round(rect.bottom),
+        width: Math.round(rect.width), height: Math.round(rect.height),
+      }
+    }
+    const all = Array.from(document.querySelectorAll('body *'))
+    const outside = (rect) => rect.width > 4 && (rect.left < -1 || rect.right > width + 1)
+    const overflow = all
+      .filter(node => { const rect = node.getBoundingClientRect(); return outside(rect) })
+      .slice(0, 12)
+      .map(node => {
+        const rect = node.getBoundingClientRect()
+        return {
+          tag: node.tagName.toLowerCase(),
+          className: typeof node.className === 'string' ? node.className.slice(0, 80) : '',
+          attribute: node.getAttribute('data-aaid-composer-controls') !== null ? 'aaid-composer'
+            : node.getAttribute('data-aaid-mode-controls') !== null ? 'aaid-mode'
+              : node.getAttribute('data-aaid-session-badge') !== null ? 'aaid-badge'
+                : '',
+          left: Math.round(rect.left), right: Math.round(rect.right),
+        }
+      })
+    return {
+      viewport: { width, height },
+      document: {
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+      },
+      boxes: {
+        composer: box('[data-composer-card]'),
+        header: box('[data-slot="conversation.session.header.actions"]'),
+        badge: box('[data-aaid-session-badge]'),
+        mode: box('[data-aaid-mode-controls]'),
+        context: box('[data-aaid-context-meter]'),
+        fork: box('[data-aaid-fork] button'),
+        chips: Array.from(document.querySelectorAll('[data-aaid-composer-controls] .aaid-chip, [data-aaid-mode-controls] .aaid-chip')).map(node => {
+          const r = node.getBoundingClientRect()
+          return {
+            label: node.getAttribute('aria-label') ?? '',
+            left: Math.round(r.left), right: Math.round(r.right),
+            top: Math.round(r.top), bottom: Math.round(r.bottom),
+            width: Math.round(r.width),
+          }
+        }),
+      },
+      overflow,
+    }
+  }, viewport)
+
+  const metrics = await measure()
+  const composer = metrics.boxes.composer
+  const badge = metrics.boxes.badge
+  assertions.push(assertion('viewport', 'the viewport is phone-width', `${metrics.document.innerWidth}x${viewport.height}`, metrics.document.innerWidth === viewport.width))
+  assertions.push(assertion('selector', 'the composer card is visible at phone width', String(composer !== null), composer !== null))
+  assertions.push(assertion('selector', 'the AAID badge is visible at phone width', String(badge !== null), badge !== null))
+  assertions.push(assertion('layout', 'the composer card fits inside the viewport', JSON.stringify(composer),
+    composer !== null && composer.left >= 0 && composer.right <= viewport.width + 1))
+  assertions.push(assertion('layout', 'the page has no horizontal scroll at phone width',
+    `${String(metrics.document.scrollWidth)}px`, metrics.document.scrollWidth <= viewport.width + 1))
+  assertions.push(assertion('layout', 'the AAID badge fits inside the viewport', JSON.stringify(badge),
+    badge !== null && badge.left >= 0 && badge.right <= viewport.width + 1, false))
+  assertions.push(assertion('layout', 'no AAID control is painted outside the viewport',
+    metrics.overflow.filter(item => item.attribute !== '').map(item => `${item.attribute}:${String(item.left)}..${String(item.right)}`).join(' | ') || 'none',
+    metrics.overflow.every(item => item.attribute === ''), false))
+
+  const chips = metrics.boxes.chips
+  const maxChipWidth = chips.length === 0 ? 0 : Math.max(...chips.map(chip => chip.width))
+  const chipTop = chips.length === 0 ? 0 : Math.min(...chips.map(chip => chip.top))
+  const chipBottom = chips.length === 0 ? 0 : Math.max(...chips.map(chip => chip.bottom))
+  const chipRowOverlap = chipBottom - chipTop < Math.max(28, ...chips.map(chip => chip.bottom - chip.top)) + 8
+  const composerHeight = composer?.height ?? 0
+  const badgeWidth = badge?.width ?? 0
+  const contextHeight = metrics.boxes.context?.height ?? 0
+  assertions.push(assertion('layout', 'the composer chips collapse to icon width',
+    `max ${String(maxChipWidth)}px (${chips.map(chip => String(chip.width)).join(',')})`, maxChipWidth > 0 && maxChipWidth <= 96))
+  assertions.push(assertion('layout', 'mode and model chips share one composer row',
+    `${String(chipTop)}..${String(chipBottom)}`, chips.length >= 2 && chipRowOverlap))
+  assertions.push(assertion('layout', 'the narrow composer stays one compact row',
+    `${String(composerHeight)}px`, composerHeight > 0 && composerHeight <= 125))
+  assertions.push(assertion('layout', 'the header badge drops its word at phone width',
+    `${String(badgeWidth)}px`, badgeWidth > 0 && badgeWidth <= 50))
+  assertions.push(assertion('layout', 'the context meter is a compact reading',
+    `${String(contextHeight)}px`, contextHeight > 0 && contextHeight <= 26))
+  assertions.push(assertion('layout', 'the fork header action drops its word',
+    JSON.stringify(metrics.boxes.fork),
+    metrics.boxes.fork !== null && metrics.boxes.fork.width <= 28))
+
+  await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
+  await page.locator('[data-aaid-composer-controls] button[aria-haspopup="menu"]').first().click({ timeout: 10_000 })
+  await page.locator('[role="menu"]:visible').first().waitFor({ state: 'visible', timeout: 10_000 })
+  const menu = await page.locator('[role="menu"]:visible').first().evaluate(node => {
+    const rect = node.getBoundingClientRect()
+    return { left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top), bottom: Math.round(rect.bottom) }
+  })
+  assertions.push(assertion('layout', 'the AAID menu fits inside the viewport',
+    JSON.stringify(menu), menu.left >= 0 && menu.right <= viewport.width + 1 && menu.top >= 0 && menu.bottom <= viewport.height + 1))
+  await capture(page, ctx.outDir, 'layout.narrow-menu--echo.png', run.timeoutsMs.screenshot)
+  await page.keyboard.press('Escape')
+  await page.locator('[role="menu"]:visible').first().waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => undefined)
+
+  log.info(`layout.narrow boxes=${JSON.stringify(metrics.boxes)} overflow=${String(metrics.overflow.length)}`)
+  return { assertions, meta: { viewport, metrics, menu } }
+}
+
 /** `agent.tools`: native DSH tool cards (plus any Paseo-only card observed). */
 async function captureAgentTools(ctx) {
   const { page, run, agent, matrix, log } = ctx
@@ -2326,6 +2450,7 @@ async function writeIndex(run, verdict) {
 
 /** Capability id → capture function. */
 const CAPTURE_FUNCTIONS = {
+  'layout.narrow': captureNarrowLayout,
   'agent.stream': captureAgentStream,
   'agent.tools': captureAgentTools,
   'agent.permission': captureAgentPermission,
