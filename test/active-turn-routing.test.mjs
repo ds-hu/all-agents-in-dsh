@@ -172,7 +172,7 @@ test('a failed forward restores the message and appends no row', async () => {
   assert.equal(agent.appends.length, 0)
 })
 
-test('attachments and images stay native', async () => {
+test('attachments are forwarded to the running agent', async () => {
   const message = { ...userMessage(), content: [{ type: 'image', attachment: { attachmentId: 'image-1' } }] }
   const agent = fakeAgent(message)
   const service = fakeService()
@@ -180,7 +180,7 @@ test('attachments and images stay native', async () => {
   installAaidPreset(ctx)
   ctx.handlers.get('agent/inbox/inserted')({ agent, message })
   await settle()
-  assert.equal(service.forwarded.length, 0)
-  assert.deepEqual(agent.removals, [])
-  assert.equal(agent.inbox.nextTurn.length, 1)
+  assert.equal(service.forwarded.length, 1)
+  assert.deepEqual(agent.removals, ['message-1'])
+  assert.equal(agent.appends.length, 1)
 })

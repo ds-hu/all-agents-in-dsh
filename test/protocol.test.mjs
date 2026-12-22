@@ -72,12 +72,15 @@ function sampleRequest(action) {
     'daemon.reload': {},
     'daemon.logs': { limit: 50 },
     'session.switchProvider': { sessionId: SESSION, providerId: 'claude' },
+    'credential.status': {},
+    'credential.set': { value: 'secret-token' },
+    'credential.clear': {},
   }
   return byAction[action]
 }
 
 test('action names are unique, stable, and match their keys', () => {
-  assert.equal(AAID_ACTION_LIST.length, 37)
+  assert.equal(AAID_ACTION_LIST.length, 40)
   assert.equal(new Set(AAID_ACTION_LIST).size, AAID_ACTION_LIST.length)
   for (const [key, name] of Object.entries(AAID_ACTIONS)) {
     assert.match(name, /^[a-z]+\.[a-zA-Z]+$/, `${key} -> ${name}`)
