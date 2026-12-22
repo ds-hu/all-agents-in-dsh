@@ -34,12 +34,12 @@ test('host:port addresses pass through unchanged', () => {
   assert.equal(normalizeDaemonTarget(' 192.168.1.4:6767 '), '192.168.1.4:6767')
 })
 
-test('URL spellings are reduced to a host target', () => {
-  assert.equal(normalizeDaemonTarget('ws://127.0.0.1:6767'), '127.0.0.1:6767')
-  assert.equal(normalizeDaemonTarget('http://127.0.0.1:6767/path?x=1'), '127.0.0.1:6767')
-  // `wss://` with the scheme's default port normalizes without it.
-  assert.equal(normalizeDaemonTarget('wss://example.test:443'), 'example.test')
-  assert.equal(normalizeDaemonTarget('wss://example.test:8443'), 'example.test:8443')
+test('URL spellings keep their transport scheme', () => {
+  assert.equal(normalizeDaemonTarget('ws://127.0.0.1:6767'), 'ws://127.0.0.1:6767')
+  assert.equal(normalizeDaemonTarget('http://127.0.0.1:6767/path?x=1'), 'ws://127.0.0.1:6767')
+  // `wss://` stays encrypted; the scheme's default port is dropped.
+  assert.equal(normalizeDaemonTarget('wss://example.test:443'), 'wss://example.test')
+  assert.equal(normalizeDaemonTarget('wss://example.test:8443'), 'wss://example.test:8443')
 })
 
 test('a bare port means loopback', () => {

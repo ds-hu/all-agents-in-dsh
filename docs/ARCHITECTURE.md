@@ -39,7 +39,7 @@ and `src/preset/index.ts` are composition only.
 | Module | Responsibility |
 | --- | --- |
 | `src/shared/ids.ts` | Stable wire identifiers: `RPC_CHANNEL` (`/aaid`), `API_SSE_PATH` (`/api/aaid/stream`), `NEW_API_PREFIX`, `PRESET_ID` (`aaid`), `SILENT_PROVIDER` (`aaid`), bindings filename, event namespace. `PROVIDER_PREFIX`/`API_PREFIX`/`providerRouteFor` are **legacy only** — kept so old sessions resolve; new code must not mint `aaid-<kind>` routes or use `/aaid/api`. |
-| `src/shared/protocol.ts` | The frozen Host↔Client contract: the 31 RPC actions (`AAID_ACTIONS`), request/response unions with runtime validators (`isAaidRpcRequest`, `isAaidRpcResponse`), the SSE frame union (`AAID_STREAM_TYPES`, `isAaidStreamFrame`) and the shared view types. Code wins over any doc table. |
+| `src/shared/protocol.ts` | The frozen Host↔Client contract: the 37 RPC actions (`AAID_ACTIONS`), request/response unions with runtime validators (`isAaidRpcRequest`, `isAaidRpcResponse`), the SSE frame union (`AAID_STREAM_TYPES`, `isAaidStreamFrame`) and the shared view types. `ready.epoch` stamps each Host process; `daemon` frames carry the local daemon view. Code wins over any doc table. |
 | `src/shared/state-machines.ts` | The only lifecycle definitions: `ConnectionState`, `SessionBindingState`, `TurnState`, `InteractionState`, `PresetVerdict`, each with a pure, never-throwing transition function returning `{ ok:false, code:'ILLEGAL_TRANSITION' }` for illegal pairs. |
 
 ### Host coordinator and service (`src/host/aaid-service.ts`, `src/host/config.ts`)
@@ -92,8 +92,10 @@ disposes the driver and mirror, tears down transport, catalog, pool and store.
 | Module | Responsibility |
 | --- | --- |
 | `src/host/paseo/target.ts` | Daemon address normalization (`host:port`, `ws://` URL, bare port, Unix socket) and Paseo-home resolution (`$PASEO_HOME` → `~/.paseo`), plus the local-credential file reader. |
-| `src/host/paseo/host-pool.ts` | `PaseoHostPool`: one connection per configured target (`daemonUrl` + `hosts`), per-host `ConnectionState` machines, dial/reconnect, credential resolution order (injected store → `daemonPasswordEnv` env → `AAID_PASEO_TOKEN` → local file), re-read on every attempt because the token rotates on daemon start. Credentials are never logged. |
-| `src/host/paseo/client-adapter.ts` | `PaseoClientAdapter`: every agent-scoped RPC over the pool (create/attach/send/cancel, model/mode/thinking/options, queue, background, commands, subagents, rewind, fork context, upload). Agent handles are cached per socket and re-attached after a restart; failures become `PaseoRpcError` with stable codes. |
+| `src/host/paseo/daemon-files.ts` | Read-only readers for the files a local Paseo install owns: `paseo.pid`, `worker-owner-endpoint.json` (legacy supervisor fallback), `config.json` (`daemon.listen`, `log.file.path`), `/proc/sys/kernel/random/boot_id`, plus process liveness/stamp checks, bounded log tailing and secret redaction. |
+| `src/host/paseo/daemon-controller.ts` | `DaemonController`: probes `localState` and the live transport, runs the whitelisted `start`/`stop`/`restart`/`reload` verbs through `paseo --json daemon … --home <path>` with a timeout and SIGTERM→SIGKILL escalation, refuses Desktop-managed or disabled daemons, and exposes `lastAction`/`onChange`/`logs()`/`dispose()`. |
+| `src/host/paseo/host-pool.ts` | `PaseoHostPool`: one connection per configured target (`daemonUrl` + `hosts`), per-host `ConnectionState` machines, dial/reconnect. A local target first dials the private owner endpoint from `paseo.pid` (Unix 0600 socket / Windows pipe) and never falls back to TCP after an owner failure; a configured remote target authenticates with the injected credential store → `daemonPasswordEnv` env → `AAID_PASEO_TOKEN`. Credentials are never logged. |
+| `src/host/paseo/client-adapter.ts` | `PaseoClientAdapter`: every agent-scoped RPC over the pool (create/attach/send/cancel, model/mode/thinking/options via `applyAgentConfig`, queue, background, commands, subagents incl. archive/unarchive, provider-session import, rewind, fork context, upload). Agent handles are cached per socket and re-attached after a restart; failures become `PaseoRpcError` with stable codes. |
 | `src/host/paseo/catalog.ts` | `PaseoCatalog`: the daemon provider snapshot normalized to plain JSON, served stale (`stale:true`) when the daemon is down. Offered agents follow `enabledAgentsMode`, re-read on every build: `all-ready` = every ready provider; `selected` = exactly `enabledAgents` (empty = none, never a fallback to all-ready). |
 | `src/host/paseo/model.ts` | The `@getpaseo/protocol` types this bundle consumes, imported (not mirrored), as the single naming point. |
 | `src/host/paseo/normalizer.ts` | Pure, never-throwing normalization of daemon wire values (providers, timeline items, tool calls, queue/background rows) into the shapes the runtime consumes; junk is dropped or defaulted, never crashes a turn. |
@@ -118,6 +120,16 @@ the binding document: host id, Paseo agent id, agent kind, model/mode/thinking,
 options, lock, subagent map, last todos and completed-turn boundaries. No
 catalog snapshots, no turn events. Loading never throws (missing → empty,
 corrupt → empty + warning).
+
+### Settings store (`src/host/settings-store.ts`)
+
+`SettingsStore` is the single in-memory owner of the live settings snapshot and
+the patch semantics behind `settings.set`: it validates each field, returns the
+next snapshot plus the connection/catalog actions the caller must reconcile, and
+exposes `persisted()` for the config editor. `src/host/config.ts` marks the
+runtime-editable fields `.volatile()`, so a saved value is re-read by the running
+row without remounting it; `liveValue()` unwraps the `Volatile` box in the
+snapshot.
 
 ### Preset half (`src/preset/`)
 
@@ -155,6 +167,13 @@ transport + global store + session-store hub, installs the seat gate and slash
 isolation, and mounts session surfaces exactly while the staged verdict is AAID
 (root settings is not gated). `InteractionCard` is deliberately **not**
 registered: native question cards own the bridge's asks.
+
+**Native atoms.** Every browser-side button, state dot, dialog and segmented
+control reaches DSH through `src/client/ui/dsh-ui.ts`, the only module allowed to
+import `@deepseek-ai/dsh-client-ui-primitives/client`. `ui/primitives.tsx` maps
+the plugin's historical prop names onto those atoms (and keeps a token-styled
+`danger` button, which DSH does not ship). Adding a primitive to that adapter is
+an explicit decision to adopt DSH's interaction and token model.
 
 - **Verdict** (`src/client/verdict.ts`, probed in `src/client/gate.ts`): slot
   registration is process-global, so every AAID-only registration follows the

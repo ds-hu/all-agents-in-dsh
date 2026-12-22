@@ -3,8 +3,9 @@
  *
  * RPC runs on the logical {@link RPC_CHANNEL} (`/aaid`) channel of
  * `ctx.connection` (not an `/api/aaid` HTTP route); live frames run on the
- * exact fetch route {@link API_SSE_PATH} (`/api/aaid/stream`). Both inherit
- * the DSH `/api` authentication fence — no plugin HTTP server, no loopback
+ * exact fetch route {@link API_SSE_PATH} (`/aaid/stream`, with
+ * `/api/aaid/stream` as the fallback when no exact route can be registered).
+ * Authentication is DSH's connection fence — no plugin HTTP server, no loopback
  * check. The class is dependence-injected (structural connection port +
  * dispatch callback), so `node:test` fakes need neither DSH nor a socket;
  * {@link registerAaidTransport} is the production wiring on top of it.
