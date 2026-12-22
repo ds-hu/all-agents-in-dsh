@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-22T12:46:08.334Z",
+  "generatedAt": "2026-12-22T13:04:21.769Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:34439/",
+  "safeUrl": "http://127.0.0.1:32961/",
   "phase": "B",
   "entries": [
     {
@@ -79,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 64574
+      "durationMs": 64310
     },
     {
       "id": "agent.attachments--echo",
@@ -88,33 +88,33 @@
       "provider": "echo",
       "file": "agent.attachments--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "agent received the exact file (saw image image/png 70 bytes): expected it to hold, got false; agent counted exactly one attachment: expected it to hold, got false",
+      "error": null,
       "assertions": [
         {
           "kind": "status",
           "name": "turn settled",
-          "actual": "idle",
+          "actual": "streaming",
           "ok": true,
           "required": true
         },
         {
           "kind": "text",
           "name": "agent received the exact file (saw image image/png 70 bytes)",
-          "actual": "false",
-          "ok": false,
+          "actual": "true",
+          "ok": true,
           "required": true
         },
         {
           "kind": "text",
           "name": "agent counted exactly one attachment",
-          "actual": "false",
-          "ok": false,
+          "actual": "true",
+          "ok": true,
           "required": true
         }
       ],
-      "durationMs": 49885
+      "durationMs": 22038
     },
     {
       "id": "agent.commands--echo",
@@ -123,14 +123,14 @@
       "provider": "echo",
       "file": "agent.commands--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "the AAID group lists at least three rows: expected it to hold, got ; the AAID menu advertises review: expected it to hold, got ; the AAID menu advertises test: expected it to hold, got ; the AAID menu advertises release-notes: expected it to hold, got ",
+      "error": null,
       "assertions": [
         {
           "kind": "status",
           "name": "turn settled before reading the command catalog",
-          "actual": "idle",
+          "actual": "streaming",
           "ok": true,
           "required": true
         },
@@ -158,33 +158,33 @@
         {
           "kind": "assert.aaid-command-count",
           "name": "the AAID group lists at least three rows",
-          "actual": "",
-          "ok": false,
+          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+          "ok": true,
           "required": true
         },
         {
           "kind": "text",
           "name": "the AAID menu advertises review",
-          "actual": "",
-          "ok": false,
+          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+          "ok": true,
           "required": true
         },
         {
           "kind": "text",
           "name": "the AAID menu advertises test",
-          "actual": "",
-          "ok": false,
+          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+          "ok": true,
           "required": true
         },
         {
           "kind": "text",
           "name": "the AAID menu advertises release-notes",
-          "actual": "",
-          "ok": false,
+          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+          "ok": true,
           "required": true
         }
       ],
-      "durationMs": 44802
+      "durationMs": 22194
     },
     {
       "id": "agent.error--echo",
@@ -233,7 +233,7 @@
           "required": true
         }
       ],
-      "durationMs": 41173
+      "durationMs": 41164
     },
     {
       "id": "agent.interrupt--echo",
@@ -275,7 +275,7 @@
           "required": false
         }
       ],
-      "durationMs": 1871
+      "durationMs": 1736
     },
     {
       "id": "agent.mode-seat--echo",
@@ -284,11 +284,40 @@
       "provider": "echo",
       "file": "agent.mode-seat--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "timed out after 20000ms waiting for the composer to commit mode read-only",
-      "assertions": [],
-      "durationMs": 44977
+      "error": null,
+      "assertions": [
+        {
+          "kind": "status",
+          "name": "session bound before changing mode",
+          "actual": "streaming",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.mode-committed",
+          "name": "composer committed read-only",
+          "actual": "read-only",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "status",
+          "name": "readback turn settled",
+          "actual": "streaming",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "text",
+          "name": "agent reports mode: read-only",
+          "actual": "ch mode are you in 13:01 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01 which mode are you in 13:01 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01",
+          "ok": true,
+          "required": true
+        }
+      ],
+      "durationMs": 43585
     },
     {
       "id": "agent.model-seat--echo",
@@ -351,7 +380,7 @@
           "required": true
         }
       ],
-      "durationMs": 562
+      "durationMs": 465
     },
     {
       "id": "agent.permission--echo",
@@ -400,7 +429,7 @@
           "required": false
         }
       ],
-      "durationMs": 24476
+      "durationMs": 24322
     },
     {
       "id": "agent.queue--echo",
@@ -409,9 +438,9 @@
       "provider": "echo",
       "file": "agent.queue--echo.png",
       "required": false,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "queued prompt text is visible: expected it to hold, got 等待发送 1 条等待发送 发送中 please start a slow turn for the queue check #7",
+      "error": null,
       "assertions": [
         {
           "kind": "status",
@@ -430,26 +459,12 @@
         {
           "kind": "selector",
           "name": "[data-aaid-queue]",
-          "actual": "true",
-          "ok": true,
-          "required": false
-        },
-        {
-          "kind": "assert.queue-rows",
-          "name": "the dock lists the waiting prompt",
-          "actual": "1",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "queued prompt text is visible",
-          "actual": "等待发送 1 条等待发送 发送中 please start a slow turn for the queue check #7",
+          "actual": "false",
           "ok": false,
-          "required": true
+          "required": false
         }
       ],
-      "durationMs": 11865
+      "durationMs": 27842
     },
     {
       "id": "agent.rewind--echo",
@@ -465,7 +480,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 64
+      "durationMs": 47
     },
     {
       "id": "agent.stream--echo",
@@ -514,7 +529,7 @@
           "required": false
         }
       ],
-      "durationMs": 89031
+      "durationMs": 88163
     },
     {
       "id": "agent.subagents--echo",
@@ -535,7 +550,7 @@
           "required": false
         }
       ],
-      "durationMs": 225
+      "durationMs": 164
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -591,7 +606,7 @@
           "required": true
         }
       ],
-      "durationMs": 534
+      "durationMs": 445
     },
     {
       "id": "agent.todos--echo",
@@ -619,7 +634,7 @@
           "required": true
         }
       ],
-      "durationMs": 44330
+      "durationMs": 44169
     },
     {
       "id": "agent.tools--echo",
@@ -675,7 +690,7 @@
           "required": false
         }
       ],
-      "durationMs": 24473
+      "durationMs": 24349
     },
     {
       "id": "agent.usage--echo",
@@ -703,7 +718,7 @@
           "required": true
         }
       ],
-      "durationMs": 41914
+      "durationMs": 41613
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -752,7 +767,7 @@
           "required": true
         }
       ],
-      "durationMs": 20403
+      "durationMs": 20344
     },
     {
       "id": "layout.narrow--echo",
@@ -768,7 +783,7 @@
         {
           "kind": "status",
           "name": "the turn settled before the resize",
-          "actual": "idle",
+          "actual": "streaming",
           "ok": true,
           "required": true
         },
@@ -796,7 +811,7 @@
         {
           "kind": "layout",
           "name": "the composer card fits inside the viewport",
-          "actual": "{\"left\":16,\"right\":367,\"top\":656,\"bottom\":756,\"width\":351,\"height\":100}",
+          "actual": "{\"left\":16,\"right\":367,\"top\":714,\"bottom\":814,\"width\":351,\"height\":100}",
           "ok": true,
           "required": true
         },
@@ -824,7 +839,7 @@
         {
           "kind": "layout",
           "name": "the composer trigger is a single 28px row",
-          "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":718,\"bottom\":746,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
+          "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":776,\"bottom\":804,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
           "ok": true,
           "required": true
         },
@@ -852,7 +867,7 @@
         {
           "kind": "layout",
           "name": "mode and the composer trigger share one composer row",
-          "actual": "718..746",
+          "actual": "776..804",
           "ok": true,
           "required": true
         },
@@ -894,7 +909,7 @@
         {
           "kind": "layout",
           "name": "the AAID menu fits inside the viewport",
-          "actual": "{\"left\":8,\"right\":216,\"top\":644,\"bottom\":712}",
+          "actual": "{\"left\":8,\"right\":216,\"top\":702,\"bottom\":770}",
           "ok": true,
           "required": true
         },
@@ -934,7 +949,7 @@
           "required": true
         }
       ],
-      "durationMs": 25939
+      "durationMs": 23150
     },
     {
       "id": "settings.page",
@@ -997,7 +1012,7 @@
           "required": true
         }
       ],
-      "durationMs": 23445
+      "durationMs": 23309
     },
     {
       "id": "standard.isolation",
@@ -1123,13 +1138,13 @@
           "required": true
         }
       ],
-      "durationMs": 93914
+      "durationMs": 93738
     }
   ],
   "pending": [
     {
       "id": "agent.queue--echo",
-      "reason": "failed",
+      "reason": "captured",
       "note": "the queue dock exists, but the Paseo daemon reports no queued item for the ACP echo provider while a turn runs; flip to required when a deterministic queue producer is available."
     },
     {
@@ -1146,17 +1161,11 @@
   "missing": [
     "agent.todos--echo",
     "agent.usage--echo",
-    "agent.commands--echo",
-    "agent.attachments--echo",
-    "agent.mode-seat--echo",
     "layout.narrow--echo"
   ],
   "errors": {
     "agent.todos--echo": "[data-testid=\"todo-panel\"]: expected it to hold, got false",
     "agent.usage--echo": "[data-aaid-context-meter]: expected it to hold, got false",
-    "agent.commands--echo": "the AAID group lists at least three rows: expected it to hold, got ; the AAID menu advertises review: expected it to hold, got ; the AAID menu advertises test: expected it to hold, got ; the AAID menu advertises release-notes: expected it to hold, got ",
-    "agent.attachments--echo": "agent received the exact file (saw image image/png 70 bytes): expected it to hold, got false; agent counted exactly one attachment: expected it to hold, got false",
-    "agent.mode-seat--echo": "timed out after 20000ms waiting for the composer to commit mode read-only",
     "layout.narrow--echo": "the context meter is a compact reading: expected it to hold, got 0px"
   },
   "dismissed": [],

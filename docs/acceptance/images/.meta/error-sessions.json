@@ -1,7 +1,7 @@
 {
   "echo": {
-    "rowKey": "session:session-e42b45ed-51d2-4fde-beb2-23dcd439410f",
-    "sessionId": "session-e42b45ed-51d2-4fde-beb2-23dcd439410f",
-    "readyState": "idle"
+    "rowKey": "session:session-e57e0b58-f83e-49e5-9791-545e3fe33850",
+    "sessionId": "session-e57e0b58-f83e-49e5-9791-545e3fe33850",
+    "readyState": "streaming"
   }
 }
