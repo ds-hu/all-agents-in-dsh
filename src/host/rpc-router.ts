@@ -17,7 +17,6 @@ import {
   type AaidDaemonView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView, type AaidRpcRequest, type AaidSessionView,
   type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
-import type { AaidDispatch } from './transport.js'
 import type { DiagnosticLog } from './log.js'
 import type { SettingsStore } from './settings-store.js'
 import { saveSettings } from './store/settings.js'
@@ -77,7 +76,7 @@ export interface AaidRpcHost {
 export class AaidRpcRouter {
   constructor(private readonly host: AaidRpcHost) {}
 
-  readonly dispatch: AaidDispatch = async (request: AaidRpcRequest): Promise<unknown> => {
+  readonly dispatch = async (request: AaidRpcRequest): Promise<unknown> => {
     try {
       switch (request.action) {
         case AAID_ACTIONS.StatusGet: return this.host.statusView()
