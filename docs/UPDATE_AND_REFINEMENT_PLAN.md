@@ -326,20 +326,20 @@ export type LocalDaemonState =
 
 ---
 
-## 八、实施状态（v0.6.0，2026-12-22）
+## 八、实施状态（v0.7.0，2026-12-22）
 
 | 范围 | 状态 | 落地与剩余 |
 | --- | --- | --- |
-| Phase 1：私有 IPC、Daemon 控制器、持久化 | 已完成 | owner IPC、daemon 控制、`settings-store`、`configEditor` 持久化、`rpc-router.ts` 拆分均已落地。`aaid-service.ts` 仍为 ~726 行（目标 ≤350），剩余是生命周期与传输装配，未在 0.6.0 继续硬拆。 |
-| Phase 2：原生设置页 | 部分完成 | 已用 `SettingsValueField` / `Switch` / `TerminalBlock` / `RiskConfirmation`，并注册 `plugins.bundle.config`。设置卡仍用外壳的原生 `Modal` 作为入口；`SettingsSecretField` 与 `settings.credential.*` 未接入，凭据仍走配置的环境变量/记录读取。 |
-| Phase 3：执行引擎与 Paseo 0.22.3 | 已完成 | `applyAgentConfig`、steering 门控、`switchProvider` 延迟交接、`lastSettledTurnId` 去重、用量指标均已落地。 |
-| Phase 4：交互面 | 部分完成 | 原生审批/提问卡、窄屏、上下文指标、provider 切换（默认关闭）已落地。`InteractionCard` 仍未注册，避免与 DSH 原生 `userQuestions` 双卡；多键计划/分页提问由原生卡片承载。 |
-| Phase 5：Subagent / Fork / Rewind / 导入 | 部分完成 | 原生 Fork（`data.fork` + `createFromData` + `seedPrompt`）、Rewind 持久化截断、子代理 push 唤醒、provider 会话导入已落地。DSH 无日志截断 API，Rewind 不新开 DSH Session；Paseo 不暴露 continuable，镜像保持 one-shot。 |
-| Phase 6：文档与发布 | 进行中 | 0.6.0 版本、CHANGELOG、ARCHITECTURE 已更新；CI 与 Acceptance 由 GitHub Actions 产出。 |
+| Phase 1：私有 IPC、Daemon 控制器、持久化 | 已完成 | owner IPC、daemon 控制、`settings-store` 与 `configEditor` 持久化、`rpc-router.ts` 拆分均已落地。`aaid-service.ts` 已由 643 行降至 349 行（≤350），生命周期/传输、连接、SSE、视图、设置副作用与凭据分别移入 `host-lifecycle.ts`、`host-stream.ts`、`host-connection.ts`、`host-views.ts`、`host-settings.ts`、`host-credentials.ts`；CI 增加 350 行与“原生 primitives 仅 `dsh-ui.ts` 可导入”门禁。 |
+| Phase 2：原生设置页 | 已完成 | `SettingsValueField` / `Switch` / `TerminalBlock` / `RiskConfirmation` / `SettingsSecretField` 全部接入；设置卡通过 `pluginNavigation.openBundle` 打开原生插件页，`plugins.bundle.config` 承载完整表单，`settings.section.icon` 注册原生导航图标。`credential.status/set/clear` 经 `ctx.credentials` 读写，响应只返回存在性与可写性。 |
+| Phase 3：执行引擎与 Paseo 0.22.3 | 已完成 | `applyAgentConfig`、steering 门控、`switchProvider` 延迟交接与失败回滚、`lastSettledTurnId` 去重、用量指标均已落地；运行中插入消息的文本/图片/文件统一经 `extractInput` 转发，`interrupt` 先取消当前回合、消息留给下一轮。 |
+| Phase 4：交互面 | 已完成 | 原生审批/提问卡、窄屏、上下文 14px 圆环 + 原生 `HoverCard`、provider 切换确认与交接横幅均已落地。`InteractionCard` 注册在 `conversation.composer.dock`，对原生 `tool`/`plan`/`question` 形状返回 null，承载 `mode`/`other` 与原生不覆盖的请求，避免双卡。 |
+| Phase 5：Subagent / Fork / Rewind / 导入 | 已完成 | 原生 Fork（`data.fork` + `createFromData` + `seedPrompt`）、Rewind 持久化截断与 `RiskConfirmation`、`rewoundToTurn` 截断提示、子代理 push 唤醒、provider 会话导入均已落地。DSH 无日志截断 API，Rewind 不新开 DSH Session；Paseo 不暴露 continuable，镜像保持 one-shot。 |
+| Phase 6：文档与发布 | 进行中 | 0.7.0 版本、CHANGELOG、ARCHITECTURE 已更新；CI 与 Acceptance 均由 GitHub Actions 产出。 |
 
-### 0.6.0 之后仍可继续的独立项
+### v0.7.0 发布前检查
 
-1. 凭据录入：`settings.credential.get/set/clear` + `SettingsSecretField`，记录键统一为 `<scope>/<id>`。
-2. 继续瘦身 `aaid-service.ts`：把生命周期/传输装配抽成独立运行时，保留 ≤350 行的协调器。
-3. Fork/Rewind 的 UI 分隔线与跨重启恢复（Host 已持久化边界，客户端尚未渲染截断标记）。
-4. `InteractionCard` 仅在确认原生卡片不覆盖某类请求时再注册，避免双卡。
+1. CI 绿灯，包含新增的结构预算门禁。
+2. Acceptance 覆盖设置原生入口、凭据字段、上下文浮层、切换确认、附件 steer、Rewind 确认与 InteractionCard。
+3. 版本线同步 `package.json`、`package-lock.json`、`test/packaging.test.mjs`。
+4. 打 `v0.7.0` tag 后在 tag ref 上 dispatch `publish.yml`，核对 npm 与 GitHub Release。

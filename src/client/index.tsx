@@ -536,10 +536,10 @@ export function apply(ctx: Context): void {
 
   // Root settings section: NOT gated (connection-wide, like the shipped
   // settings rows) and NOT in the gated `disposers` array -- stand-down must
-  // never tear it down. Owned by its own `ctx.effect`; the modal inside
-  // `SettingsEntry` fetches `settings.get` on open and saves via
-  // `settings.set`. Reads the global store; `t` arrives via the locale seat
-  // with the bound fallback from inject.
+  // never tear it down. Owned by its own `ctx.effect`; the card asks native
+  // plugin navigation for the bundle page instead of opening a local modal.
+  // Reads the global store; `t` arrives via the locale seat with the bound
+  // fallback from inject.
   // Native Plugins page body for this bundle. DSH draws the page chrome and
   // navigation; the body is the same `SettingsPage` the settings card opens.
   ctx.effect(

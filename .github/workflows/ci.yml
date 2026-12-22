@@ -49,6 +49,9 @@ jobs:
       - name: Typecheck client
         run: npx tsc -p tsconfig.client.json --noEmit
 
+      - name: Structural budgets
+        run: npm run check:budgets
+
       - name: Build (host tsc + client bundle)
         run: npm run build
 

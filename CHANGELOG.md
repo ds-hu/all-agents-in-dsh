@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.7.0 — native entry points and the remaining interaction gaps
+
+Closes the items left open after 0.6.0. DSH and Paseo floors are unchanged.
+
+### Settings
+
+- The compact `settings.section` card no longer opens a plugin-authored modal.
+  Its details button selects the native Plugins page through
+  `pluginNavigation.openBundle`, where the same form is mounted under
+  `plugins.bundle.config`; `settings.section.icon` now supplies the native
+  navigation glyph.
+- `SettingsSecretField` plus `credential.status` / `credential.set` /
+  `credential.clear` write the daemon token through `ctx.credentials`. The
+  setting accepts either an environment-style reference (`PASEO_TOKEN`) or an
+  owner-scoped record key (`all-agents-in-dsh/paseo-token`); RPC responses only
+  ever report presence, writability and kind — never the secret.
+
+### Handoff and mid-turn input
+
+- Switching provider now asks for an explicit acknowledgement and explains
+  that the conversation travels to the new provider. A successful switch shows
+  a handoff receipt; a failed `switchAgentProvider` clears `pendingSwitch` so a
+  transient error cannot silently retry on the next prompt.
+- Messages inserted while a turn runs forward their text, images and files
+  through the same extraction path as a first prompt. `interrupt` cancels the
+  live turn and leaves the message for the next turn instead of dropping it.
+
+### Context, rewind and interactions
+
+- The context meter is a 14px progress ring; window usage, cost and metric
+  groups live in a native `HoverCard`. The `progressbar` values and grouped
+  counts remain available to acceptance.
+- Rewind uses the native `RiskConfirmation` acknowledgement and surfaces the
+  persisted `rewoundToTurn` boundary in the composer dock; DSH's own transcript
+  stays append-only.
+- `InteractionCard` is registered on `conversation.composer.dock`. It renders
+  nothing for the native `tool`/`plan`/`question` shapes and carries the
+  remaining `mode`/`other` requests, so it cannot double a native card.
+
+### Maintenance
+
+- Host contracts moved to `host-contracts.ts`; daemon supervision moved to
+  `DaemonRuntime`. The coordinator is split further and CI enforces the
+  effective line/import budgets documented in the plan.
+
 ## 0.6.0 — native settings, fork/rewind and mid-chat handoff
 
 Closes the largest remaining 0.5.0 gaps without moving the DSH/Paseo floors.
