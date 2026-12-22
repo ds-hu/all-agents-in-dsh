@@ -289,6 +289,10 @@ export class AaidHostService extends Service {
 
   // -- Session binding --------------------------------------------------------
   /** View of one bound Session, or `undefined` when no binding record exists. */
+  /** Structural dependency bundle for the extracted read payloads. */
+  private get readDeps(): ReadDeps {
+    return { paseo: this.paseo, bindings: this.bindings, log: this.log, ...(this.subagentMirror === undefined ? {} : { mirror: this.subagentMirror }) }
+  }
   getSession(sessionId: string): AaidSessionView | undefined {
     const binding = this.bindings.get(sessionId)
     return binding === undefined ? undefined : sessionViewOf(sessionId, binding, this.paseoCatalog.agent(binding.agentKind), this.settings.state.allowMidChatProviderSwitch)

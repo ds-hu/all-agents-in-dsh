@@ -16,7 +16,7 @@ export interface ReadAdapter {
   queue(agentId: string): Promise<{ items: readonly PaseoQueueItem[]; held: boolean }>
   background(agentId: string): Promise<readonly { id: string; title: string; description?: string; status?: string }[]>
   commands(agentId: string): Promise<{ commands: readonly { name: string; description: string; argumentHint: string }[]; error?: string }>
-  subagents(agentId: string): Promise<readonly PaseoSubagentDescriptor[]>
+  subagents(agentId: string): Promise<readonly (PaseoSubagentDescriptor & { readonly archivedAt?: string | null })[]>
 }
 /** Logger slice: diagnostics only. */
 export interface ReadLogger { add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void }
