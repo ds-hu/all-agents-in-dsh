@@ -281,6 +281,11 @@ export function apply(ctx: Context): void {
       const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
       return <ComposerControls store={store} catalog={catalog} t={tOf(props)} />
     }
+    const DockProbe = (props: Record<string, unknown>): ReactNode => {
+      const useProjection = (props as { useProjection?: (key: string) => unknown }).useProjection
+      const todos = typeof useProjection === 'function' ? useProjection('todos') : undefined
+      return <div data-aaid-dock-probe style={{ fontSize: 10, padding: 2 }}>dock:{JSON.stringify(todos)}</div>
+    }
     const ModeEntry = (props: Record<string, unknown>): ReactNode => {
       const snapshot = useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
       const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
@@ -375,6 +380,7 @@ export function apply(ctx: Context): void {
 
     registerSession('conversation.input.right', 'aaid-composer', ComposerEntry as unknown as SlotComponent)
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
+    registerSession('conversation.input.dock', 'aaid-dock-probe', DockProbe as unknown as SlotComponent)
     registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
       ...sessionInject(id),
       onCancel: (): Promise<unknown> => hub.get(id).cancelTurn(),
