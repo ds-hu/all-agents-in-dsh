@@ -33,7 +33,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { stagedVerdictSource } from './gate.js'
 import { installSeatGate, type SeatEntry, type SeatSlots } from './isolation/model-seat.js'
@@ -284,6 +284,14 @@ export function apply(ctx: Context): void {
     const DockProbe = (props: Record<string, unknown>): ReactNode => {
       const useProjection = (props as { useProjection?: (key: string) => unknown }).useProjection
       const todos = typeof useProjection === 'function' ? useProjection('todos') : undefined
+      const sessionId = (props as { session?: { id?: string } }).session?.id
+      useEffect(() => {
+        const sessions = ctx.get('sessions') as unknown as { refreshProjections?: (id: string) => Promise<void> } | undefined
+        if (sessionId === undefined || typeof sessions?.refreshProjections !== 'function') return
+        void sessions.refreshProjections(sessionId)
+        const timer = window.setInterval(() => { void sessions.refreshProjections?.(sessionId) }, 1500)
+        return () => { window.clearInterval(timer) }
+      }, [sessionId])
       return <div data-aaid-dock-probe style={{ fontSize: 10, padding: 2 }}>dock:{JSON.stringify(todos)}</div>
     }
     const ModeEntry = (props: Record<string, unknown>): ReactNode => {
