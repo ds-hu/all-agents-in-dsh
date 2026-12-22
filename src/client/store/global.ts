@@ -254,7 +254,7 @@ export class AaidGlobalStore {
    * @param action - one of the five daemon RPC actions.
    * @returns the RPC response, for the caller's inline error handling.
    */
-  async daemonControl(action: 'start' | 'stop' | 'restart' | 'reload'): Promise<AaidRpcResponseFor<'daemon.start'>> {
+  async daemonControl(action: 'start' | 'stop' | 'restart' | 'reload'): Promise<AaidRpcResponseFor<'daemon.start' | 'daemon.stop' | 'daemon.restart' | 'daemon.reload'>> {
     const name = DAEMON_ACTIONS[action]
     const response = await this.rpc(name, {})
     if (response.ok) this.commit({ daemon: response.value })

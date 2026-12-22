@@ -76,7 +76,7 @@ export async function resolveDaemonAddress(input: string, paseoHome: string): Pr
   if (runtime.pidRunning && runtime.ownerEndpoint !== undefined && isLoopbackEndpoint(normalized)) {
     if (listen !== null && sameEndpoint(appendPortWhenBare(normalized), listen)) {
       return {
-        target: ownerEndpointTarget(runtime.ownerEndpoint),
+        target: runtime.ownerEndpoint,
         transport: 'owner-ipc',
         label: 'owner ipc',
         ownerEndpoint: runtime.ownerEndpoint,
@@ -90,13 +90,6 @@ export async function resolveDaemonAddress(input: string, paseoHome: string): Pr
     label: normalized,
     ...(legacy === undefined ? {} : { legacyLocalCredential: legacy }),
   }
-}
-
-/** Turn one owner endpoint path into a connection string the client accepts. */
-function ownerEndpointTarget(endpoint: string): string {
-  if (endpoint.startsWith('\\\\.\\pipe\\')) return `pipe://${endpoint}`
-  if (endpoint.startsWith('unix://') || endpoint.startsWith('pipe://')) return endpoint
-  return `unix://${endpoint}`
 }
 
 function isSocketTarget(target: string): boolean {

@@ -7,24 +7,23 @@
 
 ## 0. TL;DR
 
-1. **0.22.3 的破坏性变化是认证边界**：本机 owner 访问从“`paseo.pid.listen` + `<home>/local-credential`”改为
-   “直连 `paseo.pid.ownerEndpoint` 私有 IPC（Unix `0600` socket / Windows 随机命名管道）”；0.22.3 Daemon
-   **永不接受 TCP 上的 local-credential**（`#13415`，`21b2705f9`）。
-2. `DaemonClientConfig.localCredential?: () => string|undefined|Promise<…>` 删除，改为静态
-   `legacyLocalCredential?: string`，只用于“已运行的 pre-IPC 旧 Daemon”回退（`client/src/daemon-client-core.ts:499-523`）。
-3. `node/transport.ts` 的 `HostTransportOptions.localCredential` 删除；Unix/pipe 由 `parseHostTarget` 解析出
-   `socketPath`，用 `net.connect(socketPath)` 作为 `ws` 的 `createConnection`（`node/transport.ts:199-207`）。
-4. **`applyAgentConfig` 不是 0.22.3 新 API**：0.20.2 已有（`v0.20.2:daemon-client-core.ts:5179`），wire feature
-   `agentConfigApply` 自 v0.3.2 起存在。0.22.3 新的是服务端统一 awake/asleep 配置编辑（`#14341`，`e188d87e6`）。
-5. **`stored_agent_updated` 不是 wire 事件**，是服务端 `AgentManagerEvent`；客户端只能观察它投影出的
-   `agent_update`（`#14306`，`b9b114aef`，修复了旧投影清空 capabilities/modes 的问题）。
-6. 0.22.3 真正新增：`unarchiveAgent`、`archiveProviderSubagents`、`listProviderSubagents({includeArchived})`、
-   子代理 `archivedAt`、`lastSettledTurnId`、`capabilities.supportsActiveTurnSteering`、需显式 opt-in 的
+1. **破坏点是认证边界**：本机 owner 访问从“`paseo.pid.listen` + `<home>/local-credential`”改为“直连
+   `paseo.pid.ownerEndpoint` 私有 IPC（Unix `0600` socket / Windows 随机命名管道）”；0.22.3 Daemon **永不接受
+   TCP 上的 local-credential**（`#13415`，`21b2705f9`）。
+2. `DaemonClientConfig.localCredential` 回调删除，改静态 `legacyLocalCredential?: string`，只用于 pre-IPC 旧 Daemon
+   回退（`client/src/daemon-client-core.ts:499-523`）；`HostTransportOptions.localCredential` 同时删除
+   （`node/transport.ts:199-207`），Unix/pipe 走 `parseHostTarget` → `socketPath` → `net.connect`。
+3. **`applyAgentConfig` 不是 0.22.3 新 API**：0.20.2 已有（`v0.20.2:daemon-client-core.ts:5179`），feature
+   `agentConfigApply` 自 v0.3.2 存在；0.22.3 新的是服务端统一 awake/asleep 配置编辑（`#14341`，`e188d87e6`）。
+4. **`stored_agent_updated` 不是 wire 事件**，是服务端 `AgentManagerEvent`；客户端只能观察投影出的 `agent_update`
+   （`#14306`，`b9b114aef`，修复旧投影清空 capabilities/modes）。
+5. 0.22.3 真正新增：`unarchiveAgent`、`archiveProviderSubagents`、`listProviderSubagents({includeArchived})`、子代理
+   `archivedAt`、`lastSettledTurnId`、`capabilities.supportsActiveTurnSteering`、需显式 opt-in 的
    `CLIENT_CAPS.providerSubagentArchive`。
-7. 0.22.3 Daemon 的 `server_info.features` 已置 `agentConfigApply/providerSwitching/agentMessageQueue/
-   unarchiveAgent/providerSubagentArchive/agentActiveTurnBehaviors = true`；旧 Daemon 必须逐项门控。
-8. CLI 0.22.3 `daemon status/start/stop/restart/reload --home <path> --json` 输出**裸数据对象**（无信封）；
-   错误为 stderr `{"error":{code,message,details?}}` + 退出码 1；`status` 对“stopped”成功退出。
+6. 0.22.3 Daemon 的 `server_info.features` 已置 `agentConfigApply/providerSwitching/agentMessageQueue/unarchiveAgent/
+   providerSubagentArchive/agentActiveTurnBehaviors = true`；旧 Daemon 必须逐项门控。
+7. CLI 0.22.3 `daemon status/start/stop/restart/reload --home <path> --json` 输出**裸数据对象**（无信封）；错误为
+   stderr `{"error":{code,message,details?}}` + 退出码 1；`status` 对“stopped”成功退出。
 
 ## 1. `@getpaseo/client` 0.22.3 导出总览
 
@@ -109,11 +108,10 @@ export interface PaseoProviderActions {
 
 ```ts
 connect(): Promise<void>; close(): Promise<void>; get isConnected(): boolean; getConnectionState(): ConnectionState;
-subscribeConnectionStatus(l: (s: ConnectionState) => void): () => void; getLastServerInfoMessage(): ServerInfoStatusPayload | null;
-getDaemonStatus(o?: {requestId?; timeout?; signal?}): Promise<DaemonStatusPayload>;
+subscribeConnectionStatus(l): () => void; getLastServerInfoMessage(): ServerInfoStatusPayload | null;
+getDaemonStatus(o?): Promise<DaemonStatusPayload>; reloadDaemonConfig(requestId?: string): Promise<DaemonConfigReloadResponse["payload"]>;
 shutdownServer(o?: {requestId?; timeout?; keepTerminals?}): Promise<ShutdownRequestedStatusPayload>;
 restartServer(reason?: string, requestId?: string, o?: {timeout?; killTerminals?}): Promise<RestartRequestedStatusPayload>;
-reloadDaemonConfig(requestId?: string): Promise<DaemonConfigReloadResponse["payload"]>;
 fetchAgent(agentId: string, requestId?: string): Promise<FetchAgentResult | null>;
 sendAgentMessage(agentId: string, text: string, o?: SendMessageOptions): Promise<AgentMessageReceipt>;
 cancelAgent(agentId: string): Promise<void>;
@@ -224,11 +222,9 @@ const client = createHostClient(endpoint, {   // endpoint 可直接是 unix 路�
 
 **结论**：**0.22.3 Daemon 在 TCP 上永不接受 local-credential**。
 
-- 有密码：hello `auth.kind:"localCredential"` → `incorrect_password`；无 bearer 的 upgrade 直接 close `4401`
-  （`Incorrect password`）。
+- 有密码：hello `auth.kind:"localCredential"` → `incorrect_password`；无 bearer upgrade 直接 close `4401`。
 - 无密码：连接被准入为 `unprotected`，`server_info.localCredentialAuth=false`；token 不校验、也不授予 owner 信任。
-- `requireBearer` 仅对 `isOwnerSocket(req.socket)` 跳过；本地 credential 文件已不再被服务端读取
-  （`server/src/server/local-credential.ts` 已删除）。
+- `requireBearer` 仅对 `isOwnerSocket(req.socket)` 跳过；本地 credential 文件已删除（服务端不再读）。
 
 **证据**：`session-admission-auth.ts:11-58`；`websocket-server.ts:1553-1600`；`auth.ts:150-160`；
 `websocket-server.relay-reconnect.test.ts:607-660`。
@@ -243,7 +239,7 @@ const client = createHostClient(endpoint, {   // endpoint 可直接是 unix 路�
 2. 无 `ownerEndpoint` 但有 `listen` → pre-IPC：
    - 目标须与 `pid.listen` 归一化相等（`tcp://`/`unix://`/`pipe://`/裸端口/`ws://` 全部归一，含 IPv6）；
    - 无用户密码时读 `<home>/local-credential`，匹配 `^[A-Za-z0-9_-]{43}$` 才作 `legacyLocalCredential`；
-   - **owner socket 失败绝不降级重试 TCP**。
+     **owner socket 失败绝不降级重试 TCP**。
 3. 连接后比较 `getLastServerInfoMessage()?.version` 与 CLI 版本，提示升级。
 4. pid 文件缺失但配置有 `listen`：只对显式远端目标拨 TCP；本机默认目标报 `DAEMON_NOT_RUNNING`。
 
@@ -520,12 +516,12 @@ wire：`agent.provider.switch.request/response`。**0.22.3 没有 handoff accept
 
 ### 3.14 usage / sessionMetrics / 账户额度
 
-- `sessionMetrics?: AgentMetric[]`（provider 自格式化行 `{label,value,tone?}`）。
-- `lastUsage?: AgentUsage{inputTokens?,cachedInputTokens?,outputTokens?,totalCostUsd?,contextWindowMaxTokens?,contextWindowUsedTokens?}`。
-- 上下文窗口百分比不自行计算：模型定义给 `contextWindowMaxTokens`，占用用 `lastUsage`/`sessionMetrics` 展示。
-- 会话级报告：`usage.list_reports.request` → response + `usage.list_reports.update`；`status.usage_report_changed`。
-- **没有独立 accountLimits RPC**：额度在 `ProviderUsage.windows[]`（`usedPct/remainingPct/resetsAt/durationSeconds/
-  runsOutAt/shortfallPct/tone`）与 `balances[]`（`used/remaining/limit/unit:"usd"|"credits"|"requests"|"tokens"`）。
+- `sessionMetrics?: AgentMetric[]`（provider 自格式化行 `{label,value,tone?}`）；`lastUsage?: AgentUsage{inputTokens?,
+  cachedInputTokens?, outputTokens?, totalCostUsd?, contextWindowMaxTokens?, contextWindowUsedTokens?}`。
+- 上下文百分比不自行计算：模型给 `contextWindowMaxTokens`，占用用 `lastUsage`/`sessionMetrics` 展示；会话级报告走
+  `usage.list_reports.request/update` + `status.usage_report_changed`。
+- **没有独立 accountLimits RPC**：额度在 `ProviderUsage.windows[]`（`usedPct/remainingPct/resetsAt/runsOutAt/tone`）
+  与 `balances[]`（`used/remaining/limit/unit:"usd"|"credits"|"requests"|"tokens"`）。
 
 **证据**：`messages.ts:1138-1200, 8074-8135, 8149-8240`；`client/src/index.ts:490-536`。
 **迁移影响**：`stream-emitter.ts:21` 已用 `AgentUsage`；`context-meter.tsx` 合并 `sessionMetrics` + `lastUsage`，
@@ -578,7 +574,7 @@ applyAgentConfig(agentId, config: AgentConfigApply, options?: {expectedProvider?
 
 ```ts
 if (agent.capabilities?.supportsActiveTurnSteering === true) await handle.send(text, { activeTurnBehavior: "steer" });
-else await handle.send(text, { activeTurnBehavior: "queue" });
+else await handle.send(text, { activeTurnBehavior: "queue" }); // 或 interrupt
 ```
 
 **迁移**：`turn-driver.forward()`（533-541）现在不门控直接发 `steer`；0.22.3 对不支持的 provider 会“取消并替换回合”，
@@ -589,7 +585,6 @@ else await handle.send(text, { activeTurnBehavior: "queue" });
 ### 4.6 `CLIENT_CAPS.providerSubagentArchive`
 
 ```ts
-import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
 const client = createHostClient(endpoint, { ..., capabilities: { [CLIENT_CAPS.providerSubagentArchive]: true } });
 ```
 
@@ -608,12 +603,10 @@ agentActiveTurnBehaviors/providerSubagents/workspaceArchiveWarnings/projectlessW
 
 | plan 表述 | 实际 | 处置 |
 |---|---|---|
-| 新能力 `applyAgentConfig` | 0.20.2 已有；null 语义一致 | 迁移调用，但不写“0.20.2 不支持” |
-| `stored_agent_updated` 事件 | 内部事件，wire 是 `agent_update` | 订 `agent_update`/`handle.subscribe` |
-| `capabilities.steering` | 字段名 `supportsActiveTurnSteering` | 用精确名 |
+| 新能力 `applyAgentConfig` / `stored_agent_updated` 事件 | 前者 0.20.2 已有；后者是内部事件，wire 为 `agent_update` | 迁移调用 + 订 `agent_update` |
+| `capabilities.steering` / `lastSettledTurnId` 结算 | 字段名是 `supportsActiveTurnSteering`；结算 id 为 opaque/synthetic | 精确字段名 + 只去重 |
 | provider switch handoff/accept/decline | 无 accept/decline RPC；handoff 服务端自动摘要+附件 | UI 确认即可 |
 | `archiveProviderSubagents` 新增 | 是；cap + feature 双门控 | 见 §4.3/4.6 |
-| `lastSettledTurnId` 结算 | 是；opaque/synthetic | 只去重 |
 
 ## 5. CLI 0.22.3
 
@@ -757,8 +750,8 @@ stdout 首段 JSON），CLI 缺失/旧版跳过，不能卡页面。
 
 ### 6.2 `host-pool.ts`（457 行）
 
-- `dial()` 220-278：`normalizeDaemonTarget` + `createHostClient(target,{…,legacyLocalCredential})` 永远 TCP → 先
-  `readDaemonRuntime(home)`；有 ownerEndpoint 直连（无 password/legacy），否则 `listen` + legacy 并标 `legacyPreIpc`。
+- `dial()` 220-278：永远 TCP → 先 `readDaemonRuntime(home)`；有 ownerEndpoint 直连（无 password/legacy），否则
+  `listen` + legacy 并标 `legacyPreIpc`。
 - `resolvePassword` 286-301（credentials → env → `AAID_PASEO_TOKEN` → local file）→ owner 路径跳过全部密码。
 - `createPaseoApi` 268 未传 caps → 加 `capabilities:{provider_subagent_archive:true, workspace_archive_warnings:true}`。
 - `subscribeProviders` 303-317 已订阅 → `providerEntriesOf` 兼容 `compactSnapshot`。
@@ -786,10 +779,10 @@ stdout 首段 JSON），CLI 缺失/旧版跳过，不能卡页面。
 ### 6.5 `catalog.ts`（588 行）/ `model.ts`（518 行）/ `normalizer.ts`（308 行）
 
 - `model.ts`：`PaseoAgentSnapshot` 加 `lastSettledTurnId?`；`PaseoCapabilities` 加 `supportsActiveTurnSteering?`；
-  `PaseoSubagentDescriptor` 加 `archivedAt?`（当前 `model.ts:291` 只读 agent 的 `archivedAt`）；`providerEntriesOf`
-  兼容 `compactSnapshot`；`PaseoSendReceipt` 加 `guidance?`/`deliveryStatus?`。
+  `PaseoSubagentDescriptor` 加 `archivedAt?`（`model.ts:291` 现只读 agent 的）；`providerEntriesOf` 兼容
+  `compactSnapshot`；`PaseoSendReceipt` 加 `guidance?`/`deliveryStatus?`。
 - `normalizer.ts`：`agentSnapshotOf`（:150）补 `lastSettledTurnId`、steering、`sessionMetrics`；`subagentListOf` 补
-  `archivedAt`；`permissionRequestOf` 支持 `kind:"question"` 的 actions/suggestions；`toolCallOf` 支持 `subagent` detail。
+  `archivedAt`；`permissionRequestOf` 支持 `kind:"question"`；`toolCallOf` 支持 `subagent` detail。
 - `catalog.ts`：匹配/offered 逻辑不变；`refreshedAt` 仍来自 `generatedAt`。
 
 ### 6.6 `aaid-service.ts`（893 行，目标 ≤350）
@@ -808,27 +801,21 @@ stdout 首段 JSON），CLI 缺失/旧版跳过，不能卡页面。
   （隐藏/只读，不删除）；`one-shot` 完成后不要立即 `dispose()` 可查询的 Paseo 子代理；`continuable` 首条消息按
   `lastSettledTurnId` 去重。
 - `interaction-bridge.ts`：`kind:"question"` 走 question 路由；`actions[].intent` 映射 DSH intent；`updatedPermissions`
-  持久化时 UI 提示“记住选择”（`remember` 已修）。
-- `stream-emitter.ts`：`AgentUsage` 兼容 `contextWindow*`；`sessionMetrics` 透传；结束用 `lastSettledTurnId`。
-- `tool-mapper.ts`：支持 `subagent` detail 与未知 kind；`silent-adapter.ts` 确认不再传 `localCredential`。
+  持久化时提示“记住选择”（`remember` 已修）。`stream-emitter.ts`：`AgentUsage` 兼容 `contextWindow*`；`sessionMetrics`
+  透传；结束用 `lastSettledTurnId`。`tool-mapper.ts`：支持 `subagent` detail 与未知 kind；`silent-adapter` 不传 credential。
 
 ### 6.8 其他
 
-| 文件 | 需改 |
-|---|---|
-| `src/shared/protocol.ts` | 新增 daemon 控制 action/状态字段（WIP 已改） |
-| `src/client/*` | 设置页/子代理页新增 `archivedAt/ownerEndpoint/desktopManaged`；`context-meter` 用 `sessionMetrics` |
-| `host-pool.ts` | 同 6.2；`createPaseoApi` 后加 caps |
+`src/shared/protocol.ts` 新增 daemon 控制 action/状态字段（WIP 已改）；`src/client/*` 设置页/子代理页新增
+`archivedAt/ownerEndpoint/desktopManaged`，`context-meter` 用 `sessionMetrics`；`host-pool` 见 6.2 并加 caps。
 
 ### 6.9 无法兼容 / 必须版本判断
 
 1. TCP + local-credential（0.20.2 本机模式）→ 0.22.3 完全不可用；旧版走 COMPAT。
-2. `DaemonClientConfig.localCredential` / `HostTransportOptions.localCredential` 删除 → 编译期破坏；用 `legacyLocalCredential`
-   且不再传 transport option。
-3. `unarchiveAgent/archiveProviderSubagents/includeArchived` 0.20.2 类型不存在 → 版本判断后动态调用，不能静态引用。
-4. `lastSettledTurnId`/`supportsActiveTurnSteering` 可选 → 用 `undefined` 分支。
-5. CLI `status --json` 新字段（`ownerEndpoint/daemonVersion`）在旧 CLI 缺失 → 解析容错。
-6. `archive(requestId?)` 旧重载仍可编译，新代码用 `{force,requestId}`。
+2. `localCredential` 两处删除（config / transport option）→ 编译期破坏；用 `legacyLocalCredential` 且不再传 option。
+3. `unarchiveAgent/archiveProviderSubagents/includeArchived` 0.20.2 类型不存在 → 版本判断后动态调用，不能静态引用；
+   `lastSettledTurnId`/`supportsActiveTurnSteering` 可选 → 走 `undefined` 分支；CLI `status --json` 新字段在旧 CLI
+   缺失 → 解析容错；`archive(requestId?)` 旧重载仍可编译，新代码用 `{force,requestId}`。
 
 ## 7. `daemon-controller` 设计要点
 
@@ -859,14 +846,13 @@ interface LocalDaemonProbe {
 
 ### 7.3 控制动作超时与幂等
 
-| 动作 | 命令 | 超时 | 幂等/确认 |
-|---|---|---|---|
-| start | `daemon start --home <home> --json` | CLI 600s；插件外层 620s | `already_running` 成功；`DAEMON_NOT_READY` 后 status 二次确认 |
-| stop | `daemon stop --home <home> --json` | 20s | `not_running` 成功；`STOP_NOT_CONFIRMED` 不自动 `--force` |
-| stop --force | 仅用户显式确认 | 20s | `RiskConfirmation`；不与 `--keep-terminals` 同用 |
-| restart | `daemon restart --home <home> --json` | 620s | `workerPid` 必须变化；`acknowledged:false` 只要观察到新 worker 也算成功 |
-| reload | `daemon reload --home <home> --json` | 10s | `restartRequiredPaths` 非空提示 restart；`overrideControlledPaths` 非空说明被环境覆盖 |
-| logs | 只读 `tailDaemonLog` | 即时 | 尾部 200–500 行，脱敏后展示 |
+| 动作 | 超时 | 幂等/确认 |
+|---|---|---|
+| `start --home <home> --json` | CLI 600s；插件外层 620s | `already_running` 成功；`DAEMON_NOT_READY` 后 status 二次确认 |
+| `stop --home <home> --json` | 20s | `not_running` 成功；`STOP_NOT_CONFIRMED` 不自动 `--force`；`--force` 仅显式确认且不与 `--keep-terminals` 同用 |
+| `restart --home <home> --json` | 620s | `workerPid` 必须变化；`acknowledged:false` 只要观察到新 worker 也算成功 |
+| `reload --home <home> --json` | 10s | `restartRequiredPaths` 非空提示 restart；`overrideControlledPaths` 非空说明被环境覆盖 |
+| 只读 `tailDaemonLog` | 即时 | 尾部 200–500 行，脱敏后展示 |
 
 纪律：`execFile` 固定参数数组、`shell:false`、`cwd:home`、env 只透传 `PASEO_HOME`/`PATH`；同一 home 控制串行（mutex）；
 命令原始输出只进 debug 日志且脱敏；JSON 解析失败回退文本尾并先脱敏；CLI 缺失时降级只读 + 安装指引，不自动 `npm install`。
@@ -874,7 +860,7 @@ interface LocalDaemonProbe {
 ### 7.4 `desktopManaged` 保护
 
 读 `pid.desktopManaged === true`；写控制默认拒绝并返回 `DESKTOP_MANAGED`；仅当 UI 传 `confirmDesktopManaged:true`
-（来自原生 `RiskConfirmation`，文案含 home + PID + “Desktop 托管”）才放行；不提供“自动覆盖/自动重启 desktop daemon”；
+（原生 `RiskConfirmation`，文案含 home + PID + “Desktop 托管”）才放行；不提供“自动覆盖/自动重启 desktop daemon”；
 `daemonControlEnabled=false` 时控制 action 直接 `FORBIDDEN`，只读保留。
 
 ### 7.5 日志脱敏
@@ -900,40 +886,31 @@ UI 只在两者都 ready 时显示“可用”。
 
 ## 8. 证据索引
 
-| 主题 | 证据 |
-|---|---|
-| 0.22.3 客户端包 | `/tmp/…/getpaseo-client-0.22.3/package.json`；`dist/index.d.ts`；`dist/node/*.d.ts` |
-| 0.22.3 协议 | `/tmp/…/getpaseo-protocol-0.22.3/dist/messages.d.ts`；`ref/paseo/packages/protocol/src/messages.ts` |
-| Owner IPC 服务端 | `server/src/server/owner-ipc.ts:23-230`；`pid-lock.ts:12-445`；`worker-owner-endpoint.ts` |
-| Owner IPC 客户端回退 | `cli/src/utils/client.ts:139-260`；`client/src/node/transport.ts:186-230` |
-| TCP local-credential 拒绝 | `session-admission-auth.ts:11-58`；`websocket-server.relay-reconnect.test.ts:607-660` |
-| 认证/握手 | `server/src/server/auth.ts:150-240`；`websocket-server.ts:1539-1600, 3300-3340` |
-| 心跳/断连 | `client/src/daemon-client-core.ts`（`livenessHeartbeat`/`reconnect`）；`dist/daemon-connection-error.d.ts` |
-| applyAgentConfig | `messages.ts:2655-2685`；`daemon-client-core.ts:5582-5620`；`e188d87e6`（#14341） |
-| stored_agent_updated | `agent-manager.ts:595-610, 4850`；`session.ts:2811-2813, 2926-2940`；`b9b114aef`（#14306） |
-| 子代理归档 | `messages.ts:6090-6160, 6196-6300`；`daemon-client-core.ts:4891-4930`；`9b14a9466`（#13535） |
-| lastSettledTurnId | `messages.ts:1174-1181`；`5b6aa4523`（#14269） |
-| steering | `agent-types.ts:201-216`；`agent-projections.ts:117-128, 565-575`；`3d06992f5`（#13058） |
-| CLIENT_CAPS | `protocol/src/client-capabilities.ts:1-60`；`client/src/connection/index.ts:133-178` |
-| features | `websocket-server.ts:3660-3945`；`messages.ts:4860-5030` |
-| CLI | `cli/src/commands/daemon/{status,start,stop,restart,reload}.ts`；`output/*.ts`；`utils/{client,command-options,daemon-target}.ts` |
-| 退出码 | `cli/src/run.ts:53-76`；`output/render-async.ts:21-39, 90-113` |
-| 日志 | `server/src/server/daemon-config-layout.ts`；`scripts/supervisor-log-config.ts`；`supervisor-entrypoint.ts:195-220` |
-| desktopManaged | `pid-lock.ts:315-317`；`config-environment.ts:60-100`；`public-docs/architecture.md:519` |
-| 版本基线 | `ref/paseo` `341912cd0`（v0.22.3）；tag `v0.20.2`（`4174308e`）；本仓 `a3c0a6d`/`4549ed8`/`ab75eca` |
+- **客户端包**：`/tmp/…/getpaseo-client-0.22.3/package.json`、`dist/index.d.ts`、`dist/node/*.d.ts`；
+  **协议**：`ref/paseo/packages/protocol/src/messages.ts`（行号见各节）。
+- **Owner IPC**：`server/src/server/{owner-ipc.ts:23-230, pid-lock.ts:12-445, worker-owner-endpoint.ts,
+  session-admission-auth.ts:11-58, auth.ts:150-240, websocket-server.ts:1539-1600}`；
+  客户端回退 `cli/src/utils/client.ts:139-260`、`client/src/node/transport.ts:186-230`；
+  拒绝测试 `websocket-server.relay-reconnect.test.ts:607-660`。
+- **心跳/断连**：`client/src/daemon-client-core.ts`（`livenessHeartbeat`/`reconnect`）、`daemon-connection-error.d.ts`。
+- **能力**：`messages.ts:1138-1200, 2655-2685, 6090-6300`；`daemon-client-core.ts:4367-4400, 4891-4930, 5582-5620`；
+  `agent-manager.ts:595-610, 4850`；`session.ts:2811-2813, 2926-2940`；`agent-types.ts:201-216`；
+  `client-capabilities.ts:1-60`；`connection/index.ts:133-178`；`websocket-server.ts:3660-3945`。
+  提交：`e188d87e6`（#14341）、`b9b114aef`（#14306）、`9b14a9466`（#13535）、`5b6aa4523`（#14269）、`3d06992f5`（#13058）。
+- **CLI**：`cli/src/commands/daemon/{status,start,stop,restart,reload}.ts`、`output/*.ts`、`run.ts:53-76`、
+  `utils/{client,command-options,daemon-target}.ts`；日志 `server/src/server/daemon-config-layout.ts`、
+  `scripts/supervisor-log-config.ts`、`supervisor-entrypoint.ts:195-220`；`desktopManaged` `pid-lock.ts:315-317`。
+- **版本基线**：`ref/paseo` `341912cd0`（v0.22.3）；tag `v0.20.2`（`4174308e`）；本仓 `a3c0a6d`/`4549ed8`/`ab75eca`。
 
 ## 9. 迁移验收清单
 
 - [ ] `target.ts` 优先 `ownerEndpoint`，旧 Daemon 才 `listen` + `legacyLocalCredential`；owner 失败不降级 TCP。
-- [ ] `host-pool.ts` 不再向 `createHostClient` 传 `localCredential`；owner 路径不解析密码；记录 `legacyPreIpc`/`versionSkew`。
-- [ ] 客户端 `capabilities` 显式含 `provider_subagent_archive`（可选 `workspace_archive_warnings`）。
+- [ ] `host-pool.ts` 不再传 `localCredential`；owner 路径不解析密码；记录 `legacyPreIpc`/`versionSkew`；caps 含
+      `provider_subagent_archive`（可选 `workspace_archive_warnings`）。
 - [ ] `client-adapter` 新增 `archiveSubagents`/`unarchiveAgent`/`listSubagents({includeArchived})`，透传 `expectedProvider`。
-- [ ] `normalizer`/`model` 补齐 `lastSettledTurnId`、`supportsActiveTurnSteering`、`archivedAt`、`guidance`、`sessionMetrics`。
-- [ ] `turn-driver` 三档行为按 `supportsActiveTurnSteering` + `features.agentMessageQueue` 门控。
-- [ ] `subagent-mirror` 归档映射 DSH 子会话（隐藏/只读），刷新后保持。
-- [ ] `daemon-controller` 只读探测基于 pid + config + owner socket；CLI status 仅增强。
-- [ ] `start/stop/restart/reload` 固定 `execFile`、超时、串行锁、`desktopManaged` 保护。
-- [ ] UI 可见 `connectedDaemon/localDaemon/legacyPreIpc/versionSkew/desktopManaged`。
-- [ ] 日志尾部脱敏覆盖 token/password/invite/pairing/local-credential。
+- [ ] `normalizer`/`model`/`turn-driver`/`subagent-mirror` 补齐 `lastSettledTurnId`、`supportsActiveTurnSteering`、`archivedAt`、
+      `guidance`、`sessionMetrics`，steer/queue 双门控，归档映射 DSH 子会话（隐藏/只读）。
+- [ ] `daemon-controller` 只读探测基于 pid + config + owner socket（CLI status 仅增强）；`start/stop/restart/reload` 固定
+      `execFile`、超时、串行锁、`desktopManaged` 保护；UI 可见 `connectedDaemon/legacyPreIpc/versionSkew`；日志尾部脱敏。
 - [ ] 测试：ownerEndpoint 直连、TCP 拒绝 local-credential、旧 Daemon COMPAT、applyConfig null 清除、子代理归档+刷新、
       steer 门控、CLI JSON 解析。

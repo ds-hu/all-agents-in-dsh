@@ -26,10 +26,10 @@
 
 ## 1. `ctx.agents`：创建、恢复、句柄、生命周期事件
 
-**结论**：`ctx.agents` 是 `@deepseek-ai/dsh-agent` 的 `AgentRegistry`；创建能力由 agent-loop 通过
-`setFactory()` 注入。`create/resume/createFromData` 返回 `AgentHandle = { agent, dispose }`，
-`get(id)` 只给 `Agent | undefined`。`agent.id === agent.session.id`。`setup(agentCtx, agent)` 是发布前
-组合窗口（可返回 `{commit()}` 在发布瞬间同步校验），抛错即回滚且不发 `agent/created`。
+**结论**：`ctx.agents` 是 `dsh-agent` 的 `AgentRegistry`；创建能力由 agent-loop 通过 `setFactory()` 注入。
+`create/resume/createFromData` 返回 `AgentHandle = { agent, dispose }`，`get(id)` 只给
+`Agent | undefined`，且 `agent.id === agent.session.id`。`setup(agentCtx, agent)` 是发布前组合窗口
+（可返回 `{commit()}` 在发布瞬间同步校验），抛错即回滚且不发 `agent/created`。
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -222,10 +222,10 @@ interface SubagentProvider {                                     // types.ts:294
 interface SubagentRun { readonly id: SessionId; readonly result: Promise<SubagentResult>; dispose(): Promise<void> } // :268
 interface SubagentActivation { readonly childId; readonly name; readonly messageId?
   readonly result: Promise<SubagentResult>; dispose(): Promise<void> }     // :57
-interface SubagentActivationSpec extends Omit<SubagentStartRequest,'label'|'signal'> {
+interface SubagentActivationSpec extends Omit<SubagentStartRequest,'label'|'signal'> {  // :37
   readonly provider: string; readonly label: string; readonly name?: string
-  readonly childId?: SessionId         // 预留 id 仅 continuable 可用
-  readonly signal: AbortSignal; readonly delivery: 'parent' | 'caller' }   // :37
+  readonly childId?: SessionId     // 预留 id 仅 continuable；另有 signal 与 delivery:'parent'|'caller'
+  }
 
 registerProvider(provider: SubagentProvider): () => void          // index.ts:600（两者皆无 → UNSUPPORTED_CAPABILITY）
 getProvider(name: string): SubagentProvider | undefined           // :626
@@ -309,8 +309,7 @@ type AskUserQuestionIntent =                                     // types.ts:25
   | { kind: 'approval'; approve: string; reject: string
       remember?: { approve: string; reject: string }
       subject?: { name: string; icon?: string }
-      display?: { question: Record<string,string>; detail?: Record<string,string>
-                  approve?: Record<string,string> } }
+      display?: { question: Record<string,string>; detail?: Record<string,string>; approve?: Record<string,string> } }
 ```
 
 `ask` 对 `approval` 的硬校验（`index.ts:371-412`）：单问题、非 `multiSelect`、不得带 `wait`、
@@ -361,8 +360,7 @@ import { credentialKey, credentialRef, parseCredentialKey, resolveCredentialRef 
 import type { CredentialKey, CredentialRef, CredentialRecord } from '@deepseek-ai/dsh-credentials'
 
 credentialKey(scope, id): CredentialKey        // index.ts:70，两段都须 /^[a-z][a-z0-9-]*$/
-credentialRef(value): CredentialRef            // :34，须 /^[A-Za-z_][A-Za-z0-9_]*$/
-parseCredentialKey(value): CredentialKey       // :86 读盘用
+credentialRef(v): CredentialRef                // :34，须 /^[A-Za-z_][A-Za-z0-9_]*$/；parseCredentialKey :86
 resolveCredentialRef(ctx, ref): Promise<string | undefined>   // :168（无服务回落 launchEnvironment）
 
 abstract class CredentialProvider extends Service {           // :205（Service 名 'credentials' :207）
@@ -423,9 +421,8 @@ class ConfigEditor extends Service {                            // dsh-config-ed
   remove(entry: Entry): Promise<void>                            // :185 只删本 profile patch insert 的行
 }
 
-interface EntryOptions { id: string; name: string; config?: any; group?; disabled?; inject? }
-// cordis-plugin-loader/src/config/entry.ts:10-23；Entry.options/fiber/parent/subtree :43-54
-// ctx.fiber.entry 由 loader 声明：cordis-plugin-loader/src/index.ts:53
+// EntryOptions {id,name,config?,group?,disabled?,inject?}：cordis-plugin-loader/src/config/entry.ts:10-23
+// Entry.options/fiber/parent/subtree :43-54；ctx.fiber.entry 由 loader 声明 index.ts:53
 ```
 
 ```ts
@@ -443,14 +440,13 @@ if (entry !== undefined) {
 
 - 运行中插件先 `fiber.resolveConfig(next)`（`dsh-config-editor/src/index.ts:233`；`cordis/src/fiber.ts:698`），
   schema 拒绝抛 `ValidationError`（`cordis/src/fiber.ts:80-92`）。
-- 关闭/失败行由 `editRow` 存下，下次启动再校验（`:141-150`）。
-- 被覆盖：`Configuration for "<id>" is overridden by a home patch or command-line overlay`
-  （`overridden()` `:384-386`；写前 `:225,228`，写后复核 `:344`）。
+- 关闭/失败行由 `editRow` 存下，下次启动再校验（`:141-150`）；被覆盖时抛
+  `Configuration for "<id>" is overridden by a home patch or command-line overlay`（`overridden()` `:384-386`；
+  写前 `:225,228`，写后复核 `:344`）。
 - 写后 reconcile 失败会回滚文件并重载旧 patch（`:346-360`）。
-- volatile：`Volatile<T>` 稳定引用 + 冻结快照（`cosmokit/src/volatile.ts:9-12,39-49`），`deepEqual` 视两个
-  volatile 引用相等（`cosmokit/src/types.ts:131`），加载器派发 `loader/volatile-update`
-  （`cordis-plugin-loader/src/index.ts:34`），schema 侧 `z.xxx().volatile()`
-  （`schemastery/src/index.ts:245-249,480`）。值里不能有函数/类实例/环（`volatile.ts:20-36`）。
+- volatile：`Volatile<T>` 稳定引用 + 冻结快照（`cosmokit/src/volatile.ts:9-12`），`deepEqual` 视两引用相等
+  （`cosmokit/src/types.ts:131`）→ 派发 `loader/volatile-update`（`cordis-plugin-loader/src/index.ts:34`）；
+  schema 侧 `z.xxx().volatile()`（`schemastery/src/index.ts:245-249,480`）。值里不能有函数/实例/环（`:20-36`）。
 
 **迁移影响**
 - `enabledAgents`/`daemonUrl` 保持 volatile；需要重载才生效的字段（provider 名等）不要标 volatile。
@@ -501,15 +497,14 @@ ctx.effect(() => ctx.connection.rpc.handle('/aaid', async (endpoint, payload, si
   endpoint === 'status' ? { ok: true, value: { connected: true } }
     : { ok: false, error: { code: 'aaid/unknown', message: endpoint, details: {} } }), 'aaid: rpc')
 
-// SSE：fetch 路由
+// SSE：fetch 路由（requestBody:'buffered' 让桥先读请求体）
 ctx.effect(() => ctx.connection.fetch.register({ path: '/aaid/events', methods: ['GET'],
-  requestBody: 'buffered',
-  fetch: async req => new Response(stream, { headers: { 'content-type': 'text/event-stream' } }) }), 'aaid: sse')
+  requestBody: 'buffered', fetch: async () => new Response(stream,
+    { headers: { 'content-type': 'text/event-stream' } }) }), 'aaid: sse')
 
 // B. 直接挂 webServer：保持缺省 auth（'required'）即可让已登录浏览器通过
 ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/aaid/health',
-  handler: (req, res, peer) => { res.writeHead(200); res.end(JSON.stringify({ peer: peer?.id })) } }),
-  'aaid: health')
+  handler: (req, res, peer) => { res.writeHead(200); res.end(JSON.stringify({ peer: peer?.id })) } }), 'aaid: health')
 ```
 
 为什么 exact 路由绕开 `/api` prefix waterfall：① `client-connection` 把 API 挂成
@@ -561,16 +556,14 @@ abstract class LlmAdapter {                                       // index.ts:19
 registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle  // :383
 ```
 
-`LlmResolvedModelInfo`（`types.ts:454-465`）= `LlmModelInfo`（`provider/id/name/description?/
-inputModalities?/badge?`，`:369-385`）+ `context?: {contextWindow}`、`defaultMaxTokens?`、`reasoning?`、
-`systemPromptUpdate?`、`toolUpdate?`。`GenerateOptions`（`:564+`）字段与 0.2.x 相同
+`LlmResolvedModelInfo`（`types.ts:454-465`）= `LlmModelInfo`（`:369-385`）+ `context?: {contextWindow}`、
+`defaultMaxTokens?`、`reasoning?`、`systemPromptUpdate?`、`toolUpdate?`。`GenerateOptions`（`:564+`）不变
 （`provider/model/messages/system?/tools?/toolHistory?/temperature?/maxTokens?/stop?/signal?/sessionId?/purpose?`）。
 
 ```ts
-// ✅ 0.3.0-rc.4
-import { ToolCallId, MessageId } from '@deepseek-ai/dsh-llm'           // 值：根导出 index.ts:45
-import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'            // 类型：types.ts:608
-import { brandString, type Branded } from '@deepseek-ai/dsh-brand'      // 自定义 brand
+import { ToolCallId, MessageId } from '@deepseek-ai/dsh-llm'           // ✅ 值：根导出 index.ts:45
+import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'            // ✅ 类型：types.ts:608
+import { brandString, type Branded } from '@deepseek-ai/dsh-brand'      // ✅ 自定义 brand
 // ❌ 已删除：import type { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
 
 class AaidAdapter extends LlmAdapter {
@@ -581,8 +574,7 @@ class AaidAdapter extends LlmAdapter {
       inputModalities: ['text', 'image'], context: { contextWindow: 200_000 }, defaultMaxTokens: 64 })
   }
   override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
-    throw new Error('AAID never dispatches a real model request')              // 只满足预检
-  }
+    throw new Error('AAID never dispatches a real model request') }            // 只满足预检
 }
 ctx.effect(() => ctx.llm.registerAdapter(['aaid'], new AaidAdapter()))
 ```
@@ -614,22 +606,17 @@ ctx.effect(() => ctx.llm.registerAdapter(['aaid'], new AaidAdapter()))
 | `connection` / `connection.authentication` | `@deepseek-ai/dsh-client-connection` | `rpc-host.ts:78` / `authentication.ts:14` |
 | `agentPresets` | `@deepseek-ai/dsh-agent-preset-registry` | `dsh-agent-preset-registry/src/index.ts:68` |
 | `workingDirectory` | `@deepseek-ai/dsh-working-directory` | `dsh-working-directory/src/index.ts:118` |
-| `attachments` | `@deepseek-ai/dsh-attachment` | `dsh-attachment/src/index.ts:79` |
-| `skills` | `@deepseek-ai/dsh-skill` | `dsh-skill/src/index.ts:395` |
-| `tools` | `@deepseek-ai/dsh-tools` | `dsh-tools/src/index.ts:144` |
-| `systemPrompt` | `@deepseek-ai/dsh-system-prompt` | `dsh-system-prompt/src/index.ts:516` |
+| `attachments` / `skills` | `dsh-attachment` / `dsh-skill` | `dsh-attachment/src/index.ts:79`；`dsh-skill:395` |
+| `tools` / `systemPrompt` | `dsh-tools` / `dsh-system-prompt` | `dsh-tools/src/index.ts:144`；`dsh-system-prompt:516` |
 | **`todo`** | **不存在服务**：`dsh-tool-todo` 是工具（`tool-todo`），状态为 `todo/write` + `todos` projection | `dsh-tool-todo/src/types.ts:33,38-45` |
 
 ```ts
 // ① 插件模块级 inject：缺一即整行等待
 export const inject = ['llm', 'agents', 'userQuestions', 'connection', 'credentials',
   'workingDirectory', 'attachments', 'agentPresets']          // REPO/src/index.ts:34
-// ② 服务类静态注入
-class AaidHostService extends Service { static inject = ['agents', 'userQuestions'] }
+// ② 服务类静态注入：class AaidHostService extends Service { static inject = ['agents','userQuestions'] }
 // ③ 可选/延迟绑定：服务出现时执行，回调内 effect 随注销释放
-ctx.inject(['webServer'], webCtx => {
-  webCtx.effect(() => webCtx.webServer.register(route), 'aaid: route')
-})
+ctx.inject(['webServer'], webCtx => webCtx.effect(() => webCtx.webServer.register(route), 'aaid: route'))
 // ④ 只探测不阻塞（headless 无 webServer 也能跑）
 if (ctx.get('webServer') !== undefined) { /* 浏览器面 */ }
 const agent = ctx.agents.get(id)                               // undefined = 本进程不在
@@ -675,12 +662,8 @@ const agent = ctx.agents.get(id)                               // undefined = �
   inject: [webStartup]
   config: { trustedHosts: !!js ctx.webStartup.trustedHosts }
   disabled: !!js process.platform === 'win32'
-- insert:                                                          # 分组
-    - id: my-group
-      name: cordis:group
-      group: true
-      isolate: { planMode: true }
-      config: [{ id: child, name: '@deepseek-ai/dsh-plan-mode' }]
+- insert: [{ id: my-group, name: 'cordis:group', group: true, isolate: { planMode: true },   # 分组
+    config: [{ id: child, name: '@deepseek-ai/dsh-plan-mode' }] }]
 ```
 
 ```yaml
@@ -690,46 +673,35 @@ const agent = ctx.agents.get(id)                               // undefined = �
       plugins: [{ id: aaid-preset, name: all-agents-in-dsh/preset }] } }]  # 相对路径解析不到
 ```
 
-preset schema（`dsh-agent-preset/src/index.ts:15,16-26,27-29`）：`id` 必填、`plugins` 必填
-（`z.array(z.any())`，结构由 registry 校验）、`name/description/order` 可选；`EntryGroup.key` 保留子
-表达式到自身激活，`Service.init` 时 `agentPresets.register(config)`。registry 侧
-`composedPreset(ctx)`、`select(agent, preset)`（`dsh-agent-preset-registry/src/index.ts:360,404`）。
+preset schema（`dsh-agent-preset/src/index.ts:15,16-26,27-29`）：`id`/`plugins` 必填
+（`z.array(z.any())`，结构由 registry 校验）、`name/description/order` 可选；`EntryGroup.key` 保留子表达式
+到自身激活。registry 侧 `composedPreset(ctx)`、`select(agent, preset)`（`dsh-agent-preset-registry/src/index.ts:360,404`）。
 官方样例：`PKG/dsh-web-app/cordis.patch.yml:1-13,263-276`、`dsh-web-app/presets/standard.patch.yml:4-12`。
 
-插件 `Config` 行为：启动前 `resolveConfig(runtime, raw)` → `runtime.Config['~standard'].validate(config)`，
-issue 抛 `ValidationError`，缺省值由 schema `.default()` 填（`cordis/src/fiber.ts:80-92`）；运行中
-`fiber.resolveConfig(next)` 只求值不发布（`:698`）；提交后 Loader 用 `simplify` 反写
-`entry.options.config` 并 `tree.commit`（`cordis-plugin-loader/src/index.ts:135-140`）；volatile 提交后
-派发 `loader/volatile-update`（`:34`）。
+插件 `Config` 行为：启动前 `resolveConfig(runtime, raw)` → `Config['~standard'].validate(config)`，issue 抛
+`ValidationError`，缺省值由 `.default()` 填（`cordis/src/fiber.ts:80-92`）；运行中只求值不发布（`:698`）；
+提交后 Loader 反写 `entry.options.config` 并 `tree.commit`（`cordis-plugin-loader/src/index.ts:135-140`）。
 
 **迁移影响**
 - 先改 `engines.dsh`（否则 0.3.0-rc.4 与未来破坏版本都拦不住）。
 - `peerDependencies` 的 `@deepseek-ai/dsh-tools: 0.2.2-rc.5` 一起升/删：写了 `engines.dsh` 后 peer 不参与
   兼容判定，但安装器仍会报冲突。
-- `dsh.bundle.patch` 保持两条（`cordis.patch.yml` + `presets/aaid.patch.yml`），语法无需改。
-- `plugins.bundle.config`（客户端）不在本文；交客户端契约文档。
+- `dsh.bundle.patch` 保持两条（`cordis.patch.yml` + `presets/aaid.patch.yml`），语法无需改；客户端
+  `plugins.bundle.config` 不在本文。
 
 ---
 
 ## 附录 A：现有 DSH import 存活检查（对 0.3.0-rc.4 `exports`）
 
-OK：`@deepseek-ai/cordis`、`cosmokit`、`schemastery`、`dsh-agent`、`dsh-agent/types`、`dsh-session`、
-`dsh-session/types`、`dsh-session-projection`、`dsh-user-questions`、`dsh-home-paths`、`dsh-llm`、
-`dsh-client-locale/client`、`dsh-client-ui-chat/client`、`dsh-client-ui-conversation/client`。
-
+OK：`@deepseek-ai/{cordis,cosmokit,schemastery,dsh-agent,dsh-session,dsh-llm,dsh-user-questions,`
+`dsh-session-projection,dsh-home-paths}`、`dsh-agent/types`、`dsh-session/types`、三个 `client` 子路径。
 **MISSING**：`@deepseek-ai/dsh-llm/brand` → 改根导出 / `/types` / `@deepseek-ai/dsh-brand`。
-
-需补进 `devDependencies`（0.3.0-rc.4）：`dsh-session-data`、`dsh-session-store`、`dsh-subagent`、
-`dsh-credentials`、`dsh-config-editor`、`dsh-client-connection`、`dsh-compaction`、`dsh-tool-todo`、
-`dsh-package-manifest`。
+需补 `devDependencies`（0.3.0-rc.4）：`dsh-session-data`、`dsh-session-store`、`dsh-subagent`、
+`dsh-credentials`、`dsh-config-editor`、`dsh-client-connection`、`dsh-compaction`、`dsh-tool-todo`、`dsh-package-manifest`。
 
 ## 附录 B：源码索引
 
-- 安装根：`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/`
-- 升级指南：`/usr/local/lib/node_modules/@deepseek-ai/dsh/docs/upgrade-guide/`；重点
-  `v0.2.3-alpha.4/{agent-creation-registry,session-data-service-binding,
-  subagent-continuable-provider,session-state-map,declarative-agent-config,
-  unrecorded-session-preset}/guide.zh.md`、`v0.3.0-alpha.1/`、`v0.3.0-rc.1/`、`v0.3.0-rc.2/`
-- 本文引用最多：`dsh-agent/`、`dsh-agent-loop/`、`dsh-session/`、`dsh-session-data/`、`dsh-session-store/`、
-  `dsh-subagent/`、`dsh-user-questions/`、`dsh-credentials/`、`dsh-config-editor/`、`dsh-host-webserver/`、
-  `dsh-client-connection/`、`dsh-llm/`、`dsh-app-boot/`、`dsh-package-manifest/`、`dsh-web-app/`
+- 安装根 `/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/`；升级指南
+  `/usr/local/lib/node_modules/@deepseek-ai/dsh/docs/upgrade-guide/`（重点
+  `v0.2.3-alpha.4/{agent-creation-registry,session-data-service-binding,subagent-continuable-provider,
+  session-state-map,declarative-agent-config,unrecorded-session-preset}/guide.zh.md` 与 `v0.3.0-*`）。

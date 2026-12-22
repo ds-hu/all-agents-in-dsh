@@ -250,6 +250,10 @@ export class PaseoHostPool {
       clientId: `all-agents-in-dsh-${process.pid}-${host.hostId}-${Date.now().toString(36)}`,
       clientType: 'cli',
       appVersion: 'all-agents-in-dsh',
+      // Paseo 0.22 gates subagent archive on this advertised capability; the
+      // plugin implements the operation, so it must declare it or the daemon
+      // rejects the RPC as unsupported.
+      capabilities: { provider_subagent_archive: true },
       connectTimeoutMs: CONNECT_TIMEOUT_MS,
       reconnect: { enabled: true, baseDelayMs: BASE_RETRY_DELAY_MS, maxDelayMs: MAX_RETRY_DELAY_MS },
       ...(password.value === undefined ? {} : { password: password.value }),

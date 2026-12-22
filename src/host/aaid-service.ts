@@ -905,7 +905,6 @@ export class AaidHostService extends Service {
     } catch (error) { this.log.add('debug', `aaid: credential lookup for ${hostId} failed: ${errorMessage(error)}`) }
     return undefined
   }
-  }
 }
 
 /** Map one catalog provider to its wire view (rewind flags from capabilities). */

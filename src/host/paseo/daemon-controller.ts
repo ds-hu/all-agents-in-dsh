@@ -131,8 +131,6 @@ function parseTcpTarget(listen: string): { host: string; port: number } {
 }
 
 /** Stable refusal reason codes; the client localizes them. */
-type ControlReason = 'disabled' | 'desktop-managed' | 'not-running' | 'not-ready' | 'already-running'
-
 /** One CLI run through the default spawner. */
 function runCli(bin: string, args: readonly string[], timeoutMs: number, env: NodeJS.ProcessEnv): Promise<DaemonRunResult> {
   return new Promise((resolve) => {
@@ -353,6 +351,7 @@ export class DaemonController {
     }
     const facts = this.options.connection?.() ?? { transport: 'none' as const }
     const desktopManaged = runtime.pid?.desktopManaged === true
+    const serverId = runtime.pid?.serverId
     const control = this.controlOf(localState, desktopManaged)
     return {
       home: runtime.home,
@@ -360,7 +359,7 @@ export class DaemonController {
       startedAt: runtime.pid?.startedAt ?? null,
       listen: runtime.pid?.listen ?? null,
       ...(runtime.ownerEndpoint === undefined ? {} : { ownerEndpoint: runtime.ownerEndpoint }),
-      ...(runtime.pid?.serverId === null || runtime.pid?.serverId === undefined ? {} : { serverId: runtime.pid.serverId }),
+      ...(serverId === null || serverId === undefined ? {} : { serverId }),
       hostname: runtime.pid?.hostname ?? null,
       configuredListen: runtime.configuredListen,
       localState,
