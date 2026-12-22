@@ -38,6 +38,14 @@ import { SilentAaidAdapter } from './runtime/silent-adapter.js'
 import { TurnDriver } from './runtime/turn-driver.js'
 import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
+import { appendFileSync } from 'node:fs'
+
+/** Append one line to the optional acceptance trace file; never throws. */
+function trace(message: string): void {
+  const file = process.env['AAID_TRACE_FILE']
+  if (file === undefined || file.length === 0) return
+  try { appendFileSync(file, `${new Date().toISOString()} pid=${process.pid} ${message}\n`) } catch { /* trace is diagnostic only */ }
+}
 
 /** Input of one preset-scope `agent/pre-step` drive (CONTRACTS §2). */
 export interface TurnDriveInput {
@@ -144,6 +152,7 @@ export class AaidHostService extends Service {
   /** @param ctx - Host plugin context. @param config - validated deployment config (volatile fields read live). @param options - optional prebuilt log ring and silent adapter. */
   constructor(ctx: Context, private readonly config: Config, options: AaidHostServiceOptions = {}) {
     super(ctx, 'aaid')
+    trace(`service constructed epoch=${Date.now()}`)
     this.log = options.logger ?? new DiagnosticLog(500)
     this.silentAdapter = options.silentAdapter ?? new SilentAaidAdapter({
       logger: {
@@ -166,6 +175,7 @@ export class AaidHostService extends Service {
   protected async [Service.init](): Promise<void> {
     if (this.started) return
     this.started = true
+    trace('service init')
     this.log.attach((level, message) => {
       const logger = this.ctx.logger?.('all-agents-in-dsh')
       if (level === 'error') logger?.error?.(message)
@@ -214,6 +224,7 @@ export class AaidHostService extends Service {
   async stop(): Promise<void> {
     if (this.stopped) return
     this.stopped = true
+    trace('service stop')
     const trace = new Error('stop').stack?.split('\n').slice(1, 4).join(' | ') ?? 'no stack'
     this.log.add('info', `aaid: service stopping (${trace})`)
     for (const off of this.unsubscribers.splice(0)) { try { off() } catch { /* already released */ } }
