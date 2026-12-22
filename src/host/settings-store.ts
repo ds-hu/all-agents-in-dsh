@@ -86,6 +86,11 @@ function recordOf(value: unknown): Record<string, string> {
   return result
 }
 
+/** Compare two persisted setting values without importing a deep-equal helper. */
+function sameValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right)
+}
+
 /**
  * Project validated configuration into live settings state.
  *
@@ -199,6 +204,23 @@ export class SettingsStore {
     }
     if (s.defaultAgent !== undefined) values['defaultAgent'] = s.defaultAgent
     return values
+  }
+
+  /**
+   * The subset of {@link persisted} that differs from an earlier snapshot.
+   *
+   * The settings page submits its whole draft, so a save usually changes one
+   * control. Persisting only that key keeps the Loader row on the volatile
+   * commit path: a save never turns an unrelated deployment field into an
+   * ordinary config change, which would remount the plugin and drop live
+   * session state.
+   *
+   * @param before - `persisted()` snapshot taken before the save.
+   * @returns the changed keys, ready to spread over the row's raw config.
+   */
+  persistedPatch(before: Record<string, unknown>): Record<string, unknown> {
+    const now = this.persisted()
+    return Object.fromEntries(Object.entries(now).filter(([key, value]) => !sameValue(value, before[key])))
   }
 
   /**

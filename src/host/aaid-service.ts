@@ -836,11 +836,12 @@ export class AaidHostService extends Service {
     return this.statusView()
   }
   private async applySettings(settings: Partial<AaidSettingsView>): Promise<AaidSettingsView> {
+    const beforePersisted = this.settings.persisted()
     const effects = this.settings.apply(settings)
     if (!effects.changed) return this.settingsView()
     if (effects.connection) this.rebuildDaemonController()
     if (effects.catalog) this.paseoCatalog.reconcile()
-    const persisted = await this.persistSettings()
+    const persisted = await this.persistSettings(this.settings.persistedPatch(beforePersisted))
     if (!persisted) this.log.add('warn', 'aaid: settings applied for this run but not persisted (no config editor in this profile)')
     if (effects.connection) {
       this.paseoCatalog.reconcile()
@@ -860,21 +861,39 @@ export class AaidHostService extends Service {
    *
    * @returns whether a profile patch was written.
    */
-  private async persistSettings(): Promise<boolean> {
+  private async persistSettings(values: Record<string, unknown>): Promise<boolean> {
     const editor = this.ctx.get('configEditor') as ConfigEditorPort | undefined
     if (editor === undefined) return false
+    if (Object.keys(values).length === 0) return true
     // `ctx.fiber.entry` is the row the Loader mounted this plugin from (loader
     // module augmentation); fall back to locating it through `ctx.loader` when
     // a composition does not expose that field.
+    // The service runs on a child fiber created by `ctx.plugin`, so the
+    // Loader entry lives on the module context that mounted it. Walk up the
+    // parent chain instead of assuming `this.ctx` is the row's own context.
     const own = this.ctx.fiber as unknown as { entry?: unknown }
     const loader = this.ctx.get('loader') as LoaderEntriesPort | undefined
-    const entry = own.entry ?? (loader === undefined
+    let parent = (this.ctx as unknown as { parent?: Context }).parent
+    const parentEntry = (): unknown => {
+      while (parent !== undefined) {
+        const entry = (parent.fiber as unknown as { entry?: unknown }).entry
+        if (entry !== undefined) return entry
+        parent = (parent as unknown as { parent?: Context }).parent
+      }
+      return undefined
+    }
+    const entry = own.entry ?? parentEntry() ?? (loader === undefined
       ? undefined
       : [...loader.entries()].find((candidate) => candidate.fiber === this.ctx.fiber))
     if (entry === undefined) return false
-    const values = this.settings.persisted()
+    const entryId = (entry as { options?: { id?: unknown } }).options?.id
+    if (entryId !== 'all-agents-in-dsh') {
+      this.log.add('warn', `aaid: settings were not persisted: resolved config entry ${String(entryId)} is not the AAID row`)
+      return false
+    }
     try {
       await editor.edit(entry, (current) => ({ ...current, ...values }))
+      this.log.add('info', `aaid: persisted ${Object.keys(values).join(', ')} into the profile patch`)
       return true
     } catch (error) {
       this.log.add('warn', `aaid: could not persist settings: ${errorMessage(error)}`)

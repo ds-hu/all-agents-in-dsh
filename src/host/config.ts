@@ -7,9 +7,9 @@
  * session state (which agent a Session is bound to, tool results in flight)
  * lives in memory and in the Session log, never here.
  *
- * `enabledAgents` and `daemonUrl` are `.volatile()`: the settings page edits
- * them through the standard configuration form and the Host reconciles the live
- * connection and provider routes without restarting the Loader row.
+ * Every field the settings page writes is `.volatile()`: a save commits the
+ * new values into the running row (and the Host reconciles the live connection
+ * and provider routes) without restarting the Loader row and dropping sessions.
  *
  * Two of them also accept an environment override (`AAID_PASEO_URL`,
  * `AAID_ENABLED_AGENTS`). Both are deployment facts a container or a CI job knows
@@ -49,25 +49,25 @@ export interface Config {
    * Paseo home directory. Empty resolves `$PASEO_HOME`, then `<home>/.paseo` —
    * the same order the `paseo` CLI uses.
    */
-  paseoHome: string
+  paseoHome: Volatile<string>
   /**
    * `paseo` executable used for local daemon control. A bare name resolves
    * through `PATH`; an absolute path is used verbatim.
    */
-  daemonBin: string
+  daemonBin: Volatile<string>
   /**
    * Whether the settings page may start, stop, restart, and reload the local
    * daemon. Off leaves the daemon panel read-only (the default is on, because
    * the Daemon panel is this bundle's primary local capability).
    */
-  daemonControlEnabled: boolean
+  daemonControlEnabled: Volatile<boolean>
   /** Longest one daemon control verb may run before the GUI reports a timeout, in milliseconds. */
-  daemonControlTimeoutMs: number
+  daemonControlTimeoutMs: Volatile<number>
   /**
    * `ctx.credentials` record name holding the daemon token. The value never
    * appears in configuration, a response, or a log line.
    */
-  credentialRef: string
+  credentialRef: Volatile<string>
   /**
    * External agent kinds this installation offers, by Paseo provider id
    * (`codex`, `claude`, `opencode`, `pi`, `omp`, `copilot`, `muse`, …).
@@ -86,14 +86,14 @@ export interface Config {
    * the daemon reports as ready and ignores `enabledAgents`; `'selected'`
    * offers exactly `enabledAgents` (empty offers none).
    */
-  enabledAgentsMode: 'all-ready' | 'selected'
+  enabledAgentsMode: Volatile<'all-ready' | 'selected'>
   /**
    * Default Paseo mode per agent kind, used when a Session starts a new
    * external agent. A Session's live mode wins after that.
    */
-  defaultModes: Record<string, string>
+  defaultModes: Volatile<Record<string, string>>
   /** Paseo provider id a new Session prefers; empty means "first ready". */
-  defaultAgent?: string
+  defaultAgent: Volatile<string>
   /**
    * What happens to a plain-text message sent while the external agent is
    * mid-turn: `'steer'` folds it into the running turn, `'queue'` asks the
@@ -101,17 +101,17 @@ export interface Config {
    * pass: today the message stays pending in the DSH inbox and runs as the
    * next native turn. Messages with images/files stay on that native path.
    */
-  activeTurnBehavior: 'steer' | 'queue' | 'interrupt'
+  activeTurnBehavior: Volatile<'steer' | 'queue' | 'interrupt'>
   /**
    * Allow switching the provider of a session that already has an external
    * agent (the Paseo provider-switch handoff). Default `false`: mid-chat
    * provider switches stay disabled unless the deployment opts in.
    */
-  allowMidChatProviderSwitch: boolean
+  allowMidChatProviderSwitch: Volatile<boolean>
   /** Connect to the daemon at Host start instead of on the first Session. */
-  connectOnStart: boolean
+  connectOnStart: Volatile<boolean>
   /** How long a single external turn may stay silent before the Host reports it as stalled, in milliseconds. */
-  turnIdleTimeoutMs: number
+  turnIdleTimeoutMs: Volatile<number>
   /**
    * Kept for compatibility with older profiles; the current interaction
    * bridge (`ctx.userQuestions.ask`) has no timeout and never switches a
