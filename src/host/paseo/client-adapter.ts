@@ -446,6 +446,45 @@ export class PaseoClientAdapter {
       }
     })
   }
+
+  /**
+   * Subscribe to provider-subagent upserts for a parent agent.
+   *
+   * Paseo only emits `agent.provider_subagents.update` after the session
+   * observes that event, so the adapter owns both the observation and the
+   * listener; the returned disposer releases them together.
+   *
+   * @param handler - called with the parent agent id of each update.
+   * @returns disposer; safe to call before the daemon connection resolves.
+   */
+  onProviderSubagentUpdate(handler: (parentAgentId: string) => void): () => void {
+    let disposed = false
+    let release: (() => Promise<void>) | undefined
+    let unsubscribe: (() => void) | undefined
+    void this.connection().then(({ client }) => {
+      if (disposed) return
+      const observation = client.observeEvents(['agent.provider_subagents.update'] as never)
+      release = () => observation.release()
+      unsubscribe = client.on('agent.provider_subagents.update', (message: unknown) => {
+        const payload = isRecord(message) ? message['payload'] : undefined
+        if (!isRecord(payload) || payload['kind'] !== 'upsert') return
+        const subagent = payload['subagent']
+        const parent = isRecord(subagent) ? subagent['parentAgentId'] : undefined
+        if (typeof parent === 'string' && parent.length > 0) handler(parent)
+      })
+      void observation.ready.catch((error: unknown) => {
+        this.log('debug', `paseo[${this.hostId}]: provider subagent observation failed: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }).catch((error: unknown) => {
+      this.log('debug', `paseo[${this.hostId}]: provider subagent subscription failed: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    return () => {
+      disposed = true
+      unsubscribe?.()
+      if (release !== undefined) void release().catch(() => undefined)
+    }
+  }
+
   /** Upload one prompt attachment to the daemon's filesystem (streamed, not path-referenced). */
   async uploadFile(input: PaseoUploadFileInput): Promise<PaseoUploadedFile> {
     return this.run('uploadFile', undefined, async () => uploadedFileOf(await (await this.connection()).client.uploadFile(input)))
@@ -490,4 +529,9 @@ export class PaseoClientAdapter {
   private log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void {
     try { this.logger?.add(level, message) } catch { /* diagnostics must not break RPCs */ }
   }
+}
+
+/** Narrow an unknown JSON frame to a record without asserting its shape. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

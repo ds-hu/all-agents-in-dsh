@@ -77,6 +77,8 @@ export type MirrorTimelineResult =
 export interface SubagentMirrorAdapter {
   subagents(parentAgentId: string): Promise<readonly MirrorSubagentDescriptor[]>
   fetchProviderSubagentTimeline(parentAgentId: string, paseoSubagentId: string): Promise<MirrorTimelineResult>
+  /** Optional push wake-up: called when the daemon reports a provider-subagent upsert. */
+  onProviderSubagentUpdate?(handler: (parentAgentId: string) => void): () => void
 }
 /** Construction options for {@link SubagentMirror}. */
 export interface SubagentMirrorOptions {
@@ -102,7 +104,14 @@ interface ProjectionState { readonly messages: Set<string>; readonly reasoning: 
 interface ChildState { readonly paseoId: string; readonly childSessionId: SessionId; readonly projection: ProjectionState; agent: Agent | undefined; handle: AgentHandle | undefined }
 
 /** One parent Session's mirror state. */
-interface ParentState { readonly parentSessionId: string; readonly paseoAgentId: string; readonly children: Map<string, ChildState>; timer: ReturnType<typeof setInterval> | undefined; refreshing: Promise<void> | undefined }
+interface ParentState {
+  readonly parentSessionId: string
+  readonly paseoAgentId: string
+  readonly children: Map<string, ChildState>
+  timer: ReturnType<typeof setInterval> | undefined
+  refreshing: Promise<void> | undefined
+  unsubscribePush: (() => void) | undefined
+}
 
 /**
  * Mirrors Paseo provider subagents as real DSH child sessions. One instance is process-wide; this
@@ -157,6 +166,8 @@ export class SubagentMirror {
     if (state === undefined) return
     this.parents.delete(sessionId)
     this.stopTimer(state)
+    state.unsubscribePush?.()
+    state.unsubscribePush = undefined
     const children = [...state.children.values()]
     state.children.clear()
     for (const child of children) {
@@ -182,7 +193,7 @@ export class SubagentMirror {
     const existing = this.parents.get(sessionId)
     if (existing !== undefined && existing.paseoAgentId === paseoAgentId) return existing
     if (existing !== undefined) void this.close(sessionId)
-    const state: ParentState = { parentSessionId: sessionId, paseoAgentId, children: new Map(), timer: undefined, refreshing: undefined }
+    const state: ParentState = { parentSessionId: sessionId, paseoAgentId, children: new Map(), timer: undefined, refreshing: undefined, unsubscribePush: undefined }
     this.parents.set(sessionId, state)
     return state
   }
@@ -393,7 +404,16 @@ export class SubagentMirror {
 
   /** Start the provider poll loop once per parent Session. */
   private ensurePolling(state: ParentState, parentAgent: Agent): void {
-    if (this.closed || state.timer !== undefined) return
+    if (this.closed) return
+    if (state.unsubscribePush === undefined && this.options.adapter.onProviderSubagentUpdate !== undefined) {
+      state.unsubscribePush = this.options.adapter.onProviderSubagentUpdate((parentAgentId) => {
+        if (this.closed || parentAgentId !== state.paseoAgentId) return
+        const current = this.options.bindings.get(state.parentSessionId)
+        if (current === undefined) return
+        void this.sync(parentAgent, current).catch(error => this.log('debug', `aaid: subagent push failed: ${describe(error)}`))
+      })
+    }
+    if (state.timer !== undefined) return
     state.timer = setInterval(() => {
       if (this.closed || this.parents.get(state.parentSessionId) !== state || !turnActive(parentAgent)) {
         this.stopTimer(state)

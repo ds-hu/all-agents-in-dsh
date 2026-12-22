@@ -49,6 +49,26 @@ function connectionDot(connection: AaidStatusView['connection']): AaidStateDotSt
   }
 }
 
+/** Terminal labels for the native log/diagnostic blocks. */
+function terminalLabels(t: (key: AaidKey, params?: Readonly<Record<string, unknown>>) => string): TerminalBlockLabels {
+  return {
+    commandLine: line => `#${line}`,
+    signal: signal => t('terminal.signal', { signal }),
+    exitCode: code => t('terminal.exitCode', { code }),
+    noExitCode: t('terminal.noExitCode'),
+    running: t('terminal.running'),
+    failed: t('terminal.failed'),
+    done: t('terminal.done'),
+    copy: t('terminal.copy'),
+    copied: t('terminal.copied'),
+    noOutput: t('terminal.noOutput'),
+    collapseAria: t('terminal.collapse'),
+    collapse: t('terminal.collapse'),
+    expandAria: hidden => t('terminal.expand', { count: hidden }),
+    expand: hidden => t('terminal.expand', { count: hidden }),
+  }
+}
+
 /**
  * Displayable message for a thrown value.
  * @param error - caught value; @param fallback - used when it has no message.
@@ -167,6 +187,37 @@ function seedDraft(settings: AaidSettingsView | undefined): SettingsDraft {
     connectOnStart: settings?.connectOnStart ?? true,
     turnIdleTimeoutMs: settings?.turnIdleTimeoutMs ?? 900_000,
   }
+}
+
+/** One native text field bound to a string draft. */
+function TextSetting(props: {
+  readonly id: string
+  readonly label: string
+  readonly hint?: string
+  readonly text: string
+  readonly placeholder?: string
+  readonly disabled: boolean
+  readonly t: (key: AaidKey, params?: Readonly<Record<string, unknown>>) => string
+  readonly onEdit: (text: string) => void
+  readonly onReset: () => void
+}): ReactNode {
+  return (
+    <SettingsValueField
+      id={props.id}
+      label={props.label}
+      {...(props.hint === undefined ? {} : { hint: props.hint })}
+      text={props.text}
+      overridden={false}
+      invalid={false}
+      overriddenLabel={props.t('common.overridden')}
+      resetLabel={props.t('common.reset')}
+      invalidLabel={props.t('common.invalid')}
+      disabled={props.disabled}
+      onEdit={props.onEdit}
+      onReset={props.onReset}
+      {...(props.placeholder === undefined ? {} : { placeholder: props.placeholder })}
+    />
+  )
 }
 
 /**
