@@ -323,3 +323,23 @@ export type LocalDaemonState =
 3. **原生预设零干扰（一票否决）**：`standard` / `ptc` / `minimal` 会话无 `aaid` 模型、无原生槽位丢失、`/` <200ms、`/api/aaid/*` 请求数为 **0**、全局默认模型零污染。
 4. **本机 Daemon GUI 管控闭环**：在插件页与设置页直接查看真实状态（PID/IPC/版本/Desktop 托管态）、启动/停止（`RiskConfirmation`）/重启/重载并查看脱敏日志（`TerminalBlock`）；配置保存跨重启持久化，凭据（`SettingsSecretField`）不落明文配置。
 5. **Agent 交互能力完整闭环**：首轮前全控制面可用且支持默认回退；运行中支持带附件 `steer`/`queue`/`interrupt`；`InteractionCard` 正式生效；回合中切换 Agent（默认关）可完整 Handoff 与回滚；Subagent 推送镜像并接入 `SessionPanel`；Fork/Rewind 跨重启无脑裂；未引入 Worktree 创建/文件编辑/Changes 工作台等重复功能；全部 CI 与验收证据由 GitHub Actions 产出。
+
+---
+
+## 八、实施状态（v0.6.0，2026-12-22）
+
+| 范围 | 状态 | 落地与剩余 |
+| --- | --- | --- |
+| Phase 1：私有 IPC、Daemon 控制器、持久化 | 已完成 | owner IPC、daemon 控制、`settings-store`、`configEditor` 持久化、`rpc-router.ts` 拆分均已落地。`aaid-service.ts` 仍为 ~726 行（目标 ≤350），剩余是生命周期与传输装配，未在 0.6.0 继续硬拆。 |
+| Phase 2：原生设置页 | 部分完成 | 已用 `SettingsValueField` / `Switch` / `TerminalBlock` / `RiskConfirmation`，并注册 `plugins.bundle.config`。设置卡仍用外壳的原生 `Modal` 作为入口；`SettingsSecretField` 与 `settings.credential.*` 未接入，凭据仍走配置的环境变量/记录读取。 |
+| Phase 3：执行引擎与 Paseo 0.22.3 | 已完成 | `applyAgentConfig`、steering 门控、`switchProvider` 延迟交接、`lastSettledTurnId` 去重、用量指标均已落地。 |
+| Phase 4：交互面 | 部分完成 | 原生审批/提问卡、窄屏、上下文指标、provider 切换（默认关闭）已落地。`InteractionCard` 仍未注册，避免与 DSH 原生 `userQuestions` 双卡；多键计划/分页提问由原生卡片承载。 |
+| Phase 5：Subagent / Fork / Rewind / 导入 | 部分完成 | 原生 Fork（`data.fork` + `createFromData` + `seedPrompt`）、Rewind 持久化截断、子代理 push 唤醒、provider 会话导入已落地。DSH 无日志截断 API，Rewind 不新开 DSH Session；Paseo 不暴露 continuable，镜像保持 one-shot。 |
+| Phase 6：文档与发布 | 进行中 | 0.6.0 版本、CHANGELOG、ARCHITECTURE 已更新；CI 与 Acceptance 由 GitHub Actions 产出。 |
+
+### 0.6.0 之后仍可继续的独立项
+
+1. 凭据录入：`settings.credential.get/set/clear` + `SettingsSecretField`，记录键统一为 `<scope>/<id>`。
+2. 继续瘦身 `aaid-service.ts`：把生命周期/传输装配抽成独立运行时，保留 ≤350 行的协调器。
+3. Fork/Rewind 的 UI 分隔线与跨重启恢复（Host 已持久化边界，客户端尚未渲染截断标记）。
+4. `InteractionCard` 仅在确认原生卡片不覆盖某类请求时再注册，避免双卡。
