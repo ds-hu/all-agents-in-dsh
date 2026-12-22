@@ -25,11 +25,29 @@ import { PaseoRpcError, type PaseoClientAdapter } from './paseo/client-adapter.j
 import type { PaseoCatalog } from './paseo/catalog.js'
 import type { BindingStore, PersistedSessionBinding } from './store/bindings.js'
 import { backgroundPayload, closeChild, commandsPayload, queuePayload, subagentsPayload, type ReadDeps } from './rpc-reads.js'
-import { catalogPayloadOf, unboundSessionView } from './rpc-views.js'
+import { catalogPayloadOf, rewindAllowed, unboundSessionView } from './rpc-views.js'
 import { DEFAULT_HOST_ID, PaseoUnavailableError } from './paseo/host-pool.js'
 import { AaidDispatchError } from './dispatch-error.js'
 import type { InteractionPort } from './aaid-service.js'
 import type { DaemonController } from './paseo/daemon-controller.js'
+
+/** Native DSH fork ports, probed only when the user asks for a fork. */
+interface SessionForkObservation {
+  readonly header?: { readonly cwd?: string | undefined }
+  readonly data: {
+    fork(childId: SessionId, options: {
+      readonly at: number
+      readonly meta: Record<string, unknown>
+    }): Promise<unknown>
+  }
+  readonly [Symbol.dispose]?: () => void
+}
+interface SessionQueryPort { observeSession(id: SessionId): Promise<SessionForkObservation> }
+interface AgentPresetsPort {
+  resolve(id?: string): Promise<{ readonly id: string }>
+  mount(agentCtx: unknown, id: string): Promise<void>
+}
+interface AgentsPort { createFromData(data: unknown, options: unknown): Promise<unknown> }
 
 /** The coordinator members the router may call. */
 export interface AaidRpcHost {

@@ -601,7 +601,7 @@ export class AaidHostService extends Service {
   // or an unbound view instead of throwing.
   /** Application dispatch for `registerAaidTransport`; never throws. */
   /** RPC entry point; the router owns action dispatch and its helpers. */
-  readonly dispatch: AaidDispatch = (request) => this.router.dispatch(request)
+  readonly dispatch: AaidDispatch = (request, _context) => this.router.dispatch(request)
 
   private async disconnectHost(hostId: string | undefined): Promise<AaidStatusView> {
     if (hostId !== undefined && hostId !== DEFAULT_HOST_ID) {
