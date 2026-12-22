@@ -138,7 +138,7 @@
     {
       "kind": "layout",
       "name": "the AAID menu fits inside the viewport",
-      "actual": "{\"left\":8,\"right\":216,\"top\":701,\"bottom\":769}",
+      "actual": "{\"left\":31,\"right\":239,\"top\":701,\"bottom\":769}",
       "ok": true,
       "required": true
     },
@@ -179,13 +179,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T15:00:53.444Z",
-  "durationMs": 23311,
-  "runId": "51087276871",
+  "startedAt": "2026-12-22T15:21:29.632Z",
+  "durationMs": 23561,
+  "runId": "51091915555",
   "runAttempt": "1",
-  "headSha": "92d729cb2bbe075310a682657606f3d77c02b200",
+  "headSha": "a2a8bf513d8a6ca99de025b4b0bffcd6cb06f791",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:35995/",
+  "safeUrl": "http://127.0.0.1:41113/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -559,8 +559,8 @@
     ]
   },
   "menu": {
-    "left": 8,
-    "right": 216,
+    "left": 31,
+    "right": 239,
     "top": 701,
     "bottom": 769
   }
