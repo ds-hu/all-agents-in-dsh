@@ -1,1 +1,7 @@
-{}
+{
+  "echo": {
+    "rowKey": "session:session-b31b019c-4462-432a-acc9-b433b43da902",
+    "sessionId": "session-b31b019c-4462-432a-acc9-b433b43da902",
+    "readyState": "streaming"
+  }
+}

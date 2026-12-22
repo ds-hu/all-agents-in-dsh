@@ -5,18 +5,47 @@
   "provider": "echo",
   "file": "agent.usage--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
-  "assertions": [],
+  "error": null,
+  "assertions": [
+    {
+      "kind": "status",
+      "name": "turn settled",
+      "actual": "streaming",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "[data-aaid-context-meter]",
+      "actual": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.usage-window",
+      "name": "meter carries the fixture window",
+      "actual": "12345/200000",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "name": "meter prints grouped counts",
+      "actual": "已用 12,345 / 200,000",
+      "ok": true,
+      "required": true
+    }
+  ],
   "dismissed": [],
-  "startedAt": "2026-12-22T09:42:47.314Z",
-  "durationMs": 41052,
-  "runId": "51023280788",
+  "startedAt": "2026-12-22T10:03:27.597Z",
+  "durationMs": 21750,
+  "runId": "51027545193",
   "runAttempt": "1",
-  "headSha": "5b8701afcd9565367446f3726c717d8b809e9415",
+  "headSha": "9d8da98f61f7796893be24b7190f52162d8eba54",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:38697/",
+  "safeUrl": "http://127.0.0.1:38723/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -214,5 +243,9 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
+  },
+  "usage": {
+    "used": 12345,
+    "total": 200000
   }
 }

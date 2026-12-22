@@ -5,18 +5,47 @@
   "provider": "echo",
   "file": "agent.mode-seat--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
-  "assertions": [],
+  "error": null,
+  "assertions": [
+    {
+      "kind": "status",
+      "name": "session bound before changing mode",
+      "actual": "streaming",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.mode-committed",
+      "name": "composer committed read-only",
+      "actual": "read-only",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "name": "readback turn settled",
+      "actual": "streaming",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "name": "agent reports mode: read-only",
+      "actual": "ch mode are you in 10:05 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 10:05 已完成 已完成，用时 1秒 The agent completed without producing output. 10:05 已完成 已完成，用时 1秒 The agent completed without producing output. 10:05 which mode are you in 10:05 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 10:05 已完成 已完成，用时 1秒 The agent completed without producing output. 10:05",
+      "ok": true,
+      "required": true
+    }
+  ],
   "dismissed": [],
-  "startedAt": "2026-12-22T09:45:32.757Z",
-  "durationMs": 41062,
-  "runId": "51023280788",
+  "startedAt": "2026-12-22T10:05:02.930Z",
+  "durationMs": 43679,
+  "runId": "51027545193",
   "runAttempt": "1",
-  "headSha": "5b8701afcd9565367446f3726c717d8b809e9415",
+  "headSha": "9d8da98f61f7796893be24b7190f52162d8eba54",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:38697/",
+  "safeUrl": "http://127.0.0.1:38723/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -214,5 +243,6 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  }
+  },
+  "mode": "read-only"
 }

@@ -5,18 +5,61 @@
   "provider": "echo",
   "file": "agent.tools--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
-  "assertions": [],
+  "error": null,
+  "assertions": [
+    {
+      "kind": "status",
+      "name": "turn settled",
+      "actual": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "at least one native tool card is visible",
+      "actual": "bash",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "at least one native tool card settled ok",
+      "actual": "bash",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "[data-slot=\"conversation.chat.flow\"] tool cards",
+      "actual": "1",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "name": "reply contains AAID_TOOL_OK",
+      "actual": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.plan-tool",
+      "name": "matrix declares a plan tool",
+      "actual": "null",
+      "ok": true,
+      "required": false
+    }
+  ],
   "dismissed": [],
-  "startedAt": "2026-12-22T09:40:02.503Z",
-  "durationMs": 41381,
-  "runId": "51023280788",
+  "startedAt": "2026-12-22T10:01:52.326Z",
+  "durationMs": 24476,
+  "runId": "51027545193",
   "runAttempt": "1",
-  "headSha": "5b8701afcd9565367446f3726c717d8b809e9415",
+  "headSha": "9d8da98f61f7796893be24b7190f52162d8eba54",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:38697/",
+  "safeUrl": "http://127.0.0.1:38723/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -214,5 +257,15 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  }
+  },
+  "tools": {
+    "native": [
+      "bash"
+    ],
+    "settled": [
+      "bash"
+    ],
+    "paseo": []
+  },
+  "plan": "not offered by echo"
 }
