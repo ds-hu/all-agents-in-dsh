@@ -318,8 +318,7 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
             </div>
             {daemon.control.reason === undefined ? null : <p className="aaid-settings-hint">{t(DAEMON_REASON_KEY[daemon.control.reason] ?? 'settings.daemonReason.not-ready', { reason: daemon.control.reason })}</p>}
             {daemonError === undefined ? null : <p className="aaid-error-text" role="alert">{daemonError}</p>}
-            {daemonLogs.length === 0 ? null : <pre className="aaid-settings-diagnostics" data-aaid-daemon-logs>{daemonLogs.join('
-')}</pre>}
+            {daemonLogs.length === 0 ? null : <pre className="aaid-settings-diagnostics" data-aaid-daemon-logs>{daemonLogs.join('\n')}</pre>}
           </div>
         )}
       </section>
