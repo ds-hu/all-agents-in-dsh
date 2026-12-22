@@ -376,6 +376,7 @@ export function apply(ctx: Context): void {
 
     registerSession('conversation.input.right', 'aaid-composer', ComposerEntry as unknown as SlotComponent)
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
+    registerSession('conversation.input.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent)
     registerSession('conversation.input.dock', 'aaid-todo', TodoDock as unknown as SlotComponent)
     registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
       ...sessionInject(id),

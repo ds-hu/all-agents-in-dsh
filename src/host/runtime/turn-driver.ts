@@ -56,6 +56,8 @@ export interface TurnAttachmentReader { readImage(ref: ImageRef, signal?: AbortS
 export interface TurnDriverDeps {
   readonly ctx: Context; readonly adapter: PaseoClientAdapter; readonly bindings: BindingStore; readonly interaction: InteractionBridge
   readonly logger: TurnDriverLogger; readonly config: TurnDriverConfig; readonly idleTimeoutMs?: number; readonly attachments?: TurnAttachmentReader
+  /** Publish the latest native checklist so the client dock can update. */
+  readonly onTodos?: (sessionId: string, todos: readonly TodoItem[]) => void
   /** Publish the last provider usage snapshot so the client meter can update. */
   readonly onUsage?: (sessionId: string, usage: { readonly inputTokens?: number; readonly cachedInputTokens?: number; readonly outputTokens?: number; readonly totalCostUsd?: number; readonly contextWindowMaxTokens?: number; readonly contextWindowUsedTokens?: number }) => void
 }
@@ -389,6 +391,7 @@ export class TurnDriver {
         const todos = todoItemsOf(item.items)
         if (todos.length === 0) return
         ctx.session.append('todo/write', todoWritePayload(todos)); await this.deps.bindings.setLastTodos(ctx.sessionId, todos)
+        this.deps.onTodos?.(ctx.sessionId, todos)
         this.deps.logger.add('debug', `aaid: todo/write ${todos.length} row(s) for ${ctx.sessionId}`); return
       }
       case 'compaction': this.handleCompaction(ctx, item.status); return
@@ -520,6 +523,7 @@ export class TurnDriver {
     }
     if (todos.length === 0 || todos.every((todo) => todo.status === 'completed')) return
     ctx.session.append('todo/write', todoWritePayload(todos))
+    this.deps.onTodos?.(ctx.sessionId, todos)
     this.deps.logger.add('debug', `aaid: replayed ${todos.length} unfinished todo row(s) for ${ctx.sessionId}`)
   }
   /** Persist the DSH turn → Paseo message boundary when the provider reported one. */
