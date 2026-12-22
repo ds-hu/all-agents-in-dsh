@@ -119,10 +119,7 @@ test('the preset patch declares the AAID preset and its tool plane', async () =>
     // conversation's `/` menu) without mounting any DSH provider.
     '@deepseek-ai/dsh-skill',
     '@deepseek-ai/dsh-persona',
-    // The stock todo dock reads a session projection that lives in the
-    // `tool-todo` row. The preset must not mount that tool, so this row
-    // registers the same projection alone.
-    'all-agents-in-dsh/preset/todo-projection',
+    '@deepseek-ai/dsh-tool-todo',
     'all-agents-in-dsh/preset',
   ])
   // A preset row name resolves against the profile's installed packages, never
