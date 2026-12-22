@@ -21,7 +21,7 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 - **Approvals on DSH's native question card.** A permission, plan, question or mode-change request from the agent becomes one DSH user question, answered back to the agent by its own action id. There is no timeout that switches cards behind your back: a request settles only when you answer, cancel, or the turn ends.
 - **`/something` means the agent.** While an AAID conversation is staged, the composer's `/` menu shows only AAID's own source; DSH's packaged skills stay out. On a native conversation the menu is DSH's again. (The AAID source is populated from the agent's own command catalog.)
 - **Queue, steer, usage, rewind.** Prompts waiting in the daemon surface in a dock you can withdraw or promote; a message sent mid-turn follows your configured active-turn behavior; the finished turn shows the agent's own metrics, and a rewind can target a completed turn.
-- **A settings page that tells the truth.** Daemon connection state, daemon URL, enabled-agent mode and list, active-turn behavior, connect-on-start, idle timeout, default modes, and the newest diagnostics.
+- **A settings page that tells the truth, and a daemon you can drive.** Daemon connection state and transport, daemon URL, Paseo home, enabled-agent mode and list, active-turn behavior, connect-on-start, idle timeout, default modes, and the newest diagnostics. On a local install the same page starts, stops, restarts and reloads the Paseo daemon, tails its log, and explains every refusal instead of failing silently.
 - **Original-color agent marks, cleaned up after lock.** The composer trigger and agent picker carry each vendor's original-color mark (vendored Lobe Icons, embedded — no CDN at runtime); once the first turn starts, the agent section leaves the menu entirely and only model and thinking remain. Verified by `agent.agent-picker` ([screenshot](docs/acceptance/images/agent.agent-picker--echo.png)).
 - **Phone width follows DSH's compact chrome.** The agent/model and mode chips collapse to their glyphs, header actions drop their words, and the context reading becomes one thin line. Verified at 390×844 by `layout.narrow` ([screenshot](docs/acceptance/images/layout.narrow--echo.png)).
 - **Provider sub-agents as real child sessions.** Each provider sub-agent becomes a genuine DSH child session you can open from the header footer. Opening one goes through the shell's `aaid:open-session` event — there is no direct navigation API in this bundle.
@@ -30,9 +30,9 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 
 | Component | Version |
 | --- | --- |
-| DSH (the `web` app) | `0.2.2-rc.5` |
-| Paseo | `0.20.2` (daemon and vendor CLIs installed and authenticated as usual) |
-| Node.js | `22` |
+| DSH (the `web` app) | `0.3.0-rc.4` |
+| Paseo | `0.22.3` (daemon and vendor CLIs installed and authenticated as usual) |
+| Node.js | `24.22.3+` |
 
 ## Install
 
@@ -72,7 +72,7 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 2. New session → choose the preset **AAID 模式**.
 3. Pick the agent and model in the composer and send a prompt.
 
-The plugin finds the daemon at `daemonUrl` and authenticates with the credential file in the Paseo home directory, so a local daemon needs no password configuration.
+The plugin finds the daemon at `daemonUrl`. For a local daemon it dials the private owner socket published in `paseo.pid` (Unix socket or Windows pipe), which 0.22 uses instead of a password on loopback. Remote daemons authenticate with the configured credential.
 
 ## Build and test
 
@@ -83,7 +83,7 @@ npm test        # unit tests (node --test test/*.test.mjs)
 
 ## Configuration
 
-Deployment defaults live in the plugin's config row. The settings page edits the live process state: the change applies immediately (and `daemonUrl`/`enabledAgents` are *volatile*, so a row change is re-read without a restart), but page-only edits are not written back to the row and are lost on restart.
+Deployment defaults live in the plugin's config row. The settings page edits the same row through `ctx.configEditor`, so a save survives a restart and applies live where the field is marked volatile (the running row re-reads it without remounting).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -91,6 +91,9 @@ Deployment defaults live in the plugin's config row. The settings page edits the
 | `hosts` | `[]` | Additional daemon addresses for multi-host deployments |
 | `daemonPasswordEnv` | `PASEO_PASSWORD` | Environment variable holding the daemon password; empty means "no password" (a local daemon still authenticates with its credential file) |
 | `paseoHome` | *(auto)* | Paseo home directory; empty resolves `$PASEO_HOME`, then `~/.paseo` |
+| `daemonBin` | `paseo` | CLI used for local daemon control. *Volatile* |
+| `daemonControlEnabled` | `true` | Allow the GUI to start/stop/restart/reload a local daemon. *Volatile* |
+| `daemonControlTimeoutMs` | `20000` | How long one control verb may take before it is terminated. *Volatile* |
 | `enabledAgentsMode` | `all-ready` | `all-ready` offers every provider the daemon reports as ready and ignores `enabledAgents`; `selected` offers exactly the listed kinds (an empty list offers none) |
 | `enabledAgents` | `[]` | Agent kinds to offer in `selected` mode, by Paseo provider id. *Volatile* |
 | `defaultModes` | `{}` | Default Paseo mode per agent kind, used when a session opens a new agent |
@@ -115,7 +118,7 @@ Deployment defaults live in the plugin's config row. The settings page edits the
 - **No `aaid-<provider>` model routes.** There is exactly one invisible route, `aaid`, and it advertises zero models. Old sessions that mention legacy `aaid-<kind>` routes resolve only through the legacy constants kept for compatibility — new code must not mint them.
 - **Subagent navigation prefers `uiWorkspace.openSession`.** When that service is absent, the footer dispatches `aaid:open-session` with the child session id; if neither path is available, the row is inert.
 - **No changes tab.** There is no file-changes surface in this bundle yet.
-- **Settings-page edits are process-local.** They are not persisted to the profile's config row.
+- **Local daemon control needs the Paseo CLI.** A Desktop-managed daemon is read-only here; the page reports the refusal instead of fighting the Desktop app.
 - **Slash commands come from the agent.** On an AAID session the `/` menu is isolated to the AAID source, populated from the external agent's own command catalog; picking a row inserts `/name` for the agent to interpret.
 - **Goal/todo tooling of DSH itself stays out of AAID sessions** — only the agent's own plan is projected, as `todo/write`.
 

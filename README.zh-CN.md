@@ -21,7 +21,7 @@
 - **审批走 DSH 原生提问卡。** agent 的权限、计划、问题或切模式请求变成一张 DSH 用户提问卡，答复按 agent 自己的动作 id 回写。没有把卡片偷偷切换走的超时：请求只能由作答、取消或回合结束来终结。
 - **`/` 菜单只属于当前 agent。** AAID 会话被选中时，composer 的 `/` 菜单只显示 AAID 自己的来源，DSH 自带 skill 不会混进来；切回原生会话，菜单恢复原样。（AAID 来源的候选就是 agent 自己的命令，见「已知限制」。）
 - **队列、插话、用量、回滚。** daemon 里排队的提示出现在坞里，可以撤回或提升；回合中途发消息按配置的 active-turn 行为走；回合结束显示 agent 自己的用量指标，也可以对已完成的回合回滚。
-- **一个说真话的设置页。** daemon 连接状态、daemon 地址、启用 agent 的模式与列表、active-turn 行为、启动即连接、静默超时、默认模式，以及最新诊断。
+- **一个说真话的设置页，还能直接管 daemon。** daemon 连接状态与传输方式、daemon 地址、Paseo home、启用 agent 的模式与列表、active-turn 行为、启动即连接、静默超时、默认模式，以及最新诊断。本机安装还能在同一个页面里 start / stop / restart / reload Paseo daemon、查看日志，并把每次拒绝的原因讲清楚。
 - **原色 agent 标记，锁定后自动清理。** composer trigger 与智能体选择器携带各厂原色品牌标记（开发期 vendored 的 Lobe Icons，已内嵌进 bundle，运行时不访问 CDN）；第一轮启动后智能体分区整体从菜单消失，只剩模型与思考强度。由 `agent.agent-picker` 验收（[截图](docs/acceptance/images/agent.agent-picker--echo.png)）。
 - **窄屏沿用 DSH 的紧凑 chrome。** agent/模型与模式 chip 收成图标，头部动作去掉文字，上下文读数压成一行；`layout.narrow` 在 390×844 下验收（[截图](docs/acceptance/images/layout.narrow--echo.png)）。
 - **provider 子 agent 是真实的子会话。** 每个 provider 子 agent 都是一个真实的 DSH 子会话，可以从会话头页脚打开。打开动作走外壳的 `aaid:open-session` 事件——本 bundle 没有直接跳转的 API。
@@ -30,9 +30,9 @@
 
 | 组件 | 版本 |
 | --- | --- |
-| DSH（`web` 应用） | `0.2.2-rc.5` |
-| Paseo | `0.20.2`（daemon 及各家 CLI 照常安装并登录） |
-| Node.js | `22` |
+| DSH（`web` 应用） | `0.3.0-rc.4` |
+| Paseo | `0.22.3`（daemon 及各家 CLI 照常安装并登录） |
+| Node.js | `24.22.3+` |
 
 ## 安装
 
@@ -72,7 +72,7 @@
 2. 新建会话 → 选择预设 **AAID 模式**。
 3. 在 composer 里选 agent 与模型，发送消息。
 
-插件通过 `daemonUrl` 找到 daemon，并用 Paseo home 目录下的凭据文件认证，所以本地 daemon 不需要配密码。
+插件按 `daemonUrl` 找 daemon。本机 daemon 直连 `paseo.pid` 发布的私有 owner socket（Unix socket 或 Windows 管道），0.22 在 loopback 上不再接受密码；远程 daemon 才使用配置的凭据。
 
 ## 构建与测试
 
@@ -83,7 +83,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 
 ## 配置项
 
-部署默认值在插件的配置行里。设置页编辑的是当前进程的实时状态：改动立即生效（`daemonUrl`/`enabledAgents` 标记为 volatile，配置行变化无需重启即可重新读取），但只在页面上做的修改不会写回配置行，重启后会丢失。
+部署默认值在插件的配置行里。设置页通过 `ctx.configEditor` 改同一行，保存后重启仍在；标成 volatile 的字段由运行中的配置行直接重读，不重启插件。
 
 | 配置 | 默认值 | 含义 |
 | --- | --- | --- |

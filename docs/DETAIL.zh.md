@@ -36,8 +36,8 @@ v0.1.0 是**纯对话**，这是设计边界而不是功能缺口：
 
 | 组件 | 作用 |
 | --- | --- |
-| DSH `0.2.2-rc.5`（Web）/ Node 22 | 提供原生聊天与预设 |
-| Paseo `0.20.2` daemon | 驱动各家 CLI：`paseo daemon start` |
+| DSH `0.3.0-rc.4`（Web）/ Node 22 | 提供原生聊天与预设 |
+| Paseo `0.22.3` daemon | 驱动各家 CLI：`paseo daemon start` |
 | 你要用的那个 CLI（`codex`、`claude`…） | 照常安装、照常登录 |
 
 在插件设置里填 daemon 地址，或者用 `AAID_PASEO_URL=http://127.0.0.1:6767`。CI 和

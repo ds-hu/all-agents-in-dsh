@@ -42,8 +42,8 @@ you look at it.
 
 | Component | Why |
 | --- | --- |
-| DSH `0.2.2-rc.5` (Web) / Node 22 | provides the native chat and preset |
-| Paseo `0.20.2` daemon | drives the vendor CLIs; `paseo daemon start` |
+| DSH `0.3.0-rc.4` (Web) / Node 22 | provides the native chat and preset |
+| Paseo `0.22.3` daemon | drives the vendor CLIs; `paseo daemon start` |
 | The vendor CLI you want (`codex`, `claude`, …) | installed and authenticated as usual |
 
 Point the plugin at the daemon in its settings, or with
