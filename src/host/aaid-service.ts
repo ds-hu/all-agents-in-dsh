@@ -343,11 +343,14 @@ export class AaidHostService extends Service {
     if (kind === undefined) return false
     const provider = snapshot.providers.find((entry) => entry.kind === kind && entry.ready && entry.enabled)
     if (provider === undefined) return false
-    const model = provider.models[0]
+    const model = provider.models.find((entry) => entry.isDefault === true) ?? provider.models[0]
     const modeId = provider.defaultModeId ?? provider.modes[0]?.id
+    // A provider's default model needs no `session/set_model` on create, and
+    // some ACP providers (the echo fixture) reject that request outright. Keep
+    // the pick implicit unless the default is unknown.
     await this.applyDraftPicks(sessionId, {
       providerId: kind,
-      ...(model === undefined ? {} : { modelId: model.id }),
+      ...(model === undefined || model.isDefault === true ? {} : { modelId: model.id }),
       ...(modeId === undefined || modeId === null ? {} : { modeId }),
     })
     return true
