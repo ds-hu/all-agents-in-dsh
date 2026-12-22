@@ -308,7 +308,7 @@ export class TurnDriver {
       ...options,
       activeTurnBehavior: 'queue',
     })
-    let outcome: { readonly kind: 'sent'; readonly receipt: Awaited<ReturnType<typeof send>> } | { readonly kind: 'aborted' }
+    let outcome: { readonly kind: 'sent'; readonly receipt: Awaited<typeof send> } | { readonly kind: 'aborted' }
     try {
       outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => ({ kind: 'aborted' as const }))])
     } catch (error: unknown) {
