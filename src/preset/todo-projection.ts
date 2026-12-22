@@ -16,12 +16,20 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { appendFileSync } from 'node:fs'
 import { z } from 'zod'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 
 /** Cordis plugin name of this row. */
 export const name = 'all-agents-in-dsh/preset/todo-projection'
+
+/** Append one projection-row line to the optional acceptance trace; never throws. */
+function trace(message: string): void {
+  const file = process.env['AAID_TRACE_FILE']
+  if (file === undefined || file.length === 0) return
+  try { appendFileSync(file, `${new Date().toISOString()} pid=${process.pid} todo-projection ${message}\n`) } catch { /* diagnostic only */ }
+}
 
 /** The preset scope supplies the session projection registry. */
 export const inject = ['sessionProjections']
@@ -41,9 +49,10 @@ const todosSchema = z.union([z.array(todoItemSchema), z.null()])
  * @param ctx - the preset scope's context; its lifetime owns the registration.
  */
 export function apply(ctx: Context): void {
+  trace('apply')
   const projections = ctx.get('sessionProjections')
   if (projections === undefined) {
-    ctx.logger?.warn?.('all-agents-in-dsh/preset/todo-projection: sessionProjections is not loaded')
+    trace('sessionProjections missing')
     return
   }
   void projections.register<'todos', TodoItem[] | null>({
@@ -57,5 +66,8 @@ export function apply(ctx: Context): void {
     },
     wire: { viewSchema: todosSchema, view: (state) => state, summary: false },
     stateVersion: 2,
-  })
+  }).then(
+    () => { trace('registered') },
+    (error: unknown) => { trace(`register failed: ${error instanceof Error ? error.message : String(error)}`) },
+  )
 }

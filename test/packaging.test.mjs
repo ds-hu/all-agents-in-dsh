@@ -119,7 +119,10 @@ test('the preset patch declares the AAID preset and its tool plane', async () =>
     // conversation's `/` menu) without mounting any DSH provider.
     '@deepseek-ai/dsh-skill',
     '@deepseek-ai/dsh-persona',
-    '@deepseek-ai/dsh-tool-todo',
+    // The stock todo dock reads a session projection that lives in the
+    // `tool-todo` row. The preset must not mount that tool, so this row
+    // registers the same projection alone.
+    'all-agents-in-dsh/preset/todo-projection',
     'all-agents-in-dsh/preset',
   ])
   // A preset row name resolves against the profile's installed packages, never
@@ -136,11 +139,11 @@ test('the preset deliberately ships no tool rows of its own', async () => {
   // The executor is installed in-process by the preset plugin; listing tool rows
   // would add a second, competing executor to the same scope.
   const names = patchRows(patch).map(row => row.name)
-  for (const name of names) if (name !== '@deepseek-ai/dsh-tool-todo') assert.doesNotMatch(name, /(^|\/)tool-/)
+  for (const name of names) assert.doesNotMatch(name, /(^|\/)tool-/)
   // Comments are allowed to name the absent rows (that is the rationale); the
   // declarative part of the file is what must not contain them.
   const declarative = patch.split('\n').map(line => line.replace(/#.*$/, '')).join('\n')
-  assert.doesNotMatch(declarative.replace(/@deepseek-ai\/dsh-tool-todo/g, ''), /dsh-tool-/)
+  assert.doesNotMatch(declarative, /dsh-tool-/)
   assert.doesNotMatch(declarative, /agent-instructions|compaction-basic|command-compact|plan-mode/)
 })
 

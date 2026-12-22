@@ -102,8 +102,8 @@
           # Projection-only todo row: the stock dock reads `todos`, but that
           # unit lives in `tool-todo`, which this preset must not mount. The
           # row registers the same fold and no tool.
-          - id: tool-todo
-            name: '@deepseek-ai/dsh-tool-todo'
+          - id: aaid-todo-projection
+            name: all-agents-in-dsh/preset/todo-projection
 
           # The turn plane. This row registers no tool; it mounts the
           # preset-scoped `agent/pre-step` listener that drives one external
