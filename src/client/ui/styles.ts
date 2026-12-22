@@ -1008,9 +1008,19 @@ export const AAID_CSS = `
 }
 
 .aaid-settings-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin: 0;
+  min-width: 0;
   color: var(--dsw-alias-label-tertiary, #777);
   font-size: 12px;
+}
+
+.aaid-settings-hint input {
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
 .aaid-settings-row {
@@ -1025,11 +1035,21 @@ export const AAID_CSS = `
 
 .aaid-settings-switchrow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   min-height: 36px;
   padding: 4px 0;
+}
+
+.aaid-settings-switchrow > span {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.aaid-settings-switchrow > :last-child {
+  flex: 0 0 auto;
 }
 
 .aaid-settings-diagnostics {

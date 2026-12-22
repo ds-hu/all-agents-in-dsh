@@ -306,7 +306,7 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
     <section className="aaid-settings" data-aaid-settings-page aria-label={t('settings.title')}>
       <p className="aaid-settings-desc">{t('settings.description')}</p>
       <section className="aaid-settings-section">
-        <h3 className="aaid-settings-label">{t('settings.daemon')}</h3>
+        <h3 className="aaid-settings-label">{t('settings.daemonSection')}</h3>
         <TextSetting id="aaid-daemon-url" label={t('settings.daemon')} hint={t('settings.daemonPlaceholder')} text={draft.daemonUrl} placeholder={t('settings.daemonPlaceholder')} disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, daemonUrl: text }) }} onReset={() => { setDraft({ ...draft, daemonUrl: seedDraft(settings).daemonUrl }) }} />
         <TextSetting id="aaid-paseo-home" label={t('settings.runtime')} hint={t('settings.runtimePlaceholder')} text={draft.paseoHome} placeholder={t('settings.runtimePlaceholder')} disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, paseoHome: text }) }} onReset={() => { setDraft({ ...draft, paseoHome: seedDraft(settings).paseoHome }) }} />
         <TextSetting id="aaid-daemon-bin" label={t('settings.daemonBin')} text={draft.daemonBin} placeholder="paseo" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, daemonBin: text }) }} onReset={() => { setDraft({ ...draft, daemonBin: seedDraft(settings).daemonBin }) }} />
@@ -338,7 +338,6 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
         <label className="aaid-settings-hint">{t('settings.daemonTimeout')}
           <input type="number" min={1000} max={300000} step={1000} value={draft.daemonControlTimeoutMs} disabled={saving} onChange={e => { setDraft({ ...draft, daemonControlTimeoutMs: Number(e.target.value) || 20_000 }) }} />
         </label>
-        <TextSetting id="aaid-credential-ref" label={t('settings.credentialRef')} text={draft.credentialRef} placeholder="paseo-daemon-token" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, credentialRef: text }) }} onReset={() => { setDraft({ ...draft, credentialRef: seedDraft(settings).credentialRef }) }} />
         {daemon === undefined ? <p className="aaid-note">{t('state.loading')}</p> : (
           <div data-aaid-daemon-state={daemon.localState}>
             <p className="aaid-note">
@@ -433,6 +432,7 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
       <section className="aaid-settings-section">
         <h3 className="aaid-settings-label">{t('settings.credentials')}</h3>
         <p className="aaid-settings-hint">{t('settings.credentialsHint')}</p>
+        <TextSetting id="aaid-credential-ref" label={t('settings.credentialRef')} text={draft.credentialRef} placeholder="paseo-daemon-token" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, credentialRef: text }) }} onReset={() => { setDraft({ ...draft, credentialRef: seedDraft(settings).credentialRef }) }} />
       </section>
       <section className="aaid-settings-section">
         <div className="aaid-track-head">
