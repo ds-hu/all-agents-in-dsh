@@ -12,7 +12,7 @@ import {
   AAID_ACTIONS, AAID_ERROR_CODES, AAID_ERROR_CODE_LIST, rpcErr,
   type AaidControlView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView,
   type AaidProviderView, type AaidQueueRowView, type AaidRpcRequest, type AaidSubagentRowView,
-  type AaidSessionView, type AaidSettingsView, type AaidStatusView,
+  type AaidSessionView, type AaidSettingsView, type AaidStatusView, type AaidTodoRowView,
 } from '../shared/protocol.js'
 import type { Config } from './config.js'
 import { liveValue } from './config.js'
@@ -280,23 +280,9 @@ export class AaidHostService extends Service {
   // -- Session binding --------------------------------------------------------
   /** View of one bound Session, or `undefined` when no binding record exists. */
   getSession(sessionId: string): AaidSessionView | undefined {
-    trace(`getSession ${sessionId} projections=${this.projectionKeys(sessionId)}`)
     const binding = this.bindings.get(sessionId)
     return binding === undefined ? undefined : this.sessionViewOf(sessionId, binding)
   }
-  /** Debug only: client-visible projection keys the Host currently sees for a Session. */
-  private projectionKeys(sessionId: string): string {
-    try {
-      const get = this.ctx.get.bind(this.ctx) as (name: string) => unknown
-      const sessions = get('sessions') as { get(id: string): unknown } | undefined
-      const projections = get('sessionProjections') as { getProjections(session: unknown): { values: Record<string, unknown> } } | undefined
-      const session = sessions?.get(sessionId)
-      if (session === undefined || projections === undefined) return 'unavailable'
-      const values = projections.getProjections(session).values
-      return `todos=${JSON.stringify(values['todos'])} ${Object.keys(values).join(',')}`
-    } catch (error: unknown) { return `error:${errorMessage(error)}` }
-  }
-
   /** Attach a Session to an external agent id (or the last pick when creating). @returns the persisted binding. */
   async attach(sessionId: string, paseoAgentId?: string): Promise<PersistedSessionBinding> {
     const existing = this.bindings.get(sessionId)
@@ -613,6 +599,7 @@ export class AaidHostService extends Service {
       currentThinkingOptionId: binding.thinkingOptionId, currentModeId: binding.modeId,
       controls, thinkingOptions: provider?.models.find((m) => m.id === binding.modelId)?.thinkingOptions ?? [],
       queue: [], queueHeld: false, subagents: [], background: [], pending: null,
+      todos: todoRowsOf(binding.lastTodos),
       turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
       ...rewindFlagsOf(caps, binding.paseoAgentId !== null),
       canSwitchProvider: this.settings.state.allowMidChatProviderSwitch && binding.paseoAgentId !== null,
@@ -1009,6 +996,20 @@ function paseoRpcCode(code: string): AaidErrorCode {
   return (AAID_ERROR_CODE_LIST as readonly string[]).includes(code) ? code as AaidErrorCode : AAID_ERROR_CODES.Internal
 }
 /** Validate one stored provider-option value for the control view. */
+/** Map a persisted native checklist to the protocol's row vocabulary. */
+function todoRowsOf(value: readonly unknown[] | null): AaidTodoRowView[] {
+  if (!Array.isArray(value)) return []
+  const rows: AaidTodoRowView[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const content = (entry as { content?: unknown }).content
+    const status = (entry as { status?: unknown }).status
+    if (typeof content !== 'string' || (status !== 'pending' && status !== 'in_progress' && status !== 'completed')) continue
+    rows.push({ content, status })
+  }
+  return rows
+}
+
 function optionValue(value: unknown): boolean | string | null | undefined {
   return typeof value === 'boolean' || typeof value === 'string' || value === null ? value : undefined
 }

@@ -43,6 +43,7 @@ import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
 import { AaidSessionStoreHub } from './store/hub.js'
 import { AaidClientTransport, type AaidClientConnection } from './store/transport.js'
 import { BackgroundPill } from './surfaces/background.js'
+import { TodoDock } from './surfaces/todo-dock.js'
 import { ComposerControls } from './surfaces/composer-controls.js'
 import { ContextMeter } from './surfaces/context-meter.js'
 import { ModeControls } from './surfaces/mode-controls.js'
@@ -281,19 +282,6 @@ export function apply(ctx: Context): void {
       const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
       return <ComposerControls store={store} catalog={catalog} t={tOf(props)} />
     }
-    const DockProbe = (props: Record<string, unknown>): ReactNode => {
-      const useProjection = (props as { useProjection?: (key: string) => unknown }).useProjection
-      const todos = typeof useProjection === 'function' ? useProjection('todos') : undefined
-      const sessionId = (props as { session?: { id?: string } }).session?.id
-      useEffect(() => {
-        const sessions = ctx.get('sessions') as unknown as { refreshProjections?: (id: string) => Promise<void> } | undefined
-        if (sessionId === undefined || typeof sessions?.refreshProjections !== 'function') return
-        void sessions.refreshProjections(sessionId)
-        const timer = window.setInterval(() => { void sessions.refreshProjections?.(sessionId) }, 1500)
-        return () => { window.clearInterval(timer) }
-      }, [sessionId])
-      return <div data-aaid-dock-probe style={{ fontSize: 10, padding: 2 }}>dock:{JSON.stringify(todos)}</div>
-    }
     const ModeEntry = (props: Record<string, unknown>): ReactNode => {
       const snapshot = useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
       const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
@@ -388,7 +376,7 @@ export function apply(ctx: Context): void {
 
     registerSession('conversation.input.right', 'aaid-composer', ComposerEntry as unknown as SlotComponent)
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
-    registerSession('conversation.input.dock', 'aaid-dock-probe', DockProbe as unknown as SlotComponent)
+    registerSession('conversation.input.dock', 'aaid-todo', TodoDock as unknown as SlotComponent)
     registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
       ...sessionInject(id),
       onCancel: (): Promise<unknown> => hub.get(id).cancelTurn(),

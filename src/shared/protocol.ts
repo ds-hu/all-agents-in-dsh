@@ -407,12 +407,20 @@ export interface AaidSessionView {
   readonly usage?: AaidUsageView
   readonly pending: AaidPendingView | null
   /** Completed-turn boundaries, oldest first; the client targets the latest for rewind/fork. */
+  /** Latest whole-list checklist from the agent's native `todo/write` snapshots. */
+  readonly todos: readonly AaidTodoRowView[]
   readonly turnBoundaries: readonly AaidTurnBoundaryView[]
   readonly canRewind: boolean
   readonly canFork: boolean
   /** Whether this Session may hand its conversation to another provider now. */
   readonly canSwitchProvider: boolean
   readonly error?: string
+}
+
+/** One native checklist row. */
+export interface AaidTodoRowView {
+  readonly content: string
+  readonly status: 'pending' | 'in_progress' | 'completed'
 }
 
 /** One recent provider Session offered for import. */
