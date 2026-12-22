@@ -185,7 +185,7 @@ export class PaseoClientAdapter {
       // Encoding it in the provider string makes the daemon send an explicit
       // `session/set_model` during create; ACP providers such as the echo
       // fixture have no such method and reject the whole create.
-      const providers = await this.pool.providers(this.options.hostId ?? 'default').catch(() => [])
+      const providers = await this.pool.providers(this.hostId).catch(() => [])
       const defaultModelId = providers.find((entry) => entry.provider === input.agentKind)?.models?.[0]?.id
       const explicitModel = input.model !== undefined && input.model.length > 0 && input.model !== defaultModelId
       const handle = await api.agents.create({
