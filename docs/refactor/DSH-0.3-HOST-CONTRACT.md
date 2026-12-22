@@ -263,7 +263,7 @@ parent.session.append('subagent/catalog', { version: 3, childId, childCreatedAt:
 
 不继承历史就不给 `seed/inheritedEventCount/parentSource`（`isSeeded` 省略）。继承等价于
 `forkAsOf = parent.session.seq` → `readEvents(0, forkAsOf)` → `inheritedEventCount = forkAt + 1`
-（`manager.ts:376,405,1013-1020`）；管理器还要求 `ctx.agents.get(parent.id) === parent`（`index.ts:288`，`UNAUTHORIZED`）。
+（`manager.ts:376,405,1013-1020`）；管理器还要求 `ctx.agents.get(parent.id) === parent`（`index.ts:283-285`，`UNAUTHORIZED`）。
 
 **迁移影响**
 - 删 `prepareContinuable()`/`ContinuableCreateSpec`（“可继续”只写 `readonly continuable = true`）；
@@ -405,15 +405,15 @@ reconcile；写入前用运行中 fiber 的 `Config` 校验。`entry` 来自 Loa
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
 
 class ConfigEditor extends Service {                            // dsh-config-editor/src/index.ts:55-58
-  get documentPath(): string                                     // :72
-  entries(): Entry[]                                             // :80
+  get documentPath(): string                                     // :62
+  entries(): Entry[]                                             // :67
   configuration(): Array<{ entry: Entry; inherited: Record<string, unknown>
-    override: Record<string, unknown>; inserted: boolean }>       // :91
+    override: Record<string, unknown>; inserted: boolean }>       // :81
   edit(entry: Entry, change: (current: Record<string, unknown>,
-    inherited: Record<string, unknown>) => Record<string, unknown>): Promise<void>   // :135
-  editRow(entry: Entry, change: …): Promise<void>                // :150 允许 disabled/failed 行
-  insert(row: { id: string; name: string; config: Record<string, unknown> }): Promise<void>  // :163
-  remove(entry: Entry): Promise<void>                            // :185 只删本 profile patch insert 的行
+    inherited: Record<string, unknown>) => Record<string, unknown>): Promise<void>   // :136
+  editRow(entry: Entry, change: …): Promise<void>                // :154 允许 disabled/failed 行
+  insert(row: { id: string; name: string; config: Record<string, unknown> }): Promise<void>  // :168
+  remove(entry: Entry): Promise<void>                            // :193 只删本 profile patch insert 的行
 }
 
 // EntryOptions {id,name,config?,group?,disabled?,inject?}：cordis-plugin-loader/src/config/entry.ts:10-23
@@ -435,7 +435,7 @@ if (entry !== undefined) {
 
 - 运行中插件先 `fiber.resolveConfig(next)`（`dsh-config-editor/src/index.ts:233`；`cordis/src/fiber.ts:698`），
   schema 拒绝抛 `ValidationError`（`cordis/src/fiber.ts:80-92`）。
-- 关闭/失败行由 `editRow` 存下，下次启动再校验（`:141-150`）；被覆盖时抛
+- 关闭/失败行由 `editRow`（`replaceConfig(…, requireActive=false)`，`:154-160`）存下，下次启动再校验；被覆盖时抛
   `Configuration for "<id>" is overridden by a home patch or command-line overlay`（`overridden()` `:384-386`；
   写前 `:225,228`，写后复核 `:344`）。
 - 写后 reconcile 失败会回滚文件并重载旧 patch（`:346-360`）。
@@ -443,9 +443,10 @@ if (entry !== undefined) {
   （`cosmokit/src/types.ts:131`）→ 派发 `loader/volatile-update`（`cordis-plugin-loader/src/index.ts:34`）；
   schema 侧 `z.xxx().volatile()`（`schemastery/src/index.ts:245-249,480`）。值里不能有函数/实例/环（`:20-36`）。
 
+**迁移影响**
 - `enabledAgents`/`daemonUrl` 保持 volatile；需要重载才生效的字段（provider 名等）不要标 volatile。
-- `change` 收到“当前行原始 config + 继承层”，返回**完整新 config**；等于继承值时删除覆盖项（`:243-249`）。
-- 要新增一行用 `insert()`，不要手写 patch 文件再触发重载。
+- `change` 收到“当前行原始 config + 继承层”，返回**完整新 config**，等于继承值时删除覆盖项（`:243-249`）；
+  新增行用 `insert()`，不要手写 patch 文件再触发重载。
 
 ---
 

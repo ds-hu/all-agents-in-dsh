@@ -70,6 +70,11 @@ function numberOr(value: unknown, fallback: number, min: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= min ? Math.floor(value) : fallback
 }
 
+function defaultAgentOf(config: Config): string | undefined {
+  const value = liveValue(config.defaultAgent)
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
 function activeTurnOf(value: unknown): AaidSettingsState['activeTurnBehavior'] {
   return value === 'steer' || value === 'interrupt' ? value : 'queue'
 }
@@ -102,9 +107,7 @@ export function settingsFromConfig(config: Config): AaidSettingsState {
     connectOnStart: booleanOr(liveValue(config.connectOnStart), true),
     turnIdleTimeoutMs: numberOr(liveValue(config.turnIdleTimeoutMs), 15 * 60 * 1_000, 1_000),
     defaultModes: recordOf(liveValue(config.defaultModes)),
-    ...(typeof liveValue(config.defaultAgent) === 'string' && liveValue(config.defaultAgent).length > 0
-      ? { defaultAgent: liveValue(config.defaultAgent) }
-      : {}),
+    ...(defaultAgentOf(config) === undefined ? {} : { defaultAgent: defaultAgentOf(config) }),
   }
 }
 

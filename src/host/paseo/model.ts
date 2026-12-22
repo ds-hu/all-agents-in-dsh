@@ -123,6 +123,8 @@ export interface PaseoAgentControlSnapshot extends PaseoAgentSnapshot {
   readonly backgroundCount?: number
   /** Live turn marker: whether the agent is currently running a turn. */
   readonly running: boolean
+  /** Provider capability flags projected with the snapshot (0.22 keeps them on `agent_update`). */
+  readonly capabilities: PaseoCapabilities
 }
 
 /** The plugin's name for one usage report. */

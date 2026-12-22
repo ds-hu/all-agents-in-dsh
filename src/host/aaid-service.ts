@@ -194,8 +194,9 @@ export class AaidHostService extends Service {
     this.watchTurnState()
     this.ctx.effect(() => () => { void this.stop() }, 'aaid: lifetime')
     if (this.settings.state.connectOnStart) void this.ensureConnected().catch((error: unknown) => this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`))
+    const settings = this.settings
     const interaction = new InteractionBridge({ ctx: this.ctx, logger: this.log, agentFor: (id) => this.ctx.agents.get(id as never) as Agent | undefined })
-    const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: { get defaultModes() { return this.settings.state.defaultModes }, get turnIdleTimeoutMs() { return this.settings.state.turnIdleTimeoutMs } }, onUsage: (sessionId, usage) => {
+    const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: { get defaultModes() { return settings.state.defaultModes }, get turnIdleTimeoutMs() { return settings.state.turnIdleTimeoutMs } }, onUsage: (sessionId, usage) => {
       this.transport?.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch: { usage } })
     } })
     this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id), isDriving: id => driver.isDriving(id) })
@@ -813,9 +814,15 @@ export class AaidHostService extends Service {
    */
   private async persistSettings(): Promise<boolean> {
     const editor = this.ctx.get('configEditor') as ConfigEditorPort | undefined
+    if (editor === undefined) return false
+    // `ctx.fiber.entry` is the row the Loader mounted this plugin from (loader
+    // module augmentation); fall back to locating it through `ctx.loader` when
+    // a composition does not expose that field.
+    const own = this.ctx.fiber as unknown as { entry?: unknown }
     const loader = this.ctx.get('loader') as LoaderEntriesPort | undefined
-    if (editor === undefined || loader === undefined) return false
-    const entry = [...loader.entries()].find((candidate) => candidate.fiber === this.ctx.fiber)
+    const entry = own.entry ?? (loader === undefined
+      ? undefined
+      : [...loader.entries()].find((candidate) => candidate.fiber === this.ctx.fiber))
     if (entry === undefined) return false
     const values = this.settings.persisted()
     try {
