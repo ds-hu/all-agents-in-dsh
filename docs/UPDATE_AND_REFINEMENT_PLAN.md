@@ -194,7 +194,7 @@ src/
     │   └── locales.ts           # 单一 aaid 中英词典
     ├── tools/                   # 大幅瘦身：内部复用 TerminalBlock / MarkdownText / JsonTree / DisclosureRow
     └── surfaces/                # composer-controls, mode-controls, context-meter, queue-dock, background,
-                                 # interaction-card, rewind, subagent-footer, subagent-activity,
+                                 # interaction-card, rewind, subagent-activity,
                                  # session-badge, sidebar-agent, settings, hero-options(仅导入会话)
 ```
 

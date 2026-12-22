@@ -753,12 +753,10 @@ jobs:
           # the plugin mirrors its own diagnostics to this file; without it a failure
           # like "the turn never settled" has no Host-side evidence at all.
           AAID_LOG_FILE: ${{ runner.temp }}/aaid/logs/aaid-host.log
-          AAID_TRACE_FILE: ${{ runner.temp }}/aaid/logs/trace.log
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$AAID_LOG_FILE")"
           : > "$AAID_LOG_FILE"
-          : > "$AAID_TRACE_FILE"
           # --port 0 lets the OS pick; the printed line carries the real port and the
           # connection token. `--no-open` keeps the runner headless.
           nohup dsh --profile web --no-open --host 127.0.0.1 --port 0 > "$AAID_LOGS/dsh.log" 2>&1 &
@@ -865,8 +863,6 @@ jobs:
           # diagnostics to the DSH process log, and the sidecars name the failing
           # P0 hook; print the tail so the cause is in the job log as well.
           tail -n 200 "$AAID_LOGS/dsh.log" || true
-          echo "--- service trace ---"
-          cat "$AAID_LOGS/trace.log" 2>/dev/null || true
           if [ -d docs/acceptance/images/.meta ]; then
             ls -1 docs/acceptance/images/.meta | tail -n 20 || true
           fi
@@ -1067,7 +1063,7 @@ jobs:
               rm -f "$AAID_REPORT/$name.raw.log"
             fi
           done
-          for name in capture capture-error trace; do
+          for name in capture capture-error; do
             if [ -f "$AAID_LOGS/$name.log" ]; then
               node "$AAID_BIN/sanitize.mjs" "$AAID_LOGS/$name.log" "$AAID_REPORT/$name.log"
             fi

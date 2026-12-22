@@ -19,7 +19,6 @@ import { connectionEvent, initialConnectionState, type ConnectionEvent, type Con
 import { providerEntriesOf, type PaseoProviderEntry } from './model.js'
 import type { DaemonTransport } from './daemon-controller.js'
 import { normalizeDaemonTarget, resolveDaemonAddress, resolvePaseoHome } from './target.js'
-import { appendFileSync } from 'node:fs'
 
 /** Low-level client type, derived from its factory (package exports no class). */
 export type PaseoDaemonClient = ReturnType<typeof createHostClient>
@@ -122,22 +121,14 @@ async function withDeadline(attempt: Promise<void>, timeoutMs: number): Promise<
     if (timer !== undefined) clearTimeout(timer)
   }
 }
-/** Append one pool lifecycle line to the optional acceptance trace file; never throws. */
-function trace(message: string): void {
-  const file = process.env['AAID_TRACE_FILE']
-  if (file === undefined || file.length === 0) return
-  try { appendFileSync(file, `${new Date().toISOString()} pid=${process.pid} pool ${message}\n`) } catch { /* diagnostic only */ }
-}
-
 /** Owns all Paseo daemon connections. Construct (opens nothing) → `open()` → `close()`; reopenable. */
 export class PaseoHostPool {
   private readonly hosts = new Map<string, HostRecord>()
   private readonly listeners = new Set<(status: PaseoPoolStatus) => void>()
   private disposed = false
-  constructor(private readonly options: PaseoHostPoolOptions) { trace('constructed') }
+  constructor(private readonly options: PaseoHostPoolOptions) {}
   /** Dial every configured host best-effort; unreachable hosts stay `failed` + retry, never throws. */
   async open(): Promise<void> {
-    trace('open')
     this.disposed = false
     this.reconcile()
     await Promise.allSettled([...this.hosts.values()].map(async (host) => {
@@ -148,7 +139,6 @@ export class PaseoHostPool {
   }
   /** Disconnect all hosts, stop retries, clear listeners. Idempotent. */
   async close(): Promise<void> {
-    trace(`close stack=${new Error('close').stack?.split('\n').slice(1, 4).join(' | ')}`)
     this.disposed = true
     const records = [...this.hosts.values()]
     await Promise.all(records.map(async (h) => { this.clearRetry(h); await this.teardown(h) }))

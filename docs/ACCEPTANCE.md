@@ -154,7 +154,7 @@ P0 hooks in use (all emitted by the rewrite):
 | `[data-aaid-context-meter]`, `-context-bar` | `surfaces/context-meter.tsx` |
 | `[data-aaid-queue]`, `-queue-row`, `-queue-held` | `surfaces/queue-dock.tsx` |
 | `[data-aaid-background]`, `-background-row` | `surfaces/background.tsx` |
-| `[data-aaid-subagents]`, `-subagent-row` | `surfaces/subagent-footer.tsx` |
+| `[data-aaid-subagents]`, `-subagent-row` | the `sessionPanelActivities` registration in `client/index.tsx` |
 | `[data-aaid-interaction-card]`, `-interaction-request` | `surfaces/interaction-card.tsx` (not registered today) |
 | `[data-aaid-rewind]`, `[data-aaid-fork]` | `surfaces/rewind.tsx` |
 | `[data-aaid-settings-section]`, `-page`, `-open-settings`, `-connection`, `-provider`, `-provider-count` | `surfaces/settings.tsx` |

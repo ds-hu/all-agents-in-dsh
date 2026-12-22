@@ -98,7 +98,7 @@ sidecar 是证据的机器可读部分，包含行 id、capability、agent/provi
 | `[data-aaid-context-meter]`、`-context-bar` | `surfaces/context-meter.tsx` |
 | `[data-aaid-queue]`、`-queue-row`、`-queue-held` | `surfaces/queue-dock.tsx` |
 | `[data-aaid-background]`、`-background-row` | `surfaces/background.tsx` |
-| `[data-aaid-subagents]`、`-subagent-row` | `surfaces/subagent-footer.tsx` |
+| `[data-aaid-subagents]`、`-subagent-row` | `client/index.tsx` 的 `sessionPanelActivities` 注册 |
 | `[data-aaid-interaction-card]`、`-interaction-request` | `surfaces/interaction-card.tsx`（当前未注册） |
 | `[data-aaid-rewind]`、`[data-aaid-fork]` | `surfaces/rewind.tsx` |
 | `[data-aaid-settings-section]`、`-page`、`-open-settings`、`-connection`、`-provider`、`-provider-count` | `surfaces/settings.tsx` |

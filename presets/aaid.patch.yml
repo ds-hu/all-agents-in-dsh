@@ -36,9 +36,9 @@
 #     the DSH tool, and both stay out.
 #   - `plan-mode` / `tool-todo` / `tool-goal`: harness state machines this
 #     session never enters. The agent's own plan is projected into the *native*
-#     checklist by writing `todo/write` from the host half; the Host also
-#     registers the projection-only `todos` unit (`src/host/todo-projection.ts`)
-#     because the stock dock reads it. `tool-todo` itself stays out: it would
+#     checklist by writing `todo/write` from the host half; the Host carries the
+#     same rows in its Session view because the stock dock's projection frames
+#     do not reach this profile. `tool-todo` itself stays out: it would
 #     advertise `todo_write` to the harness.
 #   - `compaction-basic` / `command-compact`: a compaction would dispatch an
 #     auxiliary harness call on this route; the agent owns its own context
