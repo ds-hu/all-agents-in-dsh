@@ -22,6 +22,9 @@ import { catalogPayloadOf, optionValue, providerViewOf, rewindAllowed, rewindFla
 import { backgroundPayload, closeChild, commandsPayload, queuePayload, subagentsPayload, type ReadDeps } from './rpc-reads.js'
 import { liveValue } from './config.js'
 import { DiagnosticLog, type DiagnosticLevel } from './log.js'
+import { AaidDispatchError } from './dispatch-error.js'
+export { AaidDispatchError } from './dispatch-error.js'
+import { AaidRpcRouter, type AaidRpcHost } from './rpc-router.js'
 import { SettingsStore } from './settings-store.js'
 import { BindingStore, type PersistedSessionBinding } from './store/bindings.js'
 import { loadSettings, saveSettings } from './store/settings.js'
@@ -90,10 +93,6 @@ export interface SubagentPort {
 }
 /** One diagnostic row of `diagnostics()`. */
 export interface AaidDiagnostic { readonly level: DiagnosticLevel; readonly message: string; readonly at: string }
-/** Stable wire failure raised inside dispatch; mapped to an RPC error envelope. */
-export class AaidDispatchError extends Error {
-  constructor(readonly code: AaidErrorCode, message: string) { super(message); this.name = 'AaidDispatchError' }
-}
 /** Structural credential store (`ctx.credentials`, S43); fetched per dial, never logged. */
 interface CredentialStorePort {
   resolve(ref: string): Promise<{ readonly value: string } | undefined>
@@ -162,6 +161,7 @@ export class AaidHostService extends Service {
   private poolClosed = false
   private lastConnectionKey = ''
   private lastCatalogKey = ''
+  private readonly router: AaidRpcRouter
 
 
   /** @param ctx - Host plugin context. @param config - validated deployment config (volatile fields read live). @param options - optional prebuilt log ring and silent adapter. */
@@ -183,6 +183,7 @@ export class AaidHostService extends Service {
     this.paseoCatalog = new PaseoCatalog({ pool: this.pool, config: { get enabledAgentsMode() { return state.enabledAgentsMode }, enabledAgents: { get: () => state.enabledAgents } }, logger: this.log })
     this.bindings = new BindingStore({ logger: { warn: (message) => this.log.add('warn', message) } })
     this.daemon = this.createDaemonController()
+    this.router = new AaidRpcRouter(this as unknown as AaidRpcHost)
   }
 
   /** Wire subscriptions, store, transport and guards once the service is live. */
@@ -363,7 +364,7 @@ export class AaidHostService extends Service {
     if (provider === undefined) return false
     const model = provider.models[0]
     const modeId = provider.defaultModeId ?? provider.modes[0]?.id
-    await this.applyDraftPicks(sessionId, {
+    await this.router.applyDraftPicks(sessionId, {
       providerId: kind,
       ...(model === undefined ? {} : { modelId: model.id }),
       ...(modeId === undefined || modeId === null ? {} : { modeId }),
@@ -599,312 +600,9 @@ export class AaidHostService extends Service {
   // `subagents.detach`/`archive`, `session.get` for unbound) answer BAD_REQUEST
   // or an unbound view instead of throwing.
   /** Application dispatch for `registerAaidTransport`; never throws. */
-  readonly dispatch: AaidDispatch = async (request: AaidRpcRequest) => {
-    try {
-      switch (request.action) {
-        case AAID_ACTIONS.StatusGet: return this.statusView()
-        case AAID_ACTIONS.CatalogGet: return catalogPayloadOf(this.paseoCatalog.snapshot())
-        case AAID_ACTIONS.SettingsGet: return this.settingsView()
-        case AAID_ACTIONS.SettingsSet: return await this.applySettings(request.settings)
-        case AAID_ACTIONS.DaemonGet: return await this.daemon.probe()
-        case AAID_ACTIONS.DaemonStart: return await this.daemonAction('start')
-        case AAID_ACTIONS.DaemonStop: return await this.daemonAction('stop')
-        case AAID_ACTIONS.DaemonRestart: return await this.daemonAction('restart')
-        case AAID_ACTIONS.DaemonReload: return await this.daemonAction('reload')
-        case AAID_ACTIONS.DaemonLogs: return { lines: await this.daemon.logs(request.limit ?? 200) }
-        case AAID_ACTIONS.HostConnect: await this.ensureConnected(request.hostId); return this.statusView()
-        case AAID_ACTIONS.HostDisconnect: return await this.disconnectHost(request.hostId)
-        case AAID_ACTIONS.HostsList: return { hosts: await this.listHosts() }
-        case AAID_ACTIONS.SessionGet: return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
-        case AAID_ACTIONS.SessionDraftPicks: return { session: await this.applyDraftPicks(request.sessionId, request.picks) }
-        case AAID_ACTIONS.SessionSetModel: {
-          return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
-            // One bundle instead of a model write followed by a thinking write:
-            // the daemon applies it atomically, so no interleaved mutation can
-            // observe half the new configuration. `expectedProvider` prevents a
-            // cross-provider write after a handoff changed the agent kind.
-            await this.paseo.applyConfig(agentId, {
-              modelId: request.modelId,
-              ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }),
-            }, binding.agentKind)
-            const patch: Partial<PersistedSessionBinding> = { modelId: request.modelId, ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }) }
-            await this.bindings.patch(request.sessionId, patch); await this.rememberFrom(binding, patch)
-          }) }
-        }
-        case AAID_ACTIONS.SessionSetThinking: {
-          return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
-            await this.paseo.applyConfig(agentId, { thinkingOptionId: request.thinkingOptionId }, binding.agentKind)
-            await this.bindings.patch(request.sessionId, { thinkingOptionId: request.thinkingOptionId }); await this.rememberFrom(binding, { thinkingOptionId: request.thinkingOptionId })
-          }) }
-        }
-        case AAID_ACTIONS.SessionSetMode: {
-          if (request.modeId === null) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'clearing the mode is not supported by the daemon client')
-          const modeId = request.modeId
-          return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
-            await this.paseo.applyConfig(agentId, { modeId }, binding.agentKind)
-            await this.bindings.patch(request.sessionId, { modeId }); await this.rememberFrom(binding, { modeId })
-          }) }
-        }
-        case AAID_ACTIONS.SessionSetOption: {
-          return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
-            await this.paseo.applyConfig(agentId, { options: { [request.controlId]: request.value } }, binding.agentKind)
-            await this.bindings.patch(request.sessionId, { options: { ...binding.options, [request.controlId]: request.value } })
-          }) }
-        }
-        case AAID_ACTIONS.SessionSwitchProvider: return { session: await this.switchProvider(request.sessionId, request) }
-        case AAID_ACTIONS.TurnCancel: {
-          await this.interrupt(request.sessionId)
-          return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
-        }
-        case AAID_ACTIONS.QueueGet: return await queuePayload(this.readDeps, request.sessionId)
-        case AAID_ACTIONS.QueueWithdraw: {
-          const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
-          await this.paseo.withdrawQueued(agentId, request.queueItemId)
-          return await queuePayload(this.readDeps, request.sessionId)
-        }
-        case AAID_ACTIONS.QueuePromote: {
-          const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
-          await this.paseo.promoteQueued(agentId, request.queueItemId, 'steer')
-          return await queuePayload(this.readDeps, request.sessionId)
-        }
-        case AAID_ACTIONS.BackgroundGet: return { background: await backgroundPayload(this.readDeps, request.sessionId) }
-        case AAID_ACTIONS.BackgroundStop: {
-          const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
-          const items = await this.paseo.background(agentId)
-          const item = items.find((i) => i.id === request.backgroundItemId)
-          if (item === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, `unknown background item: ${request.backgroundItemId}`)
-          await this.paseo.stopBackground(agentId, item)
-          return { background: await backgroundPayload(this.readDeps, request.sessionId) }
-        }
-        case AAID_ACTIONS.CommandsGet: return await commandsPayload(this.readDeps, request.sessionId)
-        case AAID_ACTIONS.SubagentsGet: return { subagents: await subagentsPayload(this.readDeps, request.sessionId) }
-        case AAID_ACTIONS.SubagentsDetach: {
-          const binding = this.requireBinding(request.sessionId)
-          const child = binding.subagents[request.subagentId]
-          if (child !== undefined) await closeChild(this.readDeps, request.sessionId, child)
-          await this.bindings.removeSubagent(request.sessionId, request.subagentId)
-          return { subagents: await subagentsPayload(this.readDeps, request.sessionId) }
-        }
-        case AAID_ACTIONS.SubagentsArchive: {
-          const binding = this.requireBinding(request.sessionId)
-          const agentId = this.requireAgentId(binding)
-          // Provider archive is the durable operation; dropping the mirror is
-          // a local consequence, never the other way around.
-          await this.paseo.archiveProviderSubagents(agentId, [request.subagentId])
-          const child = binding.subagents[request.subagentId]
-          if (child !== undefined) await closeChild(this.readDeps, request.sessionId, child)
-          await this.bindings.removeSubagent(request.sessionId, request.subagentId)
-          return { subagents: await subagentsPayload(this.readDeps, request.sessionId) }
-        }
-        case AAID_ACTIONS.SubagentsUnarchive: {
-          await this.paseo.unarchiveAgent(request.subagentId)
-          return { subagents: await subagentsPayload(this.readDeps, request.sessionId) }
-        }
-        case AAID_ACTIONS.RewindApply: return { session: await this.applyRewind(request) }
-        case AAID_ACTIONS.ForkContext: return { sessionId: await this.forkContext(request.sessionId, request.turn) }
-        case AAID_ACTIONS.PendingAnswer: {
-          if (this.interaction === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'the interaction bridge is not attached yet')
-          if (typeof this.interaction.answerPending !== 'function') throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'the interaction bridge cannot answer pending requests')
-          await this.interaction.answerPending(request.sessionId, {
-            requestId: request.requestId, optionId: request.optionId,
-            ...(request.text === undefined ? {} : { text: request.text }),
-            ...(request.selections === undefined ? {} : { selections: request.selections }),
-          })
-          return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
-        }
-        case AAID_ACTIONS.ImportRecent: {
-          const entries = await this.paseo.recentProviderSessions(request.providerId)
-          const sessions = entries.slice(0, clampInt(request.limit ?? 20, 1, 100)).map((entry) => ({
-            providerId: entry.providerId,
-            providerSessionId: entry.providerSessionId,
-            ...(entry.title === undefined || entry.title === null ? {} : { title: entry.title }),
-            cwd: entry.cwd,
-            ...(Number.isNaN(Date.parse(entry.lastActivityAt)) ? {} : { updatedAt: Date.parse(entry.lastActivityAt) }),
-          }))
-          return { sessions }
-        }
-        case AAID_ACTIONS.ImportApply: {
-          const agentId = await this.paseo.importProviderSession(request.providerId, request.providerSessionId)
-          if (agentId === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} did not return an imported agent`)
-          await this.applyDraftPicks(request.sessionId, { providerId: request.providerId })
-          await this.bindings.patch(request.sessionId, { paseoAgentId: agentId })
-          return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
-        }
-        case AAID_ACTIONS.LogsGet: {
-          const limit = clampInt(request.limit ?? 200, 1, 500)
-          const level = request.level === undefined ? undefined : request.level === 'warning' ? 'warn' : request.level
-          return { lines: this.log.entriesList().filter((e) => level === undefined || e.level === level).slice(-limit).map((e) => e.line) }
-        }
-        default: {
-          const unknown = request as unknown as { action?: string; requestId?: string }
-          return rpcErr(AAID_ACTIONS.StatusGet, AAID_ERROR_CODES.BadRequest, `unsupported AAID action: ${unknown.action ?? 'unknown'}`, unknown.requestId)
-        }
-      }
-    } catch (error) { return this.rpcFailure(request, error) }
-  }
+  /** RPC entry point; the router owns action dispatch and its helpers. */
+  readonly dispatch: AaidDispatch = (request) => this.router.dispatch(request)
 
-  private rpcFailure(request: AaidRpcRequest, error: unknown): unknown {
-    let code: AaidErrorCode = AAID_ERROR_CODES.Internal
-    if (error instanceof AaidDispatchError) code = error.code
-    else if (error instanceof PaseoRpcError) code = paseoRpcCode(error.code)
-    else if (error instanceof PaseoUnavailableError) code = error.code === 'UNKNOWN_HOST' ? AAID_ERROR_CODES.BadRequest : AAID_ERROR_CODES.NotConnected
-    const message = errorMessage(error)
-    this.log.add('warn', `aaid: action ${request.action} failed (${code}): ${message}`)
-    return rpcErr(request.action, code, message, request.requestId)
-  }
-
-  private requireBinding(sessionId: string): PersistedSessionBinding {
-    const binding = this.bindings.get(sessionId)
-    if (binding === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.UnknownSession, `unknown AAID session: ${sessionId}`)
-    return binding
-  }
-  private requireAgentId(binding: PersistedSessionBinding): string {
-    if (binding.paseoAgentId === null) throw new AaidDispatchError(AAID_ERROR_CODES.UnknownAgent, 'this Session has no external agent yet')
-    return binding.paseoAgentId
-  }
-  /** Run one live control change against a session's agent, then re-view. */
-  private async controlSession(sessionId: string, run: (agentId: string, binding: PersistedSessionBinding) => Promise<void>): Promise<AaidSessionView> {
-    const binding = this.requireBinding(sessionId)
-    const agentId = this.requireAgentId(binding)
-    await run(agentId, binding)
-    return this.getSession(sessionId) ?? unboundSessionView(sessionId)
-  }
-  private async rememberFrom(binding: PersistedSessionBinding, patch: Partial<PersistedSessionBinding>): Promise<void> {
-    await this.bindings.rememberPicked({
-      agentKind: binding.agentKind,
-      modelId: patch.modelId === undefined ? binding.modelId : patch.modelId,
-      modeId: patch.modeId === undefined ? binding.modeId : patch.modeId,
-      thinkingOptionId: patch.thinkingOptionId === undefined ? binding.thinkingOptionId : patch.thinkingOptionId,
-    })
-  }
-  /**
-   * Queue (or, before the first prompt, apply) a mid-chat provider handoff.
-   *
-   * The daemon's switch call carries the *next* prompt so no hidden turn runs
-   * outside the DSH transcript. A bound Session therefore records the target
-   * in `pendingSwitch`; the turn driver performs the handoff while sending
-   * the user's message. Before the first prompt there is no agent to switch,
-   * so the pick is written directly.
-   */
-  private async switchProvider(sessionId: string, request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.SessionSwitchProvider }>): Promise<AaidSessionView> {
-    const binding = this.requireBinding(sessionId)
-    const provider = this.paseoCatalog.agent(request.providerId)
-    if (provider === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, `unknown provider: ${request.providerId}`)
-    if (!provider.enabled || provider.status === 'error' || provider.status === 'unavailable') {
-      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} is not available (${provider.status})`)
-    }
-    if (this.isDriving(sessionId)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'finish or cancel the running turn before switching providers')
-    const modelId = request.modelId ?? provider.models[0]?.id ?? null
-    const model = provider.models.find((candidate) => candidate.id === modelId)
-    const modeId = request.modeId ?? provider.defaultModeId ?? provider.modes[0]?.id ?? null
-    const thinkingOptionId = model?.defaultThinkingOptionId ?? model?.thinkingOptions?.[0]?.id ?? null
-    if (binding.paseoAgentId === null) {
-      await this.bindings.patch(sessionId, {
-        agentKind: request.providerId,
-        modelId,
-        modeId: modeId ?? null,
-        thinkingOptionId,
-        options: {},
-        pendingSwitch: null,
-      })
-    } else {
-      await this.bindings.patch(sessionId, {
-        pendingSwitch: { providerId: request.providerId, modelId, modeId: modeId ?? null, thinkingOptionId },
-      })
-    }
-    this.onBindingChange(sessionId)
-    return this.getSession(sessionId) ?? unboundSessionView(sessionId)
-  }
-
-  private async applyRewind(request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.RewindApply }>): Promise<AaidSessionView> {
-    const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
-    const scope = request.scope ?? 'conversation'; const caps = this.paseoCatalog.agent(binding.agentKind)?.capabilities
-    if (caps !== undefined && !rewindAllowed(caps, scope)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${binding.agentKind} does not support rewind scope "${scope}"`)
-    const boundary = binding.turnBoundaries.find((b) => b.dshTurn === request.turn)
-    if (boundary === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no completed-turn boundary for turn ${request.turn}`)
-    await this.paseo.rewind(agentId, boundary.paseoMessageId, scope)
-    // DSH's log is append-only (no public truncate API), so the durable
-    // truncation point is the binding: boundaries past the rewind disappear,
-    // and the next fork can only target the surviving prefix.
-    const kept = binding.turnBoundaries.filter((b) => b.dshTurn <= request.turn)
-    await this.bindings.patch(request.sessionId, {
-      turnBoundaries: kept,
-      rewoundToTurn: request.turn,
-      lastTodos: null,
-      lastSettledTurnId: null,
-    })
-    this.onBindingChange(request.sessionId)
-    return this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId)
-  }
-
-  /**
-   * Create a native DSH fork at a completed turn and seed the child's first
-   * prompt with the provider's handoff text.
-   *
-   * DSH's Remote fork can neither force the `aaid` preset nor record a parent
-   * Session, so this uses the Host data/service ports directly: fork the
-   * Session prefix at `turnEndSeq`, compose the preset, create the Agent, then
-   * persist a child binding with `paseoAgentId: null` and `seedPrompt`.
-   *
-   * @param sessionId - source Session id.
-   * @param turn - completed turn to fork at.
-   * @returns the new child Session id.
-   */
-  private async forkContext(sessionId: string, turn: number): Promise<string> {
-    const binding = this.requireBinding(sessionId)
-    const agentId = this.requireAgentId(binding)
-    const boundary = binding.turnBoundaries.find((b) => b.dshTurn === turn)
-    if (boundary === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no completed-turn boundary for turn ${turn}`)
-    const query = this.ctx.get('sessionQuery') as unknown as SessionQueryPort | undefined
-    const agents = this.ctx.get('agents') as unknown as AgentsPort | undefined
-    if (query === undefined || agents === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'native session fork is unavailable in this deployment')
-    const parent = SessionId(sessionId)
-    const childId = SessionId(`session-${randomUUID()}`)
-    const observation = await query.observeSession(parent)
-    try {
-      const data = await observation.data.fork(childId, {
-        at: boundary.turnEndSeq,
-        meta: {
-          parentSession: parent,
-          agentPreset: 'aaid',
-          ...(observation.header?.cwd === undefined ? {} : { cwd: observation.header.cwd }),
-        },
-      })
-      const presets = this.ctx.get('agentPresets') as unknown as AgentPresetsPort | undefined
-      const setup = async (agentCtx: unknown): Promise<void> => {
-        installModelSelection(agentCtx as Parameters<typeof installModelSelection>[0])
-        if (presets !== undefined) await presets.mount(agentCtx, 'aaid')
-      }
-      await agents.createFromData(data, {
-        mode: 'create',
-        agentOptions: { provider: 'aaid', model: 'default' },
-        setup,
-      })
-    } finally {
-      observation[Symbol.dispose]?.()
-    }
-    let seedPrompt: string | null = null
-    try {
-      const context = await this.paseo.buildForkContext(agentId, boundary.paseoMessageId)
-      seedPrompt = context.text.length === 0 ? null : context.text
-    } catch (error: unknown) {
-      this.log.add('warn', `aaid: fork context could not be built for ${sessionId}: ${errorMessage(error)}`)
-    }
-    const child = String(childId)
-    await this.bindings.upsert(child, {
-      ...binding,
-      paseoAgentId: null,
-      subagents: {},
-      turnBoundaries: [],
-      lastTodos: null,
-      lastSettledTurnId: null,
-      seedPrompt,
-      rewoundToTurn: null,
-      updatedAt: Date.now(),
-    })
-    this.log.add('info', `aaid: forked ${sessionId} at turn ${turn} into ${child}`)
-    return child
-  }
   private async disconnectHost(hostId: string | undefined): Promise<AaidStatusView> {
     if (hostId !== undefined && hostId !== DEFAULT_HOST_ID) {
       this.log.add('warn', `aaid: per-host disconnect for ${hostId} is not supported by the pool yet; left connected`)
@@ -981,22 +679,6 @@ export class AaidHostService extends Service {
     return this.credentialPresence
   }
 
-  /** Draft picks upsert the binding (cwd/worktree resolve at create in Phase 2). */
-  private async applyDraftPicks(sessionId: string, picks: AaidDraftPicks): Promise<AaidSessionView> {
-    const existing = this.bindings.get(sessionId); const picked = this.bindings.lastPicked()
-    const binding: PersistedSessionBinding = {
-      hostId: existing?.hostId ?? DEFAULT_HOST_ID, paseoAgentId: existing?.paseoAgentId ?? null,
-      agentKind: picks.providerId.length > 0 ? picks.providerId : existing?.agentKind ?? picked?.agentKind ?? '',
-      modelId: picks.modelId !== undefined ? picks.modelId : existing?.modelId ?? picked?.modelId ?? null,
-      modeId: picks.modeId !== undefined ? picks.modeId : existing?.modeId ?? picked?.modeId ?? null,
-      thinkingOptionId: picks.thinkingOptionId !== undefined ? picks.thinkingOptionId : existing?.thinkingOptionId ?? picked?.thinkingOptionId ?? null,
-      options: picks.options === undefined ? existing?.options ?? {} : { ...(existing?.options ?? {}), ...picks.options },
-      locked: existing?.locked ?? false, subagents: existing?.subagents ?? {}, turnBoundaries: existing?.turnBoundaries ?? [], lastTodos: existing?.lastTodos ?? null, updatedAt: Date.now(),
-    }
-    await this.bindings.upsert(sessionId, binding)
-    await this.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId })
-    return this.getSession(sessionId) ?? unboundSessionView(sessionId)
-  }
   /** Credentials priority: the configured credential record → env ref via the store → pool env/file. */
   private async fetchCredential(hostId: string): Promise<string | undefined> {
     try {
