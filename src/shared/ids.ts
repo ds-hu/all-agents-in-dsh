@@ -40,10 +40,7 @@ export const RPC_CHANNEL = '/aaid'
  * (dsh-ntr #51). The prefix path below stays as a fallback for profiles
  * where the Web server is absent.
  */
-export const API_SSE_PATH = '/aaid/stream'
-
-/** Fallback SSE path under the `/api` route when no exact route can be registered. */
-export const API_SSE_FALLBACK_PATH = '/api/aaid/stream'
+export const API_SSE_PATH = '/api/aaid/stream'
 
 /** Prefix of every authenticated `/api/aaid/*` route (new code uses this, not {@link API_PREFIX}). */
 export const NEW_API_PREFIX = '/api/aaid'

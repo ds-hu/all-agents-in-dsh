@@ -177,12 +177,12 @@ test('signal and peer are forwarded to dispatch untouched', async () => {
 })
 
 // SSE route and stream.
-test('fetch route is /aaid/stream GET and responses carry event-stream headers', async () => {
+test('fetch route is /api/aaid/stream GET and responses carry event-stream headers', async () => {
   const { connection, calls } = fakeConnection()
   const transport = makeTransport(connection, okDispatch)
   await transport.register()
   assert.equal(calls.fetch.length, 1)
-  assert.equal(calls.fetch[0].path, '/aaid/stream')
+  assert.equal(calls.fetch[0].path, '/api/aaid/stream')
   assert.deepEqual(calls.fetch[0].methods, ['GET'])
   assert.equal(typeof calls.fetch[0].fetch, 'function')
   const response = await transport.handleSse(sseRequest())
