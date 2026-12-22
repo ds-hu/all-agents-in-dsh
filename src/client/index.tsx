@@ -18,7 +18,7 @@
  * * the seat gate (`conversation.input.model` / `.permission` empty claims)
  *   and the slash isolation, both synced on every gate evaluation;
  * * the session-scoped surfaces (composer, mode, meter, badge, rewind,
- *   fork, queue/background, subagent footer, tool cards), all registered
+ *   fork, queue/background, subagent activity, tool cards), all registered
  *   through the slots facade inside `ctx.effect`, with `inject(sessionId)`
  *   handing each its store;
  * * the root-scoped settings section (`settings.section`), not gated.
@@ -51,7 +51,6 @@ import { ForkButton, RewindMenu, type RewindMode } from './surfaces/rewind.js'
 import { SessionBadge } from './surfaces/session-badge.js'
 import { SettingsEntry } from './surfaces/settings-entry.js'
 import { SidebarAgent } from './surfaces/sidebar-agent.js'
-import { SubagentFooter } from './surfaces/subagent-footer.js'
 import { AAID_TOOL_VIEWS } from './tools/index.js'
 import { NS, en, zh, type AaidKey } from './ui/locales.js'
 import { injectAaidStyles } from './ui/styles.js'
@@ -347,6 +346,18 @@ export function apply(ctx: Context): void {
       )
     }
 
+    /** Open a mirrored child Session through the shell's navigation service or the shell event. */
+    const openChild = (childSessionId: string): void => {
+      const workspace = ctx.get('uiWorkspace') as unknown as
+        | { openSession?: (target: unknown) => void }
+        | undefined
+      if (typeof workspace?.openSession === 'function') {
+        workspace.openSession(childSessionId)
+        return
+      }
+      window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: childSessionId }))
+    }
+
     const registerSession = (
       slotName: string,
       id: string,
@@ -374,26 +385,56 @@ export function apply(ctx: Context): void {
     registerSession('conversation.composer.dock', 'aaid-queue', QueueDock as unknown as SlotComponent)
     registerSession('conversation.composer.dock', 'aaid-background', BackgroundPill as unknown as SlotComponent)
 
-    registerSession(
-      'conversation.session.header.actions.subagent.footer',
-      'aaid-subagents',
-      SubagentFooter as unknown as SlotComponent,
-      (id) => ({
-        ...sessionInject(id),
-        // Prefer the shell's own navigation service; the event is the
-        // fallback for hosts that do not expose `uiWorkspace` to bundles.
-        onOpen: (childSessionId: string) => {
-          const workspace = ctx.get('uiWorkspace') as unknown as
-            | { openSession?: (target: unknown) => void }
-            | undefined
-          if (typeof workspace?.openSession === 'function') {
-            workspace.openSession(childSessionId)
-            return
+    // DSH 0.3 removed the header `subagent.footer` sub-slot. Provider
+    // sub-agents are reported through `sessionPanelActivities` instead, which
+    // owns the island icon, the ordered activity section and row navigation.
+    ctx.inject(['sessionPanelActivities'], (panelScope) => {
+      const activities = (panelScope as unknown as {
+        sessionPanelActivities: {
+          register(activity: {
+            id: string
+            order: number
+            title: () => string
+            observe: (sessionId: string) => {
+              getSnapshot: () => readonly {
+                id: string
+                status: 'running' | 'attention' | 'waiting' | 'done' | 'failed' | 'canceled' | 'inactive'
+                text: string
+                time?: number | string | null
+                action?: { kind: 'goto'; onClick: () => void }
+                details?: { description?: readonly string[] }
+              }[]
+              subscribe: (listener: () => void) => () => void
+            }
+          }): () => void
+        }
+      }).sessionPanelActivities
+      disposers.push(panelScope.effect(() => activities.register({
+        id: 'aaid-subagents',
+        order: 210,
+        title: () => t('subagent.title'),
+        observe: (sessionId: string) => {
+          const store = hub.get(sessionId)
+          return {
+            getSnapshot: () => store.getSnapshot().subagents.map((row) => ({
+              id: row.id,
+              status: row.status === 'running'
+                ? 'running' as const
+                : row.status === 'completed' ? 'done' as const : row.status,
+              text: row.title ?? row.description ?? row.subtitle ?? row.paseoId,
+              time: row.updatedAt,
+              ...(row.childSessionId === undefined ? {} : {
+                action: { kind: 'goto' as const, onClick: () => { openChild(row.childSessionId as string) } },
+              }),
+              ...((row.description ?? row.subtitle) === undefined ? {} : {
+                details: { description: [row.description ?? row.subtitle ?? ''] },
+              }),
+            })),
+            subscribe: store.subscribe,
           }
-          window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: childSessionId }))
         },
-      }),
-    )
+      }), 'all-agents-in-dsh: subagent activity'))
+    })
 
     disposers.push(ctx.effect(
       () => slots.inject('tool.call.toolview', function* () {

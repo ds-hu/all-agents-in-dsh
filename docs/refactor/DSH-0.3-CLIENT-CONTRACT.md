@@ -44,10 +44,9 @@
 
 ### 1.1 结论
 
-浏览器插件 = 一个 Cordis 插件（`export const inject` + `export function apply`）
-加一个 `dsh.client` 包清单。`apply` 在页面执行一次；组件只是它注册进 slot 的值。
-Factory 必须无副作用；样式、监听、定时器、SSE 都在 `apply` 的 `ctx.effect`/`ctx.on` 中建立，
-dispose 时撤销。HMR 重跑 `apply`，残留只可能来自没接上清理的资源。
+浏览器插件 = 一个 Cordis 插件（`inject` + `apply`）加一个 `dsh.client` 包清单。`apply` 在
+页面执行一次；组件只是它注册进 slot 的值。样式、监听、定时器、SSE 都在 `ctx.effect`/
+`ctx.on` 中建立并在 dispose 时撤销；HMR 重跑 `apply`，残留只来自没接上清理的资源。
 
 ### 1.2 最小可照抄
 
@@ -73,10 +72,8 @@ dispose 时撤销。HMR 重跑 `apply`，残留只可能来自没接上清理的
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-
 export const name = 'my-plugin/client'
 export const inject = ['slots', 'locale']
-
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register('my-plugin', { zh, en }), 'my-plugin: dictionaries')
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
@@ -89,23 +86,18 @@ export function apply(ctx: ClientContext): void {
 包边组合），后者是**服务名**依赖（`slots`、`locale`、`connection`、`uiSession`…）。
 
 `dsh.client.external` 放“不靠 inject 行、但运行时 `require` 的精确 specifier”。rc.4 的
-`resolveModuleId()` 会把 `<pkg>/client` 去后缀映射到 `<pkg>`；请求必须先由 `external` 命中，
-或该包已由 `inject` 行先到达，否则报
-`require("...") missed the module table — not a materialized module ...`。
-当前 AAID 的 `dsh.client.inject` 已含 primitives，所以运行时通常已能命中；再把
-`@deepseek-ai/dsh-client-ui-primitives/client` 写进 `external` 是显式自我描述，二者不要与
-`tsdown.config.mjs` 的 external 表漂移。
+`resolveModuleId()` 会把 `<pkg>/client` 去后缀映射到 `<pkg>`；请求须由 `external` 命中，
+或该包已由 `inject` 行先到达，否则报 `missed the module table`。AAID 的 `inject` 已含
+primitives，当前通常已能命中；把 `/client` specifier 写进 `external` 是显式自我描述，
+不要与 `tsdown.config.mjs` 的 external 表漂移。
 
 ### 1.3 证据
 
-- 入口 + `apply` 返回清理：`PKG/dsh-client-ui-read-aloud/src/client/index.ts:1-24`、
-  `.../mount.ts:32,34,150`。
-- `inject` 是服务名：`PKG/dsh-client-ui-jobs/src/client/index.ts:40-52`。
-- 清单三字段语义：`PKG/dsh-client-modules/src/client/manifest.ts:103-121`；
-  未声明模块的失败：`.../system.ts:435-450`。
-- `/client` 与包根为空：`docs/upgrade-guide/v0.2.3-alpha.2/client-packages-dynamic-plugins/guide.zh.md`；
-  `PKG/dsh-client-ui-primitives/package.json` 的 `dsh.client`。
-- 生命周期与样式：`dsh-agent-preset/skills/dsh-doc/references/ui-plugin.md:9-13`。
+- 入口 + `apply`：`PKG/dsh-client-ui-read-aloud/src/client/index.ts:1-24`、`mount.ts:32,34,150`；
+  `inject` 服务名：`PKG/dsh-client-ui-jobs/src/client/index.ts:40-52`。
+- 清单语义：`PKG/dsh-client-modules/src/client/manifest.ts:103-121`；失败：`system.ts:435-450`。
+- `/client` 与空包根：`docs/upgrade-guide/.../client-packages-dynamic-plugins/guide.zh.md`。
+- 生命周期/样式：`dsh-agent-preset/skills/dsh-doc/references/ui-plugin.md:9-13`。
 
 ### 1.4 AAID 迁移影响
 
@@ -134,13 +126,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     'my.feature': { kind: 'list'; scope: 'session'; owner: MyOwnerProps }
   }
-  interface SlotFactoryMap {
-    'my.factory': {
-      scope: 'root'; props: { label: string }
-      children: { 'my.factory.detail': { kind: 'single'; scope: 'root' } }
-      slots?: { tail: { scope: 'root' } }
-    }
-  }
   interface LocaleNamespaceMap { 'my-plugin': MyKey }
 }
 ```
@@ -166,10 +151,9 @@ ctx.slots.registerFactory(options, FactoryComponent): () => void
 
 ### 2.3 `ctx.slots.inject` 的真实语义
 
-- 槽位已声明时**同步**运行 callback；未声明时等声明提交后运行。
-- 声明折叠会 dispose 已安装注册；再次声明重跑 callback。
-- callback 返回 disposer 或可迭代 disposer；迭代对象事务性安装、逆序释放。
-- 等待控制器属于**调用者 fiber**：插件卸载会取消等待并移除贡献。
+- 已声明时**同步**运行；未声明时等声明提交后运行；声明折叠 dispose 注册，再声明重跑。
+- callback 返回 disposer 或可迭代 disposer（事务性安装、逆序释放）；等待与贡献都归
+  **调用者 fiber**，插件卸载即取消/移除。
 - callback 崩溃会永久停用该注入（不自动重试）；注册 disposer 递归折叠子槽。
 
 证据：`PKG/dsh-client-ui-renderer/src/client/registry.ts:223-292`、
@@ -181,18 +165,11 @@ ctx.slots.registerFactory(options, FactoryComponent): () => void
 ### 2.4 组件 props 的正确组合
 
 ```ts
-// 普通条目
-type Props = PropsRuntime<'conversation.input.right'>
+type Props = PropsRuntime<'conversation.input.right'> & InjectFace<MyFace> & PropsLocale<'my-plugin'>
+type PanelProps = PropsRuntime<'my.panel'> & PropsRenderSlots<'my.panel.row' | 'my.panel.empty'>
   & InjectFace<MyFace> & PropsLocale<'my-plugin'>
-
-// 声明了子槽：必须把子槽并集传给 PropsRenderSlots
-type Props = PropsRuntime<'my.panel'>
-  & PropsRenderSlots<'my.panel.row' | 'my.panel.empty'>
+type ComposerProps = PropsRuntime<'conversation.composer'> & PropsRenderFactories
   & InjectFace<MyFace> & PropsLocale<'my-plugin'>
-
-// 要调用 renderFactorySlot（例如复用审批卡）
-type Props = PropsRuntime<'conversation.composer'>
-  & PropsRenderFactories & InjectFace<MyFace> & PropsLocale<'my-plugin'>
 ```
 
 - `PropsRuntime` = `OwnerOf<K> & KeyPropsOf<K> & SlotInjectFace & ScopeStandardProps`（`:255-262`）。
@@ -205,12 +182,10 @@ type Props = PropsRuntime<'conversation.composer'>
 
 | prop | 来源 | 范围 |
 |---|---|---|
-| `sessionId` / `useSession` / `useProjection` / `useAccess` | `ui-session` | `session` |
-| 同上但可 `undefined` | `ui-session` | `session-maybe` |
+| `sessionId` / `useSession` / `useProjection` / `useAccess` | `ui-session` | `session`（maybe 则可 `undefined`） |
 | `useSessions` / `useSessionRetainInfo` / `useSessionAccess` | `ui-session` | 所有 scope |
-| `useTheme(selector, isEqual?)` | `ui-theme` | 所有 scope |
-| `useMediaQuery(query)` / `useMobile()` | `ui-responsive` | 所有 scope |
-| `useDocumentPortal()` / `useDocumentViewport()` | `ui-renderer` | 所有 scope |
+| `useTheme` / `useMediaQuery` / `useMobile` | `ui-theme` / `ui-responsive` | 所有 scope |
+| `useDocumentPortal` / `useDocumentViewport` | `ui-renderer` | 所有 scope |
 
 证据：`PKG/dsh-client-ui-session/src/client/index.ts:140-168`、
 `PKG/dsh-client-ui-theme/src/client/index.ts:52-62`、
@@ -227,15 +202,13 @@ ctx.slots.registerFactory({
 }, ConversationContent)
 ```
 
-- Factory 组件 props：`FactoryComponentPropsOf<F>`（`:481-486`），含 `useFactorySlot`。
-- 调用方：`props.renderFactorySlot(name, props, { slots?, fallback? })`（`:522-529`）；
-  局部位置用 `useFactorySlot(name, fallback)`，调用方通过 `slots` 覆盖（`:510-520`）。
-- 未注册定义时原样渲染 `fallback`；注册后即使 Factory 返回 `null` 也有
-  `[data-slot-factory="name"]` 根。
-- single 槽没有“空占位”特殊语义：返回 `null` 的组件仍占该 priority。原生模型/权限
-  选择器默认 priority 0（`PKG/dsh-client-ui-model-selection/src/client/index.ts:174-181`、
-  `PKG/dsh-client-ui-permission-presets/src/client/index.ts:177-184`），AAID 用 `-1`，
-  **不要用 0**（与原生同 priority 抛错）。
+- 组件 props：`FactoryComponentPropsOf<F>`（`:481-486`），含 `useFactorySlot`。
+- 调用方 `props.renderFactorySlot(name, props, {slots?, fallback?})`（`:522-529`）；
+  局部位置 `useFactorySlot(name, fallback)`，调用方通过 `slots` 覆盖（`:510-520`）。
+- 未注册定义时原样渲染 fallback；注册后即使返回 `null` 也有 `[data-slot-factory]` 根。
+- 返回 `null` 的 single 组件仍占 priority。原生模型/权限占位者默认 0
+  （`model-selection/src/client/index.ts:174-181`、`permission-presets/src/client/index.ts:177-184`），
+  AAID 用 `-1`，不要用 0。
 
 ---
 
@@ -259,16 +232,10 @@ ctx.slots.registerFactory({
 | `conversation.input.plan` / `.permission` / `.model` | single/session | `InputControlOwnerProps{locked}` |
 
 声明在 `:288-380`。composer 的 fallback 在
-`PKG/dsh-client-ui-conversation/src/client/skeleton/ConversationContent.tsx:199-203`：
-
-```ts
-renderSlotChain('conversation.composer', { sessionId, session, pendingInteraction }, {
-  fallback: composerBar, fallbackOnly: sessionId === undefined, overlay: true,
-})
-```
-
-`overlay:true` 时 fallback **永久挂载**，被选中时只隐藏（`display:none`），草稿/DOM 状态
-保留；全 selector 返回 `null` 时原样显示。
+`ConversationContent.tsx:199-203`：`renderSlotChain('conversation.composer', {sessionId,
+session, pendingInteraction}, { fallback: composerBar, fallbackOnly: sessionId === undefined,
+overlay: true })`。`overlay:true` 时 fallback **永久挂载**，被选中时只隐藏
+（`display:none`），草稿/DOM 状态保留；全 selector 返回 `null` 时原样显示。
 
 ### 3.2 会话头
 
@@ -277,9 +244,8 @@ renderSlotChain('conversation.composer', { sessionId, session, pendingInteractio
 | 槽位 | kind/scope | owner |
 |---|---|---|
 | `conversation.session.header.actions` | list/session | `{children?: never}` `:435-438` |
-| `.utilities` | list/session | 同上 `:260-264` |
+| `.utilities` / `.corner` | list/session / single/session | `{children?: never}` `:260-264,441-444` |
 | `.lineage` | single/session | `{lineageSessionId,displayTitle,openTitle?}` `:453-460` |
-| `.corner` | single/session | `{children?: never}` `:441-444` |
 | `.views.actions` | list/**root** | `ConversationViewActionsOwnerProps` `:283` |
 | `conversation.header` / `conversation.session.header` | — | 完整组合 props `:776-793` |
 
@@ -308,8 +274,7 @@ toolview 声明并渲染，第二个 toolview 再声明会抛错。
 
 | 槽位 | kind/scope | owner / 约束 |
 |---|---|---|
-| `sidebar.session.row.leading` | list/root/inline | `{sessionId}` `:133-136,167`；仅行主状态 idle 时挂载；归档行留空；不得绑定/保留 Session |
-| `sidebar.session.row.trailing` | list/root/inline | `{sessionId}` `:139-142,176`；悬停/聚焦/菜单打开时隐藏 |
+| `sidebar.session.row.leading` / `.trailing` | list/root/inline | `{sessionId}` `:133-142,167,176`；leading 仅 idle 挂载、归档行空、不得绑定 Session；trailing 悬停/聚焦/菜单时隐藏 |
 | `sidebar.session.row.hover` | list/root | `{sessionId}` `:181`；仅 hover card 打开时挂载 |
 | `sidebar.workspaces.session.menu.item` | list/root | 旧式菜单行；`role=menuitem`，自管可见性与 `useMenuOpenState` |
 
@@ -320,8 +285,7 @@ toolview 声明并渲染，第二个 toolview 再声明会抛错。
 | 槽位 | kind/scope | owner / 规则 |
 |---|---|---|
 | `settings.section.view` | Factory/root | `{id,close}` `:23-27`；由设置壳注册，插件不要重复注册 |
-| `settings.section` | list/root | `{close}` `:80,172-176`；`label` 是导航标题 |
-| `settings.section.icon` | list/root/inline | `{size,active}` `:88,178-183`；**id 必须等于 section id**，label 不显示 |
+| `settings.section` / `.icon` | list/root / list/root/inline | section `{close}` + `label` 导航标题 `:80,172-176`；icon `{size,active}`，**id 必须等于 section id** `:88,178-183` |
 
 `PKG/dsh-client-ui-settings-general/src/client/SettingsRoot.tsx:90-96` 用
 `renderSlot('settings.section.icon', { size:16, active }, { only: row.id, fallback: navIcon(...) })`
@@ -343,21 +307,17 @@ toolview 声明并渲染，第二个 toolview 再声明会抛错。
 
 | 槽位 | kind/scope | key / owner |
 |---|---|---|
-| `.activity.icon` | keyed/session/inline | key = activity id；16px 装饰图标 |
-| `.activity.item.status` | keyed/session/inline | key = activity id；`{itemId,status}` |
-| `.activity.item.details` | keyed/session | key = activity id；`{itemId}`；hover card 正文 |
-| `.activity.item.content` | keyed/session | key = activity id；`{itemId}`；展开正文 |
+| `.activity.icon` / `.item.status` | keyed/session/inline | key = activity id；图标 / `{itemId,status}` |
+| `.activity.item.details` / `.content` | keyed/session | key = activity id；`{itemId}`；hover card / 展开正文 |
 | `.activity.item.actions` | keyed/session/inline | key = activity id；`{itemId,status,dismissOverlay}`；占用后替代 goto 箭头 |
 | `conversation.session.panel.section` | list/session | `{presentation,dismissOverlay}` `:221-226`；静态分区 |
 
 ### 3.7 已删除 / 已改名
 
-- `conversation.session.panel.indicator`：0.3 全源码 0 命中；升级指南
-  `v0.2.3-alpha.3/session-panel-indicator-removed` 明确删除。用活动 API + keyed icon。
-- `conversation.session.header.actions.subagent.footer`：0.3 全源码 0 命中；header actions
-  不再有该子槽。
-- `@deepseek-ai/dsh-client-ui-rewind`：整包删除，`ctx.rewind`、`rewind` Remote、
-  “撤回并从此处重来”控件都不存在（`v0.3.0-alpha.1/client-ui-rewind-removed`）。
+- `conversation.session.panel.indicator` / `...header.actions.subagent.footer`：0.3 全源码
+  0 命中；前者用活动 API + keyed icon，后者用活动行 + `.item.actions`。
+- `@deepseek-ai/dsh-client-ui-rewind`：整包删除，`ctx.rewind`/`rewind` Remote/“撤回并从此处
+  重来”控件都不存在（`v0.3.0-alpha.1/client-ui-rewind-removed`）。
 - `settings.general.item` 的部分内置行迁到 `settings.general.group.*.item`
   （`v0.2.3-alpha.2/general-settings-group-slots`）；只影响替换内置行的插件。
 
@@ -385,8 +345,6 @@ import {
 |---|---|---|
 | `Button` | `variant?: 'primary'|'ghost'|'outline'|'toolbar'`（默认 ghost）、`size?:'md'|'sm'`、`icon?` + 原生属性 | **无 `danger`**；危险动作用 `RiskConfirmation` 或 `MenuItemButton danger` |
 | `Switch` | `checked,onChange,label`（必填）、`disabled?,title?,describedBy?` | `role=switch`；label 是无障碍名 |
-| `Checkbox` | `checked,onChange,label,indeterminate?,modalAutofocus?` | |
-| `Input` | `icon?` + 原生 input 属性 | 外层包 `span` |
 | `SegmentedControl<V>` | `id,value,options:{value,label,disabled?,title?}[],onChange,label` | tab id `${id}-${value}`，panel `${id}-${value}-panel` |
 | `StateDot` | `state:'done'|'warning'|'ongoing'|'error'|'idle'`, `size?,appearance?` | **无 `success`**；AAID 的 success 映射 done |
 | `Tag` | `tone?:'outline'|'solid'|'neutral'|'quiet'|'success'|'info'|'warning'|'danger'` | |
@@ -398,9 +356,6 @@ import {
 | `RiskConfirmation` | `open,title,description,acknowledged,onAcknowledgedChange,onCancel,onConfirm` | 危险操作二次确认 |
 | `Toast` | `text,tone?:'success',icon?,actions?,holdMs=3000,anchor?,onDone` | `onDone` 里 unmount |
 | `TerminalBlock` | `command,cwd?,output?,exitCode?,running?,maxLines?,labels` | labels 必填整套 |
-| `MarkdownText` | `text,streaming?,labels,fileMentions?,pathImages?,variant` | |
-| `CodeBlock` | `code,lang?,diff?,streaming?,copyLabel,copiedLabel,…` | |
-| `JsonTree` | `data,label,copyable,labels` | labels 必填 |
 | `PathLabel` | `path` + `HTMLAttributes<HTMLSpanElement>` | 目录淡色、文件名主色、hover 全路径 |
 
 证据：`PKG/dsh-client-ui-primitives/src/client/Button.tsx:6-31`、
@@ -410,28 +365,15 @@ import {
 ### 4.3 设置表单组件
 
 ```ts
-interface SettingsFormLabels {
-  unavailable: string; readOnly: string; saveFailed: string; save: string; saving: string
-}
-interface SettingsFormProps {
-  labels: SettingsFormLabels; state: SettingsFormShell
-  onSave: () => void; onDiscard: () => void; children: ReactNode
-}
-// SettingsForm.tsx:18-40；卸载时自动 onDiscard；
-// !state.dirty || state.invalid || state.saving 时禁用保存。
-
-interface SettingsFieldProps {
-  id: string; label: string; hint: string; text: string
-  overridden: boolean; invalid: boolean
-  overriddenLabel: string; resetLabel: string; invalidLabel: string
-  disabled: boolean; onEdit: (text: string) => void; onReset: () => void
-}
-// fields.tsx:15-40；hint/disabled 都是必需。
-// SettingsValueField = Omit<SettingsFieldProps,'hint'> & { hint?: string;
-//   help?: {label,content}; numeric?: boolean; placeholder?: string }
-// SettingsSecretField = Pick<SettingsFieldProps,'id'|'label'|'hint'|'text'|'disabled'|'onEdit'>
-//   & { configured: boolean; stateLabel: string }；type=password autoComplete=new-password，
-//   不回显、空草稿不写。
+type SettingsFormLabels = { unavailable; readOnly; saveFailed; save; saving }
+type SettingsFormProps = { labels; state: SettingsFormShell; onSave; onDiscard; children }
+// SettingsForm.tsx:18-40；卸载自动 onDiscard；!dirty||invalid||saving 时禁用保存。
+type SettingsFieldProps = { id; label; hint; text; overridden; invalid;
+  overriddenLabel; resetLabel; invalidLabel; disabled; onEdit; onReset }
+// fields.tsx:15-40；hint/disabled 必需。SettingsValueField = Omit<...,'hint'> & {
+// hint?; help?{label,content}; numeric?; placeholder? }；
+// SettingsSecretField = Pick<...,'id'|'label'|'hint'|'text'|'disabled'|'onEdit'>
+// & {configured; stateLabel}；type=password autoComplete=new-password，不回显、空草稿不写。
 ```
 
 `SettingsFormModel<T>`（`form-model.ts:195-260`）把 Host 配置 scope 变成
@@ -481,10 +423,8 @@ const face = { hooks: { form: state }, ...form.actions() } // edit/resetField/sa
 ```ts
 type SessionPanelActivityItemStatus =
   'running' | 'attention' | 'waiting' | 'done' | 'failed' | 'canceled' | 'inactive' // :12-25
-
 type SessionPanelActivityItemAction =
   | { kind: 'expand' } | { kind: 'goto'; onClick: () => void } // :29-37
-
 interface SessionPanelActivityItem {
   id: string; status: SessionPanelActivityItemStatus; text: string
   icon?: string                  // 16px image URL（如 PNG data URL），不是 React 节点
@@ -495,7 +435,6 @@ interface SessionPanelActivityItem {
   details?: SessionPanelActivityItemDetails
   weight?: number
 } // :65-100
-
 interface SessionPanelActivity {
   id: string; title: () => string
   order?: number                 // 默认 200
@@ -506,7 +445,6 @@ interface SessionPanelActivity {
     subscribe(listener: () => void): () => void
   }
 } // :119-160
-
 interface SessionPanelActivities {
   register(activity: SessionPanelActivity): () => void // 同 id 抛错
 } // :165-173
@@ -556,11 +494,8 @@ ctx.slots.inject('conversation.session.panel.activity.item.actions', () => ctx.s
 }, RowActions))
 ```
 
-```ts
-type RowProps = PropsRuntime<'conversation.session.panel.activity.item.actions'>
-  & InjectFace<{ store: AaidSessionStore }> & PropsLocale<'aaid'>
-// 收到 itemId、status、dismissOverlay
-```
+行控件 props = `PropsRuntime<'conversation.session.panel.activity.item.actions'> &
+InjectFace<{store: AaidSessionStore}> & PropsLocale<'aaid'>`，收到 `itemId/status/dismissOverlay`。
 
 官方参考：`PKG/dsh-client-ui-subagent/src/client/SubagentRowActions.tsx:26-45,77-90`
 （`Tooltip` + `<button aria-label>` + `dismissOverlay()`）。
@@ -580,13 +515,11 @@ type RowProps = PropsRuntime<'conversation.session.panel.activity.item.actions'>
 
 ### 5.6 迁移影响
 
-- 删除 `conversation.session.header.actions.subagent.footer` 注册（`index.tsx:378` 附近）
-  和 `surfaces/subagent-footer.tsx` 的 slot 注释；把 footer 内容改成 activity item 列表 +
-  `RowActions`。per-row 菜单（detach/archive）迁到 `.activity.item.actions`。
-- `BackgroundPill`（`conversation.composer.dock`）可保留；若想让后台任务在面板展开，
-  另注册 `aaid-background` activity，而不是再抢 `conversation.session.panel.indicator`。
-- 面板 section 标题由 activity `title()` 提供；`conversation.session.panel.section`
-  只用于没有 item 流水的静态分区。
+- 删除 `...subagent.footer` 注册（`index.tsx:378` 附近）和 footer 的 slot 注释；footer 内容
+  改成 activity item 列表 + `RowActions`，per-row 菜单迁到 `.activity.item.actions`。
+- `BackgroundPill` 可保留；后台任务若要在面板展开，另注册 `aaid-background` activity，
+  不要再抢 `conversation.session.panel.indicator`。静态分区才用
+  `conversation.session.panel.section`。
 
 ---
 
@@ -646,32 +579,20 @@ HMR：`PKG/dsh-client-hmr/src/client/*`（`entries.reload(frame.id, frame.rev)`�
 
 ```ts
 const offRpc = await ctx.connection.rpc.handle('/aaid', handler)
-const offFetch = await ctx.connection.fetch.register({
-  path: '/api/aaid/stream', methods: ['GET'], requestBody: 'buffered',
-  fetch: request => handleSse(request),
-})
+const offFetch = await ctx.connection.fetch.register({ path: '/api/aaid/stream',
+  methods: ['GET'], requestBody: 'buffered', fetch: request => handleSse(request) })
 ```
 
-`HostConnectionHandle` 只公开 `rpc`、`fetch`、`browserPeer`、`createSharedFetchHandler` 等；
-旧代码里的 `connection.register(owner, channel, handler)` 是私有/历史便利方法，不在 0.3
-公开契约（`PKG/dsh-client-connection/src/rpc.ts:166-220`）。AAID `src/host/transport.ts`
-的 fallback 应删私有 `register` 分支，直接 `connection.rpc.handle`。
+`HostConnectionHandle` 只公开 `rpc`、`fetch`、`browserPeer` 等；旧
+`connection.register(owner, channel, handler)` 不在 0.3 公开契约
+（`PKG/dsh-client-connection/src/rpc.ts:166-220`）。删 `host/transport.ts` 的私有 fallback。
 
 ### 6.5 区分 native 与 AAID Session
 
 ```ts
-interface SessionListState {
-  ids: SessionId[]; byId: Record<SessionId, SessionSummary>
-  phase: SessionListPhase
-  projectionsBySession: Readonly<Record<SessionId, SessionProjectionSnapshot>>
-}
-interface SessionSummary {
-  id: SessionId; displayTitle: string; parentId?: SessionId
-  origin?: SessionOrigin            // 'subagent' | 'side' | 'rewind'
-  projectionValues?: Partial<SessionProjectionSummaryValues>
-  running: boolean; retainedBy: { mainView?: number; ... }
-  blank: boolean; updatedAt: number
-}
+interface SessionListState { ids; byId; phase; projectionsBySession }
+// SessionSummary: id, displayTitle, parentId?, origin?('subagent'|'side'|'rewind'),
+// projectionValues?（summary 保留投影）, running, retainedBy.mainView?, blank, updatedAt
 ```
 
 证据：`PKG/dsh-api-session-controller/src/client/sessions/service.ts:28-71`、
@@ -680,15 +601,13 @@ interface SessionSummary {
 
 AAID 现有判定（`REPO/src/client/verdict.ts`）在 0.3 仍成立：
 
-- 当前 Session 用 `ctx.uiSession.adapter.current.getSnapshot()?.key`，不是快照里的 `current`。
-- 主视图行用 `retainedBy.mainView > 0`。
-- preset 读 `projectionValues.agentPreset`（summary 保留的投影键）；`origin === 'subagent'`
-  的 addressed child 必须 stand down。
-- native 子会话有 `origin:'subagent'` + `parentId` + 可能的 `subagent` 地址；
-  AAID provider 子代理没有 DSH Session，只能由 `/aaid` 的 view 响应判断。
-  “镜像行”按 `subagentCatalog[].mode`（`external` vs `continuable`/`one-shot`）区分。
+- 当前 Session 用 `ctx.uiSession.adapter.current.getSnapshot()?.key`；主视图行用
+  `retainedBy.mainView > 0`；preset 读 `projectionValues.agentPreset`。
+- `origin === 'subagent'` 的 addressed child 必须 stand down；native 子会话有 `origin`/
+  `parentId`/`subagent` 地址，AAID provider 子代理没有 DSH Session，只能由 `/aaid` 响应判断。
+  镜像行按 `subagentCatalog[].mode`（`external` vs `continuable`/`one-shot`）区分。
 - 未打开 Session 的完整投影在 `projectionsBySession`；读前可
-  `ctx.sessions.refreshProjections(sessionId)`，不要假设 `projectionValues` 含全部键。
+  `ctx.sessions.refreshProjections(id)`，不要假设 `projectionValues` 含全部键。
 
 ---
 
@@ -696,14 +615,11 @@ AAID 现有判定（`REPO/src/client/verdict.ts`）在 0.3 仍成立：
 
 ### 7.1 结论
 
-0.3 把“审批/提问接管 composer”统一成：
-
-1. 域插件用 `ctx.uiSession.registerPendingInteraction` 发布
-   `SessionPendingInteractionBase{key,kind,sessionId}`；
-2. 该域注册 `conversation.composer` 的 chain 条目，`select` 从
-   `ComposerChainProps.pendingInteraction` 认出自己的值；
-3. 条目组件调用 `props.renderFactorySlot('conversation.approval.card', input)` 复用官方卡；
-4. 卡片的 `onAllow/onReject` 回到域自己的回答逻辑。不要复制一份审批卡 UI。
+0.3 把“审批/提问接管 composer”统一成：域插件用
+`ctx.uiSession.registerPendingInteraction` 发布 `{key,kind,sessionId}`；注册
+`conversation.composer` chain，`select` 从 `pendingInteraction` 认出自己的值；条目调用
+`props.renderFactorySlot('conversation.approval.card', input)`；`onAllow/onReject` 回到域逻辑。
+不要复制一份审批卡 UI。
 
 ### 7.2 Chain 契约
 
@@ -731,14 +647,9 @@ ctx.slots.inject('conversation.composer', () => ctx.slots.register({
 
 `PKG/dsh-client-ui-approval/src/client/contract/slots.ts:37-42`：
 
-```ts
-interface SlotFactoryMap {
-  'conversation.approval.card': {
-    scope: 'session'; props: ApprovalCardInput; locale: 'approval'
-    children: { 'conversation.approval.detail': { kind: 'single'; scope: 'session' } }
-  }
-}
-```
+`SlotFactoryMap['conversation.approval.card'] = { scope:'session', props:ApprovalCardInput,
+locale:'approval', children:{ 'conversation.approval.detail': {kind:'single',scope:'session'} } }`
+（`:37-42`）。
 
 `ApprovalCardInput`（`:207-242`）：`requestKey`、`title`、`description?`、
 `warning?{label,title,detail}`、`subject?{name,icon?}`、`callId?`、`allowLabel?`、
@@ -862,28 +773,21 @@ release()
 value-import”）在 0.3 仍成立，但**类型**可从 `/client` 免费拿；值通过 `ctx.slots` 服务拿，
 不需要结构复制。`SlotDisposer` 直接用 `() => void`。
 
-**`model-seat.tsx`**：
-
-- `SEAT_PRIORITY = -1` 保留，但“desktop runner 重写 priority、last wins”不再适用于
-  0.3 Web registry；0.3 明确 lowest priority wins。
-- `entriesOfSlot`/`spec` 的 verify/retake 循环可删；`MAX_SEAT_CLAIMS`/`SeatEntry` 只留诊断
-  需要的话再加。
-- `register` 到 single 槽同 priority 会抛错，所以 `-1` 与原生 `0` 不冲突。
-- 仍需在 gate 变 AAID 时 register、变 native 时 dispose；`ctx.slots.register` 的自动
-  effect 不能替代这个“按 Session 开关”。
-- `inject` face 仍需提供，否则 session scope 组件拿不到自己的 store（标准 kit 只给
-  `sessionId/useSession/...`）。
+**`model-seat.tsx`**：`SEAT_PRIORITY=-1` 保留；0.3 明确 lowest priority wins，
+“desktop runner 重写 priority”不再适用。`entriesOfSlot`/`spec` 的 verify/retake 循环可删。
+`register` 到 single 槽同 priority 抛错，所以 `-1` 与原生 `0` 不冲突。仍需在 gate 变 AAID
+时 register、变 native 时 dispose；`inject` face 仍要提供，否则 session scope 组件拿不到
+自己的 store（标准 kit 只给 `sessionId/useSession/...`）。
 
 ### 9.4 `src/client/surfaces/*` 的 DOM/样式
 
 0.3 给 list / Factory / hoc 加了根元素：
 
-- list：每个胜出项外包 `[data-slot-item]`（`display:contents`）。`[data-slot="x"] > button`
-  不再命中；改 `[data-slot="x"] > [data-slot-item] > button`，或按 role/name 查询。
+- list：每个胜出项外包 `[data-slot-item]`（`display:contents`），`[data-slot="x"] > button`
+  改 `> [data-slot-item] > button` 或按 role/name 查询。
 - Factory：`[data-slot-factory="Name"]` 即使返回 `null` 也存在；局部组件
-  `[data-slot-factory-children="Name:tail"]`。根元素没有布局盒，测尺寸要测内部列表。
-- hoc：转发 children 外包 `[data-slot-children="key"]`；`+`/`~`/`firstElementChild`
-  跨层选择器会变。
+  `[data-slot-factory-children="Name:tail"]`；根无布局盒，测尺寸测内部列表。
+- hoc：children 外包 `[data-slot-children="key"]`；`+`/`~`/`firstElementChild` 跨层选择器会变。
 
 证据：`docs/upgrade-guide/v0.2.3-alpha.2/{factory-content-roots,list-item-roots,hoc-slot-children-outlet}/guide.zh.md`；
 `PKG/dsh-client-ui-slots/README.md` 的 Factory/local 出口段。
@@ -897,9 +801,7 @@ AAID 的 `ui/styles.ts` 若写了 `[data-slot=...] > .aaid-*`，按此检查；�
 
 | 现状 | 0.3 要求 |
 |---|---|
-| `openFile?: (path) => void` | **required** `openFile(path, options?)` |
-| 无 `loadImage` | **required** `loadImage: MessageImageLoader` |
-| `inspect?: () => void` | 保持 optional |
+| `openFile?` / 无 `loadImage` | **required** `openFile(path, options?)` / `loadImage: MessageImageLoader` |
 | `block: PaseoToolBlock`（unknown 字段） | 用 `ToolCallOwnerProps` 的 `phase` 联合 + `StartedToolCall`/`ToolResultNode` |
 | `useDisclosure: () => {expanded,setExpanded,toggle}` | 用 `UseDisclosure` |
 
