@@ -195,7 +195,7 @@ export class AaidHostService extends Service {
     this.ctx.effect(() => () => { void this.stop() }, 'aaid: lifetime')
     if (this.settings.state.connectOnStart) void this.ensureConnected().catch((error: unknown) => this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`))
     const interaction = new InteractionBridge({ ctx: this.ctx, logger: this.log, agentFor: (id) => this.ctx.agents.get(id as never) as Agent | undefined })
-    const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: { get defaultModes() { return state.defaultModes }, get turnIdleTimeoutMs() { return state.turnIdleTimeoutMs } }, onUsage: (sessionId, usage) => {
+    const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: { get defaultModes() { return this.settings.state.defaultModes }, get turnIdleTimeoutMs() { return this.settings.state.turnIdleTimeoutMs } }, onUsage: (sessionId, usage) => {
       this.transport?.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch: { usage } })
     } })
     this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id), isDriving: id => driver.isDriving(id) })
@@ -610,15 +610,21 @@ export class AaidHostService extends Service {
         case AAID_ACTIONS.SessionDraftPicks: return { session: await this.applyDraftPicks(request.sessionId, request.picks) }
         case AAID_ACTIONS.SessionSetModel: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
-            await this.paseo.setModel(agentId, request.modelId)
-            if (request.thinkingOptionId !== undefined) await this.paseo.setThinking(agentId, request.thinkingOptionId)
+            // One bundle instead of a model write followed by a thinking write:
+            // the daemon applies it atomically, so no interleaved mutation can
+            // observe half the new configuration. `expectedProvider` prevents a
+            // cross-provider write after a handoff changed the agent kind.
+            await this.paseo.applyConfig(agentId, {
+              modelId: request.modelId,
+              ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }),
+            }, binding.agentKind)
             const patch: Partial<PersistedSessionBinding> = { modelId: request.modelId, ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }) }
             await this.bindings.patch(request.sessionId, patch); await this.rememberFrom(binding, patch)
           }) }
         }
         case AAID_ACTIONS.SessionSetThinking: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
-            await this.paseo.setThinking(agentId, request.thinkingOptionId)
+            await this.paseo.applyConfig(agentId, { thinkingOptionId: request.thinkingOptionId }, binding.agentKind)
             await this.bindings.patch(request.sessionId, { thinkingOptionId: request.thinkingOptionId }); await this.rememberFrom(binding, { thinkingOptionId: request.thinkingOptionId })
           }) }
         }
@@ -626,12 +632,13 @@ export class AaidHostService extends Service {
           if (request.modeId === null) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'clearing the mode is not supported by the daemon client')
           const modeId = request.modeId
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
-            await this.paseo.setMode(agentId, modeId); await this.bindings.patch(request.sessionId, { modeId }); await this.rememberFrom(binding, { modeId })
+            await this.paseo.applyConfig(agentId, { modeId }, binding.agentKind)
+            await this.bindings.patch(request.sessionId, { modeId }); await this.rememberFrom(binding, { modeId })
           }) }
         }
         case AAID_ACTIONS.SessionSetOption: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
-            await this.paseo.setOptions(agentId, { [request.controlId]: request.value })
+            await this.paseo.applyConfig(agentId, { options: { [request.controlId]: request.value } }, binding.agentKind)
             await this.bindings.patch(request.sessionId, { options: { ...binding.options, [request.controlId]: request.value } })
           }) }
         }

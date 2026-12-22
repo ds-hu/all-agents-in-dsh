@@ -217,7 +217,7 @@ export class DaemonController {
     const runtime = await readDaemonRuntime(this.options.home)
     const view = await this.viewOf(runtime)
     this.cached = view
-    this.cachedKey = viewKey(view)
+    this.cachedKey = this.viewKey(view)
     return view
   }
 
@@ -288,7 +288,7 @@ export class DaemonController {
 
   /** Emit only when a meaningful field changed. */
   private emit(view: AaidDaemonView): void {
-    const key = viewKey(view)
+    const key = this.viewKey(view)
     if (key === this.cachedKey) return
     this.cachedKey = key
     this.cached = view

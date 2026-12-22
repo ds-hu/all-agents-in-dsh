@@ -3,9 +3,7 @@
 本仓库 `all-agents-in-dsh` 的 Host 半部分从 0.2.2-rc.5 迁移到 0.3.0-rc.4 所需的**服务、签名、事件、
 配置语法**。以已安装源码为准，README 只做交叉验证。只读研究产物，未安装/构建/测试。
 
-- 证据前缀 `PKG = /usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/`；
-  `dsh-agent/src/index.ts:454` 即 `PKG/dsh-agent/src/index.ts:454`。
-- 仓库前缀 `REPO = /workspace/projects/github/dsh-plugins/all-agents-in-dsh/`。
+- 证据前缀 `PKG = /usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/`（`dsh-agent/src/index.ts:454` 即 `PKG/dsh-agent/src/index.ts:454`）；仓库前缀 `REPO = /workspace/projects/github/dsh-plugins/all-agents-in-dsh/`。
 - 只覆盖 Host（Node 侧）。`plugins.bundle.config`、client slot、React 组件属于客户端契约，不在本文。
 - 行号对 `@deepseek-ai/dsh@0.3.0-rc.4`；`engines.dsh` 结论用 `semver` 实测，见 §10。
 
@@ -187,14 +185,13 @@ agent.session.append('tool/result', { turn: 1, step: 1, message: createToolResul
   `PluginRecordMap` 声明（`dsh-session-store/src/index.ts:156-171`；`types.ts:529,537`），读回 `pluginRecordOf`。
 
 **迁移影响**
-- 读日志改 `readEvents()`；派生数据优先 `ctx.sessionData.register({key,init,apply})`（`evaluateState`
-  已删除）。
+- 读日志改 `readEvents()`；派生数据优先 `ctx.sessionData.register({key,init,apply})`（`evaluateState` 已删除）。
 - `aaid/notice` 二选一：改 `plugin:` 记录（需 `PluginRecordMap` 声明），或改
   `user/message` + `form:'notice'`（模型可见）。裸写未知类型会让旧日志整条拒绝。
 - `native-events.ts` 复制的 `todo/write`、`subagent/catalog` 属于已知类型，但 v3 catalog 是 strict
   schema（多余键/缺 `name` 直接抛），见 `catalog.ts:80-81`。
-- 事件写入没有写入者鉴权；`turn/*`、`step/*`、`assistant/*`、`request/*` 仍由 loop 独占（`agent.ts`
-  `:324,348,364,375,410,443,449,453,458,487,505,528,558,659,682,704`；inbox 拼接 `inbox.ts:309`）。
+- 事件写入无写入者鉴权；`turn/*`、`step/*`、`assistant/*`、`request/*` 仍由 loop 独占
+  （`agent.ts:324,348,364,375,410,443,449,453,458,487,505,528,558,659,682,704`；`inbox.ts:309`）。
 
 ---
 
@@ -224,8 +221,7 @@ interface SubagentActivation { readonly childId; readonly name; readonly message
   readonly result: Promise<SubagentResult>; dispose(): Promise<void> }     // :57
 interface SubagentActivationSpec extends Omit<SubagentStartRequest,'label'|'signal'> {  // :37
   readonly provider: string; readonly label: string; readonly name?: string
-  readonly childId?: SessionId     // 预留 id 仅 continuable；另有 signal 与 delivery:'parent'|'caller'
-  }
+  readonly childId?: SessionId; readonly signal: AbortSignal; readonly delivery: 'parent'|'caller' } // childId 仅 continuable
 
 registerProvider(provider: SubagentProvider): () => void          // index.ts:600（两者皆无 → UNSUPPORTED_CAPABILITY）
 getProvider(name: string): SubagentProvider | undefined           // :626
@@ -270,12 +266,11 @@ parent.session.append('subagent/catalog', { version: 3, childId, childCreatedAt:
 （`manager.ts:376,405,1013-1020`）；管理器还要求 `ctx.agents.get(parent.id) === parent`（`index.ts:288`，`UNAUTHORIZED`）。
 
 **迁移影响**
-- 删 `prepareContinuable()`/`ContinuableCreateSpec`；“可继续”只写 `readonly continuable = true`。
-- `childSessionMeta` 调用去掉第三个 `isSeeded` 实参。
-- 手工镜像要自己补 `subagent/descriptor` 与 v3 `name`；`establishCatalogChild`/
-  `establishExternalCatalogChild`（`catalog.ts:149,164`）**未从包根导出**，只能手写 append。
-- 本地子代理要求 `workingDirectory`（`manager.ts:1034`，`WORKING_DIRECTORY_UNAVAILABLE`）；`subagents`
-  自身 inject `['workingDirectory','sessionProjections']`（`index.ts:202`）。
+- 删 `prepareContinuable()`/`ContinuableCreateSpec`（“可继续”只写 `readonly continuable = true`）；
+  `childSessionMeta` 调用去掉第三个 `isSeeded` 实参。
+- 手工镜像要自己补 `subagent/descriptor` 与 v3 `name`（`establishCatalogChild`/`establishExternalCatalogChild`
+  `catalog.ts:149,164` **未从包根导出**）；本地子代理要求 `workingDirectory`（`manager.ts:1034`
+  `WORKING_DIRECTORY_UNAVAILABLE`），`subagents` 自身 inject `['workingDirectory','sessionProjections']`。
 
 ---
 
@@ -448,7 +443,6 @@ if (entry !== undefined) {
   （`cosmokit/src/types.ts:131`）→ 派发 `loader/volatile-update`（`cordis-plugin-loader/src/index.ts:34`）；
   schema 侧 `z.xxx().volatile()`（`schemastery/src/index.ts:245-249,480`）。值里不能有函数/实例/环（`:20-36`）。
 
-**迁移影响**
 - `enabledAgents`/`daemonUrl` 保持 volatile；需要重载才生效的字段（provider 名等）不要标 volatile。
 - `change` 收到“当前行原始 config + 继承层”，返回**完整新 config**；等于继承值时删除覆盖项（`:243-249`）。
 - 要新增一行用 `insert()`，不要手写 patch 文件再触发重载。
@@ -625,7 +619,7 @@ const agent = ctx.agents.get(id)                               // undefined = �
 **迁移影响**
 - `sessionData` 必须在 `sessionProjections` 之前挂载（guide `session-state-map`）；自定义组合要自己保证。
 - 别把 `webServer` 写进必需 inject：headless 没有它，整行会永久 pending（本仓库已刻意排除）。
-- `todo` 无服务：写清单 `agent.session.append('todo/write', { todos })`，读用 projection `todos`。
+- `todo` 无服务：写 `agent.session.append('todo/write', { todos })`，读 projection `todos`。
 
 ---
 
@@ -645,8 +639,7 @@ const agent = ctx.agents.get(id)                               // undefined = �
 |---|---|---|---|---|
 | `>=0.2.2-rc.5 <0.3.0`（现状） | **true** | false | false | 闸门失效 |
 | `^0.3.0-rc.4` | true | true | false | **推荐** |
-| `>=0.3.0-rc.4 <0.4.0` | true | true | **true** | 放过 0.4 预发布 |
-| `>=0.3.0-rc.4 <0.4.0-0` | true | true | false | 等价推荐 |
+| `>=0.3.0-rc.4 <0.4.0` / `<0.4.0-0` | true | true | **true** / false | 前者放过 0.4 预发布，后者推荐 |
 | `^0.3.0` | false | true | false | 拒绝 rc，别用 |
 
 判据实现：`semver.satisfies(runtime, range, { includePrerelease: true })`
@@ -684,8 +677,7 @@ preset schema（`dsh-agent-preset/src/index.ts:15,16-26,27-29`）：`id`/`plugin
 
 **迁移影响**
 - 先改 `engines.dsh`（否则 0.3.0-rc.4 与未来破坏版本都拦不住）。
-- `peerDependencies` 的 `@deepseek-ai/dsh-tools: 0.2.2-rc.5` 一起升/删：写了 `engines.dsh` 后 peer 不参与
-  兼容判定，但安装器仍会报冲突。
+- `peerDependencies` 的 `@deepseek-ai/dsh-tools: 0.2.2-rc.5` 一起升/删：写了 `engines.dsh` 后 peer 不参与兼容判定，但安装器仍会报冲突。
 - `dsh.bundle.patch` 保持两条（`cordis.patch.yml` + `presets/aaid.patch.yml`），语法无需改；客户端
   `plugins.bundle.config` 不在本文。
 

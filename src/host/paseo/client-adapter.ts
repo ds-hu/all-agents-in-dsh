@@ -305,10 +305,14 @@ export class PaseoClientAdapter {
     return this.setOptions(agentId, { [key]: value })
   }
   /** Apply a whole config bundle in one request; returns the provider notice, if any. */
-  async applyConfig(agentId: string, config: AgentConfigApply): Promise<AgentProviderNotice | null> {
+  async applyConfig(agentId: string, config: AgentConfigApply, expectedProvider?: string): Promise<AgentProviderNotice | null> {
     return this.run('applyConfig', agentId, async () => {
       await this.resolveHandle(agentId, 'applyConfig')
-      return (await this.connection()).client.applyAgentConfig(agentId, config)
+      return (await this.connection()).client.applyAgentConfig(
+        agentId,
+        config,
+        expectedProvider === undefined ? undefined : { expectedProvider },
+      )
     })
   }
   /** Settle one permission request the agent raised. */

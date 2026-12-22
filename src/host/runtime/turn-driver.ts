@@ -538,8 +538,23 @@ export class TurnDriver {
     if (text.trim() === '') throw harnessError(`The ${behavior} message for ${sessionId} has no text to forward.`, 'AAID_FORWARD_EMPTY')
     if (!this.driving.has(sessionId)) throw harnessError(`No active AAID turn owns ${sessionId}; ${behavior} was not sent.`, 'AAID_TURN_NOT_DRIVING')
     const messageId = typeof message === 'string' ? undefined : String(message.id)
-    await this.deps.adapter.send(agentId, text, { activeTurnBehavior: behavior, ...(messageId === undefined ? {} : { messageId }) })
+    // 0.22 providers that cannot steer would cancel and replace the running
+    // turn on `steer`, losing the user's current work. Gate on the live
+    // capability and degrade to a queue instead of guessing.
+    const resolved = behavior === 'steer' ? await this.steerOrQueue(agentId) : 'queue'
+    await this.deps.adapter.send(agentId, text, { activeTurnBehavior: resolved, ...(messageId === undefined ? {} : { messageId }) })
   }
+  /** `steer` only when the provider advertises it; otherwise a safe queue. */
+  private async steerOrQueue(agentId: string): Promise<'steer' | 'queue'> {
+    try {
+      const snapshot = await this.deps.adapter.agentControl(agentId)
+      return snapshot?.capabilities.supportsActiveTurnSteering === true ? 'steer' : 'queue'
+    } catch (error: unknown) {
+      this.deps.logger.add('debug', `aaid: steering capability probe failed for ${agentId}; queueing: ${errorMessage(error)}`)
+      return 'queue'
+    }
+  }
+
   /** Read only this pre-step's claimed content; never history, never a request object. */
   private async extractInput(messages: readonly UserMessage[], signal: AbortSignal, sessionId: string): Promise<ExtractedInput> {
     let admitted = 0, claimed = 0, firstMessageId: string | undefined, totalBytes = 0

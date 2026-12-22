@@ -92,6 +92,8 @@ export interface Config {
    * external agent. A Session's live mode wins after that.
    */
   defaultModes: Record<string, string>
+  /** Paseo provider id a new Session prefers; empty means "first ready". */
+  defaultAgent?: string
   /**
    * What happens to a plain-text message sent while the external agent is
    * mid-turn: `'steer'` folds it into the running turn, `'queue'` asks the
@@ -189,7 +191,7 @@ const schema = z.object({
  */
 export function liveValue<T>(value: T | Volatile<T>): T {
   if (value !== null && typeof value === 'object' && typeof (value as Volatile<T>).get === 'function') {
-    return (value as Volatile<T>).get()
+    return (value as { get(): T }).get()
   }
   return value as T
 }

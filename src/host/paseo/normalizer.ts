@@ -32,6 +32,8 @@ export interface PaseoCapabilities {
   readonly supportsStreaming: boolean; readonly supportsSessionPersistence: boolean; readonly supportsSessionListing: boolean
   readonly supportsDynamicModes: boolean; readonly supportsMcpServers: boolean; readonly supportsReasoningStream: boolean
   readonly supportsToolInvocations: boolean; readonly supportsRewindConversation: boolean; readonly supportsRewindFiles: boolean; readonly supportsRewindBoth: boolean
+  /** Whether the provider accepts a mid-turn steer instead of replacing the turn (0.22). */
+  readonly supportsActiveTurnSteering?: boolean
 }
 /** Which rewind surfaces a provider offers: both, one, or none. */
 export type PaseoRewindSurface = 'both' | 'conversation' | 'files' | null
@@ -138,7 +140,7 @@ function optionControlOf(value: unknown): PaseoOptionControl | undefined {
 export function capabilitiesOf(value: unknown): PaseoCapabilities {
   const s = isRecord(value) && isRecord(value['capabilities']) ? value['capabilities'] : value
   const f = (k: string): boolean => booleanField(s, k) ?? false
-  return { supportsStreaming: f('supportsStreaming'), supportsSessionPersistence: f('supportsSessionPersistence'), supportsSessionListing: f('supportsSessionListing'), supportsDynamicModes: f('supportsDynamicModes'), supportsMcpServers: f('supportsMcpServers'), supportsReasoningStream: f('supportsReasoningStream'), supportsToolInvocations: f('supportsToolInvocations'), supportsRewindConversation: f('supportsRewindConversation'), supportsRewindFiles: f('supportsRewindFiles'), supportsRewindBoth: f('supportsRewindBoth') }
+  return { supportsStreaming: f('supportsStreaming'), supportsSessionPersistence: f('supportsSessionPersistence'), supportsSessionListing: f('supportsSessionListing'), supportsDynamicModes: f('supportsDynamicModes'), supportsMcpServers: f('supportsMcpServers'), supportsReasoningStream: f('supportsReasoningStream'), supportsToolInvocations: f('supportsToolInvocations'), supportsRewindConversation: f('supportsRewindConversation'), supportsRewindFiles: f('supportsRewindFiles'), supportsRewindBoth: f('supportsRewindBoth'), supportsActiveTurnSteering: f('supportsActiveTurnSteering') }
 }
 /** Which rewind surfaces the flags offer (`both` flag, or conversation+files together, covers both). */
 export function rewindSurfaceOf(c: PaseoCapabilities): PaseoRewindSurface { if (c.supportsRewindBoth || (c.supportsRewindConversation && c.supportsRewindFiles)) return 'both'; if (c.supportsRewindConversation) return 'conversation'; if (c.supportsRewindFiles) return 'files'; return null }
