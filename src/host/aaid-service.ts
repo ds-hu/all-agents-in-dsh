@@ -96,6 +96,7 @@ interface CredentialStorePort {
 }
 /** Structural default-model service; the guard target (S21). */
 interface AgentDefaultModelPort {
+  currentSelection?(): { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }
   saveSelection(next: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }): Promise<void>
 }
 /** Constructor options of {@link AaidHostService}. */
@@ -431,6 +432,13 @@ export class AaidHostService extends Service {
       const original = service.saveSelection.bind(service)
       service.saveSelection = async (next) => {
         if (next.provider === SILENT_PROVIDER) { this.log.add('warn', `aaid: refused to persist silent provider "${SILENT_PROVIDER}" as the global default model`); return }
+        // DSH's session controller saves the selection even when it already
+        // equals the global default. That write remounts the profile row in
+        // 0.3 and would drop the AAID turn that is starting, so an unchanged
+        // selection is a no-op here.
+        const current = service.currentSelection?.()
+        if (current !== undefined && current.provider === next.provider && current.model === next.model
+          && (current.reasoningEffort ?? '') === (next.reasoningEffort ?? '')) return
         await original(next)
       }
       scope.effect(() => () => { service.saveSelection = original }, 'aaid: default-model guard')
