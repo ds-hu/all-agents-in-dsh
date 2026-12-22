@@ -288,7 +288,8 @@ export class AaidHostService extends Service {
       const projections = get('sessionProjections') as { getProjections(session: unknown): { values: Record<string, unknown> } } | undefined
       const session = sessions?.get(sessionId)
       if (session === undefined || projections === undefined) return 'unavailable'
-      return Object.keys(projections.getProjections(session).values).join(',')
+      const values = projections.getProjections(session).values
+      return `todos=${JSON.stringify(values['todos'])} ${Object.keys(values).join(',')}`
     } catch (error: unknown) { return `error:${errorMessage(error)}` }
   }
 
