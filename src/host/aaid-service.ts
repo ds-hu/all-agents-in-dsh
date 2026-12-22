@@ -283,8 +283,9 @@ export class AaidHostService extends Service {
   /** Debug only: client-visible projection keys the Host currently sees for a Session. */
   private projectionKeys(sessionId: string): string {
     try {
-      const sessions = (this.ctx as unknown as { sessions?: { get(id: string): unknown } }).sessions
-      const projections = (this.ctx as unknown as { sessionProjections?: { getProjections(session: unknown): { values: Record<string, unknown> } } }).sessionProjections
+      const get = this.ctx.get.bind(this.ctx) as (name: string) => unknown
+      const sessions = get('sessions') as { get(id: string): unknown } | undefined
+      const projections = get('sessionProjections') as { getProjections(session: unknown): { values: Record<string, unknown> } } | undefined
       const session = sessions?.get(sessionId)
       if (session === undefined || projections === undefined) return 'unavailable'
       return Object.keys(projections.getProjections(session).values).join(',')
