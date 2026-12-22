@@ -377,6 +377,7 @@ export class AaidRpcRouter {
       lastSettledTurnId: null,
       seedPrompt,
       rewoundToTurn: null,
+      pendingSwitch: null,
       updatedAt: Date.now(),
     })
     this.host.log.add('info', `aaid: forked ${sessionId} at turn ${turn} into ${child}`)

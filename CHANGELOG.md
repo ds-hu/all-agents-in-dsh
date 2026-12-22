@@ -18,7 +18,8 @@ Closes the largest remaining 0.5.0 gaps without moving the DSH/Paseo floors.
   bound, it records `pendingSwitch`; the next user prompt is sent through
   Paseo's `switchAgentProvider` with the handoff context, and the binding is
   rebuilt for the new provider. Before the first prompt the pick applies
-  directly.
+  directly. The control stays opt-in behind `allowMidChatProviderSwitch`, as
+  in 0.5.0.
 - A provider switch clears the old provider's mirrored subagents, turn
   boundaries and pending settlement id, all of which name messages the new
   provider cannot resolve.
