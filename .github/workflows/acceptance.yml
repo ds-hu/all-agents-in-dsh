@@ -932,7 +932,18 @@ jobs:
           git config user.email "aaid-acceptance[bot]@users.noreply.github.com"
           git add docs/acceptance/images
           git commit -m "chore(acceptance): refresh native-UI screenshots [skip ci]"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          # The run takes long enough that main usually moved; replay the
+          # screenshot commit on the latest tip instead of failing the lane.
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "::error title=screenshot-push::could not replay the screenshot commit"
+              exit 1
+            fi
+            sleep 5
+          done
           echo "committed $(git rev-parse --short HEAD) to ${GITHUB_REF_NAME}"
 
       # --- verdict: consume the driver's result lines, build the summary ------------
