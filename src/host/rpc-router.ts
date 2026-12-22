@@ -13,22 +13,22 @@ import { randomUUID } from 'node:crypto'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import {
-  AAID_ACTIONS, AAID_ERROR_CODES, rpcErr,
-  type AaidDaemonView, type AaidDraftPicks, type AaidHostView, type AaidRpcRequest, type AaidSessionView,
+  AAID_ACTIONS, AAID_ERROR_CODES, AAID_ERROR_CODE_LIST, rpcErr,
+  type AaidDaemonView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView, type AaidRpcRequest, type AaidSessionView,
   type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
-import type { AaidDispatch } from '../shared/protocol.js'
+import type { AaidDispatch } from './transport.js'
 import type { DiagnosticLog } from './log.js'
 import type { SettingsStore } from './settings-store.js'
 import { saveSettings } from './store/settings.js'
-import type { PaseoClientAdapter } from './paseo/client-adapter.js'
+import { PaseoRpcError, type PaseoClientAdapter } from './paseo/client-adapter.js'
 import type { PaseoCatalog } from './paseo/catalog.js'
 import type { BindingStore, PersistedSessionBinding } from './store/bindings.js'
-import type { ReadDeps } from './rpc-reads.js'
+import { backgroundPayload, closeChild, commandsPayload, queuePayload, subagentsPayload, type ReadDeps } from './rpc-reads.js'
 import { catalogPayloadOf, unboundSessionView } from './rpc-views.js'
-import { DEFAULT_HOST_ID } from '../shared/ids.js'
+import { DEFAULT_HOST_ID, PaseoUnavailableError } from './paseo/host-pool.js'
 import { AaidDispatchError } from './dispatch-error.js'
-import type { InteractionPort } from './runtime/interaction-bridge.js'
+import type { InteractionPort } from './aaid-service.js'
 import type { DaemonController } from './paseo/daemon-controller.js'
 
 /** The coordinator members the router may call. */
@@ -47,6 +47,7 @@ export interface AaidRpcHost {
   listHosts(): Promise<readonly AaidHostView[]>
   getSession(sessionId: string): AaidSessionView | undefined
   isDriving(sessionId: string): boolean
+  interrupt(sessionId: string): Promise<void>
   ensureConnected(hostId?: string): Promise<void>
   applySettings(settings: Partial<AaidSettingsView>): Promise<AaidSettingsView>
   disconnectHost(hostId: string | undefined): Promise<AaidStatusView>
@@ -112,7 +113,7 @@ export class AaidRpcRouter {
         }
         case AAID_ACTIONS.SessionSwitchProvider: return { session: await this.switchProvider(request.sessionId, request) }
         case AAID_ACTIONS.TurnCancel: {
-          await this.interrupt(request.sessionId)
+          await this.host.interrupt(request.sessionId)
           return { session: this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         }
         case AAID_ACTIONS.QueueGet: return await queuePayload(this.host.readDeps, request.sessionId)
@@ -381,4 +382,19 @@ export class AaidRpcRouter {
     await this.host.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId })
     return this.host.getSession(sessionId) ?? unboundSessionView(sessionId)
   }
+}
+
+/** Translate a client-adapter failure code to a protocol error code. */
+function paseoRpcCode(code: string): AaidErrorCode {
+  if (code === 'NOT_CONNECTED') return AAID_ERROR_CODES.NotConnected
+  if (code === 'UNKNOWN_AGENT' || code === 'STALE_AGENT_HANDLE') return AAID_ERROR_CODES.UnknownAgent
+  return (AAID_ERROR_CODE_LIST as readonly string[]).includes(code) ? code as AaidErrorCode : AAID_ERROR_CODES.Internal
+}
+/** Clamp an untrusted limit to `[min, max]`, flooring numbers. */
+function clampInt(value: number, min: number, max: number): number {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.floor(value))) : max
+}
+/** Human-facing message for any thrown value. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
