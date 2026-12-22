@@ -87,6 +87,9 @@ export interface PaseoHostConnection {
 /** Mutable per-host record; public surface only hands out snapshots. */
 interface HostRecord {
   readonly hostId: string
+  /** Normalized address from config; the identity `reconcile()` compares. */
+  readonly configuredTarget: string
+  /** Last resolved dial target (the owner endpoint for local IPC). */
   target: string
   /** Transport selected by the last resolution (reported by the daemon panel). */
   transport: DaemonTransport
@@ -206,7 +209,7 @@ export class PaseoHostPool {
   private reconcile(): void {
     const wanted = new Map(this.configuredTargets().map((e) => [e.hostId, e.target]))
     for (const [hostId, host] of [...this.hosts]) {
-      if (wanted.get(hostId) === host.target) continue
+      if (wanted.get(hostId) === host.configuredTarget) continue
       this.hosts.delete(hostId)
       this.clearRetry(host)
       void this.teardown(host)
@@ -454,7 +457,7 @@ export class PaseoHostPool {
 }
 function newHost(hostId: string, target: string): HostRecord {
   return {
-    hostId, target, transport: 'none', state: initialConnectionState(),
+    hostId, configuredTarget: target, target, transport: 'none', state: initialConnectionState(),
     client: undefined, api: undefined, version: undefined, lastError: undefined,
     catalog: undefined, attempt: undefined, unsubscribeConnection: undefined,
     unsubscribeProviders: undefined, retryTimer: undefined, failures: 0,
