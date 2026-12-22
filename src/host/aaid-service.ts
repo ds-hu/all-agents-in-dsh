@@ -18,6 +18,7 @@ import {
   type AaidSessionView, type AaidSettingsView, type AaidStatusView, type AaidTodoRowView,
 } from '../shared/protocol.js'
 import type { Config } from './config.js'
+import { catalogPayloadOf, optionValue, providerViewOf, queueRowOf, rewindAllowed, rewindFlagsOf, sessionViewOf, todoRowsOf, unboundSessionView } from './rpc-views.js'
 import { liveValue } from './config.js'
 import { DiagnosticLog, type DiagnosticLevel } from './log.js'
 import { SettingsStore } from './settings-store.js'
@@ -289,7 +290,7 @@ export class AaidHostService extends Service {
   /** View of one bound Session, or `undefined` when no binding record exists. */
   getSession(sessionId: string): AaidSessionView | undefined {
     const binding = this.bindings.get(sessionId)
-    return binding === undefined ? undefined : this.sessionViewOf(sessionId, binding)
+    return binding === undefined ? undefined : sessionViewOf(sessionId, binding, this.paseoCatalog.agent(binding.agentKind), this.settings.state.allowMidChatProviderSwitch)
   }
   /** Attach a Session to an external agent id (or the last pick when creating). @returns the persisted binding. */
   async attach(sessionId: string, paseoAgentId?: string): Promise<PersistedSessionBinding> {
@@ -586,34 +587,6 @@ export class AaidHostService extends Service {
       credentialConfigured: this.credentialConfigured,
     })
   }
-  private unboundView(sessionId: string): AaidSessionView {
-    return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, todos: [], turnBoundaries: [], canRewind: false, canFork: false, canSwitchProvider: false }
-  }
-  /** Sync view from the durable binding; live queue/subagents ride their own RPCs. */
-  private sessionViewOf(sessionId: string, binding: PersistedSessionBinding): AaidSessionView {
-    const provider = this.paseoCatalog.agent(binding.agentKind); const caps = provider?.capabilities
-    const controls: readonly AaidControlView[] = (provider?.controls ?? []).map((c) => ({
-      id: c.key, kind: c.type, label: c.label,
-      ...(c.description === undefined ? {} : { description: c.description }),
-      ...(c.tooltip === undefined ? {} : { tooltip: c.tooltip }),
-      ...(c.icon === undefined ? {} : { icon: c.icon }),
-      value: optionValue(binding.options[c.key]) ?? c.defaultValue ?? null,
-      ...(c.choices === undefined ? {} : { options: c.choices.map((ch) => ({ id: ch.value, label: ch.label, ...(ch.description === undefined ? {} : { description: ch.description }) })) }),
-    }))
-    return {
-      sessionId, preset: 'aaid', bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound',
-      binding: { providerId: binding.agentKind, modelId: binding.modelId ?? '', modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId, ...(binding.paseoAgentId === null ? {} : { paseoAgentId: binding.paseoAgentId }) },
-      turnState: 'idle', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? '',
-      currentThinkingOptionId: binding.thinkingOptionId, currentModeId: binding.modeId,
-      controls, thinkingOptions: provider?.models.find((m) => m.id === binding.modelId)?.thinkingOptions ?? [],
-      queue: [], queueHeld: false, subagents: [], background: [], pending: null,
-      todos: todoRowsOf(binding.lastTodos),
-      turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
-      ...rewindFlagsOf(caps, binding.paseoAgentId !== null),
-      canSwitchProvider: this.settings.state.allowMidChatProviderSwitch && binding.paseoAgentId !== null,
-    }
-  }
-
   // -- RPC dispatch ---------------------------------------------------------------
   // Failures return a protocol error envelope as the dispatch value (stable
   // codes survive the transport's success wrap); nothing throws across the wire.
@@ -637,7 +610,7 @@ export class AaidHostService extends Service {
         case AAID_ACTIONS.HostConnect: await this.ensureConnected(request.hostId); return this.statusView()
         case AAID_ACTIONS.HostDisconnect: return await this.disconnectHost(request.hostId)
         case AAID_ACTIONS.HostsList: return { hosts: await this.listHosts() }
-        case AAID_ACTIONS.SessionGet: return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
+        case AAID_ACTIONS.SessionGet: return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         case AAID_ACTIONS.SessionDraftPicks: return { session: await this.applyDraftPicks(request.sessionId, request.picks) }
         case AAID_ACTIONS.SessionSetModel: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
@@ -676,7 +649,7 @@ export class AaidHostService extends Service {
         case AAID_ACTIONS.SessionSwitchProvider: return { session: await this.switchProvider(request.sessionId, request) }
         case AAID_ACTIONS.TurnCancel: {
           await this.interrupt(request.sessionId)
-          return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
+          return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         }
         case AAID_ACTIONS.QueueGet: return await this.queuePayload(request.sessionId)
         case AAID_ACTIONS.QueueWithdraw: {
@@ -732,7 +705,7 @@ export class AaidHostService extends Service {
             ...(request.text === undefined ? {} : { text: request.text }),
             ...(request.selections === undefined ? {} : { selections: request.selections }),
           })
-          return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
+          return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         }
         case AAID_ACTIONS.ImportRecent: {
           const entries = await this.paseo.recentProviderSessions(request.providerId)
@@ -750,7 +723,7 @@ export class AaidHostService extends Service {
           if (agentId === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} did not return an imported agent`)
           await this.applyDraftPicks(request.sessionId, { providerId: request.providerId })
           await this.bindings.patch(request.sessionId, { paseoAgentId: agentId })
-          return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
+          return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         }
         case AAID_ACTIONS.LogsGet: {
           const limit = clampInt(request.limit ?? 200, 1, 500)
@@ -759,7 +732,7 @@ export class AaidHostService extends Service {
         }
         default: {
           const unknown = request as unknown as { action?: string; requestId?: string }
-          return rpcErr(unknown.action ?? 'unknown', AAID_ERROR_CODES.BadRequest, `unsupported AAID action: ${unknown.action ?? 'unknown'}`, unknown.requestId)
+          return rpcErr(AAID_ACTIONS.StatusGet, AAID_ERROR_CODES.BadRequest, `unsupported AAID action: ${unknown.action ?? 'unknown'}`, unknown.requestId)
         }
       }
     } catch (error) { return this.rpcFailure(request, error) }
@@ -789,7 +762,7 @@ export class AaidHostService extends Service {
     const binding = this.requireBinding(sessionId)
     const agentId = this.requireAgentId(binding)
     await run(agentId, binding)
-    return this.getSession(sessionId) ?? this.unboundView(sessionId)
+    return this.getSession(sessionId) ?? unboundSessionView(sessionId)
   }
   private async rememberFrom(binding: PersistedSessionBinding, patch: Partial<PersistedSessionBinding>): Promise<void> {
     await this.bindings.rememberPicked({
@@ -877,7 +850,7 @@ export class AaidHostService extends Service {
       })
     }
     this.onBindingChange(sessionId)
-    return this.getSession(sessionId) ?? this.unboundView(sessionId)
+    return this.getSession(sessionId) ?? unboundSessionView(sessionId)
   }
 
   private async applyRewind(request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.RewindApply }>): Promise<AaidSessionView> {
@@ -898,7 +871,7 @@ export class AaidHostService extends Service {
       lastSettledTurnId: null,
     })
     this.onBindingChange(request.sessionId)
-    return this.getSession(request.sessionId) ?? this.unboundView(request.sessionId)
+    return this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId)
   }
 
   /**
@@ -1059,7 +1032,7 @@ export class AaidHostService extends Service {
     }
     await this.bindings.upsert(sessionId, binding)
     await this.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId })
-    return this.getSession(sessionId) ?? this.unboundView(sessionId)
+    return this.getSession(sessionId) ?? unboundSessionView(sessionId)
   }
   /** Credentials priority: the configured credential record → env ref via the store → pool env/file. */
   private async fetchCredential(hostId: string): Promise<string | undefined> {
@@ -1087,58 +1060,11 @@ export class AaidHostService extends Service {
   }
 }
 
-/** Map one catalog provider to its wire view (rewind flags from capabilities). */
-function providerViewOf(p: PaseoCatalogProviderView): AaidProviderView {
-  return {
-    id: p.kind, label: p.label, ...(p.description === undefined ? {} : { description: p.description }),
-    enabled: p.enabled, status: p.status, ...(p.error === undefined ? {} : { error: p.error }),
-    ...(p.docsUrl === undefined ? {} : { docsUrl: p.docsUrl }),
-    models: p.models, modes: p.modes, ...(p.defaultModeId === undefined ? {} : { defaultModeId: p.defaultModeId }),
-    ...(p.iconSvg === undefined ? {} : { iconSvg: p.iconSvg }),
-    supportsRewindConversation: p.capabilities.supportsRewindConversation,
-    supportsRewindFiles: p.capabilities.supportsRewindFiles,
-    supportsRewindBoth: p.capabilities.supportsRewindBoth,
-  }
-}
-/** `catalog.get` / SSE `catalog` payload from a catalog snapshot. */
-function catalogPayloadOf(snapshot: PaseoCatalogSnapshot): { providers: readonly AaidProviderView[]; refreshedAt?: number } {
-  return { providers: snapshot.providers.map(providerViewOf), ...(snapshot.refreshedAt === undefined ? {} : { refreshedAt: snapshot.refreshedAt }) }
-}
-/** Map one daemon queue item to its wire row. */
-function queueRowOf(item: PaseoQueueItem): AaidQueueRowView {
-  return { id: item.id, seq: item.seq, text: item.text, sender: item.sender, ...(item.senderLabel === undefined ? {} : { senderLabel: item.senderLabel }), held: item.held, state: item.state }
-}
-/** Whether provider capabilities allow one rewind scope. */
-function rewindAllowed(caps: PaseoCatalogProviderView['capabilities'], scope: 'conversation' | 'files' | 'both'): boolean {
-  if (scope === 'conversation') return caps.supportsRewindConversation || caps.supportsRewindBoth
-  if (scope === 'files') return caps.supportsRewindFiles || caps.supportsRewindBoth
-  return caps.supportsRewindBoth || (caps.supportsRewindConversation && caps.supportsRewindFiles)
-}
 /** Translate a client-adapter failure code to a protocol error code. */
 function paseoRpcCode(code: string): AaidErrorCode {
   if (code === 'NOT_CONNECTED') return AAID_ERROR_CODES.NotConnected
   if (code === 'UNKNOWN_AGENT' || code === 'STALE_AGENT_HANDLE') return AAID_ERROR_CODES.UnknownAgent
   return (AAID_ERROR_CODE_LIST as readonly string[]).includes(code) ? code as AaidErrorCode : AAID_ERROR_CODES.Internal
-}
-/** Validate one stored provider-option value for the control view. */
-/** Map a persisted native checklist to the protocol's row vocabulary. */
-function todoRowsOf(value: readonly unknown[] | null): AaidTodoRowView[] {
-  if (!Array.isArray(value)) return []
-  const rows: AaidTodoRowView[] = []
-  for (const entry of value) {
-    if (typeof entry !== 'object' || entry === null) continue
-    const content = (entry as { content?: unknown }).content
-    const status = (entry as { status?: unknown }).status
-    if (typeof content !== 'string' || (status !== 'pending' && status !== 'in_progress' && status !== 'completed')) continue
-    // A settled checklist has no live row: the harness treats an unfinished
-    // row as pending, which is also what the native dock contract asserts.
-    rows.push({ content, status: status === 'in_progress' ? 'pending' : status })
-  }
-  return rows
-}
-
-function optionValue(value: unknown): boolean | string | null | undefined {
-  return typeof value === 'boolean' || typeof value === 'string' || value === null ? value : undefined
 }
 /** Clamp an untrusted limit to `[min, max]`, flooring numbers. */
 function clampInt(value: number, min: number, max: number): number {
@@ -1153,10 +1079,3 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Rewind/fork flags shared by the full view and the incremental patch. */
-function rewindFlagsOf(caps: { readonly supportsRewindConversation?: boolean; readonly supportsRewindFiles?: boolean; readonly supportsRewindBoth?: boolean } | undefined, forked: boolean): { canRewind: boolean; canFork: boolean } {
-  return {
-    canRewind: caps !== undefined && (caps.supportsRewindConversation === true || caps.supportsRewindFiles === true || caps.supportsRewindBoth === true),
-    canFork: forked,
-  }
-}
