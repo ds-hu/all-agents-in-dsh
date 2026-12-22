@@ -7,16 +7,38 @@
   "required": true,
   "ok": false,
   "skipped": null,
-  "error": "agent preset: the chip reads \"标准模式\" after selecting AAID 模式 (a capability cannot run without staging the AAID preset)",
-  "assertions": [],
+  "error": "agent received the exact file (saw image image/png 70 bytes): expected it to hold, got false; agent counted exactly one attachment: expected it to hold, got false",
+  "assertions": [
+    {
+      "kind": "status",
+      "name": "turn settled",
+      "actual": "idle",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "name": "agent received the exact file (saw image image/png 70 bytes)",
+      "actual": "false",
+      "ok": false,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "name": "agent counted exactly one attachment",
+      "actual": "false",
+      "ok": false,
+      "required": true
+    }
+  ],
   "dismissed": [],
-  "startedAt": "2026-12-22T11:00:20.503Z",
-  "durationMs": 84136,
-  "runId": "51036559943",
+  "startedAt": "2026-12-22T11:25:46.305Z",
+  "durationMs": 49928,
+  "runId": "51043448165",
   "runAttempt": "1",
-  "headSha": "7836fbe407067de6c1fd53fafcb3bc3933863d46",
+  "headSha": "6cd65fb5f96602635a42655b98b8f3f17ea55766",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:40567/",
+  "safeUrl": "http://127.0.0.1:41593/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -214,5 +236,9 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
+  },
+  "attachment": {
+    "name": "aaid-attachment.png",
+    "bytes": 70
   }
 }

@@ -5,18 +5,61 @@
   "provider": "echo",
   "file": "agent.thinking-seat--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "agent preset: the chip reads \"标准模式\" after selecting AAID 模式 (a capability cannot run without staging the AAID preset)",
-  "assertions": [],
+  "error": null,
+  "assertions": [
+    {
+      "kind": "assert.composer-started",
+      "name": "session is started before the thinking pick",
+      "actual": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.no-agent-section",
+      "name": "started root menu has no agent row",
+      "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.menu-section",
+      "name": "panel drilled into the thinking section",
+      "actual": "thinking",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "thinking section lists the Default row",
+      "actual": "1",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "thinking options for the current model",
+      "actual": "3",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "selector",
+      "name": "a thinking option is checked",
+      "actual": "1",
+      "ok": true,
+      "required": true
+    }
+  ],
   "dismissed": [],
-  "startedAt": "2026-12-22T11:01:44.640Z",
-  "durationMs": 84137,
-  "runId": "51036559943",
+  "startedAt": "2026-12-22T11:26:36.233Z",
+  "durationMs": 522,
+  "runId": "51043448165",
   "runAttempt": "1",
-  "headSha": "7836fbe407067de6c1fd53fafcb3bc3933863d46",
+  "headSha": "6cd65fb5f96602635a42655b98b8f3f17ea55766",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:40567/",
+  "safeUrl": "http://127.0.0.1:41593/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -214,5 +257,7 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  }
+  },
+  "started": "true",
+  "thinkingOptions": 3
 }

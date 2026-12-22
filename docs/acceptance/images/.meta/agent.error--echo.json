@@ -5,18 +5,54 @@
   "provider": "echo",
   "file": "agent.error--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "the daemon-down phase had no prepared AAID Session for this agent (phase A did not run with AAID_ERROR_PREP=1)",
-  "assertions": [],
+  "error": null,
+  "assertions": [
+    {
+      "kind": "status",
+      "name": "the error prompt was submitted",
+      "actual": "true",
+      "ok": true,
+      "required": false
+    },
+    {
+      "kind": "assert.error-surfaced",
+      "name": "native turn-error row or AAID badge error",
+      "actual": "native=true badge=false",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "name": "badge reached failed (supplementary)",
+      "actual": "streaming",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "assert.error-text",
+      "name": "badge carries the failure reason (supplementary)",
+      "actual": "",
+      "ok": false,
+      "required": false
+    },
+    {
+      "kind": "status",
+      "name": "composer still accepts input",
+      "actual": "true",
+      "ok": true,
+      "required": true
+    }
+  ],
   "dismissed": [],
-  "startedAt": "2026-12-22T11:08:48.942Z",
-  "durationMs": 20211,
-  "runId": "51036559943",
+  "startedAt": "2026-12-22T11:29:09.506Z",
+  "durationMs": 41222,
+  "runId": "51043448165",
   "runAttempt": "1",
-  "headSha": "7836fbe407067de6c1fd53fafcb3bc3933863d46",
+  "headSha": "6cd65fb5f96602635a42655b98b8f3f17ea55766",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:40567/",
+  "safeUrl": "http://127.0.0.1:41593/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -212,7 +248,13 @@
     }
   },
   "selectors": {
-    "root": "[data-aaid-session-badge]",
-    "assert": "[data-aaid-session-badge][data-aaid-error]"
+    "root": "[data-slot=\"conversation.chat.flow\"]",
+    "assert": "native turn-error row / AAID badge error"
+  },
+  "turn": {
+    "state": "streaming",
+    "settled": true,
+    "notice": "native turn error row",
+    "expected": true
   }
 }

@@ -1,1 +1,7 @@
-{}
+{
+  "echo": {
+    "rowKey": "session:session-ae507f25-6272-4903-9e37-960501f2948d",
+    "sessionId": "session-ae507f25-6272-4903-9e37-960501f2948d",
+    "readyState": "idle"
+  }
+}
