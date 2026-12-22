@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-22T14:07:58.450Z",
+  "generatedAt": "2026-12-22T14:26:21.033Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:39463/",
+  "safeUrl": "http://127.0.0.1:44803/",
   "phase": "B",
   "entries": [
     {
@@ -79,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 65279
+      "durationMs": 65215
     },
     {
       "id": "agent.attachments--echo",
@@ -114,7 +114,7 @@
           "required": true
         }
       ],
-      "durationMs": 22445
+      "durationMs": 22184
     },
     {
       "id": "agent.commands--echo",
@@ -184,7 +184,7 @@
           "required": true
         }
       ],
-      "durationMs": 22428
+      "durationMs": 22207
     },
     {
       "id": "agent.error--echo",
@@ -233,7 +233,7 @@
           "required": true
         }
       ],
-      "durationMs": 41555
+      "durationMs": 41553
     },
     {
       "id": "agent.interrupt--echo",
@@ -275,7 +275,7 @@
           "required": false
         }
       ],
-      "durationMs": 2142
+      "durationMs": 2080
     },
     {
       "id": "agent.mode-seat--echo",
@@ -312,12 +312,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "ch mode are you in 14:04 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 14:04 已完成 已完成，用时 1秒 The agent completed without producing output. 14:04 已完成 已完成，用时 1秒 The agent completed without producing output. 14:05 which mode are you in 14:05 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 14:05 已完成 已完成，用时 1秒 The agent completed without producing output. 14:05",
+          "actual": "ch mode are you in 14:23 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 14:23 已完成 已完成，用时 1秒 The agent completed without producing output. 14:23 已完成 已完成，用时 1秒 The agent completed without producing output. 14:23 which mode are you in 14:23 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 14:23 已完成 已完成，用时 1秒 The agent completed without producing output. 14:23",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 44202
+      "durationMs": 43717
     },
     {
       "id": "agent.model-seat--echo",
@@ -380,7 +380,7 @@
           "required": true
         }
       ],
-      "durationMs": 641
+      "durationMs": 498
     },
     {
       "id": "agent.permission--echo",
@@ -429,7 +429,7 @@
           "required": false
         }
       ],
-      "durationMs": 24771
+      "durationMs": 24451
     },
     {
       "id": "agent.queue--echo",
@@ -464,7 +464,7 @@
           "required": false
         }
       ],
-      "durationMs": 28216
+      "durationMs": 28007
     },
     {
       "id": "agent.rewind--echo",
@@ -480,7 +480,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 83
+      "durationMs": 64
     },
     {
       "id": "agent.stream--echo",
@@ -529,7 +529,7 @@
           "required": false
         }
       ],
-      "durationMs": 89452
+      "durationMs": 88334
     },
     {
       "id": "agent.subagents--echo",
@@ -550,7 +550,7 @@
           "required": false
         }
       ],
-      "durationMs": 301
+      "durationMs": 250
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -606,7 +606,7 @@
           "required": true
         }
       ],
-      "durationMs": 681
+      "durationMs": 502
     },
     {
       "id": "agent.todos--echo",
@@ -648,7 +648,7 @@
           "required": true
         }
       ],
-      "durationMs": 59504
+      "durationMs": 59314
     },
     {
       "id": "agent.tools--echo",
@@ -704,7 +704,7 @@
           "required": false
         }
       ],
-      "durationMs": 24780
+      "durationMs": 24491
     },
     {
       "id": "agent.usage--echo",
@@ -713,9 +713,9 @@
       "provider": "echo",
       "file": "agent.usage--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "[data-aaid-context-meter]: expected it to hold, got false",
+      "error": null,
       "assertions": [
         {
           "kind": "status",
@@ -727,12 +727,26 @@
         {
           "kind": "selector",
           "name": "[data-aaid-context-meter]",
-          "actual": "false",
-          "ok": false,
+          "actual": "true",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "assert.usage-window",
+          "name": "meter carries the fixture window",
+          "actual": "12345/200000",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "text",
+          "name": "meter prints grouped counts",
+          "actual": "已用 12,345 / 200,000",
+          "ok": true,
           "required": true
         }
       ],
-      "durationMs": 42144
+      "durationMs": 21750
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -781,7 +795,7 @@
           "required": true
         }
       ],
-      "durationMs": 20517
+      "durationMs": 20426
     },
     {
       "id": "layout.narrow--echo",
@@ -790,9 +804,9 @@
       "provider": "echo",
       "file": "layout.narrow--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "the context meter is a compact reading: expected it to hold, got 0px",
+      "error": null,
       "assertions": [
         {
           "kind": "status",
@@ -909,8 +923,8 @@
         {
           "kind": "layout",
           "name": "the context meter is a compact reading",
-          "actual": "0px",
-          "ok": false,
+          "actual": "22px",
+          "ok": true,
           "required": true
         },
         {
@@ -923,7 +937,7 @@
         {
           "kind": "layout",
           "name": "the AAID menu fits inside the viewport",
-          "actual": "{\"left\":31,\"right\":239,\"top\":701,\"bottom\":769}",
+          "actual": "{\"left\":8,\"right\":216,\"top\":701,\"bottom\":769}",
           "ok": true,
           "required": true
         },
@@ -963,7 +977,7 @@
           "required": true
         }
       ],
-      "durationMs": 23559
+      "durationMs": 23239
     },
     {
       "id": "settings.page",
@@ -1026,7 +1040,7 @@
           "required": true
         }
       ],
-      "durationMs": 23779
+      "durationMs": 23464
     },
     {
       "id": "standard.isolation",
@@ -1152,7 +1166,7 @@
           "required": true
         }
       ],
-      "durationMs": 94152
+      "durationMs": 93993
     }
   ],
   "pending": [
@@ -1173,14 +1187,10 @@
     }
   ],
   "missing": [
-    "agent.todos--echo",
-    "agent.usage--echo",
-    "layout.narrow--echo"
+    "agent.todos--echo"
   ],
   "errors": {
-    "agent.todos--echo": "three checklist rows: expected it to hold, got 0; row 1 completed, rows 2/3 pending: expected it to hold, got ",
-    "agent.usage--echo": "[data-aaid-context-meter]: expected it to hold, got false",
-    "layout.narrow--echo": "the context meter is a compact reading: expected it to hold, got 0px"
+    "agent.todos--echo": "three checklist rows: expected it to hold, got 0; row 1 completed, rows 2/3 pending: expected it to hold, got "
   },
   "dismissed": [],
   "consoleProblems": [],

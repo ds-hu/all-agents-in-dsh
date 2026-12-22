@@ -5,9 +5,9 @@
   "provider": "echo",
   "file": "layout.narrow--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "the context meter is a compact reading: expected it to hold, got 0px",
+  "error": null,
   "assertions": [
     {
       "kind": "status",
@@ -124,8 +124,8 @@
     {
       "kind": "layout",
       "name": "the context meter is a compact reading",
-      "actual": "0px",
-      "ok": false,
+      "actual": "22px",
+      "ok": true,
       "required": true
     },
     {
@@ -138,7 +138,7 @@
     {
       "kind": "layout",
       "name": "the AAID menu fits inside the viewport",
-      "actual": "{\"left\":31,\"right\":239,\"top\":701,\"bottom\":769}",
+      "actual": "{\"left\":8,\"right\":216,\"top\":701,\"bottom\":769}",
       "ok": true,
       "required": true
     },
@@ -179,13 +179,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T14:05:32.364Z",
-  "durationMs": 23559,
-  "runId": "51074793575",
+  "startedAt": "2026-12-22T14:23:56.864Z",
+  "durationMs": 23239,
+  "runId": "51078907089",
   "runAttempt": "1",
-  "headSha": "8b8af7df8357d920ba0d70c494caa2d69eeb2ceb",
+  "headSha": "a6e096fbc8b5e1971c0cc79e02002a79fab46d54",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:39463/",
+  "safeUrl": "http://127.0.0.1:44803/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -426,7 +426,14 @@
         "width": 38,
         "height": 28
       },
-      "context": null,
+      "context": {
+        "left": 0,
+        "right": 383,
+        "top": 522,
+        "bottom": 544,
+        "width": 383,
+        "height": 22
+      },
       "fork": {
         "left": 234,
         "right": 258,
@@ -552,8 +559,8 @@
     ]
   },
   "menu": {
-    "left": 31,
-    "right": 239,
+    "left": 8,
+    "right": 216,
     "top": 701,
     "bottom": 769
   }
