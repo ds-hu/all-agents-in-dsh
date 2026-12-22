@@ -12,7 +12,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import type { AaidTodoRowView } from '../../shared/protocol.js'
 import type { AaidSessionStore } from '../store/session.js'
 
@@ -34,23 +34,28 @@ function StatusMark({ status }: { readonly status: AaidTodoRowView['status'] }):
 /** Render the latest checklist, or nothing before the agent writes one. */
 export function TodoDock({ store, t }: TodoDockProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const [open, setOpen] = useState(true)
   const todos = state.view?.todos ?? []
   if (todos.length === 0) return null
   const done = todos.filter((todo) => todo.status === 'completed').length
   return (
     <section className="aaid-todo-dock" data-testid="todo-panel" aria-label={t('todo.title')}>
       <header className="aaid-todo-header">
-        <span className="aaid-todo-title">{t('todo.title')}</span>
-        <span className="aaid-todo-progress">{t('todo.progress', { done, total: todos.length })}</span>
+        <button type="button" className="aaid-todo-toggle" aria-expanded={open} onClick={() => { setOpen(!open) }}>
+          <span className="aaid-todo-title">{t('todo.title')}</span>
+          <span className="aaid-todo-progress">{t('todo.progress', { done, total: todos.length })}</span>
+        </button>
       </header>
-      <ul className="aaid-todo-list">
-        {todos.map((todo, index) => (
-          <li key={`${index}:${todo.content}`} className="aaid-todo-row" data-aaid-todo-state={todo.status}>
-            <StatusMark status={todo.status} />
-            <span className="aaid-todo-content">{todo.content}</span>
-          </li>
-        ))}
-      </ul>
+      {open && (
+        <ul className="aaid-todo-list">
+          {todos.map((todo, index) => (
+            <li key={`${index}:${todo.content}`} className="aaid-todo-row" data-status={todo.status} data-aaid-todo-state={todo.status}>
+              <StatusMark status={todo.status} />
+              <span className="aaid-todo-content">{todo.content}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

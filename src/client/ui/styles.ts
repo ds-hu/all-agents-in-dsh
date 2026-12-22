@@ -1040,6 +1040,7 @@ export const AAID_CSS = `
   gap: 12px;
   margin-bottom: 6px;
 }
+.aaid-todo-toggle { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .aaid-todo-title { font-weight: 600; }
 .aaid-todo-progress { color: var(--dsh-color-text-secondary, #6b7280); font-size: 12px; }
 .aaid-todo-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 152px; overflow: auto; }
