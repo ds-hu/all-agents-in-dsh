@@ -407,7 +407,19 @@ export class SubagentMirror {
     if (this.closed) return
     if (state.unsubscribePush === undefined && this.options.adapter.onProviderSubagentUpdate !== undefined) {
       state.unsubscribePush = this.options.adapter.onProviderSubagentUpdate((parentAgentId) => {
-        if (this.closed || parentAgentId !== state.paseoAgentId) return
+        if (this.closed) return
+        if (parentAgentId === '*' ) {
+          // Reconnect snapshot: reconcile every resident parent once.
+          for (const current of [...this.parents.values()]) {
+            const live = this.registry()?.get(SessionId(current.parentSessionId))
+            const currentBinding = this.options.bindings.get(current.parentSessionId)
+            if (live !== undefined && currentBinding !== undefined) {
+              void this.sync(live, currentBinding).catch(error => this.log('debug', `aaid: subagent resync failed: ${describe(error)}`))
+            }
+          }
+          return
+        }
+        if (parentAgentId !== state.paseoAgentId) return
         const current = this.options.bindings.get(state.parentSessionId)
         if (current === undefined) return
         void this.sync(parentAgent, current).catch(error => this.log('debug', `aaid: subagent push failed: ${describe(error)}`))

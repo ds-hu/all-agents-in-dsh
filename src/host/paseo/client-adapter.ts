@@ -463,16 +463,32 @@ export class PaseoClientAdapter {
     let unsubscribe: (() => void) | undefined
     void this.connection().then(({ client }) => {
       if (disposed) return
-      const observation = client.observeEvents(['agent.provider_subagents.update'] as never)
-      release = () => observation.release()
-      unsubscribe = client.on('agent.provider_subagents.update', (message: unknown) => {
-        const payload = isRecord(message) ? message['payload'] : undefined
-        if (!isRecord(payload) || payload['kind'] !== 'upsert') return
-        const subagent = payload['subagent']
-        const parent = isRecord(subagent) ? subagent['parentAgentId'] : undefined
-        if (typeof parent === 'string' && parent.length > 0) handler(parent)
+      const feed = client.observeEvents(['agent.provider_subagents.update'] as never)
+      release = () => feed.release()
+      unsubscribe = feed.subscribe({
+        // `snapshot` fires on first accept and after every reconnect; the
+        // mirror treats it as a full resync because individual timeline
+        // frames may have been missed while the socket was down.
+        snapshot: () => { handler('*') },
+        update: (message: unknown) => {
+          const payload = isRecord(message) ? message['payload'] : undefined
+          if (!isRecord(payload)) return
+          if (payload['kind'] === 'upsert') {
+            const subagent = payload['subagent']
+            const parent = isRecord(subagent) ? subagent['parentAgentId'] : undefined
+            if (typeof parent === 'string' && parent.length > 0) handler(parent)
+            return
+          }
+          if (payload['kind'] === 'remove') {
+            const parent = payload['parentAgentId']
+            if (typeof parent === 'string' && parent.length > 0) handler(parent)
+            return
+          }
+          // `timeline` frames are already folded by the periodic reconcile;
+          // waking it on each frame would refetch the whole list per token.
+        },
       })
-      void observation.ready.catch((error: unknown) => {
+      void feed.ready.catch((error: unknown) => {
         this.log('debug', `paseo[${this.hostId}]: provider subagent observation failed: ${error instanceof Error ? error.message : String(error)}`)
       })
     }).catch((error: unknown) => {
@@ -531,7 +547,3 @@ export class PaseoClientAdapter {
   }
 }
 
-/** Narrow an unknown JSON frame to a record without asserting its shape. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
