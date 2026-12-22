@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-11T09:57:17.882Z",
+  "generatedAt": "2026-12-22T06:21:43.562Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:33743/",
+  "safeUrl": "http://127.0.0.1:45461/",
   "phase": "B",
   "entries": [
     {
@@ -46,14 +46,14 @@
         {
           "kind": "selector",
           "name": "one provider option per catalog agent",
-          "actual": "9 vs 3",
+          "actual": "10 vs 3",
           "ok": true,
           "required": true
         },
         {
           "kind": "selector",
           "name": "every provider row carries a brand mark",
-          "actual": "9/9",
+          "actual": "10/10",
           "ok": true,
           "required": true
         },
@@ -79,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 64324
+      "durationMs": 64489
     },
     {
       "id": "agent.attachments--echo",
@@ -88,33 +88,11 @@
       "provider": "echo",
       "file": "agent.attachments--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "turn settled",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "agent received the exact file (saw image image/png 70 bytes)",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "agent counted exactly one attachment",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        }
-      ],
-      "durationMs": 24025
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 40912
     },
     {
       "id": "agent.commands--echo",
@@ -123,68 +101,11 @@
       "provider": "echo",
       "file": "agent.commands--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "turn settled before reading the command catalog",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "[data-trigger-menu]",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "status",
-          "name": "the AAID slash roster is active for this Session",
-          "actual": "active",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "[data-trigger-menu] [data-source=\"aaid\"]",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "assert.aaid-command-count",
-          "name": "the AAID group lists at least three rows",
-          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "the AAID menu advertises review",
-          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "the AAID menu advertises test",
-          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "the AAID menu advertises release-notes",
-          "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
-          "ok": true,
-          "required": true
-        }
-      ],
-      "durationMs": 24293
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 40880
     },
     {
       "id": "agent.error--echo",
@@ -193,47 +114,11 @@
       "provider": "echo",
       "file": "agent.error--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "the error prompt was submitted",
-          "actual": "true",
-          "ok": true,
-          "required": false
-        },
-        {
-          "kind": "assert.error-surfaced",
-          "name": "native turn-error row or AAID badge error",
-          "actual": "native=true badge=false",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "status",
-          "name": "badge reached failed (supplementary)",
-          "actual": "streaming",
-          "ok": false,
-          "required": false
-        },
-        {
-          "kind": "assert.error-text",
-          "name": "badge carries the failure reason (supplementary)",
-          "actual": "",
-          "ok": false,
-          "required": false
-        },
-        {
-          "kind": "status",
-          "name": "composer still accepts input",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        }
-      ],
-      "durationMs": 34554
+      "error": "the daemon-down phase had no prepared AAID Session for this agent (phase A did not run with AAID_ERROR_PREP=1)",
+      "assertions": [],
+      "durationMs": 20166
     },
     {
       "id": "agent.interrupt--echo",
@@ -242,40 +127,11 @@
       "provider": "echo",
       "file": "agent.interrupt--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "assert.turn-active",
-          "name": "badge reached an active turn state",
-          "actual": "streaming",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "[data-aaid-cancel]",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "status",
-          "name": "turn leaves the active state after cancel",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "stopped marker is rendered",
-          "actual": "false",
-          "ok": false,
-          "required": false
-        }
-      ],
-      "durationMs": 1838
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 41034
     },
     {
       "id": "agent.mode-seat--echo",
@@ -284,40 +140,11 @@
       "provider": "echo",
       "file": "agent.mode-seat--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "session bound before changing mode",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "assert.mode-committed",
-          "name": "composer committed read-only",
-          "actual": "read-only",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "status",
-          "name": "readback turn settled",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "agent reports mode: read-only",
-          "actual": "nds: 3 advertised (2 commands, 1 skill) 用量 1.2K tok 09:53 describe this image 09:53 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 09:53 which mode are you in 09:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 09:54 which mode are you in 09:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 09:54",
-          "ok": true,
-          "required": true
-        }
-      ],
-      "durationMs": 48402
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 40870
     },
     {
       "id": "agent.model-seat--echo",
@@ -326,9 +153,9 @@
       "provider": "echo",
       "file": "agent.model-seat--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "session is started (agent locked): expected it to hold, got false; started root menu has no agent row: expected it to hold, got 模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
       "assertions": [
         {
           "kind": "assert.composer-provider",
@@ -347,15 +174,15 @@
         {
           "kind": "assert.composer-started",
           "name": "session is started (agent locked)",
-          "actual": "true",
-          "ok": true,
+          "actual": "false",
+          "ok": false,
           "required": true
         },
         {
           "kind": "assert.no-agent-section",
           "name": "started root menu has no agent row",
-          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
-          "ok": true,
+          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
+          "ok": false,
           "required": true
         },
         {
@@ -380,7 +207,7 @@
           "required": true
         }
       ],
-      "durationMs": 511
+      "durationMs": 446
     },
     {
       "id": "agent.permission--echo",
@@ -389,47 +216,11 @@
       "provider": "echo",
       "file": "agent.permission--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "selector",
-          "name": "[data-question-key]",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "[data-question-key] [data-option-row]",
-          "actual": "3",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "fallback interaction card not required",
-          "actual": "0",
-          "ok": true,
-          "required": false
-        },
-        {
-          "kind": "text",
-          "name": "reply contains permission: denied",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "status",
-          "name": "turn settled after the denial",
-          "actual": "idle",
-          "ok": true,
-          "required": false
-        }
-      ],
-      "durationMs": 24464
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 40997
     },
     {
       "id": "agent.queue--echo",
@@ -438,33 +229,11 @@
       "provider": "echo",
       "file": "agent.queue--echo.png",
       "required": false,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "slow turn is active",
-          "actual": "streaming",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "status",
-          "name": "the second prompt was submitted while the turn ran",
-          "actual": "true",
-          "ok": true,
-          "required": false
-        },
-        {
-          "kind": "selector",
-          "name": "[data-aaid-queue]",
-          "actual": "false",
-          "ok": false,
-          "required": false
-        }
-      ],
-      "durationMs": 26939
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 41013
     },
     {
       "id": "agent.rewind--echo",
@@ -480,7 +249,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 97
+      "durationMs": 77
     },
     {
       "id": "agent.stream--echo",
@@ -503,8 +272,8 @@
         {
           "kind": "status",
           "name": "shipped stop control observed while running",
-          "actual": "true",
-          "ok": true,
+          "actual": "false",
+          "ok": false,
           "required": false
         },
         {
@@ -529,7 +298,7 @@
           "required": false
         }
       ],
-      "durationMs": 88370
+      "durationMs": 88326
     },
     {
       "id": "agent.subagents--echo",
@@ -550,7 +319,7 @@
           "required": false
         }
       ],
-      "durationMs": 237
+      "durationMs": 191
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -559,22 +328,22 @@
       "provider": "echo",
       "file": "agent.thinking-seat--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "session is started before the thinking pick: expected it to hold, got false; started root menu has no agent row: expected it to hold, got 模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
       "assertions": [
         {
           "kind": "assert.composer-started",
           "name": "session is started before the thinking pick",
-          "actual": "true",
-          "ok": true,
+          "actual": "false",
+          "ok": false,
           "required": true
         },
         {
           "kind": "assert.no-agent-section",
           "name": "started root menu has no agent row",
-          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
-          "ok": true,
+          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
+          "ok": false,
           "required": true
         },
         {
@@ -606,7 +375,7 @@
           "required": true
         }
       ],
-      "durationMs": 516
+      "durationMs": 479
     },
     {
       "id": "agent.todos--echo",
@@ -615,40 +384,11 @@
       "provider": "echo",
       "file": "agent.todos--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "turn settled",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "[data-testid=\"todo-panel\"]",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "assert.todo-rows",
-          "name": "three checklist rows",
-          "actual": "3",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "assert.todo-second-snapshot",
-          "name": "row 1 completed, rows 2/3 pending",
-          "actual": "completed,pending,pending",
-          "ok": true,
-          "required": true
-        }
-      ],
-      "durationMs": 26635
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 40788
     },
     {
       "id": "agent.tools--echo",
@@ -657,54 +397,11 @@
       "provider": "echo",
       "file": "agent.tools--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "turn settled",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "at least one native tool card is visible",
-          "actual": "bash",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "at least one native tool card settled ok",
-          "actual": "bash",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "[data-slot=\"conversation.chat.flow\"] tool cards",
-          "actual": "1",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "reply contains AAID_TOOL_OK",
-          "actual": "true",
-          "ok": true,
-          "required": false
-        },
-        {
-          "kind": "assert.plan-tool",
-          "name": "matrix declares a plan tool",
-          "actual": "null",
-          "ok": true,
-          "required": false
-        }
-      ],
-      "durationMs": 24487
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 41271
     },
     {
       "id": "agent.usage--echo",
@@ -713,40 +410,11 @@
       "provider": "echo",
       "file": "agent.usage--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "turn settled",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "[data-aaid-context-meter]",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "assert.usage-window",
-          "name": "meter carries the fixture window",
-          "actual": "12345/200000",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "meter prints grouped counts",
-          "actual": "已用 12,345 / 200,000",
-          "ok": true,
-          "required": true
-        }
-      ],
-      "durationMs": 24003
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 40833
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -795,7 +463,7 @@
           "required": true
         }
       ],
-      "durationMs": 20386
+      "durationMs": 20309
     },
     {
       "id": "layout.narrow--echo",
@@ -804,180 +472,11 @@
       "provider": "echo",
       "file": "layout.narrow--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
-      "assertions": [
-        {
-          "kind": "status",
-          "name": "the turn settled before the resize",
-          "actual": "idle",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "viewport",
-          "name": "the viewport is phone-width",
-          "actual": "390x844",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "the composer card is visible at phone width",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "the AAID badge is visible at phone width",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the composer card fits inside the viewport",
-          "actual": "{\"left\":16,\"right\":367,\"top\":716,\"bottom\":814,\"width\":351,\"height\":98}",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the page has no horizontal scroll at phone width",
-          "actual": "390px",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the AAID badge fits inside the viewport",
-          "actual": "{\"left\":226,\"right\":262,\"top\":12,\"bottom\":38,\"width\":36,\"height\":26}",
-          "ok": true,
-          "required": false
-        },
-        {
-          "kind": "layout",
-          "name": "no AAID control is painted outside the viewport",
-          "actual": "none",
-          "ok": true,
-          "required": false
-        },
-        {
-          "kind": "layout",
-          "name": "the composer trigger is a single 28px row",
-          "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":213,\"right\":309,\"top\":777,\"bottom\":805,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "agent name and thinking caption hide at phone width",
-          "actual": "{\"agent\":false,\"caption\":false}",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the trigger model stays visible at phone width",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the mode chip collapses to icon width",
-          "actual": "max 38px (38)",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "mode and the composer trigger share one composer row",
-          "actual": "777..805",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "composer controls stay inside the card at phone width",
-          "actual": "{\"maxWidth\":\"96\",\"composerRight\":\"367\"}",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the narrow composer stays one compact row",
-          "actual": "98px",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the header badge drops its word at phone width",
-          "actual": "36px",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the context meter is a compact reading",
-          "actual": "22px",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the fork header action drops its word",
-          "actual": "{\"left\":270,\"right\":294,\"top\":13,\"bottom\":37,\"width\":24,\"height\":24}",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the AAID menu fits inside the viewport",
-          "actual": "{\"left\":8,\"right\":216,\"top\":703,\"bottom\":771}",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "assert.composer-started",
-          "name": "the narrow session is started (agent locked)",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "locked narrow menu has no provider rows",
-          "actual": "0",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "assert.no-agent-section",
-          "name": "locked narrow menu has no agent section",
-          "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "layout",
-          "name": "the send button stays reachable at phone width",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "selector",
-          "name": "the mode trigger stays visible at phone width",
-          "actual": "true",
-          "ok": true,
-          "required": true
-        }
-      ],
-      "durationMs": 25210
+      "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+      "assertions": [],
+      "durationMs": 41055
     },
     {
       "id": "settings.page",
@@ -1035,12 +534,12 @@
         {
           "kind": "text",
           "name": "provider count is rendered",
-          "actual": "9 个 Agent",
+          "actual": "10 个 Agent",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 23109
+      "durationMs": 23411
     },
     {
       "id": "standard.isolation",
@@ -1166,13 +665,13 @@
           "required": true
         }
       ],
-      "durationMs": 93722
+      "durationMs": 93660
     }
   ],
   "pending": [
     {
       "id": "agent.queue--echo",
-      "reason": "captured",
+      "reason": "failed",
       "note": "the queue dock exists, but the Paseo daemon reports no queued item for the ACP echo provider while a turn runs; flip to required when a deterministic queue producer is available."
     },
     {
@@ -1186,9 +685,35 @@
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
     }
   ],
-  "missing": [],
-  "errors": {},
+  "missing": [
+    "agent.tools--echo",
+    "agent.permission--echo",
+    "agent.interrupt--echo",
+    "agent.todos--echo",
+    "agent.usage--echo",
+    "agent.commands--echo",
+    "agent.attachments--echo",
+    "agent.thinking-seat--echo",
+    "agent.model-seat--echo",
+    "agent.mode-seat--echo",
+    "layout.narrow--echo",
+    "agent.error--echo"
+  ],
+  "errors": {
+    "agent.tools--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "agent.permission--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "agent.interrupt--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "agent.todos--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "agent.usage--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "agent.commands--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "agent.attachments--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "agent.thinking-seat--echo": "session is started before the thinking pick: expected it to hold, got false; started root menu has no agent row: expected it to hold, got 模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
+    "agent.model-seat--echo": "session is started (agent locked): expected it to hold, got false; started root menu has no agent row: expected it to hold, got 模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
+    "agent.mode-seat--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "layout.narrow--echo": "the prompt never appeared in the conversation after sending it (2 attempts)",
+    "agent.error--echo": "the daemon-down phase had no prepared AAID Session for this agent (phase A did not run with AAID_ERROR_PREP=1)"
+  },
   "dismissed": [],
   "consoleProblems": [],
-  "verdict": "pass"
+  "verdict": "fail"
 }

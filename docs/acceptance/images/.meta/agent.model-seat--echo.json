@@ -5,9 +5,9 @@
   "provider": "echo",
   "file": "agent.model-seat--echo.png",
   "required": true,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null,
+  "error": "session is started (agent locked): expected it to hold, got false; started root menu has no agent row: expected it to hold, got 模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
   "assertions": [
     {
       "kind": "assert.composer-provider",
@@ -26,15 +26,15 @@
     {
       "kind": "assert.composer-started",
       "name": "session is started (agent locked)",
-      "actual": "true",
-      "ok": true,
+      "actual": "false",
+      "ok": false,
       "required": true
     },
     {
       "kind": "assert.no-agent-section",
       "name": "started root menu has no agent row",
-      "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认",
-      "ok": true,
+      "actual": "模型 DeepSeek-V4.1-Flash 思考强度 默认 智能体 AAID echo (fixture)",
+      "ok": false,
       "required": true
     },
     {
@@ -60,16 +60,16 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-11T09:54:07.968Z",
-  "durationMs": 511,
-  "runId": "48756897550",
+  "startedAt": "2026-12-22T06:18:25.002Z",
+  "durationMs": 446,
+  "runId": "50986935031",
   "runAttempt": "1",
-  "headSha": "81ad6f17c0f43a2d0b00d0269dc32e78019c5147",
+  "headSha": "4a5c9592d8a1229a5a19c30ff243a3417fa36bd3",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:33743/",
+  "safeUrl": "http://127.0.0.1:45461/",
   "versions": {
-    "dsh": "0.2.2-rc.5",
-    "paseo": "0.20.2",
+    "dsh": "0.3.0-rc.4",
+    "paseo": "0.22.3",
     "plugin": null,
     "codex": "0.174.0",
     "claude": "2.1.337"
@@ -266,5 +266,5 @@
     "badge": "[data-aaid-session-badge]"
   },
   "model": "DeepSeek-V4.1-Flash",
-  "started": "true"
+  "started": "false"
 }

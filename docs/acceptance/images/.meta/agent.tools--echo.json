@@ -5,64 +5,21 @@
   "provider": "echo",
   "file": "agent.tools--echo.png",
   "required": true,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null,
-  "assertions": [
-    {
-      "kind": "status",
-      "name": "turn settled",
-      "actual": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "name": "at least one native tool card is visible",
-      "actual": "bash",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "name": "at least one native tool card settled ok",
-      "actual": "bash",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "name": "[data-slot=\"conversation.chat.flow\"] tool cards",
-      "actual": "1",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "name": "reply contains AAID_TOOL_OK",
-      "actual": "true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.plan-tool",
-      "name": "matrix declares a plan tool",
-      "actual": "null",
-      "ok": true,
-      "required": false
-    }
-  ],
+  "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+  "assertions": [],
   "dismissed": [],
-  "startedAt": "2026-12-11T09:51:10.419Z",
-  "durationMs": 24487,
-  "runId": "48756897550",
+  "startedAt": "2026-12-22T06:12:56.521Z",
+  "durationMs": 41271,
+  "runId": "50986935031",
   "runAttempt": "1",
-  "headSha": "81ad6f17c0f43a2d0b00d0269dc32e78019c5147",
+  "headSha": "4a5c9592d8a1229a5a19c30ff243a3417fa36bd3",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:33743/",
+  "safeUrl": "http://127.0.0.1:45461/",
   "versions": {
-    "dsh": "0.2.2-rc.5",
-    "paseo": "0.20.2",
+    "dsh": "0.3.0-rc.4",
+    "paseo": "0.22.3",
     "plugin": null,
     "codex": "0.174.0",
     "claude": "2.1.337"
@@ -257,15 +214,5 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  },
-  "tools": {
-    "native": [
-      "bash"
-    ],
-    "settled": [
-      "bash"
-    ],
-    "paseo": []
-  },
-  "plan": "not offered by echo"
+  }
 }

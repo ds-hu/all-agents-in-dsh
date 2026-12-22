@@ -5,50 +5,21 @@
   "provider": "echo",
   "file": "agent.todos--echo.png",
   "required": true,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null,
-  "assertions": [
-    {
-      "kind": "status",
-      "name": "turn settled",
-      "actual": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "name": "[data-testid=\"todo-panel\"]",
-      "actual": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "assert.todo-rows",
-      "name": "three checklist rows",
-      "actual": "3",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "assert.todo-second-snapshot",
-      "name": "row 1 completed, rows 2/3 pending",
-      "actual": "completed,pending,pending",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
+  "assertions": [],
   "dismissed": [],
-  "startedAt": "2026-12-11T09:52:01.210Z",
-  "durationMs": 26635,
-  "runId": "48756897550",
+  "startedAt": "2026-12-22T06:14:59.824Z",
+  "durationMs": 40788,
+  "runId": "50986935031",
   "runAttempt": "1",
-  "headSha": "81ad6f17c0f43a2d0b00d0269dc32e78019c5147",
+  "headSha": "4a5c9592d8a1229a5a19c30ff243a3417fa36bd3",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:33743/",
+  "safeUrl": "http://127.0.0.1:45461/",
   "versions": {
-    "dsh": "0.2.2-rc.5",
-    "paseo": "0.20.2",
+    "dsh": "0.3.0-rc.4",
+    "paseo": "0.22.3",
     "plugin": null,
     "codex": "0.174.0",
     "claude": "2.1.337"
@@ -243,8 +214,5 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  },
-  "todo": {
-    "present": true
   }
 }
