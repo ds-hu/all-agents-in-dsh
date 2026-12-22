@@ -1514,6 +1514,11 @@ async function captureSettings(ctx) {
 
   const open = page.locator(P0.openSettings).first()
   await open.click()
+  // The details action selects the native Plugins panel. The settings dialog
+  // that hosted the card may still sit above it; dismiss it without touching
+  // the plugin page, then wait for the bundle body.
+  await page.waitForTimeout(400)
+  if (await section.isVisible().catch(() => false)) await page.keyboard.press('Escape').catch(() => undefined)
   const settingsPage = page.locator(P0.settingsPage).first()
   await settingsPage.waitFor({ state: 'visible', timeout: 20_000 })
   assertions.push(assertion('selector', P0.settingsPage, String(await settingsPage.isVisible().catch(() => false)),

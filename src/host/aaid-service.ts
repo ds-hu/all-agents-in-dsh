@@ -35,8 +35,7 @@ import {
 } from './paseo/host-pool.js'
 import { PaseoClientAdapter, PaseoRpcError } from './paseo/client-adapter.js'
 import { PaseoCatalog, type PaseoCatalogProviderView, type PaseoCatalogSnapshot } from './paseo/catalog.js'
-import { DaemonController, type DaemonVerb } from './paseo/daemon-controller.js'
-import { resolvePaseoHome } from './paseo/target.js'
+import { DaemonRuntime } from './daemon-runtime.js'
 import type { PaseoQueueItem } from './paseo/model.js'
 import {
   registerAaidTransport,
@@ -46,76 +45,14 @@ import { InteractionBridge } from './runtime/interaction-bridge.js'
 import { SilentAaidAdapter } from './runtime/silent-adapter.js'
 import { TurnDriver } from './runtime/turn-driver.js'
 import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
-import type { ModelSelection } from '@deepseek-ai/dsh-agent'
-
-/** Input of one preset-scope `agent/pre-step` drive (CONTRACTS §2). */
-export interface TurnDriveInput {
-  readonly agent: Agent; readonly session: Session; readonly messages: readonly UserMessage[]
-  readonly turn: number; readonly step: number; readonly signal: AbortSignal
-  /** Captured DSH selection; retained for the port shape, never used as a Paseo route. */
-  readonly modelSelection?: Readonly<ModelSelection>
-}
-export type { ConnectionState, SessionBindingState, TurnState } from '../shared/state-machines.js'
-/** Phase-2 turn engine port; attached late via `attachTurnRuntime`. */
-export interface TurnRuntimePort {
-  drivePreStep(input: TurnDriveInput): Promise<'driven' | 'delegated'>
-  forwardSteer(sessionId: string, message: UserMessage): Promise<void>
-  forwardQueue(sessionId: string, message: UserMessage): Promise<void>
-  interrupt(sessionId: string): Promise<void>
-  closeSession(sessionId: string): void
-  /** True only while the runtime's live `DriveContext` owns this Session. */
-  isDriving(sessionId: string): boolean
-}
-/** One provider permission/question request handed to the interaction bridge. */
-export interface PermissionRequestInput {
-  readonly requestId: string; readonly kind?: 'tool' | 'plan' | 'question' | 'mode' | 'other'
-  readonly title?: string; readonly detail?: string
-  readonly questions?: readonly { readonly id: string; readonly question: string; readonly header?: string; readonly multiSelect?: boolean; readonly options?: readonly { readonly label: string; readonly description?: string }[] }[]
-}
-/** Answer of `InteractionPort.askPermission`; `deny` is the fail-closed default. */
-export interface PermissionDecision { readonly behavior: 'allow' | 'deny' | 'always' | 'custom'; readonly optionId?: string; readonly text?: string; readonly selections?: Readonly<Record<string, readonly string[]>> }
-/** Phase-2 `ctx.userQuestions.ask` bridge port; denies until attached. */
-export interface InteractionPort {
-  askPermission(sessionId: string, request: PermissionRequestInput): Promise<PermissionDecision>
-  cancelInteraction(sessionId: string, interactionId: string): Promise<void>
-  answerPending?(sessionId: string, answer: {
-    readonly requestId: string; readonly optionId: string; readonly text?: string
-    readonly selections?: Readonly<Record<string, readonly string[]>>
-  }): Promise<void>
-}
-/** Subagent descriptor handed to the Phase-2 mirror. */
-export interface SubagentDescriptorInput { readonly paseoSubagentId: string; readonly mode?: 'one-shot' | 'continuable'; readonly title?: string | null }
-/** Handle of a mirrored DSH child Session. */
-export interface AaidChildHandle { readonly childSessionId: string }
-/** Phase-2 subagent mirror port; opens nothing until attached. */
-export interface SubagentPort {
-  openSubagent(sessionId: string, descriptor: SubagentDescriptorInput): Promise<AaidChildHandle | undefined>
-  closeSubagent(sessionId: string, childSessionId: string): Promise<void>
-}
-/** One diagnostic row of `diagnostics()`. */
-export interface AaidDiagnostic { readonly level: DiagnosticLevel; readonly message: string; readonly at: string }
-/** Structural default-model service; the guard target (S21). */
-interface AgentDefaultModelPort {
-  currentSelection?(): { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }
-  saveSelection(next: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }): Promise<void>
-}
-/** Native DSH fork ports, probed only when the user asks for a fork. */
-interface SessionForkObservation {
-  readonly header?: { readonly cwd?: string | undefined }
-  readonly data: {
-    fork(childId: SessionId, options: {
-      readonly at: number
-      readonly meta: Record<string, unknown>
-    }): Promise<unknown>
-  }
-  readonly [Symbol.dispose]?: () => void
-}
-interface SessionQueryPort { observeSession(id: SessionId): Promise<SessionForkObservation> }
-interface AgentPresetsPort {
-  resolve(id?: string): Promise<{ readonly id: string }>
-  mount(agentCtx: unknown, id: string): Promise<void>
-}
-interface AgentsPort { createFromData(data: unknown, options: unknown): Promise<unknown> }
+import type {
+  AaidChildHandle, AaidDiagnostic, InteractionPort, PermissionDecision, PermissionRequestInput,
+  SubagentDescriptorInput, SubagentPort, TurnDriveInput, TurnRuntimePort,
+} from './host-contracts.js'
+export type {
+  AaidChildHandle, AaidDiagnostic, InteractionPort, PermissionDecision, PermissionRequestInput,
+  SubagentDescriptorInput, SubagentPort, TurnDriveInput, TurnRuntimePort,
+} from './host-contracts.js'
 
 /** Constructor options of {@link AaidHostService}. */
 export interface AaidHostServiceOptions { readonly logger?: DiagnosticLog; readonly silentAdapter?: LlmAdapter }
@@ -133,8 +70,7 @@ export class AaidHostService extends Service {
   private readonly paseoCatalog: PaseoCatalog
   private readonly bindings: BindingStore
   private readonly settings: SettingsStore
-  private daemon: DaemonController
-  private daemonDispose: (() => void) | undefined
+  private readonly daemonRuntime: DaemonRuntime
   /** Extra-host URL list handed to the pool by reference (mutated in place). */
   private readonly extraHosts: string[]
   private turnRuntime: TurnRuntimePort | undefined
@@ -178,7 +114,15 @@ export class AaidHostService extends Service {
     this.paseo = new PaseoClientAdapter({ pool: this.pool, logger: this.log })
     this.paseoCatalog = new PaseoCatalog({ pool: this.pool, config: { get enabledAgentsMode() { return state.enabledAgentsMode }, enabledAgents: { get: () => state.enabledAgents } }, logger: this.log })
     this.bindings = new BindingStore({ logger: { warn: (message) => this.log.add('warn', message) } })
-    this.daemon = this.createDaemonController()
+    this.daemonRuntime = new DaemonRuntime({
+      settings: this.settings,
+      log: this.log,
+      connection: () => {
+        const primary = this.pool.status().hosts.find((host) => host.hostId === DEFAULT_HOST_ID) ?? this.pool.status().hosts[0]
+        return { transport: primary?.transport ?? 'none', ...(primary?.version === undefined ? {} : { version: primary.version }) }
+      },
+      onUpdate: (daemon) => { this.transport?.broadcast({ type: 'daemon', seq: this.nextSeq(), daemon }) },
+    })
     this.router = new AaidRpcRouter(this as unknown as AaidRpcHost)
   }
 
@@ -206,7 +150,6 @@ export class AaidHostService extends Service {
     this.installModelGuard()
     this.registerSilentAdapterNow()
     this.startTransport()
-    this.attachDaemonWatcher()
     this.watchVolatile()
     this.watchTurnState()
     this.ctx.effect(() => () => { void this.stop() }, 'aaid: lifetime')
@@ -249,9 +192,7 @@ export class AaidHostService extends Service {
     await this.mirror?.dispose().catch((error: unknown) => this.log.add('warn', `aaid: subagent mirror dispose failed: ${errorMessage(error)}`))
     this.mirror = undefined
     await this.transportDispose?.().catch(() => undefined)
-    this.daemonDispose?.()
-    this.daemonDispose = undefined
-    this.daemon.dispose()
+    this.daemonRuntime.close()
     this.paseoCatalog.close()
     await this.pool.close().catch(() => undefined)
     await this.bindings.close().catch(() => undefined)
@@ -534,7 +475,7 @@ export class AaidHostService extends Service {
   private nextSeq(): number { this.seq += 1; return this.seq }
   private broadcastReady(): void {
     const base = { type: 'ready' as const, seq: this.nextSeq(), epoch: this.epoch, status: this.statusView(), catalog: catalogPayloadOf(this.paseoCatalog.snapshot()) }
-    void this.daemon.probe().then((daemon) => {
+    void this.daemonRuntime.probe().then((daemon) => {
       this.transport?.broadcast({ ...base, daemon })
     }).catch(() => {
       this.transport?.broadcast(base)
@@ -616,7 +557,7 @@ export class AaidHostService extends Service {
   private async applySettings(settings: Partial<AaidSettingsView>): Promise<AaidSettingsView> {
     const effects = this.settings.apply(settings)
     if (!effects.changed) return this.settingsView()
-    if (effects.connection) this.rebuildDaemonController()
+    if (effects.connection) this.daemonRuntime.rebuild()
     if (effects.catalog) this.paseoCatalog.reconcile()
     try {
       await saveSettings(this.settings.persisted())
@@ -630,44 +571,15 @@ export class AaidHostService extends Service {
     return this.settingsView()
   }
 
-  /** Rebuild the local daemon controller after its home/bin/timeout settings changed. */
-  private rebuildDaemonController(): void {
-    this.daemonDispose?.()
-    this.daemon.dispose()
-    this.daemon = this.createDaemonController()
-    this.attachDaemonWatcher()
-  }
-
-  /** One controller for the current home/bin/control settings. */
-  private createDaemonController(): DaemonController {
-    const state = this.settings.state
-    return new DaemonController({
-      home: resolvePaseoHome(state.paseoHome),
-      bin: state.daemonBin,
-      controlEnabled: state.daemonControlEnabled,
-      timeoutMs: state.daemonControlTimeoutMs,
-      logger: this.log,
-      connection: () => {
-        const primary = this.pool.status().hosts.find((host) => host.hostId === DEFAULT_HOST_ID) ?? this.pool.status().hosts[0]
-        return { transport: primary?.transport ?? 'none', ...(primary?.version === undefined ? {} : { version: primary.version }) }
-      },
-    })
-  }
-
-  /** Restart the periodic daemon probe and its broadcast wiring. */
-  private attachDaemonWatcher(): void {
-    this.daemonDispose?.()
-    this.daemonDispose = this.daemon.onChange((view) => {
-      this.transport?.broadcast({ type: 'daemon', seq: this.nextSeq(), daemon: view })
-    })
-    this.daemon.watch()
-  }
+  /** Probe the local daemon without requiring a pool connection. */
+  async daemonGet(): Promise<AaidDaemonView> { return this.daemonRuntime.probe() }
 
   /** Answer one local daemon control verb, refusing when the panel would. */
-  private async daemonAction(action: DaemonVerb) {
-    const view = await this.daemon.run(action)
-    this.transport?.broadcast({ type: 'daemon', seq: this.nextSeq(), daemon: view })
-    return view
+  async daemonAction(action: 'start' | 'stop' | 'restart' | 'reload'): Promise<AaidDaemonView> { return this.daemonRuntime.run(action) }
+
+  /** Tail the local daemon log with a bounded limit. */
+  async daemonLogs(limit: number): Promise<readonly string[]> {
+    return this.daemonRuntime.logs(clampInt(limit, 1, 500))
   }
 
   /** Whether the configured credential record resolves to a value (never the value itself). */

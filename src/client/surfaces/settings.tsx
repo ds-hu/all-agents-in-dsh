@@ -30,8 +30,6 @@ const DAEMON_REASON_KEY: Readonly<Record<string, AaidKey>> = {
   'not-ready': 'settings.daemonReason.not-ready',
 }
 
-/** Custom event dispatched to ask the host to open the full settings page. */
-export const AAID_OPEN_SETTINGS_EVENT = 'aaid:open-settings'
 /** Diagnostics lines shown on the page (bounded tail of the status log). */
 const DIAGNOSTICS_TAIL = 40
 
@@ -107,9 +105,9 @@ function toggledAgents(order: readonly string[], current: ReadonlySet<string>, i
 
 /**
  * Compact `settings.section` card: title/description, connection dot, daemon
- * host, provider count, connect/disconnect, and a details button that
- * dispatches {@link AAID_OPEN_SETTINGS_EVENT}.
- * @param props - store + translator. @returns the section card.
+ * host, provider count, connect/disconnect, and a details button that asks
+ * the shell's native plugin navigation to open the bundle page.
+ * @param props - store, translator and optional open action. @returns the section card.
  */
 export function SettingsSection({ store, t, onOpen }: SettingsSectionProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)

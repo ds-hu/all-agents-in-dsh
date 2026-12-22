@@ -28,7 +28,6 @@ import { catalogPayloadOf, rewindAllowed, unboundSessionView } from './rpc-views
 import { DEFAULT_HOST_ID, PaseoUnavailableError } from './paseo/host-pool.js'
 import { AaidDispatchError } from './dispatch-error.js'
 import type { InteractionPort } from './aaid-service.js'
-import type { DaemonController } from './paseo/daemon-controller.js'
 
 /** Native DSH fork ports, probed only when the user asks for a fork. */
 interface SessionForkObservation {
@@ -56,7 +55,9 @@ export interface AaidRpcHost {
   readonly bindings: BindingStore
   readonly settings: SettingsStore
   readonly log: DiagnosticLog
-  readonly daemon: DaemonController
+  daemonGet(): Promise<AaidDaemonView>
+  daemonAction(action: 'start' | 'stop' | 'restart' | 'reload'): Promise<AaidDaemonView>
+  daemonLogs(limit: number): Promise<readonly string[]>
   readonly interaction: InteractionPort | undefined
   readonly readDeps: ReadDeps
   statusView(): AaidStatusView
@@ -86,12 +87,12 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.CatalogGet: return catalogPayloadOf(this.host.paseoCatalog.snapshot())
         case AAID_ACTIONS.SettingsGet: return this.host.settingsView()
         case AAID_ACTIONS.SettingsSet: return await this.host.applySettings(request.settings)
-        case AAID_ACTIONS.DaemonGet: return await this.host.daemon.probe()
+        case AAID_ACTIONS.DaemonGet: return await this.host.daemonGet()
         case AAID_ACTIONS.DaemonStart: return await this.host.daemonAction('start')
         case AAID_ACTIONS.DaemonStop: return await this.host.daemonAction('stop')
         case AAID_ACTIONS.DaemonRestart: return await this.host.daemonAction('restart')
         case AAID_ACTIONS.DaemonReload: return await this.host.daemonAction('reload')
-        case AAID_ACTIONS.DaemonLogs: return { lines: await this.host.daemon.logs(request.limit ?? 200) }
+        case AAID_ACTIONS.DaemonLogs: return { lines: await this.host.daemonLogs(request.limit ?? 200) }
         case AAID_ACTIONS.HostConnect: await this.host.ensureConnected(request.hostId); return this.host.statusView()
         case AAID_ACTIONS.HostDisconnect: return await this.host.disconnectHost(request.hostId)
         case AAID_ACTIONS.HostsList: return { hosts: await this.host.listHosts() }
