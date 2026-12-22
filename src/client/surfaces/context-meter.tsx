@@ -18,6 +18,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidSessionStore } from '../store/session.js'
+import { HoverCard } from '../ui/dsh-ui.js'
 import type { T } from './surface-types.js'
 
 /** Props of {@link ContextMeter}. */
@@ -69,27 +70,69 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
   const title = metricText.length === 0 ? text : `${text} · ${metricText}`
   const pct = Math.min(100, Math.max(0, (used / total) * 100))
   const tone = pct >= 90 ? 'error' : pct >= 75 ? 'warning' : 'normal'
-
+  const radius = 5.5
+  const circumference = 2 * Math.PI * radius
+  const dash = (pct / 100) * circumference
+  const percentText = t('context.percent', { percent: String(Math.round(pct)) })
+  const cost = usage?.totalCostUsd
+  const detail = (
+    <div className="aaid-context-detail" data-aaid-context-detail>
+      <div className="aaid-context-detail-head">
+        <span>{t('context.details')}</span>
+        <span className="aaid-context-detail-percent" data-aaid-context-percent>{percentText}</span>
+      </div>
+      <div className="aaid-context-detail-row"><span>{t('context.window')}</span><span>{text}</span></div>
+      {cost === undefined ? null : <div className="aaid-context-detail-row"><span>{t('context.cost')}</span><span>${cost.toFixed(4)}</span></div>}
+      {metrics.map((metric, index) => (
+        <div className="aaid-context-detail-row" key={`${metric.label}-${String(index)}`} data-aaid-metric>
+          <span>{metric.label}</span>
+          <span data-aaid-metric-tone={metric.tone ?? 'default'}>{metric.value}</span>
+        </div>
+      ))}
+    </div>
+  )
   return (
     <div className="aaid-context-meter" data-aaid-context-meter title={title}>
-      <span
-        className="aaid-context-meter-bar"
-        role="progressbar"
-        aria-label={text}
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={Math.min(used, total)}
-        aria-valuetext={text}
-        data-aaid-context-bar
-      >
-        <span
-          className="aaid-context-meter-fill"
-          data-aaid-context-fill
-          data-aaid-context-tone={tone}
-          style={{ width: `${pct}%` }}
-        />
-      </span>
-      <span className="aaid-context-meter-text">{text}</span>
+      <HoverCard
+        anchor={(
+          <span className="aaid-context-anchor">
+            <span
+              className="aaid-context-ring"
+              role="progressbar"
+              aria-label={text}
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={Math.min(used, total)}
+              aria-valuetext={text}
+              data-aaid-context-bar
+              data-aaid-context-tone={tone}
+            >
+              <svg viewBox="0 0 14 14" aria-hidden="true" width={14} height={14}>
+                <circle className="aaid-context-ring-track" cx={7} cy={7} r={radius} fill="none" strokeWidth={2} />
+                <circle
+                  className="aaid-context-ring-fill"
+                  cx={7}
+                  cy={7}
+                  r={radius}
+                  fill="none"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeDasharray={`${dash} ${circumference}`}
+                  transform="rotate(-90 7 7)"
+                  data-aaid-context-fill
+                  data-aaid-context-tone={tone}
+                />
+              </svg>
+            </span>
+            <span className="aaid-context-meter-text" data-aaid-context-text>{text}</span>
+          </span>
+        )}
+        content={detail}
+        openDelayMs={150}
+        side="start"
+        surface="theme"
+        fitContent
+      />
       {metrics.map((metric, index) => (
         <span key={`${metric.label}-${String(index)}`} className="aaid-metric" data-aaid-metric data-aaid-metric-tone={metric.tone ?? 'default'}>
           <span className="aaid-metric-label">{metric.label}</span>
@@ -98,4 +141,5 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
       ))}
     </div>
   )
+
 }

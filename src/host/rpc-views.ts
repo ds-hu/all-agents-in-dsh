@@ -103,6 +103,7 @@ export function sessionViewOf(
     queue: [], queueHeld: false, subagents: [], background: [], pending: null,
     todos: todoRowsOf(binding.lastTodos),
     turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
+    ...(binding.rewoundToTurn === null || binding.rewoundToTurn === undefined ? {} : { rewoundToTurn: binding.rewoundToTurn }),
     ...rewindFlagsOf(caps, binding.paseoAgentId !== null),
     canSwitchProvider: allowMidChatProviderSwitch && binding.paseoAgentId !== null,
   }

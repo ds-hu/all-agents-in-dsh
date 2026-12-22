@@ -14,7 +14,7 @@ import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import {
   AAID_ACTIONS, AAID_ERROR_CODES, AAID_ERROR_CODE_LIST, rpcErr,
-  type AaidDaemonView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView, type AaidRpcRequest, type AaidSessionView,
+  type AaidCredentialView, type AaidDaemonView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView, type AaidRpcRequest, type AaidSessionView,
   type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
 import type { DiagnosticLog } from './log.js'
@@ -70,6 +70,9 @@ export interface AaidRpcHost {
   disconnectHost(hostId: string | undefined): Promise<AaidStatusView>
   daemonAction(action: 'start' | 'stop' | 'restart' | 'reload'): Promise<AaidDaemonView>
   onBindingChange(sessionId: string | null): void
+  credentialView(): Promise<AaidCredentialView>
+  setCredential(value: string): Promise<AaidCredentialView>
+  clearCredential(): Promise<AaidCredentialView>
 }
 
 /** Session command and query router for `AaidHostService.dispatch`. */
@@ -129,6 +132,9 @@ export class AaidRpcRouter {
           }) }
         }
         case AAID_ACTIONS.SessionSwitchProvider: return { session: await this.switchProvider(request.sessionId, request) }
+        case AAID_ACTIONS.CredentialStatus: return await this.host.credentialView()
+        case AAID_ACTIONS.CredentialSet: return await this.host.setCredential(request.value)
+        case AAID_ACTIONS.CredentialClear: return await this.host.clearCredential()
         case AAID_ACTIONS.TurnCancel: {
           await this.host.interrupt(request.sessionId)
           return { session: this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }

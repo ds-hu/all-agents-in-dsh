@@ -912,6 +912,58 @@ export const AAID_CSS = `
   gap: 10px;
 }
 
+
+/* 14px ring + compact reading; details live in a native HoverCard. */
+.aaid-context-anchor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aaid-context-ring {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.aaid-context-ring-track { stroke: var(--dsw-alias-border-l1, #ddd); }
+
+.aaid-context-ring-fill { stroke: var(--dsw-alias-label-secondary, #666); }
+
+.aaid-context-ring[data-aaid-context-tone='warning'] .aaid-context-ring-fill { stroke: var(--dsw-alias-state-warn-primary, #d9930d); }
+.aaid-context-ring[data-aaid-context-tone='error'] .aaid-context-ring-fill { stroke: var(--dsw-alias-state-error-primary, #c0392b); }
+
+.aaid-context-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+  padding: 4px 2px;
+  color: var(--dsw-alias-label-secondary, #444);
+  font-size: var(--dsh-content-font-size-secondary, 12px);
+}
+
+.aaid-context-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--dsw-alias-label-primary, #222);
+  font-weight: 600;
+}
+
+.aaid-context-detail-percent { font-variant-numeric: tabular-nums; }
+
+.aaid-context-detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
 .aaid-metric {
   display: inline-flex;
   align-items: baseline;
@@ -932,6 +984,32 @@ export const AAID_CSS = `
 .aaid-metric[data-aaid-metric-tone='ok'] .aaid-metric-value { color: var(--dsw-alias-state-success-primary, #1a7f37); }
 .aaid-metric[data-aaid-metric-tone='warning'] .aaid-metric-value { color: var(--dsw-alias-state-warn-primary, #d9930d); }
 .aaid-metric[data-aaid-metric-tone='danger'] .aaid-metric-value { color: var(--dsw-alias-state-error-primary, #c0392b); }
+
+
+/* Persisted rewind boundary; DSH keeps its transcript, the agent does not. */
+.aaid-rewind-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--dsw-alias-label-tertiary, #777);
+  font-size: var(--dsh-content-font-size-secondary, 12px);
+}
+
+/* Inline handoff receipt: the provider switch takes effect with the next prompt. */
+.aaid-handoff-banner {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: var(--dsw-alias-bg-layer-2, #eee);
+  color: var(--dsw-alias-label-secondary, #555);
+  font-size: var(--dsh-content-font-size-secondary, 12px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* Inline banner above the composer (disconnected / rate-limited / switched). */
 .aaid-banner {

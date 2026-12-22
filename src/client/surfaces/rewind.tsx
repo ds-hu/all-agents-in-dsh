@@ -32,7 +32,8 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidProviderView } from '../../shared/protocol.js'
-import { Button, Menu, MenuItem, Modal } from '../ui/primitives.js'
+import { Button, Menu, MenuItem } from '../ui/primitives.js'
+import { Modal, RiskConfirmation } from '../ui/dsh-ui.js'
 import { ForkIcon, RewindIcon } from '../ui/icons.js'
 import type { T } from './surface-types.js'
 
@@ -182,6 +183,7 @@ export function RewindMenu(props: RewindMenuProps): ReactNode {
   const [confirmMode, setConfirmMode] = useState<RewindMode | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
+  const [acknowledged, setAcknowledged] = useState(false)
   const modes = visibleModes(canRewind, capabilities)
   if (modes.length === 0) return null
 
@@ -219,33 +221,27 @@ export function RewindMenu(props: RewindMenuProps): ReactNode {
             key={mode}
             label={modeLabel(mode, t)}
             hint={modeHint(mode, t)}
-            onSelect={() => { setError(undefined); setConfirmMode(mode) }}
+            onSelect={() => { setError(undefined); setAcknowledged(false); setConfirmMode(mode) }}
           />
         ))}
       </Menu>
-      <Modal
+      <RiskConfirmation
         open={confirmMode !== undefined}
         title={t('rewind.action')}
-        onClose={() => { if (!busy) setConfirmMode(undefined) }}
-        footer={(
-          <>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => { setConfirmMode(undefined) }}>
-              {t('common.cancel')}
-            </Button>
-            <Button variant="danger" size="sm" disabled={busy} onClick={confirm}>
-              {confirmMode === undefined ? t('rewind.action') : modeLabel(confirmMode, t)}
-            </Button>
-          </>
-        )}
-      >
-        {confirmMode !== undefined && <p className="aaid-note">{modeHint(confirmMode, t)}</p>}
-        <p className="aaid-note">{t('rewind.note')}</p>
-        {error !== undefined && (
-          <p className="aaid-error-text" role="alert">
-            {t('rewind.failed', { message: error })}
-          </p>
-        )}
-      </Modal>
+        description={confirmMode === undefined ? t('rewind.note') : `${modeHint(confirmMode, t)} ${t('rewind.note')}`}
+        acknowledgeLabel={t('rewind.acknowledge')}
+        cancelLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
+        confirmLabel={confirmMode === undefined ? t('rewind.action') : modeLabel(confirmMode, t)}
+        acknowledged={acknowledged}
+        disabled={busy}
+        onAcknowledgedChange={setAcknowledged}
+        onCancel={() => { if (!busy) setConfirmMode(undefined) }}
+        onConfirm={confirm}
+      />
+      {error !== undefined && confirmMode !== undefined && (
+        <p className="aaid-error-text" role="alert">{t('rewind.failed', { message: error })}</p>
+      )}
       {error !== undefined && confirmMode === undefined && (
         <p className="aaid-error-text" role="alert">
           {t('rewind.failed', { message: error })}
@@ -301,6 +297,7 @@ export function ForkButton(props: ForkButtonProps): ReactNode {
       <Modal
         open={confirming}
         title={t('fork.action')}
+        closeLabel={t('common.close')}
         onClose={() => { if (!busy) setConfirming(false) }}
         footer={(
           <>

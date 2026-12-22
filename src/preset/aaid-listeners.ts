@@ -111,27 +111,23 @@ function isAaidAgent(ctx: Context, agent: Agent): boolean {
 }
 
 /**
- * Plain text of one inserted message, or `undefined` when it is not a human
- * prompt or carries anything a text-only forward cannot reproduce.
+ * Whether one inserted message is a human prompt the running Paseo turn can
+ * reproduce, including its attachments.
  *
- * The current steer/queue path sends text only: a message with an image or
- * file block stays in the DSH inbox and runs through the native claim path,
- * which owns attachment extraction. This is the documented limitation until
- * `forwardActive` learns the driver's upload path.
+ * The driver extracts text, images, and files from the same message object,
+ * so this gate only rejects injected sources and empty prompts. The native
+ * claim path remains the fallback when no driver owns the Session.
  *
  * @param message - the message the inbox just inserted.
- * @returns the text to forward, or `undefined` to leave the message native.
+ * @returns true when the driver can forward it.
  */
-function plainForwardText(message: UserMessage): string | undefined {
+function isForwardableMessage(message: UserMessage): boolean {
   const source = (message.source as { kind?: unknown }).kind
-  if (source !== 'user') return undefined
-  const parts: string[] = []
-  for (const block of message.content) {
-    if (block.type !== 'text') return undefined
-    parts.push(block.text)
-  }
-  const text = parts.join('\n')
-  return text.trim().length === 0 ? undefined : text
+  if (source !== 'user') return false
+  return message.content.some((block) =>
+    (block.type === 'text' && block.text.trim().length > 0)
+    || block.type === 'image'
+    || block.type === 'file')
 }
 
 /**
@@ -183,8 +179,8 @@ function logWarning(ctx: Context, message: string): void {
  * inbox *synchronously* before any RPC, so the native claim path can never
  * deliver it; the visible `user/message` row is appended only after the
  * forward succeeds, so a restored message cannot leave a second row behind.
- * `interrupt` is deliberately left pending for a later pass: today it keeps
- * the native behavior instead of canceling the turn here.
+ * The same pipeline carries text, images, and files; `interrupt` cancels the
+ * live turn and leaves the message for the next turn instead of forwarding it.
  *
  * @param ctx - the preset scope's context.
  * @param agent - the agent whose inbox changed.
@@ -200,12 +196,17 @@ async function routeInsertedMessage(ctx: Context, agent: Agent, message: UserMes
   if (service === undefined || isDriving === undefined || forwardActive === undefined) return
   const sessionId = String(agent.session.id)
   if (!isDriving(sessionId)) return
-  if (plainForwardText(message) === undefined) return
+  if (!isForwardableMessage(message)) return
   const behavior = service.activeTurnBehavior?.() ?? 'queue'
-  // Next pass: `interrupt` cancels the Paseo turn, then delivers. Leaving the
-  // message pending here preserves today's cancel-only behavior and never
-  // drops the prompt.
-  if (behavior === 'interrupt') return
+  // `interrupt` cancels the live turn and leaves this message pending; the
+  // idle-wake path claims it as the first prompt of the next turn, so the
+  // caller's text and attachments are never dropped or forwarded twice.
+  if (behavior === 'interrupt') {
+    try { await service.interrupt(sessionId) } catch (error) {
+      logWarning(ctx, `aaid: interrupt before delivering ${id} failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return
+  }
   const target = inboxTargetOf(agent, message.id)
   if (target === undefined) return
   try {

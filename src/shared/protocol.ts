@@ -61,6 +61,9 @@ export const AAID_ACTIONS = {
   DaemonReload: 'daemon.reload',
   DaemonLogs: 'daemon.logs',
   SessionSwitchProvider: 'session.switchProvider',
+  CredentialStatus: 'credential.status',
+  CredentialSet: 'credential.set',
+  CredentialClear: 'credential.clear',
 } as const
 
 /** One RPC action name. */
@@ -196,6 +199,18 @@ export interface AaidDaemonActionView {
  * down still has a pid file, a home, a configured listen address, and possibly
  * a Desktop supervisor, and those facts decide whether the GUI may start it.
  */
+/** Credential-reference state; never carries the secret itself. */
+export interface AaidCredentialView {
+  /** Configured reference or record key. */
+  readonly ref: string
+  /** Whether the seam currently resolves a value. */
+  readonly configured: boolean
+  /** Whether this Host can write the value. */
+  readonly writable: boolean
+  /** Which key space `ref` names. */
+  readonly kind: 'record' | 'reference' | 'none'
+}
+
 export interface AaidDaemonView {
   /** Resolved Paseo home directory. */
   readonly home: string
@@ -410,6 +425,8 @@ export interface AaidSessionView {
   /** Latest whole-list checklist from the agent's native `todo/write` snapshots. */
   readonly todos: readonly AaidTodoRowView[]
   readonly turnBoundaries: readonly AaidTurnBoundaryView[]
+  /** Last turn the external agent was rewound to; DSH keeps its own transcript. */
+  readonly rewoundToTurn?: number
   readonly canRewind: boolean
   readonly canFork: boolean
   /** Whether this Session may hand its conversation to another provider now. */
@@ -481,6 +498,9 @@ export type AaidRpcRequest =
   | ({ readonly action: typeof AAID_ACTIONS.DaemonReload } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.DaemonLogs; readonly limit?: number } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionSwitchProvider; readonly sessionId: string; readonly providerId: string; readonly modelId?: string; readonly modeId?: string | null } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.CredentialStatus } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.CredentialSet; readonly value: string } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.CredentialClear } & AaidRpcRequestBase)
 
 /** Payload returned per action (`AaidRpcResponseFor<T>` resolves the value type). */
 export interface AaidRpcPayloads {
@@ -521,6 +541,9 @@ export interface AaidRpcPayloads {
   'daemon.reload': AaidDaemonView
   'daemon.logs': { readonly lines: readonly string[] }
   'session.switchProvider': { readonly session: AaidSessionView }
+  'credential.status': AaidCredentialView
+  'credential.set': AaidCredentialView
+  'credential.clear': AaidCredentialView
 }
 
 /** One slash command or skill the external agent publishes. */
@@ -747,6 +770,7 @@ const REQUIRED_STRING_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'pending.answer': ['sessionId', 'requestId', 'optionId'],
   'import.apply': ['sessionId', 'providerId', 'providerSessionId'],
   'session.switchProvider': ['sessionId', 'providerId'],
+  'credential.set': ['value'],
 }
 
 /** Action-specific required payload fields (for the validator + tests). */

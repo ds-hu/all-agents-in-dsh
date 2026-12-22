@@ -308,7 +308,17 @@ export class TurnDriver {
       ...options,
       activeTurnBehavior: 'queue',
     })
-    const outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => ({ kind: 'aborted' as const }))])
+    let outcome: { readonly kind: 'sent'; readonly receipt: Awaited<ReturnType<typeof send>> } | { readonly kind: 'aborted' }
+    try {
+      outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => ({ kind: 'aborted' as const }))])
+    } catch (error: unknown) {
+      // The old provider session is still intact because Paseo applied nothing.
+      // Clear the queued target so a transient failure cannot retry silently on
+      // the next prompt; the user can pick again once the reason is visible.
+      await this.deps.bindings.patch(ctx.sessionId, { pendingSwitch: null }).catch(() => undefined)
+      this.deps.logger.add('warn', `aaid: provider switch for ${ctx.sessionId} failed; kept the current binding: ${errorMessage(error)}`)
+      throw error
+    }
     if (outcome.kind === 'aborted') {
       void send.catch(() => undefined)
       await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true)
@@ -625,15 +635,33 @@ export class TurnDriver {
   private async forward(sessionId: string, message: string | UserMessage, behavior: 'steer' | 'queue', _agent?: Agent): Promise<void> {
     const agentId = this.deps.bindings.get(sessionId)?.paseoAgentId
     if (agentId === null || agentId === undefined || agentId.length === 0) throw harnessError(`The Session ${sessionId} has no live Paseo agent; ${behavior} was not sent.`, 'AAID_AGENT_MISSING')
-    const text = textOfForwarded(message)
-    if (text.trim() === '') throw harnessError(`The ${behavior} message for ${sessionId} has no text to forward.`, 'AAID_FORWARD_EMPTY')
     if (!this.driving.has(sessionId)) throw harnessError(`No active AAID turn owns ${sessionId}; ${behavior} was not sent.`, 'AAID_TURN_NOT_DRIVING')
     const messageId = typeof message === 'string' ? undefined : String(message.id)
+    let text: string
+    let images: PaseoWireImage[] = []
+    let attachments: PaseoWireAttachment[] = []
+    if (typeof message === 'string') {
+      text = message
+    } else {
+      // Reuse the claim path: image/file blocks are uploaded exactly like a
+      // first prompt, so a mid-turn insertion carries its attachments too.
+      const extracted = await this.extractInput([message], new AbortController().signal, sessionId)
+      text = extracted.text; images = extracted.images; attachments = extracted.attachments
+      if (extracted.failures.length > 0) this.deps.logger.add('warn', `aaid: ${behavior} attachment rejected for ${sessionId}: ${extracted.failures.join('; ')}`)
+    }
+    if (text.trim() === '' && images.length === 0 && attachments.length === 0) {
+      throw harnessError(`The ${behavior} message for ${sessionId} has no content to forward.`, 'AAID_FORWARD_EMPTY')
+    }
     // 0.22 providers that cannot steer would cancel and replace the running
     // turn on `steer`, losing the user's current work. Gate on the live
     // capability and degrade to a queue instead of guessing.
     const resolved = behavior === 'steer' ? await this.steerOrQueue(agentId) : 'queue'
-    await this.deps.adapter.send(agentId, text, { activeTurnBehavior: resolved, ...(messageId === undefined ? {} : { messageId }) })
+    await this.deps.adapter.send(agentId, text, {
+      activeTurnBehavior: resolved,
+      ...(messageId === undefined ? {} : { messageId }),
+      ...(images.length === 0 ? {} : { images }),
+      ...(attachments.length === 0 ? {} : { attachments }),
+    })
   }
   /** `steer` only when the provider advertises it; otherwise a safe queue. */
   private async steerOrQueue(agentId: string): Promise<'steer' | 'queue'> {
@@ -706,10 +734,6 @@ interface ExtractedInput { readonly admitted: number; readonly claimed: number; 
 /** Read a message source kind without trusting the merge-extended declaration. */
 function messageSourceKind(message: UserMessage): string | undefined {
   const source = (message as unknown as { source?: { kind?: unknown } }).source; return typeof source?.kind === 'string' ? source.kind : undefined
-}
-/** Extract text from a steer/queue message (strings pass through). */
-function textOfForwarded(message: string | UserMessage): string {
-  return typeof message === 'string' ? message : message.content.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n')
 }
 /** Display name of one attachment block. */
 function attachmentName(block: ContentBlock & { type: 'image' | 'file' }): string {

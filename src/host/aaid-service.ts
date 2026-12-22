@@ -13,7 +13,7 @@ import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
 import { SILENT_PROVIDER } from '../shared/ids.js'
 import {
   AAID_ACTIONS, AAID_ERROR_CODES, AAID_ERROR_CODE_LIST, rpcErr,
-  type AaidControlView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView,
+  type AaidControlView, type AaidCredentialView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView,
   type AaidProviderView, type AaidQueueRowView, type AaidRpcRequest, type AaidSubagentRowView,
   type AaidSessionView, type AaidSettingsView, type AaidStatusView, type AaidTodoRowView,
 } from '../shared/protocol.js'
@@ -26,6 +26,7 @@ import { AaidDispatchError } from './dispatch-error.js'
 export { AaidDispatchError } from './dispatch-error.js'
 import { AaidRpcRouter, type AaidRpcHost } from './rpc-router.js'
 import { SettingsStore } from './settings-store.js'
+import { clearCredentialOf, credentialViewOf, readCredentialOf, setCredentialOf, type CredentialStorePort } from './credential-target.js'
 import { BindingStore, type PersistedSessionBinding } from './store/bindings.js'
 import { loadSettings, saveSettings } from './store/settings.js'
 import {
@@ -93,11 +94,6 @@ export interface SubagentPort {
 }
 /** One diagnostic row of `diagnostics()`. */
 export interface AaidDiagnostic { readonly level: DiagnosticLevel; readonly message: string; readonly at: string }
-/** Structural credential store (`ctx.credentials`, S43); fetched per dial, never logged. */
-interface CredentialStorePort {
-  resolve(ref: string): Promise<{ readonly value: string } | undefined>
-  readRecord?(key: string): Promise<{ readonly kind: string; readonly key?: string } | undefined>
-}
 /** Structural default-model service; the guard target (S21). */
 interface AgentDefaultModelPort {
   currentSelection?(): { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }
@@ -679,29 +675,39 @@ export class AaidHostService extends Service {
     return this.credentialPresence
   }
 
-  /** Credentials priority: the configured credential record → env ref via the store → pool env/file. */
+  /** Credentials priority: the configured reference/record → daemon env ref → pool env/file. */
   private async fetchCredential(hostId: string): Promise<string | undefined> {
+    const store = this.ctx.get('credentials') as unknown as CredentialStorePort | undefined
     try {
-      const store = this.ctx.get('credentials') as unknown as CredentialStorePort | undefined
-      if (store === undefined) return undefined
-      const ref = this.settings.state.credentialRef.trim()
-      if (ref.length > 0 && typeof store.readRecord === 'function') {
-        const record = await store.readRecord(ref)
-        if (record?.kind === 'api-key' && record.key !== undefined && record.key.length > 0) {
-          this.credentialPresence = true
-          return record.key
-        }
-      }
+      const configured = await readCredentialOf(store, this.settings.state.credentialRef)
+      if (configured !== undefined) { this.credentialPresence = true; return configured }
       const envName = (this.config.daemonPasswordEnv ?? '').trim() || 'PASEO_PASSWORD'
-      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(envName)) {
-        const resolved = await store.resolve(envName)
-        if (resolved !== undefined && resolved.value.length > 0) {
-          this.credentialPresence = true
-          return resolved.value
-        }
-      }
+      const resolved = await readCredentialOf(store, envName)
+      if (resolved !== undefined) { this.credentialPresence = true; return resolved }
     } catch (error) { this.log.add('debug', `aaid: credential lookup for ${hostId} failed: ${errorMessage(error)}`) }
     return undefined
+  }
+
+  /** Credential presence/writability for the settings page (no secret value). */
+  async credentialView(): Promise<AaidCredentialView> {
+    return credentialViewOf(this.ctx.get('credentials') as unknown as CredentialStorePort | undefined, this.settings.state.credentialRef)
+  }
+
+  /** Store one secret under the configured ref/record key and report presence. */
+  async setCredential(value: string): Promise<AaidCredentialView> {
+    if (value.length === 0) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'the credential value is empty')
+    const view = await setCredentialOf(this.ctx.get('credentials') as unknown as CredentialStorePort | undefined, this.settings.state.credentialRef, value)
+    this.credentialPresence = view.configured
+    this.log.add('info', `aaid: credential ${view.ref} updated (${view.kind})`)
+    return view
+  }
+
+  /** Remove the configured credential and report the remaining presence. */
+  async clearCredential(): Promise<AaidCredentialView> {
+    const view = await clearCredentialOf(this.ctx.get('credentials') as unknown as CredentialStorePort | undefined, this.settings.state.credentialRef)
+    this.credentialPresence = view.configured
+    this.log.add('info', `aaid: credential ${view.ref} cleared (${view.kind})`)
+    return view
   }
 }
 

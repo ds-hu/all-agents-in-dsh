@@ -48,9 +48,12 @@ import { ComposerControls } from './surfaces/composer-controls.js'
 import { ContextMeter } from './surfaces/context-meter.js'
 import { ModeControls } from './surfaces/mode-controls.js'
 import { QueueDock } from './surfaces/queue-dock.js'
+import { InteractionCard } from './surfaces/interaction-card.js'
 import { ForkButton, RewindMenu, type RewindMode } from './surfaces/rewind.js'
 import { SessionBadge } from './surfaces/session-badge.js'
+import { RewindNotice } from './surfaces/rewind-notice.js'
 import { SettingsBundlePage, SettingsEntry } from './surfaces/settings-entry.js'
+import { IconLayersOutlineRegular } from './ui/dsh-ui.js'
 import { SidebarAgent } from './surfaces/sidebar-agent.js'
 import { AAID_TOOL_VIEWS } from './tools/index.js'
 import { NS, en, zh, type AaidKey } from './ui/locales.js'
@@ -117,6 +120,11 @@ function latestTurnOf(view: AaidSessionView): number | undefined {
  *
  * @param ctx - client root context.
  */
+/** The settings navigation glyph: DSH's own layers product icon. */
+function AaidSettingsIcon({ size }: { readonly size: number }): ReactNode {
+  return <IconLayersOutlineRegular size={size} />
+}
+
 export function apply(ctx: Context): void {
   ctx.effect(() => injectAaidStyles(), 'all-agents-in-dsh: ui styles')
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'all-agents-in-dsh: dictionaries')
@@ -391,12 +399,14 @@ export function apply(ctx: Context): void {
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
     registerSession('conversation.input.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent)
     registerSession('conversation.input.dock', 'aaid-todo', TodoDock as unknown as SlotComponent)
+    registerSession('conversation.input.dock', 'aaid-rewind-notice', RewindNotice as unknown as SlotComponent)
     registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
       ...sessionInject(id),
       onCancel: (): Promise<unknown> => hub.get(id).cancelTurn(),
     }))
     registerSession('conversation.session.header.actions', 'aaid-rewind', RewindEntry as unknown as SlotComponent)
     registerSession('conversation.session.header.actions', 'aaid-fork', ForkEntry as unknown as SlotComponent)
+    registerSession('conversation.composer.dock', 'aaid-interaction', InteractionCard as unknown as SlotComponent)
     registerSession('conversation.composer.dock', 'aaid-queue', QueueDock as unknown as SlotComponent)
     registerSession('conversation.composer.dock', 'aaid-background', BackgroundPill as unknown as SlotComponent)
 
@@ -555,10 +565,26 @@ export function apply(ctx: Context): void {
         id: 'aaid-settings',
         label: () => fallbackT('settings.title'),
         locale: NS,
-        inject: () => ({ store: global, transport, t: fallbackT }),
+        inject: () => ({
+          store: global,
+          transport,
+          t: fallbackT,
+          onOpen: () => {
+            const navigation = ctx.get('pluginNavigation') as { openBundle?(packageName: string): void } | undefined
+            navigation?.openBundle?.('all-agents-in-dsh')
+          },
+        }),
       } as unknown as SlotRegisterOptions,
       SettingsEntry as unknown as SlotComponent,
     )),
     'all-agents-in-dsh: settings section',
+  )
+
+  ctx.effect(
+    () => slots.inject('settings.section.icon', () => slots.register(
+      { name: 'settings.section.icon', id: 'aaid-settings' } as unknown as SlotRegisterOptions,
+      AaidSettingsIcon as unknown as SlotComponent,
+    )),
+    'all-agents-in-dsh: settings section icon',
   )
 }

@@ -163,7 +163,7 @@ const schema = z.object({
   daemonBin: z.string().default('paseo').volatile(),
   daemonControlEnabled: z.boolean().default(true).volatile(),
   daemonControlTimeoutMs: z.number().step(1).min(1_000).max(5 * 60_000).default(20_000).volatile(),
-  credentialRef: z.string().default('paseo-daemon-token').volatile(),
+  credentialRef: z.string().default('').volatile(),
   enabledAgents: z.array(z.string()).default(parseAgentList(process.env[ENV_ENABLED_AGENTS])).volatile(),
   enabledAgentsMode: z.union(['all-ready', 'selected']).default('all-ready').volatile(),
   defaultModes: z.dict(z.string()).default({}).volatile(),

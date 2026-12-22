@@ -7,10 +7,10 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import type { AaidDaemonView, AaidSettingsView, AaidStatusView } from '../../shared/protocol.js'
+import type { AaidCredentialView, AaidDaemonView, AaidSettingsView, AaidStatusView } from '../../shared/protocol.js'
 import type { AaidKey } from '../ui/locales.js'
 import { Button, Segmented, StateDot, type AaidStateDotState } from '../ui/primitives.js'
-import { RiskConfirmation, SettingsValueField, Switch, TerminalBlock, type TerminalBlockLabels } from '../ui/dsh-ui.js'
+import { RiskConfirmation, SettingsSecretField, SettingsValueField, Switch, TerminalBlock, type TerminalBlockLabels } from '../ui/dsh-ui.js'
 import type { SettingsPageProps, SettingsSectionProps } from './settings-types.js'
 
 /** Daemon lifecycle phase → localized label key. */
@@ -111,7 +111,7 @@ function toggledAgents(order: readonly string[], current: ReadonlySet<string>, i
  * dispatches {@link AAID_OPEN_SETTINGS_EVENT}.
  * @param props - store + translator. @returns the section card.
  */
-export function SettingsSection({ store, t }: SettingsSectionProps): ReactNode {
+export function SettingsSection({ store, t, onOpen }: SettingsSectionProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const status = state.status
   const connected = status?.connected === true
@@ -140,7 +140,7 @@ export function SettingsSection({ store, t }: SettingsSectionProps): ReactNode {
         ) : (
           <Button variant="primary" size="sm" disabled={status === undefined} onClick={() => { void store.connect() }}>{t('settings.connect')}</Button>
         )}
-        <Button data-aaid-open-settings variant="ghost" size="sm" aria-label={t('settings.openDetails')} onClick={() => { window.dispatchEvent(new CustomEvent(AAID_OPEN_SETTINGS_EVENT)) }}>
+        <Button data-aaid-open-settings variant="ghost" size="sm" disabled={onOpen === undefined} aria-label={t('settings.openDetails')} onClick={() => { onOpen?.() }}>
           {t('settings.openDetails')}
         </Button>
       </div>
@@ -228,7 +228,7 @@ function TextSetting(props: {
  * @param props - store, loaded settings, save callback, translator.
  * @returns the settings page.
  */
-export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps): ReactNode {
+export function SettingsPage({ store, settings, onSave, credential: initialCredential, onCredentialSet, onCredentialClear, t }: SettingsPageProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [draft, setDraft] = useState<SettingsDraft>(() => seedDraft(settings))
   const [saving, setSaving] = useState(false)
@@ -243,6 +243,11 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
   const [daemonError, setDaemonError] = useState<string | undefined>(undefined)
   const [confirmStop, setConfirmStop] = useState(false)
   const [stopAcknowledged, setStopAcknowledged] = useState(false)
+  const [credential, setCredential] = useState<AaidCredentialView | undefined>(initialCredential)
+  const [secret, setSecret] = useState('')
+  const [credentialBusy, setCredentialBusy] = useState(false)
+  const [credentialError, setCredentialError] = useState<string | undefined>(undefined)
+  useEffect(() => { setCredential(initialCredential) }, [initialCredential])
   const labels = terminalLabels(t)
   const providers = status?.providers ?? state.catalog?.providers ?? []
   const effective = new Set<string>()
@@ -301,6 +306,24 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
   }
   /** Copy the visible diagnostics tail to the clipboard. */
   const copyDiagnostics = (): void => { if (diagnostics.length > 0) void navigator.clipboard?.writeText(diagnostics.join('\n')).catch(() => undefined) }
+
+  /** Write one secret through the host; the input is cleared only on success. */
+  const saveCredential = (): void => {
+    if (onCredentialSet === undefined || secret.length === 0) return
+    setCredentialBusy(true); setCredentialError(undefined)
+    void onCredentialSet(secret).then((view) => { setCredential(view); setSecret('') }, (cause: unknown) => {
+      setCredentialError(messageOf(cause, t('settings.credentialFailed')))
+    }).finally(() => { setCredentialBusy(false) })
+  }
+
+  /** Remove the stored secret, keeping the configured ref intact. */
+  const clearCredential = (): void => {
+    if (onCredentialClear === undefined) return
+    setCredentialBusy(true); setCredentialError(undefined)
+    void onCredentialClear().then((view) => { setCredential(view) }, (cause: unknown) => {
+      setCredentialError(messageOf(cause, t('settings.credentialFailed')))
+    }).finally(() => { setCredentialBusy(false) })
+  }
 
   return (
     <section className="aaid-settings" data-aaid-settings-page aria-label={t('settings.title')}>
@@ -429,10 +452,25 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
           <input type="number" min={1000} step={1000} value={draft.turnIdleTimeoutMs} disabled={saving} onChange={e => { setDraft({ ...draft, turnIdleTimeoutMs: Number(e.target.value) || 900_000 }) }} />
         </label>
       </section>
-      <section className="aaid-settings-section">
+      <section className="aaid-settings-section" data-aaid-credentials>
         <h3 className="aaid-settings-label">{t('settings.credentials')}</h3>
         <p className="aaid-settings-hint">{t('settings.credentialsHint')}</p>
-        <TextSetting id="aaid-credential-ref" label={t('settings.credentialRef')} text={draft.credentialRef} placeholder="paseo-daemon-token" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, credentialRef: text }) }} onReset={() => { setDraft({ ...draft, credentialRef: seedDraft(settings).credentialRef }) }} />
+        <TextSetting id="aaid-credential-ref" label={t('settings.credentialRef')} text={draft.credentialRef} placeholder="PASEO_TOKEN 或 all-agents-in-dsh/paseo-token" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, credentialRef: text }) }} onReset={() => { setDraft({ ...draft, credentialRef: seedDraft(settings).credentialRef }) }} />
+        <SettingsSecretField
+          id="aaid-credential-secret"
+          label={t('settings.credentialValue')}
+          hint={t('settings.credentialValueHint')}
+          text={secret}
+          configured={credential?.configured === true}
+          stateLabel={credential?.configured === true ? t('settings.credentialConfigured') : t('settings.credentialMissing')}
+          disabled={credentialBusy || credential?.kind === 'none' || credential?.writable === false}
+          onEdit={setSecret}
+        />
+        <div className="aaid-card-actions">
+          <Button variant="outline" size="sm" disabled={credentialBusy || secret.length === 0} onClick={saveCredential}>{t('settings.credentialsSave')}</Button>
+          <Button variant="ghost" size="sm" disabled={credentialBusy || credential?.configured !== true} onClick={clearCredential}>{t('settings.credentialClear')}</Button>
+        </div>
+        {credentialError === undefined ? null : <p className="aaid-error-text" role="alert">{credentialError}</p>}
       </section>
       <section className="aaid-settings-section">
         <div className="aaid-track-head">

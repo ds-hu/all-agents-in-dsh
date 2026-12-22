@@ -23,6 +23,8 @@ export {
   Button,
   Checkbox,
   DisclosureRow,
+  HoverCard,
+  IconLayersOutlineRegular,
   Input,
   Modal,
   RiskConfirmation,

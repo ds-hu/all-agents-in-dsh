@@ -12,7 +12,7 @@
 
 import type { AaidGlobalStore } from '../store/global.js'
 import type { AaidKey } from '../ui/locales.js'
-import type { AaidSettingsView } from '../../shared/protocol.js'
+import type { AaidCredentialView, AaidSettingsView } from '../../shared/protocol.js'
 
 /**
  * Translate function of the `aaid` namespace: a dictionary key plus optional
@@ -26,6 +26,8 @@ export interface SettingsSectionProps {
   readonly store: AaidGlobalStore
   /** Namespace translator. */
   readonly t: AaidT
+  /** Open the bundle's native Plugins page, when the shell exposes navigation. */
+  readonly onOpen?: () => void
 }
 
 /** Props of the full settings page. */
@@ -36,6 +38,12 @@ export interface SettingsPageProps {
   readonly settings: AaidSettingsView | undefined
   /** Persist the patched fields; rejects on failure (shown inline). */
   readonly onSave: (patch: Partial<AaidSettingsView>) => Promise<void>
+  /** Credential presence for the configured ref/record key. */
+  readonly credential?: AaidCredentialView
+  /** Store a new secret; resolves to the refreshed presence view. */
+  readonly onCredentialSet?: (value: string) => Promise<AaidCredentialView>
+  /** Remove the stored secret; resolves to the refreshed presence view. */
+  readonly onCredentialClear?: () => Promise<AaidCredentialView>
   /** Namespace translator. */
   readonly t: AaidT
 }

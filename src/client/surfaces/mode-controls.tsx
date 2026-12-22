@@ -26,6 +26,7 @@ import type { AaidCatalogView } from '../store/global.js'
 import type { AaidSessionStore } from '../store/session.js'
 import { AgentIcon, CheckIcon, ModeIcon } from '../ui/icons.js'
 import { Chip, Menu, MenuHeading, MenuItem, MenuSeparator } from '../ui/primitives.js'
+import { RiskConfirmation } from '../ui/dsh-ui.js'
 import type { T } from './surface-types.js'
 
 /** Props of {@link ModeControls}. */
@@ -80,6 +81,8 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
   const [modeOpen, setModeOpen] = useState(false)
   const [switchOpen, setSwitchOpen] = useState(false)
   const [switchNotice, setSwitchNotice] = useState<string | undefined>(undefined)
+  const [switchTarget, setSwitchTarget] = useState<AaidCatalogView['providers'][number] | undefined>(undefined)
+  const [switchAcknowledged, setSwitchAcknowledged] = useState(false)
   const [openControlId, setOpenControlId] = useState<string | undefined>(undefined)
 
   const provider = providerOf(
@@ -235,19 +238,42 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
               onSelect={() => {
                 setSwitchOpen(false)
                 setSwitchNotice(undefined)
-                setBusy(true)
-                setFailure(undefined)
-                void store.switchProvider(candidate.id).then(
-                  (response) => {
-                    if (response.ok) setSwitchNotice(t('composer.switchQueued', { provider: candidate.label }))
-                    else setFailure(t('composer.switchFailed', { message: response.error ?? '' }))
-                  },
-                  (cause: unknown) => { setFailure(t('composer.switchFailed', { message: messageOf(cause) })) },
-                ).finally(() => { setBusy(false) })
+                setSwitchAcknowledged(false)
+                setSwitchTarget(candidate)
               }}
             />
           ))}
         </Menu>
+      )}
+      {switchNotice === undefined ? null : (
+        <span className="aaid-handoff-banner" data-aaid-handoff role="status">{switchNotice}</span>
+      )}
+      {switchTarget === undefined ? null : (
+        <RiskConfirmation
+          open
+          title={t('composer.switchTitle')}
+          description={t('composer.switchDescription', { provider: switchTarget.label })}
+          acknowledgeLabel={t('composer.switchAcknowledge')}
+          cancelLabel={t('common.cancel')}
+          closeLabel={t('common.close')}
+          confirmLabel={t('composer.switchConfirm')}
+          acknowledged={switchAcknowledged}
+          onAcknowledgedChange={setSwitchAcknowledged}
+          onCancel={() => { setSwitchTarget(undefined) }}
+          onConfirm={() => {
+            const target = switchTarget
+            setSwitchTarget(undefined)
+            setBusy(true)
+            setFailure(undefined)
+            void store.switchProvider(target.id).then(
+              (response) => {
+                if (response.ok) setSwitchNotice(t('composer.switchQueued', { provider: target.label }))
+                else setFailure(t('composer.switchFailed', { message: response.error ?? '' }))
+              },
+              (cause: unknown) => { setFailure(t('composer.switchFailed', { message: messageOf(cause) })) },
+            ).finally(() => { setBusy(false) })
+          }}
+        />
       )}
       {modes.length > 0 && (
         <Menu
