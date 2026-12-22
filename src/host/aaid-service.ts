@@ -145,11 +145,14 @@ export class AaidHostService extends Service {
   private poolClosed = false
   private lastConnectionKey = ''
   private lastCatalogKey = ''
+  /** Context of the profile row that mounted this service (set by the Host entry). */
+  private ownerContext: Context
 
 
   /** @param ctx - Host plugin context. @param config - validated deployment config (volatile fields read live). @param options - optional prebuilt log ring and silent adapter. */
   constructor(ctx: Context, private readonly config: Config, options: AaidHostServiceOptions = {}) {
     super(ctx, 'aaid')
+    this.ownerContext = ctx
     this.log = options.logger ?? new DiagnosticLog(500)
     this.silentAdapter = options.silentAdapter ?? new SilentAaidAdapter({
       logger: {
@@ -167,6 +170,9 @@ export class AaidHostService extends Service {
     this.bindings = new BindingStore({ logger: { warn: (message) => this.log.add('warn', message) } })
     this.daemon = this.createDaemonController()
   }
+
+  /** Point the service at the profile row's own context (the service itself runs on a child fiber). */
+  attachOwnerContext(owner: Context): void { this.ownerContext = owner }
 
   /** Wire subscriptions, store, transport and guards once the service is live. */
   protected async [Service.init](): Promise<void> {
@@ -218,6 +224,8 @@ export class AaidHostService extends Service {
   async stop(): Promise<void> {
     if (this.stopped) return
     this.stopped = true
+    const trace = new Error('stop').stack?.split('\n').slice(1, 4).join(' | ') ?? 'no stack'
+    this.log.add('info', `aaid: service stopping (${trace})`)
     for (const off of this.unsubscribers.splice(0)) { try { off() } catch { /* already released */ } }
     this.silentRegistration?.()
     this.silentRegistration = undefined
@@ -868,23 +876,11 @@ export class AaidHostService extends Service {
     // `ctx.fiber.entry` is the row the Loader mounted this plugin from (loader
     // module augmentation); fall back to locating it through `ctx.loader` when
     // a composition does not expose that field.
-    // The service runs on a child fiber created by `ctx.plugin`, so the
-    // Loader entry lives on the module context that mounted it. Walk up the
-    // parent chain instead of assuming `this.ctx` is the row's own context.
-    const own = this.ctx.fiber as unknown as { entry?: unknown }
+    const own = this.ownerContext.fiber as unknown as { entry?: unknown }
     const loader = this.ctx.get('loader') as LoaderEntriesPort | undefined
-    let parent = (this.ctx.fiber as unknown as { parent?: Context }).parent
-    const parentEntry = (): unknown => {
-      while (parent !== undefined) {
-        const entry = (parent.fiber as unknown as { entry?: unknown }).entry
-        if (entry !== undefined) return entry
-        parent = (parent.fiber as unknown as { parent?: Context }).parent
-      }
-      return undefined
-    }
-    const entry = own.entry ?? parentEntry() ?? (loader === undefined
+    const entry = own.entry ?? (loader === undefined
       ? undefined
-      : [...loader.entries()].find((candidate) => candidate.fiber === this.ctx.fiber))
+      : [...loader.entries()].find((candidate) => candidate.fiber === this.ownerContext.fiber))
     if (entry === undefined) return false
     const entryId = (entry as { options?: { id?: unknown } }).options?.id
     if (entryId !== 'all-agents-in-dsh') {
