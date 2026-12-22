@@ -59,7 +59,6 @@
     "agent.error",
     "agent.todos",
     "agent.usage",
-    "agent.queue",
     "agent.rewind",
     "agent.subagents",
     "agent.commands",
@@ -67,7 +66,8 @@
     "agent.thinking-seat",
     "agent.model-seat",
     "agent.mode-seat",
-    "layout.narrow"
+    "layout.narrow",
+    "agent.queue"
   ],
   "pageCapabilities": [
     "standard.isolation",
