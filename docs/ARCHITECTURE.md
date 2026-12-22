@@ -39,8 +39,8 @@ and `src/preset/index.ts` are composition only.
 | Module | Responsibility |
 | --- | --- |
 | `src/shared/ids.ts` | Stable wire identifiers: `RPC_CHANNEL` (`/aaid`), `API_SSE_PATH` (`/api/aaid/stream`), `NEW_API_PREFIX`, `PRESET_ID` (`aaid`), `SILENT_PROVIDER` (`aaid`), bindings filename, event namespace. `PROVIDER_PREFIX`/`API_PREFIX`/`providerRouteFor` are **legacy only** — kept so old sessions resolve; new code must not mint `aaid-<kind>` routes or use `/aaid/api`. |
-| `src/shared/protocol.ts` | The frozen Host↔Client contract: the 37 RPC actions (`AAID_ACTIONS`), request/response unions with runtime validators (`isAaidRpcRequest`, `isAaidRpcResponse`), the SSE frame union (`AAID_STREAM_TYPES`, `isAaidStreamFrame`) and the shared view types. `ready.epoch` stamps each Host process; `daemon` frames carry the local daemon view. Code wins over any doc table. |
-| `src/host/rpc-router.ts` | The RPC action table and the session commands only the wire calls (draft picks, controls, rewind, fork, provider handoff). It reads the coordinator through the `AaidRpcHost` port and owns error-envelope mapping. |
+| `src/shared/protocol.ts` | The frozen Host↔Client contract: the 40 RPC actions (`AAID_ACTIONS`), request/response unions with runtime validators (`isAaidRpcRequest`, `isAaidRpcResponse`), the SSE frame union (`AAID_STREAM_TYPES`, `isAaidStreamFrame`) and the shared view types. `ready.epoch` stamps each Host process; `daemon` frames carry the local daemon view. Code wins over any doc table. |
+| `src/host/rpc-router.ts` | The RPC action table and the session commands only the wire calls (draft picks, controls, rewind, fork, provider handoff, credentials). It reads the coordinator through the `AaidRpcHost` port and owns error-envelope mapping. |
 | `src/host/rpc-views.ts` / `rpc-reads.ts` | Pure wire views (session/catalog/todo normalization) and read-only payloads (queue/background/commands/subagents), testable without a daemon. |
 | `src/shared/state-machines.ts` | The only lifecycle definitions: `ConnectionState`, `SessionBindingState`, `TurnState`, `InteractionState`, `PresetVerdict`, each with a pure, never-throwing transition function returning `{ ok:false, code:'ILLEGAL_TRANSITION' }` for illegal pairs. |
 
@@ -52,14 +52,16 @@ injections are only `llm` (for the silent adapter) plus the services the entry
 declares; everything else is probed structurally so a headless profile still
 works.
 
-The service owns: the daemon pool, the catalog, the bindings store, the
-authenticated transport, the silent-adapter registration and default-model
-guard, volatile-config reconciliation (`loader/volatile-update`), the late-bound
-runtime ports (turn driver, interaction bridge, subagent mirror), the settings
-mirror mutated by `settings.set`, and the RPC dispatch for every action in
-`protocol.ts` that it serves (status, catalog, settings, hosts, session
-get/picks/set-model/set-thinking/set-mode/set-option, queue, background,
-commands, subagents, rewind, fork context, pending answer, logs). Actions it
+Structural ports live in `host-contracts.ts`; `daemon-runtime.ts` supervises the local daemon. The coordinator is a thin facade over focused modules: `host-lifecycle.ts`
+owns activation, the silent adapter, the default-model guard and the Phase-2
+runtime; `host-stream.ts` owns transport/SSE frames; `host-connection.ts` owns
+pool reopen/close; `host-settings.ts` owns settings side effects;
+`host-credentials.ts` owns the secret read/write seam. The service keeps the
+bindings store, the late-bound ports, session operations and the RPC dispatch
+for every action in `protocol.ts` that it serves (status, catalog, settings,
+hosts, session get/picks/set-model/set-thinking/set-mode/set-option, queue,
+background, commands, subagents, rewind, fork context, pending answer, logs,
+credentials). Actions it
 does not serve answer with a protocol error envelope — nothing throws across
 the wire. Diagnostics are a bounded pull-only ring (`src/host/log.ts`:
 `DiagnosticLog`, 500 entries, `logs.get`); log lines carry connection/protocol
