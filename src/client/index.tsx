@@ -329,6 +329,18 @@ export function apply(ctx: Context): void {
       )
     }
 
+    /** Open a Session through the shell's navigation service or the fallback event. */
+    const openNativeSession = (childSessionId: string): void => {
+      const workspace = ctx.get('uiWorkspace') as unknown as
+        | { openSession?: (target: unknown) => void }
+        | undefined
+      if (typeof workspace?.openSession === 'function') {
+        workspace.openSession(childSessionId)
+        return
+      }
+      window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: childSessionId }))
+    }
+
     const ForkEntry = (props: Record<string, unknown>): ReactNode => {
       const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
       const view = state.view
@@ -341,6 +353,7 @@ export function apply(ctx: Context): void {
           onFork={async (forkTurn: number) => {
             const response = await store.forkContext(forkTurn)
             if (!response.ok) throw new Error(response.error)
+            if (response.value.sessionId !== undefined) openNativeSession(response.value.sessionId)
           }}
           t={tOf(props)}
         />

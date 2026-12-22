@@ -49,14 +49,29 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
   const usage = state.usage ?? state.view?.usage
   const used = usage?.contextWindowUsedTokens
   const total = usage?.contextWindowMaxTokens
-  if (used === undefined || total === undefined || total <= 0) return null
+  const metrics = usage?.metrics ?? []
+  if ((used === undefined || total === undefined || total <= 0) && metrics.length === 0) return null
+  if (used === undefined || total === undefined || total <= 0) {
+    return (
+      <div className="aaid-context-meter aaid-context-metrics" data-aaid-context-meter data-aaid-metric-only title={metrics.map(m => `${m.label}: ${m.value}`).join(' · ')}>
+        {metrics.map((metric, index) => (
+          <span key={`${metric.label}-${String(index)}`} className="aaid-metric" data-aaid-metric data-aaid-metric-tone={metric.tone ?? 'default'}>
+            <span className="aaid-metric-label">{metric.label}</span>
+            <span className="aaid-metric-value">{metric.value}</span>
+          </span>
+        ))}
+      </div>
+    )
+  }
 
   const text = t('context.used', { used: formatCount(used), total: formatCount(total) })
+  const metricText = metrics.map(m => `${m.label}: ${m.value}`).join(' · ')
+  const title = metricText.length === 0 ? text : `${text} · ${metricText}`
   const pct = Math.min(100, Math.max(0, (used / total) * 100))
   const tone = pct >= 90 ? 'error' : pct >= 75 ? 'warning' : 'normal'
 
   return (
-    <div className="aaid-context-meter" data-aaid-context-meter title={text}>
+    <div className="aaid-context-meter" data-aaid-context-meter title={title}>
       <span
         className="aaid-context-meter-bar"
         role="progressbar"
@@ -75,6 +90,12 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
         />
       </span>
       <span className="aaid-context-meter-text">{text}</span>
+      {metrics.map((metric, index) => (
+        <span key={`${metric.label}-${String(index)}`} className="aaid-metric" data-aaid-metric data-aaid-metric-tone={metric.tone ?? 'default'}>
+          <span className="aaid-metric-label">{metric.label}</span>
+          <span className="aaid-metric-value">{metric.value}</span>
+        </span>
+      ))}
     </div>
   )
 }

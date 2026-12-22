@@ -72,8 +72,22 @@ export interface PersistedSessionBinding {
   lastTodos: readonly unknown[] | null
   /** Provider turn id of the last settled turn; `null` before the first settlement. */
   lastSettledTurnId?: string | null
+  /** Provider handoff text prepended to this Session's first prompt (native fork/rewind). */
+  seedPrompt?: string | null
+  /** Highest turn kept after a provider rewind; boundaries past it were dropped. */
+  rewoundToTurn?: number | null
+  /** Provider handoff queued for the next drive (mid-chat switch). */
+  pendingSwitch?: PendingProviderSwitch | null
   /** Wall-clock milliseconds of the last mutation of this record. */
   updatedAt: number
+}
+
+/** One queued provider handoff, applied by the next turn drive. */
+export interface PendingProviderSwitch {
+  readonly providerId: string
+  readonly modelId: string | null
+  readonly modeId: string | null
+  readonly thinkingOptionId: string | null
 }
 
 /** The most recent agent/model/mode/thinking pick, inherited by blank Sessions. */
@@ -180,6 +194,9 @@ function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
     locked: value['locked'] === true, subagents, turnBoundaries,
     lastTodos: Array.isArray(value['lastTodos']) ? cloneJson(value['lastTodos']) : null,
     ...(typeof value['lastSettledTurnId'] === 'string' && value['lastSettledTurnId'].length > 0 ? { lastSettledTurnId: value['lastSettledTurnId'] } : {}),
+    ...(typeof value['seedPrompt'] === 'string' ? { seedPrompt: value['seedPrompt'] } : {}),
+    ...(typeof value['rewoundToTurn'] === 'number' ? { rewoundToTurn: value['rewoundToTurn'] } : {}),
+    ...(isPendingSwitch(value['pendingSwitch']) ? { pendingSwitch: value['pendingSwitch'] } : {}),
     updatedAt: typeof value['updatedAt'] === 'number' ? value['updatedAt'] : 0,
   }
 }
@@ -202,7 +219,7 @@ function migrateV1(value: unknown): PersistedSessionBinding | undefined {
     hostId: MIGRATED_HOST_ID, paseoAgentId: stringOrNull(value['paseoAgentId']), agentKind: value['agentKind'],
     modelId: typeof value['model'] === 'string' && value['model'].length > 0 ? value['model'] : null,
     modeId: stringOrNull(value['modeId']), thinkingOptionId: stringOrNull(value['thinkingOptionId']),
-    options: {}, locked: false, subagents: {}, turnBoundaries: [], lastTodos: null, lastSettledTurnId: null,
+    options: {}, locked: false, subagents: {}, turnBoundaries: [], lastTodos: null, lastSettledTurnId: null, seedPrompt: null, rewoundToTurn: null, pendingSwitch: null,
     updatedAt: typeof value['updatedAt'] === 'number' ? value['updatedAt'] : 0,
   }
 }
@@ -494,4 +511,13 @@ export class BindingStore {
     this.migratedPending = true
     return { version: 2, bindings, lastPicked: null }
   }
+}
+
+/** Validate a persisted pending handoff without trusting its shape. */
+function isPendingSwitch(value: unknown): value is PendingProviderSwitch {
+  if (!isRecord(value)) return false
+  return typeof value['providerId'] === 'string'
+    && (value['modelId'] === null || typeof value['modelId'] === 'string')
+    && (value['modeId'] === null || typeof value['modeId'] === 'string')
+    && (value['thinkingOptionId'] === null || typeof value['thinkingOptionId'] === 'string')
 }

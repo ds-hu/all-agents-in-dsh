@@ -83,6 +83,7 @@ export interface PaseoSwitchProviderInput {
 /** Normalized switch result: new agent id when known, `queued` when deferred. */
 export interface PaseoSwitchProviderResult {
   readonly agentId?: string
+  readonly messageId?: string
   readonly deliveryStatus?: 'queued'
 }
 /** One prompt attachment to stream to the daemon (`uploadFile`). */
@@ -523,6 +524,7 @@ export class PaseoClientAdapter {
       this.handles.delete(agentId)
       return {
         ...(result.agent?.id === undefined ? {} : { agentId: result.agent.id }),
+        ...(result.messageId === undefined ? {} : { messageId: result.messageId }),
         ...(result.deliveryStatus === undefined ? {} : { deliveryStatus: result.deliveryStatus }),
       }
     })

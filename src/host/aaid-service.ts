@@ -3,8 +3,11 @@
  * late-bound runtime ports. Until Phase 2 attaches a runtime, `drivePreStep`
  * returns `'delegated'` and interactions deny. No global provider routes.
  * @module all-agents-in-dsh/host/aaid-service */
+import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent/types'
+import { installModelSelection } from '@deepseek-ai/dsh-agent'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
 import { SILENT_PROVIDER } from '../shared/ids.js'
@@ -99,6 +102,24 @@ interface AgentDefaultModelPort {
   currentSelection?(): { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }
   saveSelection(next: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }): Promise<void>
 }
+/** Native DSH fork ports, probed only when the user asks for a fork. */
+interface SessionForkObservation {
+  readonly header?: { readonly cwd?: string | undefined }
+  readonly data: {
+    fork(childId: SessionId, options: {
+      readonly at: number
+      readonly meta: Record<string, unknown>
+    }): Promise<unknown>
+  }
+  readonly [Symbol.dispose]?: () => void
+}
+interface SessionQueryPort { observeSession(id: SessionId): Promise<SessionForkObservation> }
+interface AgentPresetsPort {
+  resolve(id?: string): Promise<{ readonly id: string }>
+  mount(agentCtx: unknown, id: string): Promise<void>
+}
+interface AgentsPort { createFromData(data: unknown, options: unknown): Promise<unknown> }
+
 /** Constructor options of {@link AaidHostService}. */
 export interface AaidHostServiceOptions { readonly logger?: DiagnosticLog; readonly silentAdapter?: LlmAdapter }
 /**
@@ -652,6 +673,7 @@ export class AaidHostService extends Service {
             await this.bindings.patch(request.sessionId, { options: { ...binding.options, [request.controlId]: request.value } })
           }) }
         }
+        case AAID_ACTIONS.SessionSwitchProvider: return { session: await this.switchProvider(request.sessionId, request) }
         case AAID_ACTIONS.TurnCancel: {
           await this.interrupt(request.sessionId)
           return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
@@ -701,12 +723,7 @@ export class AaidHostService extends Service {
           return { subagents: await this.subagentsPayload(request.sessionId) }
         }
         case AAID_ACTIONS.RewindApply: return { session: await this.applyRewind(request) }
-        case AAID_ACTIONS.ForkContext: {
-          const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
-          const boundary = binding.turnBoundaries.find((b) => b.dshTurn === request.turn)
-          await this.paseo.buildForkContext(agentId, boundary?.paseoMessageId)
-          return { sessionId: request.sessionId }
-        }
+        case AAID_ACTIONS.ForkContext: return { sessionId: await this.forkContext(request.sessionId, request.turn) }
         case AAID_ACTIONS.PendingAnswer: {
           if (this.interaction === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'the interaction bridge is not attached yet')
           if (typeof this.interaction.answerPending !== 'function') throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'the interaction bridge cannot answer pending requests')
@@ -821,6 +838,45 @@ export class AaidHostService extends Service {
     }
   }
 
+  /**
+   * Queue (or, before the first prompt, apply) a mid-chat provider handoff.
+   *
+   * The daemon's switch call carries the *next* prompt so no hidden turn runs
+   * outside the DSH transcript. A bound Session therefore records the target
+   * in `pendingSwitch`; the turn driver performs the handoff while sending
+   * the user's message. Before the first prompt there is no agent to switch,
+   * so the pick is written directly.
+   */
+  private async switchProvider(sessionId: string, request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.SessionSwitchProvider }>): Promise<AaidSessionView> {
+    const binding = this.requireBinding(sessionId)
+    const provider = this.paseoCatalog.agent(request.providerId)
+    if (provider === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, `unknown provider: ${request.providerId}`)
+    if (!provider.enabled || provider.status === 'error' || provider.status === 'unavailable') {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} is not available (${provider.status})`)
+    }
+    if (this.isDriving(sessionId)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'finish or cancel the running turn before switching providers')
+    const modelId = request.modelId ?? provider.models[0]?.id ?? null
+    const model = provider.models.find((candidate) => candidate.id === modelId)
+    const modeId = request.modeId ?? provider.defaultModeId ?? provider.modes[0]?.id ?? null
+    const thinkingOptionId = model?.defaultThinkingOptionId ?? model?.thinkingOptions?.[0]?.id ?? null
+    if (binding.paseoAgentId === null) {
+      await this.bindings.patch(sessionId, {
+        agentKind: request.providerId,
+        modelId,
+        modeId: modeId ?? null,
+        thinkingOptionId,
+        options: {},
+        pendingSwitch: null,
+      })
+    } else {
+      await this.bindings.patch(sessionId, {
+        pendingSwitch: { providerId: request.providerId, modelId, modeId: modeId ?? null, thinkingOptionId },
+      })
+    }
+    this.onBindingChange(sessionId)
+    return this.getSession(sessionId) ?? this.unboundView(sessionId)
+  }
+
   private async applyRewind(request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.RewindApply }>): Promise<AaidSessionView> {
     const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
     const scope = request.scope ?? 'conversation'; const caps = this.paseoCatalog.agent(binding.agentKind)?.capabilities
@@ -828,7 +884,87 @@ export class AaidHostService extends Service {
     const boundary = binding.turnBoundaries.find((b) => b.dshTurn === request.turn)
     if (boundary === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no completed-turn boundary for turn ${request.turn}`)
     await this.paseo.rewind(agentId, boundary.paseoMessageId, scope)
+    // DSH's log is append-only (no public truncate API), so the durable
+    // truncation point is the binding: boundaries past the rewind disappear,
+    // and the next fork can only target the surviving prefix.
+    const kept = binding.turnBoundaries.filter((b) => b.dshTurn <= request.turn)
+    await this.bindings.patch(request.sessionId, {
+      turnBoundaries: kept,
+      rewoundToTurn: request.turn,
+      lastTodos: null,
+      lastSettledTurnId: null,
+    })
+    this.onBindingChange(request.sessionId)
     return this.getSession(request.sessionId) ?? this.unboundView(request.sessionId)
+  }
+
+  /**
+   * Create a native DSH fork at a completed turn and seed the child's first
+   * prompt with the provider's handoff text.
+   *
+   * DSH's Remote fork can neither force the `aaid` preset nor record a parent
+   * Session, so this uses the Host data/service ports directly: fork the
+   * Session prefix at `turnEndSeq`, compose the preset, create the Agent, then
+   * persist a child binding with `paseoAgentId: null` and `seedPrompt`.
+   *
+   * @param sessionId - source Session id.
+   * @param turn - completed turn to fork at.
+   * @returns the new child Session id.
+   */
+  private async forkContext(sessionId: string, turn: number): Promise<string> {
+    const binding = this.requireBinding(sessionId)
+    const agentId = this.requireAgentId(binding)
+    const boundary = binding.turnBoundaries.find((b) => b.dshTurn === turn)
+    if (boundary === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no completed-turn boundary for turn ${turn}`)
+    const query = this.ctx.get('sessionQuery') as unknown as SessionQueryPort | undefined
+    const agents = this.ctx.get('agents') as unknown as AgentsPort | undefined
+    if (query === undefined || agents === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'native session fork is unavailable in this deployment')
+    const parent = SessionId(sessionId)
+    const childId = SessionId(`session-${randomUUID()}`)
+    const observation = await query.observeSession(parent)
+    try {
+      const data = await observation.data.fork(childId, {
+        at: boundary.turnEndSeq,
+        meta: {
+          parentSession: parent,
+          agentPreset: 'aaid',
+          ...(observation.header?.cwd === undefined ? {} : { cwd: observation.header.cwd }),
+        },
+      })
+      const presets = this.ctx.get('agentPresets') as unknown as AgentPresetsPort | undefined
+      const setup = async (agentCtx: unknown): Promise<void> => {
+        installModelSelection(agentCtx as Parameters<typeof installModelSelection>[0])
+        if (presets !== undefined) await presets.mount(agentCtx, 'aaid')
+      }
+      await agents.createFromData(data, {
+        mode: 'create',
+        agentOptions: { provider: 'aaid', model: 'default' },
+        setup,
+      })
+    } finally {
+      observation[Symbol.dispose]?.()
+    }
+    let seedPrompt: string | null = null
+    try {
+      const context = await this.paseo.buildForkContext(agentId, boundary.paseoMessageId)
+      seedPrompt = context.text.length === 0 ? null : context.text
+    } catch (error: unknown) {
+      this.log.add('warn', `aaid: fork context could not be built for ${sessionId}: ${errorMessage(error)}`)
+    }
+    const child = String(childId)
+    await this.bindings.upsert(child, {
+      ...binding,
+      paseoAgentId: null,
+      subagents: {},
+      turnBoundaries: [],
+      lastTodos: null,
+      lastSettledTurnId: null,
+      seedPrompt,
+      rewoundToTurn: null,
+      updatedAt: Date.now(),
+    })
+    this.log.add('info', `aaid: forked ${sessionId} at turn ${turn} into ${child}`)
+    return child
   }
   private async disconnectHost(hostId: string | undefined): Promise<AaidStatusView> {
     if (hostId !== undefined && hostId !== DEFAULT_HOST_ID) {

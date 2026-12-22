@@ -24,7 +24,7 @@ import type { AaidControlView, AaidModeView } from '../../shared/protocol.js'
 import { isTurnActive } from '../../shared/state-machines.js'
 import type { AaidCatalogView } from '../store/global.js'
 import type { AaidSessionStore } from '../store/session.js'
-import { CheckIcon, ModeIcon } from '../ui/icons.js'
+import { AgentIcon, CheckIcon, ModeIcon } from '../ui/icons.js'
 import { Chip, Menu, MenuHeading, MenuItem, MenuSeparator } from '../ui/primitives.js'
 import type { T } from './surface-types.js'
 
@@ -78,6 +78,8 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | undefined>(undefined)
   const [modeOpen, setModeOpen] = useState(false)
+  const [switchOpen, setSwitchOpen] = useState(false)
+  const [switchNotice, setSwitchNotice] = useState<string | undefined>(undefined)
   const [openControlId, setOpenControlId] = useState<string | undefined>(undefined)
 
   const provider = providerOf(
@@ -103,6 +105,10 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
   // Modes apply to a running process only; pre-start the pick is a draft
   // pick, so the mode rows stay selectable there but label the limit.
   const modeDisabled = disabledAll
+  const currentProviderId = view?.binding?.providerId ?? view?.draft?.providerId
+  const switchTargets = catalog.providers.filter((candidate) =>
+    candidate.id !== currentProviderId && candidate.enabled && candidate.status === 'ready')
+  const canSwitch = view?.canSwitchProvider === true && switchTargets.length > 0 && !locked
 
   // Close open menus when a lock engages (turn starts elsewhere).
   useEffect(() => {
@@ -187,7 +193,7 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
     )
   }
 
-  if ((modes.length === 0 && controls.length === 0) || view === undefined) return null
+  if ((modes.length === 0 && controls.length === 0 && !canSwitch) || view === undefined) return null
 
   const modeLabel = currentMode?.label ?? t('composer.mode')
   const modeTitle = locked
@@ -204,6 +210,45 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
       role="group"
       aria-label={t('composer.mode')}
     >
+      {canSwitch && (
+        <Menu
+          placement="top-start"
+          open={switchOpen}
+          onOpenChange={setSwitchOpen}
+          trigger={(
+            <Chip
+              label={t('composer.switchProvider')}
+              value={provider?.label ?? view.binding?.providerId ?? ''}
+              icon={<AgentIcon width={16} height={16} />}
+              open={switchOpen}
+              title={t('composer.switchProviderHint')}
+              aria-label={t('composer.switchProvider')}
+            />
+          )}
+        >
+          <MenuHeading>{t('composer.switchProvider')}</MenuHeading>
+          {switchTargets.map((candidate) => (
+            <MenuItem
+              key={candidate.id}
+              label={candidate.label}
+              hint={t('composer.switchProviderHint')}
+              onSelect={() => {
+                setSwitchOpen(false)
+                setSwitchNotice(undefined)
+                setBusy(true)
+                setFailure(undefined)
+                void store.switchProvider(candidate.id).then(
+                  (response) => {
+                    if (response.ok) setSwitchNotice(t('composer.switchQueued', { provider: candidate.label }))
+                    else setFailure(t('composer.switchFailed', { message: response.error ?? '' }))
+                  },
+                  (cause: unknown) => { setFailure(t('composer.switchFailed', { message: messageOf(cause) })) },
+                ).finally(() => { setBusy(false) })
+              }}
+            />
+          ))}
+        </Menu>
+      )}
       {modes.length > 0 && (
         <Menu
           placement="top-start"

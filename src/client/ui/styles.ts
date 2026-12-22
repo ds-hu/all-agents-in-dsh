@@ -907,6 +907,32 @@ export const AAID_CSS = `
   white-space: nowrap;
 }
 
+.aaid-context-metrics {
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.aaid-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.aaid-metric-label {
+  color: var(--dsw-alias-label-tertiary, #777);
+}
+
+.aaid-metric-value {
+  color: var(--dsw-alias-label-secondary, #444);
+  font-variant-numeric: tabular-nums;
+}
+
+.aaid-metric[data-aaid-metric-tone='ok'] .aaid-metric-value { color: var(--dsw-alias-state-success-primary, #1a7f37); }
+.aaid-metric[data-aaid-metric-tone='warning'] .aaid-metric-value { color: var(--dsw-alias-state-warn-primary, #d9930d); }
+.aaid-metric[data-aaid-metric-tone='danger'] .aaid-metric-value { color: var(--dsw-alias-state-error-primary, #c0392b); }
+
 /* Inline banner above the composer (disconnected / rate-limited / switched). */
 .aaid-banner {
   display: flex;

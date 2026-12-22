@@ -90,7 +90,7 @@ type QueueOutcome =
 /** Mutable state of one drive; helpers receive it explicitly rather than as fields. */
 interface DriveContext {
   readonly agent: Agent; readonly session: Session; readonly sessionId: string; readonly agentId: string
-  readonly turn: number; readonly signal: AbortSignal; readonly binding: PersistedSessionBinding
+  readonly turn: number; readonly signal: AbortSignal; binding: PersistedSessionBinding
   readonly queue: TurnQueue; readonly emitter: TurnStreamEmitter
   readonly openToolCalls: Map<string, OpenToolCall>; readonly settledCalls: Set<string>
   readonly permissions: Map<string, PendingPermission>; readonly permissionTasks: Set<Promise<void>>; readonly openCompactions: string[]
@@ -175,15 +175,31 @@ export class TurnDriver {
       // driven turn never enters that step, so the driver is the only writer
       // that can keep the person's own bubble in the native transcript.
       for (const message of input.messages) input.session.append('user/message', message, { surfaceOp: 'append' })
-      const opened = await this.openAgent(binding, input.session, sessionId, signal)
-      throwIfAborted(signal)
-      const ctx: DriveContext = {
-        agent: input.agent, session: input.session, sessionId, agentId: opened.agentId, turn: input.turn,
-        signal, binding, queue, emitter, openToolCalls: new Map(), settledCalls: new Set(),
+      const makeContext = (active: PersistedSessionBinding, agentId: string): DriveContext => ({
+        agent: input.agent, session: input.session, sessionId, agentId, turn: input.turn,
+        signal, binding: active, queue, emitter, openToolCalls: new Map(), settledCalls: new Set(),
         permissions: new Map(), permissionTasks: new Set(), openCompactions: [],
         latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined, lastTurnId: undefined,
         compactionSeq: 0, release: undefined,
+      })
+      // A queued mid-chat handoff sends the user's prompt through Paseo's
+      // switch call, so it must keep the existing agent id and subscription
+      // instead of opening a fresh agent and sending a second message.
+      const pending = binding.pendingSwitch ?? null
+      if (pending !== null && pending.providerId !== binding.agentKind && binding.paseoAgentId !== null) {
+        const handle = await this.deps.adapter.ensureHandle(binding.paseoAgentId)
+        throwIfAborted(signal)
+        const switchedCtx = makeContext(binding, binding.paseoAgentId)
+        await this.subscribe(switchedCtx, handle, aborted)
+        release = switchedCtx.release
+        await this.replayTodos(switchedCtx)
+        await this.switchProviderAndSend(switchedCtx, pending, extracted, aborted)
+        this.driving.add(sessionId)
+        return await this.runTurn(switchedCtx)
       }
+      const opened = await this.openAgent(binding, input.session, sessionId, signal)
+      throwIfAborted(signal)
+      const ctx = makeContext(binding, opened.agentId)
       await this.subscribe(ctx, opened.handle, aborted)
       release = ctx.release
       await this.replayTodos(ctx)
@@ -268,10 +284,67 @@ export class TurnDriver {
     if (outcome === 'aborted') { subscription.release(); throw abortError() }
     if (outcome !== 'ready') { subscription.release(); throw harnessError(`Could not subscribe to ${ctx.agentId}: ${errorMessage(outcome.error)}`, 'AAID_SUBSCRIBE_FAILED', outcome.error) }
   }
+  /** Composed prompt: the one-time fork seed, then the user's text. */
+  private promptText(binding: PersistedSessionBinding, extracted: ExtractedInput): string {
+    const seed = binding.seedPrompt ?? null
+    return seed === null || seed.length === 0 ? extracted.text : `${seed}\n\n${extracted.text}`
+  }
+  /**
+   * Perform a queued provider handoff and send this drive's prompt with it.
+   *
+   * Paseo keeps the agent id but replaces the provider session, so the
+   * existing timeline subscription stays valid. The new binding clears the
+   * old provider's subagent mirrors and rewind boundaries, both of which
+   * identify messages the new provider cannot resolve.
+   */
+  private async switchProviderAndSend(ctx: DriveContext, pending: NonNullable<PersistedSessionBinding['pendingSwitch']>, extracted: ExtractedInput, aborted: Promise<void>): Promise<void> {
+    const options: PaseoSendOptions = { ...extracted.firstMessageId === undefined ? {} : { messageId: extracted.firstMessageId }, ...extracted.images.length === 0 ? {} : { images: extracted.images }, ...extracted.attachments.length === 0 ? {} : { attachments: extracted.attachments } }
+    const send = this.deps.adapter.switchProvider(ctx.agentId, {
+      provider: pending.providerId,
+      ...(pending.modelId === null ? {} : { model: pending.modelId }),
+      ...(pending.modeId === null ? {} : { modeId: pending.modeId }),
+      ...(pending.thinkingOptionId === null ? {} : { thinkingOptionId: pending.thinkingOptionId }),
+      text: this.promptText(ctx.binding, extracted),
+      activeTurnBehavior: 'queue',
+      ...options,
+    })
+    const outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => ({ kind: 'aborted' as const }))])
+    if (outcome.kind === 'aborted') {
+      void send.catch(() => undefined)
+      await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true)
+      throw abortError()
+    }
+    const binding = ctx.binding
+    const next: PersistedSessionBinding = {
+      ...binding,
+      ...(outcome.receipt.agentId === undefined ? {} : { paseoAgentId: outcome.receipt.agentId }),
+      agentKind: pending.providerId,
+      modelId: pending.modelId,
+      modeId: pending.modeId,
+      thinkingOptionId: pending.thinkingOptionId,
+      options: {},
+      subagents: {},
+      turnBoundaries: [],
+      lastTodos: null,
+      lastSettledTurnId: null,
+      seedPrompt: null,
+      pendingSwitch: null,
+      updatedAt: Date.now(),
+    }
+    ctx.binding = next
+    await this.deps.bindings.patch(ctx.sessionId, next)
+    await this.deps.bindings.rememberPicked({ agentKind: next.agentKind, modelId: next.modelId, modeId: next.modeId, thinkingOptionId: next.thinkingOptionId })
+    ctx.sentMessageId = outcome.receipt.messageId ?? extracted.firstMessageId
+    this.deps.logger.add('info', `aaid: switched ${ctx.sessionId} to ${pending.providerId} and sent the queued prompt`)
+  }
   /** Send the one Paseo message for this claimed batch. */
   private async sendPrompt(ctx: DriveContext, extracted: ExtractedInput, aborted: Promise<void>): Promise<void> {
     const options: PaseoSendOptions = { activeTurnBehavior: 'queue', ...extracted.firstMessageId === undefined ? {} : { messageId: extracted.firstMessageId }, ...extracted.images.length === 0 ? {} : { images: extracted.images }, ...extracted.attachments.length === 0 ? {} : { attachments: extracted.attachments } }
-    const send = this.deps.adapter.send(ctx.agentId, extracted.text, options)
+    // A native fork carries the provider-side history as a seed paragraph; it
+    // is prepended exactly once so the new agent sees the inherited context.
+    const seed = ctx.binding.seedPrompt ?? null
+    const text = this.promptText(ctx.binding, extracted)
+    const send = this.deps.adapter.send(ctx.agentId, text, options)
     const outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => 'aborted' as const)])
     if (outcome === 'aborted') {
       void send.catch(() => undefined)
@@ -279,6 +352,7 @@ export class TurnDriver {
       throw abortError()
     }
     ctx.sentMessageId = outcome.receipt.messageId
+    if (seed !== null && seed.length > 0) await this.deps.bindings.patch(ctx.sessionId, { seedPrompt: null })
     this.deps.logger.add('info', `aaid: sent ${extracted.claimed} claimed message(s) to ${ctx.agentId} for ${ctx.sessionId}`)
   }
   /** Push the latest provider usage to the browser projection (no-op before the first frame). */
