@@ -5,18 +5,47 @@
   "provider": "echo",
   "file": "agent.mode-seat--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "timed out after 20000ms waiting for the composer to commit mode read-only",
-  "assertions": [],
+  "error": null,
+  "assertions": [
+    {
+      "kind": "status",
+      "name": "session bound before changing mode",
+      "actual": "streaming",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.mode-committed",
+      "name": "composer committed read-only",
+      "actual": "read-only",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "status",
+      "name": "readback turn settled",
+      "actual": "streaming",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "name": "agent reports mode: read-only",
+      "actual": "ch mode are you in 14:04 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 14:04 已完成 已完成，用时 1秒 The agent completed without producing output. 14:04 已完成 已完成，用时 1秒 The agent completed without producing output. 14:05 which mode are you in 14:05 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 14:05 已完成 已完成，用时 1秒 The agent completed without producing output. 14:05",
+      "ok": true,
+      "required": true
+    }
+  ],
   "dismissed": [],
-  "startedAt": "2026-12-22T13:42:11.583Z",
-  "durationMs": 45156,
-  "runId": "51070061174",
+  "startedAt": "2026-12-22T14:04:48.161Z",
+  "durationMs": 44202,
+  "runId": "51074793575",
   "runAttempt": "1",
-  "headSha": "a34a027ec79dd434da3849cc5194f86659c7edf4",
+  "headSha": "8b8af7df8357d920ba0d70c494caa2d69eeb2ceb",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:44753/",
+  "safeUrl": "http://127.0.0.1:39463/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -214,5 +243,6 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  }
+  },
+  "mode": "read-only"
 }

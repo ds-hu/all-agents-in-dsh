@@ -7,7 +7,7 @@
   "required": true,
   "ok": false,
   "skipped": null,
-  "error": "[data-testid=\"todo-panel\"]: expected it to hold, got false",
+  "error": "three checklist rows: expected it to hold, got 0; row 1 completed, rows 2/3 pending: expected it to hold, got ",
   "assertions": [
     {
       "kind": "status",
@@ -19,19 +19,33 @@
     {
       "kind": "selector",
       "name": "[data-testid=\"todo-panel\"]",
-      "actual": "false",
+      "actual": "true",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "assert.todo-rows",
+      "name": "three checklist rows",
+      "actual": "0",
+      "ok": false,
+      "required": true
+    },
+    {
+      "kind": "assert.todo-second-snapshot",
+      "name": "row 1 completed, rows 2/3 pending",
+      "actual": "",
       "ok": false,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T13:38:57.260Z",
-  "durationMs": 44288,
-  "runId": "51070061174",
+  "startedAt": "2026-12-22T14:01:51.711Z",
+  "durationMs": 59504,
+  "runId": "51074793575",
   "runAttempt": "1",
-  "headSha": "a34a027ec79dd434da3849cc5194f86659c7edf4",
+  "headSha": "8b8af7df8357d920ba0d70c494caa2d69eeb2ceb",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:44753/",
+  "safeUrl": "http://127.0.0.1:39463/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -231,6 +245,6 @@
     "badge": "[data-aaid-session-badge]"
   },
   "todo": {
-    "present": false
+    "present": true
   }
 }
