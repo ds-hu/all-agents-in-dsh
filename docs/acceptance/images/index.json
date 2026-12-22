@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-22T13:04:21.769Z",
+  "generatedAt": "2026-12-22T13:25:06.016Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:32961/",
+  "safeUrl": "http://127.0.0.1:43619/",
   "phase": "B",
   "entries": [
     {
@@ -79,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 64310
+      "durationMs": 65282
     },
     {
       "id": "agent.attachments--echo",
@@ -114,7 +114,7 @@
           "required": true
         }
       ],
-      "durationMs": 22038
+      "durationMs": 22136
     },
     {
       "id": "agent.commands--echo",
@@ -184,7 +184,7 @@
           "required": true
         }
       ],
-      "durationMs": 22194
+      "durationMs": 22150
     },
     {
       "id": "agent.error--echo",
@@ -233,7 +233,7 @@
           "required": true
         }
       ],
-      "durationMs": 41164
+      "durationMs": 41207
     },
     {
       "id": "agent.interrupt--echo",
@@ -275,7 +275,7 @@
           "required": false
         }
       ],
-      "durationMs": 1736
+      "durationMs": 2102
     },
     {
       "id": "agent.mode-seat--echo",
@@ -312,12 +312,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "ch mode are you in 13:01 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01 which mode are you in 13:01 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01",
+          "actual": "ch mode are you in 13:21 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 13:22 已完成 已完成，用时 1秒 The agent completed without producing output. 13:22 已完成 已完成，用时 1秒 The agent completed without producing output. 13:22 which mode are you in 13:22 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 13:22 已完成 已完成，用时 1秒 The agent completed without producing output. 13:22",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 43585
+      "durationMs": 43630
     },
     {
       "id": "agent.model-seat--echo",
@@ -380,7 +380,7 @@
           "required": true
         }
       ],
-      "durationMs": 465
+      "durationMs": 481
     },
     {
       "id": "agent.permission--echo",
@@ -429,7 +429,7 @@
           "required": false
         }
       ],
-      "durationMs": 24322
+      "durationMs": 24440
     },
     {
       "id": "agent.queue--echo",
@@ -464,7 +464,7 @@
           "required": false
         }
       ],
-      "durationMs": 27842
+      "durationMs": 28002
     },
     {
       "id": "agent.rewind--echo",
@@ -480,7 +480,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 47
+      "durationMs": 66
     },
     {
       "id": "agent.stream--echo",
@@ -529,7 +529,7 @@
           "required": false
         }
       ],
-      "durationMs": 88163
+      "durationMs": 88327
     },
     {
       "id": "agent.subagents--echo",
@@ -550,7 +550,7 @@
           "required": false
         }
       ],
-      "durationMs": 164
+      "durationMs": 221
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -606,7 +606,7 @@
           "required": true
         }
       ],
-      "durationMs": 445
+      "durationMs": 538
     },
     {
       "id": "agent.todos--echo",
@@ -634,7 +634,7 @@
           "required": true
         }
       ],
-      "durationMs": 44169
+      "durationMs": 44333
     },
     {
       "id": "agent.tools--echo",
@@ -690,7 +690,7 @@
           "required": false
         }
       ],
-      "durationMs": 24349
+      "durationMs": 24487
     },
     {
       "id": "agent.usage--echo",
@@ -718,7 +718,7 @@
           "required": true
         }
       ],
-      "durationMs": 41613
+      "durationMs": 41863
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -767,7 +767,7 @@
           "required": true
         }
       ],
-      "durationMs": 20344
+      "durationMs": 20347
     },
     {
       "id": "layout.narrow--echo",
@@ -949,7 +949,7 @@
           "required": true
         }
       ],
-      "durationMs": 23150
+      "durationMs": 23195
     },
     {
       "id": "settings.page",
@@ -1012,7 +1012,7 @@
           "required": true
         }
       ],
-      "durationMs": 23309
+      "durationMs": 23329
     },
     {
       "id": "standard.isolation",
@@ -1138,7 +1138,7 @@
           "required": true
         }
       ],
-      "durationMs": 93738
+      "durationMs": 93845
     }
   ],
   "pending": [

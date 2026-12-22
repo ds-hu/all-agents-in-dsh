@@ -33,19 +33,19 @@
     {
       "kind": "text",
       "name": "agent reports mode: read-only",
-      "actual": "ch mode are you in 13:01 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01 which mode are you in 13:01 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 13:01 已完成 已完成，用时 1秒 The agent completed without producing output. 13:01",
+      "actual": "ch mode are you in 13:21 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 13:22 已完成 已完成，用时 1秒 The agent completed without producing output. 13:22 已完成 已完成，用时 1秒 The agent completed without producing output. 13:22 which mode are you in 13:22 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 13:22 已完成 已完成，用时 1秒 The agent completed without producing output. 13:22",
       "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T13:01:15.525Z",
-  "durationMs": 43585,
-  "runId": "51062007382",
+  "startedAt": "2026-12-22T13:21:58.982Z",
+  "durationMs": 43630,
+  "runId": "51066025501",
   "runAttempt": "1",
-  "headSha": "991ef94910d234a62afe23a163a99348868d0bea",
+  "headSha": "df826c0622cb386a018bd537812db88feb61da3c",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:32961/",
+  "safeUrl": "http://127.0.0.1:43619/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
