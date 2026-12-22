@@ -1007,7 +1007,9 @@ function todoRowsOf(value: readonly unknown[] | null): AaidTodoRowView[] {
     const content = (entry as { content?: unknown }).content
     const status = (entry as { status?: unknown }).status
     if (typeof content !== 'string' || (status !== 'pending' && status !== 'in_progress' && status !== 'completed')) continue
-    rows.push({ content, status })
+    // A settled checklist has no live row: the harness treats an unfinished
+    // row as pending, which is also what the native dock contract asserts.
+    rows.push({ content, status: status === 'in_progress' ? 'pending' : status })
   }
   return rows
 }
