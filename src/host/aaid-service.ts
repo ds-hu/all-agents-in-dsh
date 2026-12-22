@@ -345,7 +345,7 @@ export class AaidHostService extends Service {
   /** Whether a live driver owns this Session's Paseo turn (inbox routing gate). */
   isDriving(sessionId: string): boolean { return this.turnRuntime?.isDriving(sessionId) ?? false }
   /** Current deployment behavior for a message that arrives mid-turn. */
-  activeTurnBehavior(): Config['activeTurnBehavior'] { return this.settings.state.activeTurnBehavior }
+  activeTurnBehavior(): 'steer' | 'queue' | 'interrupt' { return this.settings.state.activeTurnBehavior }
   /**
    * Route one live inbox message into the running Paseo turn. Returns false
    * when no driver owns the Session, so the caller can leave native behavior
