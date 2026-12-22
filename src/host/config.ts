@@ -51,6 +51,24 @@ export interface Config {
    */
   paseoHome: string
   /**
+   * `paseo` executable used for local daemon control. A bare name resolves
+   * through `PATH`; an absolute path is used verbatim.
+   */
+  daemonBin: string
+  /**
+   * Whether the settings page may start, stop, restart, and reload the local
+   * daemon. Off leaves the daemon panel read-only (the default is on, because
+   * the Daemon panel is this bundle's primary local capability).
+   */
+  daemonControlEnabled: boolean
+  /** Longest one daemon control verb may run before the GUI reports a timeout, in milliseconds. */
+  daemonControlTimeoutMs: number
+  /**
+   * `ctx.credentials` record name holding the daemon token. The value never
+   * appears in configuration, a response, or a log line.
+   */
+  credentialRef: string
+  /**
    * External agent kinds this installation offers, by Paseo provider id
    * (`codex`, `claude`, `opencode`, `pi`, `omp`, `copilot`, `muse`, …).
    *
@@ -137,14 +155,19 @@ const schema = z.object({
   daemonUrl: z.string().default(process.env[ENV_DAEMON_URL] ?? '127.0.0.1:6767').volatile(),
   hosts: z.array(z.string()).default([]),
   daemonPasswordEnv: z.string().default('PASEO_PASSWORD'),
-  paseoHome: z.string().default(''),
+  paseoHome: z.string().default('').volatile(),
+  daemonBin: z.string().default('paseo').volatile(),
+  daemonControlEnabled: z.boolean().default(true).volatile(),
+  daemonControlTimeoutMs: z.number().step(1).min(1_000).max(5 * 60_000).default(20_000).volatile(),
+  credentialRef: z.string().default('paseo-daemon-token').volatile(),
   enabledAgents: z.array(z.string()).default(parseAgentList(process.env[ENV_ENABLED_AGENTS])).volatile(),
-  enabledAgentsMode: z.union(['all-ready', 'selected']).default('all-ready'),
-  defaultModes: z.dict(z.string()).default({}),
-  activeTurnBehavior: z.union(['steer', 'queue', 'interrupt']).default('queue'),
-  allowMidChatProviderSwitch: z.boolean().default(false),
-  connectOnStart: z.boolean().default(true),
-  turnIdleTimeoutMs: z.number().step(1).min(1_000).default(15 * 60 * 1_000),
+  enabledAgentsMode: z.union(['all-ready', 'selected']).default('all-ready').volatile(),
+  defaultModes: z.dict(z.string()).default({}).volatile(),
+  defaultAgent: z.string().default('').volatile(),
+  activeTurnBehavior: z.union(['steer', 'queue', 'interrupt']).default('queue').volatile(),
+  allowMidChatProviderSwitch: z.boolean().default(false).volatile(),
+  connectOnStart: z.boolean().default(true).volatile(),
+  turnIdleTimeoutMs: z.number().step(1).min(1_000).default(15 * 60 * 1_000).volatile(),
   pendingAnswerTimeoutMs: z.number().step(1).min(0).default(120_000),
   maxParallelToolCalls: z.number().step(1).min(1).max(32).default(8),
   showPlan: z.boolean().default(true),
@@ -152,11 +175,30 @@ const schema = z.object({
 })
 
 /**
+ * Read one configuration value that the schema may have wrapped in
+ * `Volatile` for hot reload.
+ *
+ * Every field the settings page writes is `.volatile()`, so editing a value
+ * commits it into the running row instead of restarting the plugin (and with
+ * it every live session). The exported {@link Config} type is the plain
+ * interface — callers never see a wrapper — so this accessor is the one place
+ * that knows about the wrapper.
+ *
+ * @param value - raw configuration field, plain or `Volatile`.
+ * @returns the effective plain value.
+ */
+export function liveValue<T>(value: T | Volatile<T>): T {
+  if (value !== null && typeof value === 'object' && typeof (value as Volatile<T>).get === 'function') {
+    return (value as Volatile<T>).get()
+  }
+  return value as T
+}
+
+/**
  * The row's schema.
  *
- * `daemonUrl` and `enabledAgents` are declared volatile, so the settings page can
- * write them without restarting every dependent row. That intent lives in the
- * schema, but its *typing* is deliberately the plain interface: consumers only
- * ever read the resolved value, never a `Volatile` wrapper.
+ * Every settings-page field is declared volatile so a save commits in place
+ * (see {@link liveValue}); fields a profile sets for deployment only stay
+ * ordinary and keep the normal restart-on-change lifecycle.
  */
 export const Config = schema as unknown as z<Config>

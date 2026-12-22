@@ -58,20 +58,26 @@ function sampleRequest(action) {
     'subagents.get': { sessionId: SESSION },
     'subagents.detach': { sessionId: SESSION, subagentId: 's1' },
     'subagents.archive': { sessionId: SESSION, subagentId: 's1' },
+    'subagents.unarchive': { sessionId: SESSION, subagentId: 's1' },
     'rewind.apply': { sessionId: SESSION, turn: 2 },
     'fork.context': { sessionId: SESSION, turn: 3 },
     'pending.answer': { sessionId: SESSION, requestId: 'req-1', optionId: 'allow' },
     'logs.get': { limit: 50 },
     'import.recent': { providerId: 'claude' },
     'import.apply': { sessionId: SESSION, providerId: 'claude', providerSessionId: 'ext-1' },
-    'worktree.create': { sessionId: SESSION, request: { branch: 'aaid/x' } },
-    'worktree.branches': { cwd: '/tmp/repo' },
+    'daemon.get': {},
+    'daemon.start': {},
+    'daemon.stop': {},
+    'daemon.restart': {},
+    'daemon.reload': {},
+    'daemon.logs': { limit: 50 },
+    'session.switchProvider': { sessionId: SESSION, providerId: 'claude' },
   }
   return byAction[action]
 }
 
 test('action names are unique, stable, and match their keys', () => {
-  assert.equal(AAID_ACTION_LIST.length, 31)
+  assert.equal(AAID_ACTION_LIST.length, 37)
   assert.equal(new Set(AAID_ACTION_LIST).size, AAID_ACTION_LIST.length)
   for (const [key, name] of Object.entries(AAID_ACTIONS)) {
     assert.match(name, /^[a-z]+\.[a-zA-Z]+$/, `${key} -> ${name}`)
@@ -187,6 +193,7 @@ const sessionViewWithBoundaries = {
     { dshTurn: 2, turnEndSeq: 87 },
   ],
   canRewind: true,
+  canSwitchProvider: false,
   canFork: true,
 }
 
@@ -207,7 +214,7 @@ test('session response payload carries turnBoundaries (no runtime view validator
 /** One valid frame per type. */
 function sampleFrames() {
   return [
-    { type: 'ready', seq: 0, status: { connection: 'connected', connected: true, daemonUrl: 'x', providers: [], diagnostics: [] } },
+    { type: 'ready', seq: 0, epoch: 1, status: { connection: 'connected', connected: true, daemonUrl: 'x', providers: [], diagnostics: [] } },
     { type: 'connection', seq: 1, connection: 'connected', connected: true },
     { type: 'catalog', seq: 2, providers: [] },
     { type: 'session-patch', seq: 3, sessionId: SESSION, patch: { turnState: 'streaming', turnBoundaries: [{ dshTurn: 2, turnEndSeq: 87 }] } },

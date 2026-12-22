@@ -528,16 +528,6 @@ export class AaidSessionStore {
     return this.reconcile(response)
   }
 
-  /** Create a worktree for this Session (`worktree.create`); returns `cwd`. */
-  async createWorktree(request: { readonly branch?: string; readonly baseBranch?: string }): Promise<AaidRpcResponseFor<'worktree.create'>> {
-    const detached = this.detached('worktree.create')
-    if (detached !== undefined) return detached
-    const sessionId = this.requireSession('worktree.create')
-    const response = await this.rpc('worktree.create', { sessionId, request })
-    if (!response.ok) this.commit({ error: response.error })
-    return response
-  }
-
   // ---- Internals --------------------------------------------------------
 
   /** Attached Session id; throws only as a guard when detached. */

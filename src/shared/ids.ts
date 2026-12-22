@@ -31,8 +31,19 @@ export const SILENT_PROVIDER = 'aaid'
 /** `ctx.connection` RPC channel of the new authenticated Host↔Client RPC. */
 export const RPC_CHANNEL = '/aaid'
 
-/** Authenticated SSE stream path registered via `ctx.connection.fetch`. */
-export const API_SSE_PATH = '/api/aaid/stream'
+/**
+ * Exact authenticated SSE path on the DSH web server.
+ *
+ * Registering it directly on `ctx.webServer` bypasses the `/api` prefix
+ * route's waterfall, so a page reload or HMR never re-enters another
+ * plugin's interceptor chain while an old stream is still closing
+ * (dsh-ntr #51). The prefix path below stays as a fallback for profiles
+ * where the Web server is absent.
+ */
+export const API_SSE_PATH = '/aaid/stream'
+
+/** Fallback SSE path under the `/api` route when no exact route can be registered. */
+export const API_SSE_FALLBACK_PATH = '/api/aaid/stream'
 
 /** Prefix of every authenticated `/api/aaid/*` route (new code uses this, not {@link API_PREFIX}). */
 export const NEW_API_PREFIX = '/api/aaid'
@@ -65,3 +76,15 @@ export function agentKindOf(providerRoute: string): string | undefined {
   const kind = providerRoute.slice(PROVIDER_PREFIX.length)
   return kind.length === 0 ? undefined : kind
 }
+
+/** Default Paseo home directory name under the user's home. */
+export const DEFAULT_PASEO_HOME_DIRNAME = '.paseo'
+
+/** Owner IPC endpoint record filename published inside the Paseo home. */
+export const PASEO_OWNER_RECORD = 'worker-owner-endpoint.json'
+
+/** Supervisor pid file published inside the Paseo home. */
+export const PASEO_PID_FILE = 'paseo.pid'
+
+/** Daemon credential record name this plugin stores through `ctx.credentials`. */
+export const DEFAULT_CREDENTIAL_REF = 'paseo-daemon-token'

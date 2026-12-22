@@ -15,7 +15,9 @@ import {
   type AaidSessionView, type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
 import type { Config } from './config.js'
+import { liveValue } from './config.js'
 import { DiagnosticLog, type DiagnosticLevel } from './log.js'
+import { SettingsStore } from './settings-store.js'
 import { BindingStore, type PersistedSessionBinding } from './store/bindings.js'
 import {
   DEFAULT_HOST_ID, PaseoHostPool, PaseoUnavailableError,
@@ -23,6 +25,8 @@ import {
 } from './paseo/host-pool.js'
 import { PaseoClientAdapter, PaseoRpcError } from './paseo/client-adapter.js'
 import { PaseoCatalog, type PaseoCatalogProviderView, type PaseoCatalogSnapshot } from './paseo/catalog.js'
+import { DaemonController, type DaemonVerb } from './paseo/daemon-controller.js'
+import { resolvePaseoHome } from './paseo/target.js'
 import type { PaseoQueueItem } from './paseo/model.js'
 import {
   registerAaidTransport,
@@ -89,19 +93,20 @@ interface CredentialStorePort {
   resolve(ref: string): Promise<{ readonly value: string } | undefined>
   readRecord?(key: string): Promise<{ readonly kind: string; readonly key?: string } | undefined>
 }
+/** Structural profile-patch editor (`ctx.configEditor`); optional in Headless hosts. */
+interface ConfigEditorPort {
+  edit(entry: unknown, change: (current: Record<string, unknown>, inherited: Record<string, unknown>) => Record<string, unknown>): Promise<void>
+}
+/** Structural Loader view used to find this plugin's own row. */
+interface LoaderEntriesPort {
+  entries(): Iterable<{ readonly fiber?: unknown; readonly options: { readonly id: string } }>
+}
 /** Structural default-model service; the guard target (S21). */
 interface AgentDefaultModelPort {
   saveSelection(next: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }): Promise<void>
 }
 /** Constructor options of {@link AaidHostService}. */
 export interface AaidHostServiceOptions { readonly logger?: DiagnosticLog; readonly silentAdapter?: LlmAdapter }
-/** Mutable settings mirror: volatile config and `settings.set` both land here. */
-interface SettingsState {
-  daemonUrl: string; enabledAgents: readonly string[]; enabledAgentsMode: 'all-ready' | 'selected'
-  activeTurnBehavior: Config['activeTurnBehavior']; allowMidChatProviderSwitch: boolean
-  connectOnStart: boolean; turnIdleTimeoutMs: number; defaultModes: Readonly<Record<string, string>>; defaultAgent?: string
-}
-
 /**
  * The `ctx.aaid` service: connection, catalog, bindings, transport and the
  * late-bound Phase-2 ports. Optional host services are probed, never required.
@@ -115,7 +120,9 @@ export class AaidHostService extends Service {
   private readonly paseo: PaseoClientAdapter
   private readonly paseoCatalog: PaseoCatalog
   private readonly bindings: BindingStore
-  private readonly settingsState: SettingsState
+  private readonly settings: SettingsStore
+  private daemon: DaemonController
+  private daemonDispose: (() => void) | undefined
   /** Extra-host URL list handed to the pool by reference (mutated in place). */
   private readonly extraHosts: string[]
   private turnRuntime: TurnRuntimePort | undefined
@@ -130,6 +137,9 @@ export class AaidHostService extends Service {
   private silentRegistration: (() => void) | undefined
   private readonly unsubscribers: Array<() => void> = []
   private seq = 0
+  /** Activation epoch: every reload starts a new one, so clients resync instead of trusting replay. */
+  private readonly epoch = Date.now()
+  private credentialPresence = false
   private started = false
   private stopped = false
   private poolClosed = false
@@ -147,19 +157,15 @@ export class AaidHostService extends Service {
         warn: (message) => this.log.add('warn', message),
       },
     })
-    this.settingsState = {
-      daemonUrl: volatileString(config.daemonUrl) || '127.0.0.1:6767', enabledAgents: volatileList(config.enabledAgents),
-      enabledAgentsMode: config.enabledAgentsMode === 'selected' ? 'selected' : 'all-ready', activeTurnBehavior: config.activeTurnBehavior,
-      allowMidChatProviderSwitch: config.allowMidChatProviderSwitch === true, connectOnStart: config.connectOnStart !== false,
-      turnIdleTimeoutMs: typeof config.turnIdleTimeoutMs === 'number' && config.turnIdleTimeoutMs >= 1_000 ? config.turnIdleTimeoutMs : 900_000, defaultModes: config.defaultModes ?? {},
-    }
+    this.settings = new SettingsStore(config)
     this.extraHosts = (config.hosts ?? []).filter((h): h is string => typeof h === 'string' && h.length > 0)
-    const state = this.settingsState
+    const state = this.settings.state
     const fetchCredentials: PaseoCredentialFetcher = (hostId) => this.fetchCredential(hostId)
-    this.pool = new PaseoHostPool({ config: { daemonUrl: { get: () => state.daemonUrl }, hosts: this.extraHosts, daemonPasswordEnv: config.daemonPasswordEnv, paseoHome: config.paseoHome }, logger: this.log, fetchCredentials })
+    this.pool = new PaseoHostPool({ config: { daemonUrl: { get: () => state.daemonUrl }, hosts: this.extraHosts, daemonPasswordEnv: config.daemonPasswordEnv, paseoHome: { get: () => state.paseoHome } }, logger: this.log, fetchCredentials })
     this.paseo = new PaseoClientAdapter({ pool: this.pool, logger: this.log })
     this.paseoCatalog = new PaseoCatalog({ pool: this.pool, config: { get enabledAgentsMode() { return state.enabledAgentsMode }, enabledAgents: { get: () => state.enabledAgents } }, logger: this.log })
     this.bindings = new BindingStore({ logger: { warn: (message) => this.log.add('warn', message) } })
+    this.daemon = this.createDaemonController()
   }
 
   /** Wire subscriptions, store, transport and guards once the service is live. */
@@ -183,12 +189,13 @@ export class AaidHostService extends Service {
     this.installModelGuard()
     this.registerSilentAdapterNow()
     this.startTransport()
+    this.attachDaemonWatcher()
     this.watchVolatile()
     this.watchTurnState()
     this.ctx.effect(() => () => { void this.stop() }, 'aaid: lifetime')
-    if (this.settingsState.connectOnStart) void this.ensureConnected().catch((error: unknown) => this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`))
+    if (this.settings.state.connectOnStart) void this.ensureConnected().catch((error: unknown) => this.log.add('warn', `aaid: initial connect failed: ${errorMessage(error)}`))
     const interaction = new InteractionBridge({ ctx: this.ctx, logger: this.log, agentFor: (id) => this.ctx.agents.get(id as never) as Agent | undefined })
-    const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: this.config, idleTimeoutMs: this.settingsState.turnIdleTimeoutMs, onUsage: (sessionId, usage) => {
+    const driver = new TurnDriver({ ctx: this.ctx, adapter: this.paseo, bindings: this.bindings, interaction, logger: this.log, config: { get defaultModes() { return state.defaultModes }, get turnIdleTimeoutMs() { return state.turnIdleTimeoutMs } }, onUsage: (sessionId, usage) => {
       this.transport?.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch: { usage } })
     } })
     this.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id), isDriving: id => driver.isDriving(id) })
@@ -220,6 +227,9 @@ export class AaidHostService extends Service {
     await this.mirror?.dispose().catch((error: unknown) => this.log.add('warn', `aaid: subagent mirror dispose failed: ${errorMessage(error)}`))
     this.mirror = undefined
     await this.transportDispose?.().catch(() => undefined)
+    this.daemonDispose?.()
+    this.daemonDispose = undefined
+    this.daemon.dispose()
     this.paseoCatalog.close()
     await this.pool.close().catch(() => undefined)
     await this.bindings.close().catch(() => undefined)
@@ -315,7 +325,7 @@ export class AaidHostService extends Service {
     const existing = this.bindings.get(sessionId)
     if (existing !== undefined && existing.agentKind.trim() !== '') return true
     const snapshot = this.paseoCatalog.snapshot()
-    const preferred = this.settingsState.defaultAgent
+    const preferred = this.settings.state.defaultAgent
     const kind = preferred !== undefined && snapshot.offeredKinds.includes(preferred)
       ? preferred
       : snapshot.offeredKinds[0]
@@ -334,7 +344,7 @@ export class AaidHostService extends Service {
   /** Whether a live driver owns this Session's Paseo turn (inbox routing gate). */
   isDriving(sessionId: string): boolean { return this.turnRuntime?.isDriving(sessionId) ?? false }
   /** Current deployment behavior for a message that arrives mid-turn. */
-  activeTurnBehavior(): Config['activeTurnBehavior'] { return this.settingsState.activeTurnBehavior }
+  activeTurnBehavior(): Config['activeTurnBehavior'] { return this.settings.state.activeTurnBehavior }
   /**
    * Route one live inbox message into the running Paseo turn. Returns false
    * when no driver owns the Session, so the caller can leave native behavior
@@ -434,13 +444,11 @@ export class AaidHostService extends Service {
   reconcile(): void {
     this.syncVolatileMirrors()
     this.paseoCatalog.reconcile()
-    if (this.settingsState.connectOnStart || this.pool.status().connected) void this.ensureConnected().catch((error: unknown) => this.log.add('debug', `aaid: reconcile connect failed: ${errorMessage(error)}`))
+    if (this.settings.state.connectOnStart || this.pool.status().connected) void this.ensureConnected().catch((error: unknown) => this.log.add('debug', `aaid: reconcile connect failed: ${errorMessage(error)}`))
     this.emitCatalogFrame()
   }
   private syncVolatileMirrors(): void {
-    const url = volatileString(this.config.daemonUrl)
-    if (url.length > 0) this.settingsState.daemonUrl = url
-    this.settingsState.enabledAgents = volatileList(this.config.enabledAgents)
+    this.settings.syncMirrors(liveValue(this.config.daemonUrl), liveValue(this.config.enabledAgents))
   }
   /** Broadcast the coarse live/idle turn state for a bound Session. */
   private watchTurnState(): void {
@@ -492,7 +500,12 @@ export class AaidHostService extends Service {
   private subscribePoolChanges(): void { this.unsubscribers.push(this.pool.onChange((status) => this.onPoolChange(status))) }
   private nextSeq(): number { this.seq += 1; return this.seq }
   private broadcastReady(): void {
-    this.transport?.broadcast({ type: 'ready', seq: this.nextSeq(), status: this.statusView(), catalog: catalogPayloadOf(this.paseoCatalog.snapshot()) })
+    const base = { type: 'ready' as const, seq: this.nextSeq(), epoch: this.epoch, status: this.statusView(), catalog: catalogPayloadOf(this.paseoCatalog.snapshot()) }
+    void this.daemon.probe().then((daemon) => {
+      this.transport?.broadcast({ ...base, daemon })
+    }).catch(() => {
+      this.transport?.broadcast(base)
+    })
   }
   private onPoolChange(status: PaseoPoolStatus): void {
     const primary = status.hosts.find((h) => h.hostId === DEFAULT_HOST_ID) ?? status.hosts[0]
@@ -530,7 +543,7 @@ export class AaidHostService extends Service {
     const primary = pool.hosts.find((h) => h.hostId === DEFAULT_HOST_ID) ?? pool.hosts[0]
     const error = primary?.error ?? snapshot.error
     return {
-      connection: pool.state, connected: pool.connected, daemonUrl: this.settingsState.daemonUrl,
+      connection: pool.state, connected: pool.connected, daemonUrl: this.settings.state.daemonUrl,
       ...(primary?.version === undefined ? {} : { daemonVersion: primary.version }),
       ...(error === undefined ? {} : { error }),
       providers: snapshot.providers.map(providerViewOf), diagnostics: this.log.list().slice(-100),
@@ -538,18 +551,13 @@ export class AaidHostService extends Service {
     }
   }
   private settingsView(): AaidSettingsView {
-    const s = this.settingsState
-    return {
-      daemonUrl: s.daemonUrl,
+    return this.settings.view({
       hosts: this.pool.status().hosts.map((h): AaidHostView => ({ id: h.hostId, url: h.target, connected: h.connected, ...(h.version === undefined ? {} : { version: h.version }), ...(h.error === undefined ? {} : { error: h.error }) })),
-      enabledAgentsMode: s.enabledAgentsMode, enabledAgents: s.enabledAgents,
-      ...(s.defaultAgent === undefined ? {} : { defaultAgent: s.defaultAgent }),
-      defaultModes: s.defaultModes, activeTurnBehavior: s.activeTurnBehavior,
-      allowMidChatProviderSwitch: s.allowMidChatProviderSwitch, connectOnStart: s.connectOnStart, turnIdleTimeoutMs: s.turnIdleTimeoutMs,
-    }
+      credentialConfigured: this.credentialConfigured,
+    })
   }
   private unboundView(sessionId: string): AaidSessionView {
-    return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, turnBoundaries: [], canRewind: false, canFork: false }
+    return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, turnBoundaries: [], canRewind: false, canFork: false, canSwitchProvider: false }
   }
   /** Sync view from the durable binding; live queue/subagents ride their own RPCs. */
   private sessionViewOf(sessionId: string, binding: PersistedSessionBinding): AaidSessionView {
@@ -571,6 +579,7 @@ export class AaidHostService extends Service {
       queue: [], queueHeld: false, subagents: [], background: [], pending: null,
       turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
       ...rewindFlagsOf(caps, binding.paseoAgentId !== null),
+      canSwitchProvider: this.settings.state.allowMidChatProviderSwitch && binding.paseoAgentId !== null,
     }
   }
 
@@ -587,7 +596,13 @@ export class AaidHostService extends Service {
         case AAID_ACTIONS.StatusGet: return this.statusView()
         case AAID_ACTIONS.CatalogGet: return catalogPayloadOf(this.paseoCatalog.snapshot())
         case AAID_ACTIONS.SettingsGet: return this.settingsView()
-        case AAID_ACTIONS.SettingsSet: return this.applySettings(request.settings)
+        case AAID_ACTIONS.SettingsSet: return await this.applySettings(request.settings)
+        case AAID_ACTIONS.DaemonGet: return await this.daemon.probe()
+        case AAID_ACTIONS.DaemonStart: return await this.daemonAction('start')
+        case AAID_ACTIONS.DaemonStop: return await this.daemonAction('stop')
+        case AAID_ACTIONS.DaemonRestart: return await this.daemonAction('restart')
+        case AAID_ACTIONS.DaemonReload: return await this.daemonAction('reload')
+        case AAID_ACTIONS.DaemonLogs: return { lines: await this.daemon.logs(request.limit ?? 200) }
         case AAID_ACTIONS.HostConnect: await this.ensureConnected(request.hostId); return this.statusView()
         case AAID_ACTIONS.HostDisconnect: return await this.disconnectHost(request.hostId)
         case AAID_ACTIONS.HostsList: return { hosts: await this.listHosts() }
@@ -764,25 +779,92 @@ export class AaidHostService extends Service {
     this.log.add('info', 'aaid: disconnected from the Paseo daemon(s)')
     return this.statusView()
   }
-  private applySettings(settings: Partial<AaidSettingsView>): AaidSettingsView {
-    const s = this.settingsState; let redial = false
-    if (typeof settings.daemonUrl === 'string' && settings.daemonUrl.length > 0) { s.daemonUrl = settings.daemonUrl; redial = true }
-    if (Array.isArray(settings.hosts)) {
-      const urls = settings.hosts.map((h) => h.url).filter((u): u is string => typeof u === 'string' && u.length > 0)
-      this.extraHosts.splice(0, this.extraHosts.length, ...urls); redial = true
+  private async applySettings(settings: Partial<AaidSettingsView>): Promise<AaidSettingsView> {
+    const effects = this.settings.apply(settings)
+    if (!effects.changed) return this.settingsView()
+    if (effects.connection) this.rebuildDaemonController()
+    if (effects.catalog) this.paseoCatalog.reconcile()
+    const persisted = await this.persistSettings()
+    if (!persisted) this.log.add('warn', 'aaid: settings applied for this run but not persisted (no config editor in this profile)')
+    if (effects.connection) {
+      this.paseoCatalog.reconcile()
+      void this.ensureConnected().catch((error: unknown) => this.log.add('debug', `aaid: settings reconnect failed: ${errorMessage(error)}`))
     }
-    if (Array.isArray(settings.enabledAgents)) s.enabledAgents = settings.enabledAgents.filter((a): a is string => typeof a === 'string')
-    if (settings.enabledAgentsMode === 'all-ready' || settings.enabledAgentsMode === 'selected') s.enabledAgentsMode = settings.enabledAgentsMode
-    if (settings.activeTurnBehavior === 'steer' || settings.activeTurnBehavior === 'queue' || settings.activeTurnBehavior === 'interrupt') s.activeTurnBehavior = settings.activeTurnBehavior
-    if (typeof settings.allowMidChatProviderSwitch === 'boolean') s.allowMidChatProviderSwitch = settings.allowMidChatProviderSwitch
-    if (typeof settings.connectOnStart === 'boolean') s.connectOnStart = settings.connectOnStart
-    if (typeof settings.turnIdleTimeoutMs === 'number' && Number.isFinite(settings.turnIdleTimeoutMs) && settings.turnIdleTimeoutMs >= 1_000) s.turnIdleTimeoutMs = Math.floor(settings.turnIdleTimeoutMs)
-    if (isRecord(settings.defaultModes)) s.defaultModes = { ...settings.defaultModes }
-    if (typeof settings.defaultAgent === 'string') s.defaultAgent = settings.defaultAgent.length === 0 ? undefined : settings.defaultAgent
-    this.paseoCatalog.reconcile()
-    if (redial) void this.ensureConnected().catch((error: unknown) => this.log.add('debug', `aaid: settings reconnect failed: ${errorMessage(error)}`))
     return this.settingsView()
   }
+
+  /**
+   * Write the settings back into the profile patch so they survive a restart.
+   *
+   * The row's fields are volatile, so the Loader commits this change into the
+   * running plugin instead of restarting it; live state therefore already
+   * holds the new values before the write starts. A Headless host without a
+   * config editor still applies the values for this run and reports that the
+   * write did not happen.
+   *
+   * @returns whether a profile patch was written.
+   */
+  private async persistSettings(): Promise<boolean> {
+    const editor = this.ctx.get('configEditor') as ConfigEditorPort | undefined
+    const loader = this.ctx.get('loader') as LoaderEntriesPort | undefined
+    if (editor === undefined || loader === undefined) return false
+    const entry = [...loader.entries()].find((candidate) => candidate.fiber === this.ctx.fiber)
+    if (entry === undefined) return false
+    const values = this.settings.persisted()
+    try {
+      await editor.edit(entry, (current) => ({ ...current, ...values }))
+      return true
+    } catch (error) {
+      this.log.add('warn', `aaid: could not persist settings: ${errorMessage(error)}`)
+      return false
+    }
+  }
+
+  /** Rebuild the local daemon controller after its home/bin/timeout settings changed. */
+  private rebuildDaemonController(): void {
+    this.daemonDispose?.()
+    this.daemon.dispose()
+    this.daemon = this.createDaemonController()
+    this.attachDaemonWatcher()
+  }
+
+  /** One controller for the current home/bin/control settings. */
+  private createDaemonController(): DaemonController {
+    const state = this.settings.state
+    return new DaemonController({
+      home: resolvePaseoHome(state.paseoHome),
+      bin: state.daemonBin,
+      controlEnabled: state.daemonControlEnabled,
+      timeoutMs: state.daemonControlTimeoutMs,
+      logger: this.log,
+      connection: () => {
+        const primary = this.pool.status().hosts.find((host) => host.hostId === DEFAULT_HOST_ID) ?? this.pool.status().hosts[0]
+        return { transport: primary?.transport ?? 'none', ...(primary?.version === undefined ? {} : { version: primary.version }) }
+      },
+    })
+  }
+
+  /** Restart the periodic daemon probe and its broadcast wiring. */
+  private attachDaemonWatcher(): void {
+    this.daemonDispose?.()
+    this.daemonDispose = this.daemon.onChange((view) => {
+      this.transport?.broadcast({ type: 'daemon', seq: this.nextSeq(), daemon: view })
+    })
+    this.daemon.watch()
+  }
+
+  /** Answer one local daemon control verb, refusing when the panel would. */
+  private async daemonAction(action: DaemonVerb) {
+    const view = await this.daemon.run(action)
+    this.transport?.broadcast({ type: 'daemon', seq: this.nextSeq(), daemon: view })
+    return view
+  }
+
+  /** Whether the configured credential record resolves to a value (never the value itself). */
+  private get credentialConfigured(): boolean {
+    return this.credentialPresence
+  }
+
   /** Draft picks upsert the binding (cwd/worktree resolve at create in Phase 2). */
   private async applyDraftPicks(sessionId: string, picks: AaidDraftPicks): Promise<AaidSessionView> {
     const existing = this.bindings.get(sessionId); const picked = this.bindings.lastPicked()
@@ -799,22 +881,30 @@ export class AaidHostService extends Service {
     await this.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId })
     return this.getSession(sessionId) ?? this.unboundView(sessionId)
   }
-  /** Credentials priority: stored record → env ref via the store → pool env/file. */
+  /** Credentials priority: the configured credential record → env ref via the store → pool env/file. */
   private async fetchCredential(hostId: string): Promise<string | undefined> {
     try {
       const store = this.ctx.get('credentials') as unknown as CredentialStorePort | undefined
       if (store === undefined) return undefined
-      if (typeof store.readRecord === 'function') {
-        const record = await store.readRecord(`aaid/${hostSegment(hostId)}`)
-        if (record?.kind === 'api-key' && record.key !== undefined && record.key.length > 0) return record.key
+      const ref = this.settings.state.credentialRef.trim()
+      if (ref.length > 0 && typeof store.readRecord === 'function') {
+        const record = await store.readRecord(ref)
+        if (record?.kind === 'api-key' && record.key !== undefined && record.key.length > 0) {
+          this.credentialPresence = true
+          return record.key
+        }
       }
       const envName = (this.config.daemonPasswordEnv ?? '').trim() || 'PASEO_PASSWORD'
       if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(envName)) {
         const resolved = await store.resolve(envName)
-        if (resolved !== undefined && resolved.value.length > 0) return resolved.value
+        if (resolved !== undefined && resolved.value.length > 0) {
+          this.credentialPresence = true
+          return resolved.value
+        }
       }
     } catch (error) { this.log.add('debug', `aaid: credential lookup for ${hostId} failed: ${errorMessage(error)}`) }
     return undefined
+  }
   }
 }
 
@@ -851,25 +941,9 @@ function paseoRpcCode(code: string): AaidErrorCode {
   if (code === 'UNKNOWN_AGENT' || code === 'STALE_AGENT_HANDLE') return AAID_ERROR_CODES.UnknownAgent
   return (AAID_ERROR_CODE_LIST as readonly string[]).includes(code) ? code as AaidErrorCode : AAID_ERROR_CODES.Internal
 }
-/** Read a volatile string field (plain string or `{get()}` accessor). */
-function volatileString(value: unknown): string {
-  if (typeof value === 'string') return value
-  if (isRecord(value) && typeof value.get === 'function') { const inner = (value.get as () => unknown)(); return typeof inner === 'string' ? inner : '' }
-  return ''
-}
-/** Read a volatile string-list field (plain array or `{get()}` accessor). */
-function volatileList(value: unknown): readonly string[] {
-  const raw = Array.isArray(value) ? value : isRecord(value) && typeof value.get === 'function' ? (value.get as () => unknown)() : undefined
-  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : []
-}
 /** Validate one stored provider-option value for the control view. */
 function optionValue(value: unknown): boolean | string | null | undefined {
   return typeof value === 'boolean' || typeof value === 'string' || value === null ? value : undefined
-}
-/** Credential-key segment for one pool host id (`default`, `host-1`, …). */
-function hostSegment(hostId: string): string {
-  const cleaned = hostId.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+/, '').replace(/-+$/, '')
-  return cleaned.length > 0 && /^[a-z]/.test(cleaned) ? cleaned : `host-${cleaned.length > 0 ? cleaned : 'default'}`
 }
 /** Clamp an untrusted limit to `[min, max]`, flooring numbers. */
 function clampInt(value: number, min: number, max: number): number {

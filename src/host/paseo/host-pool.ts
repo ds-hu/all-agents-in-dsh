@@ -17,7 +17,8 @@ import type { PaseoApi } from '@getpaseo/client'
 import { createHostClient } from '@getpaseo/client/node'
 import { connectionEvent, initialConnectionState, type ConnectionEvent, type ConnectionState } from '../../shared/state-machines.js'
 import { providerEntriesOf, type PaseoProviderEntry } from './model.js'
-import { normalizeDaemonTarget, readLocalCredential, resolvePaseoHome } from './target.js'
+import type { DaemonTransport } from './daemon-controller.js'
+import { normalizeDaemonTarget, resolveDaemonAddress, resolvePaseoHome } from './target.js'
 
 /** Low-level client type, derived from its factory (package exports no class). */
 export type PaseoDaemonClient = ReturnType<typeof createHostClient>
@@ -36,8 +37,8 @@ export interface PaseoHostPoolConfig {
   readonly hosts?: readonly string[]
   /** Env var holding the daemon password; empty/omitted means `PASEO_PASSWORD`. */
   readonly daemonPasswordEnv?: string
-  /** Paseo home; empty resolves `$PASEO_HOME`, then `~/.paseo`. */
-  readonly paseoHome?: string
+  /** Paseo home (`get()` or plain); re-read per attempt. Empty resolves `$PASEO_HOME`, then `~/.paseo`. */
+  readonly paseoHome?: string | { get(): string }
 }
 /** Diagnostics sink (Host `DiagnosticLog` satisfies it). Must not throw. */
 export interface PaseoHostPoolLogger { add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void }
@@ -60,6 +61,7 @@ export class PaseoUnavailableError extends Error {
 export interface PaseoHostStatus {
   readonly hostId: string
   readonly target: string
+  readonly transport: DaemonTransport
   readonly state: ConnectionState
   readonly connected: boolean
   readonly version?: string
@@ -75,6 +77,8 @@ export interface PaseoPoolStatus {
 export interface PaseoHostConnection {
   readonly hostId: string
   readonly target: string
+  /** How this socket reached the daemon (owner IPC, local TCP, or remote). */
+  readonly transport: DaemonTransport
   readonly client: PaseoDaemonClient
   readonly api: PaseoApi
   readonly version?: string
@@ -83,6 +87,8 @@ export interface PaseoHostConnection {
 interface HostRecord {
   readonly hostId: string
   target: string
+  /** Transport selected by the last resolution (reported by the daemon panel). */
+  transport: DaemonTransport
   state: ConnectionState
   client: PaseoDaemonClient | undefined
   api: PaseoApi | undefined
@@ -171,7 +177,7 @@ export class PaseoHostPool {
     await this.ensureConnected(hostId)
     const host = this.requireHost(hostId)
     return {
-      hostId: host.hostId, target: host.target,
+      hostId: host.hostId, target: host.target, transport: host.transport,
       client: this.requireClient(host), api: this.requireApi(host),
       ...(host.version === undefined ? {} : { version: host.version }),
     }
@@ -216,10 +222,11 @@ export class PaseoHostPool {
   private async dial(host: HostRecord): Promise<void> {
     this.clearRetry(host)
     await this.teardown(host)
-    const paseoHome = resolvePaseoHome(this.options.config.paseoHome ?? '')
-    let target: string
+    const configuredHome = this.options.config.paseoHome
+    const paseoHome = resolvePaseoHome(typeof configuredHome === 'string' ? configuredHome : configuredHome?.get() ?? '')
+    let resolved: Awaited<ReturnType<typeof resolveDaemonAddress>>
     try {
-      target = normalizeDaemonTarget(host.target)
+      resolved = await resolveDaemonAddress(host.target, paseoHome)
     } catch (error) {
       const failure = errorMessage(error)
       host.lastError = failure
@@ -229,14 +236,16 @@ export class PaseoHostPool {
       this.scheduleRetry(host)
       throw this.unreachable(host, host.target, failure)
     }
+    const target = resolved.target
     host.target = target
+    host.transport = resolved.transport
     this.drive(host, 'connect-requested')
     const password = await this.resolvePassword(host)
-    this.log('info', `paseo[${host.hostId}]: connecting to ${target} (home ${paseoHome}, credentials: ${password.source})`)
+    this.log('info', `paseo[${host.hostId}]: connecting to ${resolved.label} (home ${paseoHome}, credentials: ${password.source})`)
     // 0.22 renamed the lazy local-credential callback to an explicit legacy token:
     // the daemon advertises an owner IPC socket now, and a token is read only for
     // a pre-IPC supervisor whose pid file still publishes `listen` alone.
-    const legacyLocalCredential = readLocalCredential(paseoHome, target)
+    const legacyLocalCredential = resolved.legacyLocalCredential
     const client = createHostClient(target, {
       clientId: `all-agents-in-dsh-${process.pid}-${host.hostId}-${Date.now().toString(36)}`,
       clientType: 'cli',
@@ -431,7 +440,7 @@ export class PaseoHostPool {
 }
 function newHost(hostId: string, target: string): HostRecord {
   return {
-    hostId, target, state: initialConnectionState(),
+    hostId, target, transport: 'none', state: initialConnectionState(),
     client: undefined, api: undefined, version: undefined, lastError: undefined,
     catalog: undefined, attempt: undefined, unsubscribeConnection: undefined,
     unsubscribeProviders: undefined, retryTimer: undefined, failures: 0,
@@ -439,7 +448,7 @@ function newHost(hostId: string, target: string): HostRecord {
 }
 function hostStatus(host: HostRecord): PaseoHostStatus {
   return {
-    hostId: host.hostId, target: host.target, state: host.state,
+    hostId: host.hostId, target: host.target, transport: host.transport, state: host.state,
     connected: host.state === 'connected' && host.client !== undefined,
     ...(host.version === undefined ? {} : { version: host.version }),
     ...(host.lastError === undefined ? {} : { error: host.lastError }),

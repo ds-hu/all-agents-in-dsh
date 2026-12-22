@@ -47,14 +47,20 @@ export const AAID_ACTIONS = {
   SubagentsGet: 'subagents.get',
   SubagentsDetach: 'subagents.detach',
   SubagentsArchive: 'subagents.archive',
+  SubagentsUnarchive: 'subagents.unarchive',
   RewindApply: 'rewind.apply',
   ForkContext: 'fork.context',
   PendingAnswer: 'pending.answer',
   LogsGet: 'logs.get',
   ImportRecent: 'import.recent',
   ImportApply: 'import.apply',
-  WorktreeCreate: 'worktree.create',
-  WorktreeBranches: 'worktree.branches',
+  DaemonGet: 'daemon.get',
+  DaemonStart: 'daemon.start',
+  DaemonStop: 'daemon.stop',
+  DaemonRestart: 'daemon.restart',
+  DaemonReload: 'daemon.reload',
+  DaemonLogs: 'daemon.logs',
+  SessionSwitchProvider: 'session.switchProvider',
 } as const
 
 /** One RPC action name. */
@@ -164,9 +170,79 @@ export interface AaidStatusView {
   readonly refreshedAt?: number
 }
 
+/** One control verb the local Daemon currently offers (and why it does not). */
+export interface AaidDaemonControlView {
+  readonly canStart: boolean
+  readonly canStop: boolean
+  readonly canRestart: boolean
+  readonly canReload: boolean
+  /** Present when at least one verb is refused; localized by the caller. */
+  readonly reason?: string
+}
+
+/** Result of the last control verb this plugin ran against the local Daemon. */
+export interface AaidDaemonActionView {
+  readonly action: 'start' | 'stop' | 'restart' | 'reload'
+  readonly ok: boolean
+  readonly at: number
+  readonly durationMs: number
+  readonly message: string
+}
+
+/**
+ * Read model of the *local* Paseo daemon this DSH installation may manage.
+ *
+ * It is deliberately independent of the connection snapshot: a daemon that is
+ * down still has a pid file, a home, a configured listen address, and possibly
+ * a Desktop supervisor, and those facts decide whether the GUI may start it.
+ */
+export interface AaidDaemonView {
+  /** Resolved Paseo home directory. */
+  readonly home: string
+  /** Supervisor PID from `paseo.pid`, `null` when stopped. */
+  readonly pid: number | null
+  /** ISO start instant from `paseo.pid`. */
+  readonly startedAt: string | null
+  /** Listen address published by the supervisor, when it reached ready. */
+  readonly listen: string | null
+  /** Private owner IPC endpoint, when the daemon publishes one. */
+  readonly ownerEndpoint?: string
+  readonly serverId?: string
+  readonly hostname?: string | null
+  /** Address `config.json` would listen on after a fresh start. */
+  readonly configuredListen: string
+  /** Local lifecycle phase; `unreachable` means a pid exists but no socket answers. */
+  readonly localState: 'running' | 'starting' | 'not_ready' | 'stopped' | 'unreachable'
+  /** A Desktop-managed supervisor: the CLI must not start or stop it. */
+  readonly desktopManaged: boolean
+  /** Daemon version the running connection reported, when connected. */
+  readonly version?: string
+  /** Absolute path of the daemon log this plugin reads for the log dock. */
+  readonly logPath: string
+  /** How the live connection reached the daemon. */
+  readonly transport: 'owner-ipc' | 'tcp' | 'remote' | 'none'
+  readonly control: AaidDaemonControlView
+  /** Last failed probe/verb, if any. */
+  readonly error?: string
+  /** Last control verb result, retained across reloads until the next verb. */
+  readonly lastAction?: AaidDaemonActionView
+}
+
 /** Plugin settings the settings page reads and writes. */
 export interface AaidSettingsView {
   readonly daemonUrl: string
+  /** Paseo home directory the local daemon and CLI use. */
+  readonly paseoHome: string
+  /** Absolute CLI path or `PATH` name used for daemon control. */
+  readonly daemonBin: string
+  /** Whether the GUI may start/stop/restart/reload the local daemon. */
+  readonly daemonControlEnabled: boolean
+  /** Longest time one control verb may take before it is reported as timed out. */
+  readonly daemonControlTimeoutMs: number
+  /** Name of the `ctx.credentials` record holding the daemon token. */
+  readonly credentialRef: string
+  /** Whether that credential record currently resolves to a value (never the value). */
+  readonly credentialConfigured: boolean
   /** Extra daemon hosts for multi-host setups. */
   readonly hosts?: readonly AaidHostView[]
   readonly enabledAgentsMode: 'all-ready' | 'selected'
@@ -198,14 +274,6 @@ export interface AaidDraftPicks {
   /** Provider feature values chosen upfront (`controlId` → value). */
   readonly options?: Readonly<Record<string, boolean | string | null>>
   readonly cwd?: string
-  /** Request a fresh git worktree for this Session at create time. */
-  readonly worktree?: AaidWorktreeRequest
-}
-
-/** Draft worktree creation requested from the hero options. */
-export interface AaidWorktreeRequest {
-  readonly branch?: string
-  readonly baseBranch?: string
 }
 
 /** Token accounting of the last completed turn. */
@@ -340,6 +408,8 @@ export interface AaidSessionView {
   readonly turnBoundaries: readonly AaidTurnBoundaryView[]
   readonly canRewind: boolean
   readonly canFork: boolean
+  /** Whether this Session may hand its conversation to another provider now. */
+  readonly canSwitchProvider: boolean
   readonly error?: string
 }
 
@@ -350,12 +420,6 @@ export interface AaidRecentSessionView {
   readonly title?: string
   readonly cwd?: string
   readonly updatedAt?: number
-}
-
-/** One branch of the local repository (worktree options). */
-export interface AaidBranchView {
-  readonly name: string
-  readonly current: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -393,14 +457,20 @@ export type AaidRpcRequest =
   | ({ readonly action: typeof AAID_ACTIONS.SubagentsGet; readonly sessionId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SubagentsDetach; readonly sessionId: string; readonly subagentId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SubagentsArchive; readonly sessionId: string; readonly subagentId: string } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.SubagentsUnarchive; readonly sessionId: string; readonly subagentId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.RewindApply; readonly sessionId: string; readonly turn: number; readonly scope?: 'conversation' | 'files' | 'both' } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.ForkContext; readonly sessionId: string; readonly turn: number } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.PendingAnswer; readonly sessionId: string; readonly requestId: string; readonly optionId: string; readonly text?: string; readonly selections?: Readonly<Record<string, readonly string[]>> } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.LogsGet; readonly limit?: number; readonly level?: 'debug' | 'info' | 'warning' | 'error' } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.ImportRecent; readonly providerId?: string; readonly limit?: number } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.ImportApply; readonly sessionId: string; readonly providerId: string; readonly providerSessionId: string } & AaidRpcRequestBase)
-  | ({ readonly action: typeof AAID_ACTIONS.WorktreeCreate; readonly sessionId: string; readonly request: AaidWorktreeRequest } & AaidRpcRequestBase)
-  | ({ readonly action: typeof AAID_ACTIONS.WorktreeBranches; readonly cwd?: string } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.DaemonGet } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.DaemonStart } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.DaemonStop } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.DaemonRestart } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.DaemonReload } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.DaemonLogs; readonly limit?: number } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.SessionSwitchProvider; readonly sessionId: string; readonly providerId: string; readonly modelId?: string; readonly modeId?: string | null } & AaidRpcRequestBase)
 
 /** Payload returned per action (`AaidRpcResponseFor<T>` resolves the value type). */
 export interface AaidRpcPayloads {
@@ -427,14 +497,20 @@ export interface AaidRpcPayloads {
   'subagents.get': { readonly subagents: readonly AaidSubagentRowView[] }
   'subagents.detach': { readonly subagents: readonly AaidSubagentRowView[] }
   'subagents.archive': { readonly subagents: readonly AaidSubagentRowView[] }
+  'subagents.unarchive': { readonly subagents: readonly AaidSubagentRowView[] }
   'rewind.apply': { readonly session: AaidSessionView }
   'fork.context': { readonly sessionId: string }
   'pending.answer': { readonly session: AaidSessionView }
   'logs.get': { readonly lines: readonly string[] }
   'import.recent': { readonly sessions: readonly AaidRecentSessionView[] }
   'import.apply': { readonly session: AaidSessionView }
-  'worktree.create': { readonly cwd: string; readonly branch?: string }
-  'worktree.branches': { readonly branches: readonly AaidBranchView[] }
+  'daemon.get': AaidDaemonView
+  'daemon.start': AaidDaemonView
+  'daemon.stop': AaidDaemonView
+  'daemon.restart': AaidDaemonView
+  'daemon.reload': AaidDaemonView
+  'daemon.logs': { readonly lines: readonly string[] }
+  'session.switchProvider': { readonly session: AaidSessionView }
 }
 
 /** One slash command or skill the external agent publishes. */
@@ -450,15 +526,21 @@ export type AaidRpcValue<A extends AaidAction> = AaidRpcPayloads[A]
 
 /** RPC response for one action: success value or stable-code failure. */
 export type AaidRpcResponseFor<A extends AaidAction> =
-  | { readonly ok: true; readonly action: A; readonly requestId?: string; readonly value: AaidRpcValue<A> }
+  | { readonly ok: true; readonly action: A; readonly requestId?: string; readonly epoch?: number; readonly value: AaidRpcValue<A> }
   | { readonly ok: false; readonly action: A; readonly requestId?: string; readonly code: AaidErrorCode; readonly error: string }
 
 /** RPC response envelope (any action). */
 export type AaidRpcResponse = AaidRpcResponseFor<AaidAction>
 
 /** Build a success envelope. */
-export function rpcOk<A extends AaidAction>(action: A, value: AaidRpcValue<A>, requestId?: string): AaidRpcResponseFor<A> {
-  return requestId === undefined ? { ok: true, action, value } : { ok: true, action, requestId, value }
+export function rpcOk<A extends AaidAction>(action: A, value: AaidRpcValue<A>, requestId?: string, epoch?: number): AaidRpcResponseFor<A> {
+  return {
+    ok: true,
+    action,
+    ...(requestId === undefined ? {} : { requestId }),
+    ...(epoch === undefined ? {} : { epoch }),
+    value,
+  }
 }
 
 /** Build a failure envelope with a stable error code. */
@@ -475,6 +557,7 @@ export const AAID_STREAM_TYPES = {
   Ready: 'ready',
   Connection: 'connection',
   Catalog: 'catalog',
+  Daemon: 'daemon',
   SessionPatch: 'session-patch',
   Pending: 'pending',
   Queue: 'queue',
@@ -500,8 +583,11 @@ interface AaidStreamFrameBase {
 /** Stream is ready; carries the initial snapshot (status + catalog). */
 export interface AaidReadyFrame extends AaidStreamFrameBase {
   readonly type: typeof AAID_STREAM_TYPES.Ready
+  /** Plugin activation epoch; a client that sees a new one resyncs every view. */
+  readonly epoch: number
   readonly status: AaidStatusView
   readonly catalog?: AaidRpcPayloads['catalog.get']
+  readonly daemon?: AaidDaemonView
 }
 
 /** Connection state changed (connect/disconnect/reconnect). */
@@ -517,6 +603,12 @@ export interface AaidCatalogFrame extends AaidStreamFrameBase {
   readonly type: typeof AAID_STREAM_TYPES.Catalog
   readonly providers: readonly AaidProviderView[]
   readonly refreshedAt?: number
+}
+
+/** Local daemon state changed (probe, start, stop, restart, reload). */
+export interface AaidDaemonFrame extends AaidStreamFrameBase {
+  readonly type: typeof AAID_STREAM_TYPES.Daemon
+  readonly daemon: AaidDaemonView
 }
 
 /** Partial Session patch — never a full snapshot; `null` clears a field. */
@@ -581,6 +673,7 @@ export type AaidStreamFrame =
   | AaidReadyFrame
   | AaidConnectionFrame
   | AaidCatalogFrame
+  | AaidDaemonFrame
   | AaidSessionPatchFrame
   | AaidPendingFrame
   | AaidQueueFrame
@@ -639,10 +732,11 @@ const REQUIRED_STRING_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'subagents.get': ['sessionId'],
   'subagents.detach': ['sessionId', 'subagentId'],
   'subagents.archive': ['sessionId', 'subagentId'],
+  'subagents.unarchive': ['sessionId', 'subagentId'],
   'fork.context': ['sessionId'],
   'pending.answer': ['sessionId', 'requestId', 'optionId'],
   'import.apply': ['sessionId', 'providerId', 'providerSessionId'],
-  'worktree.create': ['sessionId'],
+  'session.switchProvider': ['sessionId', 'providerId'],
 }
 
 /** Action-specific required payload fields (for the validator + tests). */
@@ -662,7 +756,6 @@ export function isAaidRpcRequest(value: unknown): value is AaidRpcRequest {
   }
   if (value.action === AAID_ACTIONS.SettingsSet && !isRecord(value.settings)) return false
   if (value.action === AAID_ACTIONS.SessionDraftPicks && !isRecord(value.picks)) return false
-  if (value.action === AAID_ACTIONS.WorktreeCreate && !isRecord(value.request)) return false
   if (value.action === AAID_ACTIONS.RewindApply && !(typeof value.turn === 'number' && Number.isInteger(value.turn) && value.turn >= 1)) return false
   if (value.action === AAID_ACTIONS.ForkContext && !(typeof value.turn === 'number' && Number.isInteger(value.turn) && value.turn >= 1)) return false
   if (value.action === AAID_ACTIONS.SessionSetThinking && value.thinkingOptionId !== null && typeof value.thinkingOptionId !== 'string') return false
@@ -711,11 +804,13 @@ export function isAaidStreamFrame(value: unknown): value is AaidStreamFrame {
   if (SESSION_SCOPED_TYPES.includes(value.type as AaidStreamType) && !isNonEmptyString(value.sessionId)) return false
   switch (value.type) {
     case AAID_STREAM_TYPES.Ready:
-      return isRecord(value.status)
+      return isRecord(value.status) && typeof value.epoch === 'number' && Number.isInteger(value.epoch) && value.epoch >= 0
     case AAID_STREAM_TYPES.Connection:
       return isNonEmptyString(value.connection) && typeof value.connected === 'boolean'
     case AAID_STREAM_TYPES.Catalog:
       return Array.isArray(value.providers)
+    case AAID_STREAM_TYPES.Daemon:
+      return isRecord(value.daemon)
     case AAID_STREAM_TYPES.SessionPatch:
       return isRecord(value.patch)
     case AAID_STREAM_TYPES.Pending:

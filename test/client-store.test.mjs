@@ -57,6 +57,7 @@ function sessionView(overrides = {}) {
     turnBoundaries: [],
     canRewind: true,
     canFork: true,
+    canSwitchProvider: false,
     ...overrides,
   }
 }
@@ -133,7 +134,6 @@ function fakeTransport(responder = undefined) {
         case 'host.disconnect':
           return rpcOk(action, statusView())
         case 'fork.context': return rpcOk(action, { sessionId: 'fork-1' })
-        case 'worktree.create': return rpcOk(action, { cwd: '/tmp/wt' })
         default: return rpcErr(action, AAID_ERROR_CODES.Internal, `unhandled ${action}`)
       }
     },
@@ -222,7 +222,7 @@ test('global reductions: ready, connection, catalog, banner', async () => {
   store.start()
   await flush()
   const sub = subscriptions[0]
-  sub.emit({ type: 'ready', seq: 1, status: statusView({ refreshedAt: 9 }), catalog: { providers: [], refreshedAt: 9 } })
+  sub.emit({ type: 'ready', seq: 1, epoch: 1, status: statusView({ refreshedAt: 9 }), catalog: { providers: [], refreshedAt: 9 } })
   assert.equal(store.getSnapshot().status?.refreshedAt, 9)
   assert.equal(store.getSnapshot().catalog?.refreshedAt, 9)
   sub.emit({ type: 'connection', seq: 2, connection: 'reconnecting', connected: false, error: 'daemon down' })
@@ -429,7 +429,7 @@ test('session reduces every scoped frame type; global frames ignored; other sess
   emit({ type: 'catalog', providers: [{ id: 'codex' }], refreshedAt: 3 })
   emit({ type: 'log', level: 'info', message: 'hello' })
   emit({ type: 'banner', level: 'info', message: 'fyi' })
-  emit({ type: 'ready', status: statusView() })
+  emit({ type: 'ready', epoch: 1, status: statusView() })
   assert.equal(store.getSnapshot(), before, 'global frames are inert here (banner info included)')
 
   // Error banner sets error; info banner does not.
@@ -522,7 +522,6 @@ test('session actions reconcile full-view replies and slice replies', async () =
       case 'rewind.apply': return rpcOk(action, { session: sessionView({ turnState: 'idle' }) })
       case 'fork.context': return rpcOk(action, { sessionId: 'fork-1' })
       case 'import.apply': return rpcOk(action, { session: sessionView({ started: true }) })
-      case 'worktree.create': return rpcOk(action, { cwd: '/w', branch: 'feat' })
       default: return rpcErr(action, AAID_ERROR_CODES.Internal, `unhandled ${action}`)
     }
   })
@@ -558,9 +557,6 @@ test('session actions reconcile full-view replies and slice replies', async () =
   await store.applyRewind(2, 'both')
   assert.equal((await store.forkContext(1)).ok, true)
   await store.importApply('claude', 'paseo-1')
-  const wt = await store.createWorktree({ branch: 'feat' })
-  assert.equal(wt.ok, true)
-  assert.equal(wt.ok && wt.value.cwd, '/w')
   assert.equal((await store.setModel('m2')).ok, true)
   // rewind.apply exercised above via applyRewind; assert its call shape too.
   assert.ok(calls.some((c) => c.action === 'rewind.apply' && c.payload.turn === 2 && c.payload.scope === 'both'))
