@@ -32,13 +32,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T14:22:49.960Z",
-  "durationMs": 22184,
-  "runId": "51078907089",
+  "startedAt": "2026-12-22T14:41:14.056Z",
+  "durationMs": 22024,
+  "runId": "51083147081",
   "runAttempt": "1",
-  "headSha": "a6e096fbc8b5e1971c0cc79e02002a79fab46d54",
+  "headSha": "72e98b351c3635d3b731ab4bad6ca3ad7db8abe9",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:44803/",
+  "safeUrl": "http://127.0.0.1:33537/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
