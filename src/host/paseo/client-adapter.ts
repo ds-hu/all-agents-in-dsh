@@ -181,9 +181,16 @@ export class PaseoClientAdapter {
   async createAgent(input: PaseoCreateAgentInput): Promise<PaseoAgentHandle> {
     return this.run('createAgent', undefined, async () => {
       const { api, client } = await this.connection()
+      // A provider's first/default model is already what a fresh agent uses.
+      // Encoding it in the provider string makes the daemon send an explicit
+      // `session/set_model` during create; ACP providers such as the echo
+      // fixture have no such method and reject the whole create.
+      const providers = await this.pool.providers(this.options.hostId ?? 'default').catch(() => [])
+      const defaultModelId = providers.find((entry) => entry.provider === input.agentKind)?.models?.[0]?.id
+      const explicitModel = input.model !== undefined && input.model.length > 0 && input.model !== defaultModelId
       const handle = await api.agents.create({
         config: {
-          provider: input.model === undefined || input.model.length === 0 ? input.agentKind : `${input.agentKind}/${input.model}`,
+          provider: explicitModel ? `${input.agentKind}/${input.model}` : input.agentKind,
           ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
           ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
           ...(input.options === undefined ? {} : { options: input.options }),
