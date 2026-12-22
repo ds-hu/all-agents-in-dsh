@@ -69,8 +69,8 @@ env:
   TZ: UTC
   LANG: C.UTF-8
   # Pinned toolchain. Upgrade = change exactly one line here.
-  AAID_DSH_VERSION: '0.2.2-rc.5'
-  AAID_PASEO_VERSION: '0.20.2'
+  AAID_DSH_VERSION: '0.3.0-rc.4'
+  AAID_PASEO_VERSION: '0.22.3'
   AAID_PNPM_VERSION: '11'
   AAID_CODEX_VERSION: '0.174.0'
   AAID_CLAUDE_CODE_VERSION: '2.1.337'
@@ -143,7 +143,7 @@ jobs:
       - name: Use Node.js 22.22.1
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.1
+          node-version: 24.22.3
           cache: npm
 
       - name: Install dependencies

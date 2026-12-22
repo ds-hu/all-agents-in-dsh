@@ -39,8 +39,8 @@
     "NOTICE"
   ],
   "engines": {
-    "node": ">=22.16.0",
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.3.0-rc.4"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsdown",
@@ -52,41 +52,60 @@
     "clean": "rm -rf lib .tmp"
   },
   "dependencies": {
-    "@getpaseo/client": "0.20.2",
-    "@getpaseo/protocol": "0.20.2"
+    "@getpaseo/client": "0.22.3",
+    "@getpaseo/protocol": "0.22.3"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-tools": {
       "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-primitives": {
+      "optional": true
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/cosmokit": "^1.9.0",
-    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-agent-loop": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-agent-preset": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-chat": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-user-questions": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-util-values": "0.2.2-rc.5",
-    "@deepseek-ai/schemastery": "~3.19.0",
-    "@getpaseo/server": "0.20.2",
-    "@types/node": "^22.19.0",
-    "@types/react": "^19.2.0",
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/cosmokit": "^1.10.1",
+    "@deepseek-ai/schemastery": "~3.20.1",
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-agent-loop": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-agent-preset": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-chat": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-session-panel": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-tool": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-config-editor": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-home-paths": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-data": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-subagent": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-user-questions": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-util-values": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.4",
+    "@getpaseo/server": "0.22.3",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "~19.3.0",
     "playwright": "^1.65.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.23.0",
     "typescript": "^5.9.2"
   },
@@ -102,7 +121,11 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-chat",
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-session-panel",
+        "@deepseek-ai/dsh-client-ui-tool"
       ]
     }
   },
