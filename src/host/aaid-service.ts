@@ -18,7 +18,8 @@ import {
   type AaidSessionView, type AaidSettingsView, type AaidStatusView, type AaidTodoRowView,
 } from '../shared/protocol.js'
 import type { Config } from './config.js'
-import { catalogPayloadOf, optionValue, providerViewOf, queueRowOf, rewindAllowed, rewindFlagsOf, sessionViewOf, todoRowsOf, unboundSessionView } from './rpc-views.js'
+import { catalogPayloadOf, optionValue, providerViewOf, rewindAllowed, rewindFlagsOf, sessionViewOf, todoRowsOf, unboundSessionView } from './rpc-views.js'
+import { backgroundPayload, closeChild, commandsPayload, queuePayload, subagentsPayload, type ReadDeps } from './rpc-reads.js'
 import { liveValue } from './config.js'
 import { DiagnosticLog, type DiagnosticLevel } from './log.js'
 import { SettingsStore } from './settings-store.js'
@@ -651,34 +652,34 @@ export class AaidHostService extends Service {
           await this.interrupt(request.sessionId)
           return { session: this.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         }
-        case AAID_ACTIONS.QueueGet: return await this.queuePayload(request.sessionId)
+        case AAID_ACTIONS.QueueGet: return await queuePayload(this.readDeps, request.sessionId)
         case AAID_ACTIONS.QueueWithdraw: {
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
           await this.paseo.withdrawQueued(agentId, request.queueItemId)
-          return await this.queuePayload(request.sessionId)
+          return await queuePayload(this.readDeps, request.sessionId)
         }
         case AAID_ACTIONS.QueuePromote: {
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
           await this.paseo.promoteQueued(agentId, request.queueItemId, 'steer')
-          return await this.queuePayload(request.sessionId)
+          return await queuePayload(this.readDeps, request.sessionId)
         }
-        case AAID_ACTIONS.BackgroundGet: return { background: await this.backgroundPayload(request.sessionId) }
+        case AAID_ACTIONS.BackgroundGet: return { background: await backgroundPayload(this.readDeps, request.sessionId) }
         case AAID_ACTIONS.BackgroundStop: {
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
           const items = await this.paseo.background(agentId)
           const item = items.find((i) => i.id === request.backgroundItemId)
           if (item === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, `unknown background item: ${request.backgroundItemId}`)
           await this.paseo.stopBackground(agentId, item)
-          return { background: await this.backgroundPayload(request.sessionId) }
+          return { background: await backgroundPayload(this.readDeps, request.sessionId) }
         }
-        case AAID_ACTIONS.CommandsGet: return await this.commandsPayload(request.sessionId)
-        case AAID_ACTIONS.SubagentsGet: return { subagents: await this.subagentsPayload(request.sessionId) }
+        case AAID_ACTIONS.CommandsGet: return await commandsPayload(this.readDeps, request.sessionId)
+        case AAID_ACTIONS.SubagentsGet: return { subagents: await subagentsPayload(this.readDeps, request.sessionId) }
         case AAID_ACTIONS.SubagentsDetach: {
           const binding = this.requireBinding(request.sessionId)
           const child = binding.subagents[request.subagentId]
-          if (child !== undefined) await this.closeChild(request.sessionId, child)
+          if (child !== undefined) await closeChild(this.readDeps, request.sessionId, child)
           await this.bindings.removeSubagent(request.sessionId, request.subagentId)
-          return { subagents: await this.subagentsPayload(request.sessionId) }
+          return { subagents: await subagentsPayload(this.readDeps, request.sessionId) }
         }
         case AAID_ACTIONS.SubagentsArchive: {
           const binding = this.requireBinding(request.sessionId)
@@ -687,13 +688,13 @@ export class AaidHostService extends Service {
           // a local consequence, never the other way around.
           await this.paseo.archiveProviderSubagents(agentId, [request.subagentId])
           const child = binding.subagents[request.subagentId]
-          if (child !== undefined) await this.closeChild(request.sessionId, child)
+          if (child !== undefined) await closeChild(this.readDeps, request.sessionId, child)
           await this.bindings.removeSubagent(request.sessionId, request.subagentId)
-          return { subagents: await this.subagentsPayload(request.sessionId) }
+          return { subagents: await subagentsPayload(this.readDeps, request.sessionId) }
         }
         case AAID_ACTIONS.SubagentsUnarchive: {
           await this.paseo.unarchiveAgent(request.subagentId)
-          return { subagents: await this.subagentsPayload(request.sessionId) }
+          return { subagents: await subagentsPayload(this.readDeps, request.sessionId) }
         }
         case AAID_ACTIONS.RewindApply: return { session: await this.applyRewind(request) }
         case AAID_ACTIONS.ForkContext: return { sessionId: await this.forkContext(request.sessionId, request.turn) }
@@ -772,48 +773,6 @@ export class AaidHostService extends Service {
       thinkingOptionId: patch.thinkingOptionId === undefined ? binding.thinkingOptionId : patch.thinkingOptionId,
     })
   }
-  private async queuePayload(sessionId: string): Promise<{ queue: readonly AaidQueueRowView[]; held: boolean }> {
-    const agentId = this.bindings.get(sessionId)?.paseoAgentId
-    if (agentId === null || agentId === undefined) return { queue: [], held: false }
-    const snapshot = await this.paseo.queue(agentId)
-    return { queue: snapshot.items.map(queueRowOf), held: snapshot.held }
-  }
-  private async backgroundPayload(sessionId: string) {
-    const agentId = this.bindings.get(sessionId)?.paseoAgentId
-    if (agentId === null || agentId === undefined) return []
-    const items = await this.paseo.background(agentId)
-    return items.map((item) => ({ id: item.id, title: item.title, ...(item.description === undefined ? {} : { description: item.description }), ...(item.status === undefined ? {} : { status: item.status }) }))
-  }
-  private async commandsPayload(sessionId: string) {
-    const agentId = this.bindings.get(sessionId)?.paseoAgentId
-    if (agentId === null || agentId === undefined) return { commands: [], status: 'idle' as const }
-    try {
-      const result = await this.paseo.commands(agentId)
-      return { commands: result.commands, status: 'ready' as const, ...(result.error === undefined ? {} : { error: result.error }) }
-    } catch (error) {
-      this.log.add('warn', `aaid: commands for ${sessionId} failed: ${errorMessage(error)}`)
-      return { commands: [], status: 'error' as const, error: errorMessage(error) }
-    }
-  }
-  private async subagentsPayload(sessionId: string): Promise<readonly AaidSubagentRowView[]> {
-    const binding = this.bindings.get(sessionId)
-    if (binding?.paseoAgentId === null || binding?.paseoAgentId === undefined) return []
-    const rows = await this.paseo.subagents(binding.paseoAgentId)
-    return rows.map((d): AaidSubagentRowView => ({
-      id: d.id, paseoId: d.id,
-      ...(binding.subagents[d.id] === undefined ? {} : { childSessionId: binding.subagents[d.id] }),
-      parentId: d.parentId ?? null, title: d.title ?? null, description: d.description ?? null, subtitle: d.subtitle ?? null,
-      status: d.status, toolCallId: d.toolCallId ?? null, createdAt: d.createdAt, updatedAt: d.updatedAt,
-      ...(d.archivedAt === null || d.archivedAt === undefined ? {} : { archived: true }), hidden: false,
-    }))
-  }
-  /** Close one mirrored child, tolerating a mirror that is not attached or already gone. */
-  private async closeChild(sessionId: string, childSessionId: string): Promise<void> {
-    try { await this.subagentMirror?.closeSubagent(sessionId, childSessionId) } catch (error: unknown) {
-      this.log.add('warn', `aaid: could not close mirrored child ${childSessionId}: ${errorMessage(error)}`)
-    }
-  }
-
   /**
    * Queue (or, before the first prompt, apply) a mid-chat provider handoff.
    *
