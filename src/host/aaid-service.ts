@@ -7,13 +7,12 @@ import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent/types'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
-import { SessionId } from '@deepseek-ai/dsh-session'
 import type { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
 import { SILENT_PROVIDER } from '../shared/ids.js'
 import {
   AAID_ACTIONS, AAID_ERROR_CODES, AAID_ERROR_CODE_LIST, rpcErr,
-  type AaidControlView, type AaidCredentialView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView,
+  type AaidControlView, type AaidCredentialView, type AaidDaemonView, type AaidDraftPicks, type AaidErrorCode, type AaidHostView,
   type AaidProviderView, type AaidQueueRowView, type AaidRpcRequest, type AaidSubagentRowView,
   type AaidSessionView, type AaidSettingsView, type AaidStatusView, type AaidTodoRowView,
 } from '../shared/protocol.js'
@@ -46,11 +45,11 @@ import { SilentAaidAdapter } from './runtime/silent-adapter.js'
 import { TurnDriver } from './runtime/turn-driver.js'
 import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
 import type {
-  AaidChildHandle, AaidDiagnostic, InteractionPort, PermissionDecision, PermissionRequestInput,
+  AaidChildHandle, AaidDiagnostic, AgentDefaultModelPort, InteractionPort, PermissionDecision, PermissionRequestInput,
   SubagentDescriptorInput, SubagentPort, TurnDriveInput, TurnRuntimePort,
 } from './host-contracts.js'
 export type {
-  AaidChildHandle, AaidDiagnostic, InteractionPort, PermissionDecision, PermissionRequestInput,
+  AaidChildHandle, AaidDiagnostic, AgentDefaultModelPort, InteractionPort, PermissionDecision, PermissionRequestInput,
   SubagentDescriptorInput, SubagentPort, TurnDriveInput, TurnRuntimePort,
 } from './host-contracts.js'
 

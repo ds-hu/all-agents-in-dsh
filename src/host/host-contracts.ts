@@ -58,25 +58,7 @@ export interface SubagentPort {
 /** One diagnostic row of `diagnostics()`. */
 export interface AaidDiagnostic { readonly level: DiagnosticLevel; readonly message: string; readonly at: string }
 /** Structural default-model service; the guard target (S21). */
-interface AgentDefaultModelPort {
+export interface AgentDefaultModelPort {
   currentSelection?(): { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }
   saveSelection(next: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }): Promise<void>
 }
-/** Native DSH fork ports, probed only when the user asks for a fork. */
-interface SessionForkObservation {
-  readonly header?: { readonly cwd?: string | undefined }
-  readonly data: {
-    fork(childId: SessionId, options: {
-      readonly at: number
-      readonly meta: Record<string, unknown>
-    }): Promise<unknown>
-  }
-  readonly [Symbol.dispose]?: () => void
-}
-interface SessionQueryPort { observeSession(id: SessionId): Promise<SessionForkObservation> }
-interface AgentPresetsPort {
-  resolve(id?: string): Promise<{ readonly id: string }>
-  mount(agentCtx: unknown, id: string): Promise<void>
-}
-interface AgentsPort { createFromData(data: unknown, options: unknown): Promise<unknown> }
-

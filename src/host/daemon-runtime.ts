@@ -8,20 +8,17 @@
  * @module all-agents-in-dsh/host/daemon-runtime
  */
 
-import { DaemonController, type DaemonVerb } from './paseo/daemon-controller.js'
+import { DaemonController, type DaemonConnectionFacts, type DaemonVerb } from './paseo/daemon-controller.js'
 import { resolvePaseoHome } from './paseo/target.js'
 import type { DiagnosticLog } from './log.js'
 import type { SettingsStore } from './settings-store.js'
 import type { AaidDaemonView } from '../shared/protocol.js'
 
-/** Live connection facts the daemon controller reports in its view. */
-interface DaemonConnection { readonly transport: string; readonly version?: string }
-
 /** Dependencies of the daemon runtime; all reads are live. */
 export interface DaemonRuntimeDeps {
   readonly settings: SettingsStore
   readonly log: DiagnosticLog
-  readonly connection: () => DaemonConnection
+  readonly connection: () => DaemonConnectionFacts
   readonly onUpdate: (view: AaidDaemonView) => void
 }
 
