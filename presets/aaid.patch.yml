@@ -36,9 +36,9 @@
 #     the DSH tool, and both stay out.
 #   - `plan-mode` / `tool-todo` / `tool-goal`: harness state machines this
 #     session never enters. The agent's own plan is projected into the *native*
-#     checklist by writing `todo/write` from the host half, and the shipped todo
-#     dock (owned by the profile's `tool-todo` row) renders it; the preset needs
-#     no tool row of its own for that.
+#     checklist by writing `todo/write` from the host half. `tool-todo` itself
+#     stays out (it would advertise `todo_write`), and `aaid-todo-projection`
+#     below registers only the `todos` projection that the shipped dock reads.
 #   - `compaction-basic` / `command-compact`: a compaction would dispatch an
 #     auxiliary harness call on this route; the agent owns its own context
 #     window. (The adapter answers auxiliary calls locally and never forwards
@@ -98,6 +98,12 @@
                 tools and modes are authoritative.
               complete: true
               includeRuntimeContext: false
+
+          # Projection-only todo row: the stock dock reads `todos`, but that
+          # unit lives in `tool-todo`, which this preset must not mount. The
+          # row registers the same fold and no tool.
+          - id: aaid-todo-projection
+            name: all-agents-in-dsh/preset/todo-projection
 
           # The turn plane. This row registers no tool; it mounts the
           # preset-scoped `agent/pre-step` listener that drives one external
