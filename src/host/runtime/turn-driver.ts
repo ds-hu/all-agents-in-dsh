@@ -305,8 +305,8 @@ export class TurnDriver {
       ...(pending.modeId === null ? {} : { modeId: pending.modeId }),
       ...(pending.thinkingOptionId === null ? {} : { thinkingOptionId: pending.thinkingOptionId }),
       text: this.promptText(ctx.binding, extracted),
-      activeTurnBehavior: 'queue',
       ...options,
+      activeTurnBehavior: 'queue',
     })
     const outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => ({ kind: 'aborted' as const }))])
     if (outcome.kind === 'aborted') {

@@ -522,9 +522,10 @@ export class PaseoClientAdapter {
       } as unknown as Parameters<PaseoDaemonClient['switchAgentProvider']>[1]
       const result = await client.switchAgentProvider(agentId, options)
       this.handles.delete(agentId)
+      const receipt = result as unknown as { messageId?: string }
       return {
         ...(result.agent?.id === undefined ? {} : { agentId: result.agent.id }),
-        ...(result.messageId === undefined ? {} : { messageId: result.messageId }),
+        ...(receipt.messageId === undefined ? {} : { messageId: receipt.messageId }),
         ...(result.deliveryStatus === undefined ? {} : { deliveryStatus: result.deliveryStatus }),
       }
     })

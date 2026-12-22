@@ -757,7 +757,10 @@ export class AaidHostService extends Service {
           const level = request.level === undefined ? undefined : request.level === 'warning' ? 'warn' : request.level
           return { lines: this.log.entriesList().filter((e) => level === undefined || e.level === level).slice(-limit).map((e) => e.line) }
         }
-        default: return rpcErr(request.action, AAID_ERROR_CODES.BadRequest, `unsupported AAID action: ${request.action}`, request.requestId)
+        default: {
+          const unknown = request as unknown as { action?: string; requestId?: string }
+          return rpcErr(unknown.action ?? 'unknown', AAID_ERROR_CODES.BadRequest, `unsupported AAID action: ${unknown.action ?? 'unknown'}`, unknown.requestId)
+        }
       }
     } catch (error) { return this.rpcFailure(request, error) }
   }
