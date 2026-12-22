@@ -12,7 +12,7 @@
     {
       "kind": "status",
       "name": "the turn settled before the resize",
-      "actual": "streaming",
+      "actual": "idle",
       "ok": true,
       "required": true
     },
@@ -40,7 +40,7 @@
     {
       "kind": "layout",
       "name": "the composer card fits inside the viewport",
-      "actual": "{\"left\":16,\"right\":367,\"top\":714,\"bottom\":814,\"width\":351,\"height\":100}",
+      "actual": "{\"left\":16,\"right\":367,\"top\":656,\"bottom\":756,\"width\":351,\"height\":100}",
       "ok": true,
       "required": true
     },
@@ -68,7 +68,7 @@
     {
       "kind": "layout",
       "name": "the composer trigger is a single 28px row",
-      "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":776,\"bottom\":804,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
+      "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":718,\"bottom\":746,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
       "ok": true,
       "required": true
     },
@@ -96,7 +96,7 @@
     {
       "kind": "layout",
       "name": "mode and the composer trigger share one composer row",
-      "actual": "776..804",
+      "actual": "718..746",
       "ok": true,
       "required": true
     },
@@ -138,7 +138,7 @@
     {
       "kind": "layout",
       "name": "the AAID menu fits inside the viewport",
-      "actual": "{\"left\":8,\"right\":216,\"top\":702,\"bottom\":770}",
+      "actual": "{\"left\":8,\"right\":216,\"top\":644,\"bottom\":712}",
       "ok": true,
       "required": true
     },
@@ -179,13 +179,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T13:22:42.613Z",
-  "durationMs": 23195,
-  "runId": "51066025501",
+  "startedAt": "2026-12-22T13:42:56.740Z",
+  "durationMs": 26039,
+  "runId": "51070061174",
   "runAttempt": "1",
-  "headSha": "df826c0622cb386a018bd537812db88feb61da3c",
+  "headSha": "a34a027ec79dd434da3849cc5194f86659c7edf4",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:43619/",
+  "safeUrl": "http://127.0.0.1:44753/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -397,8 +397,8 @@
       "composer": {
         "left": 16,
         "right": 367,
-        "top": 714,
-        "bottom": 814,
+        "top": 656,
+        "bottom": 756,
         "width": 351,
         "height": 100
       },
@@ -421,8 +421,8 @@
       "mode": {
         "left": 72,
         "right": 110,
-        "top": 776,
-        "bottom": 804,
+        "top": 718,
+        "bottom": 746,
         "width": 38,
         "height": 28
       },
@@ -437,12 +437,12 @@
       },
       "chips": [
         {
-          "label": "模式：Read only",
+          "label": "模式：模式",
           "trigger": false,
           "left": 72,
           "right": 110,
-          "top": 776,
-          "bottom": 804,
+          "top": 718,
+          "bottom": 746,
           "width": 38,
           "height": 28,
           "agentNameVisible": false,
@@ -454,8 +454,8 @@
           "trigger": true,
           "left": 215,
           "right": 311,
-          "top": 776,
-          "bottom": 804,
+          "top": 718,
+          "bottom": 746,
           "width": 96,
           "height": 28,
           "agentNameVisible": false,
@@ -554,7 +554,7 @@
   "menu": {
     "left": 8,
     "right": 216,
-    "top": 702,
-    "bottom": 770
+    "top": 644,
+    "bottom": 712
   }
 }
