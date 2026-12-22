@@ -412,7 +412,7 @@ export function apply(ctx: Context): void {
       disposers.push(panelScope.effect(() => activities.register({
         id: 'aaid-subagents',
         order: 210,
-        title: () => t('subagent.title'),
+        title: () => fallbackT('subagent.title'),
         observe: (sessionId: string) => {
           const store = hub.get(sessionId)
           return {

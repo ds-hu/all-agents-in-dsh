@@ -868,9 +868,7 @@ export type PaseoToolViewComponent = SlotComponent<PaseoToolViewProps>
 ---
 
 ## 10. 验收清单
-
 ### 10.1 静态检查
-
 ```bash
 rg "from '@deepseek-ai/dsh-client" src/client --glob '*.ts*'   # 对照 manifest/tsdown
 rg "subagent\.footer|session\.panel\.indicator|dsh-client-ui-rewind|ctx\.rewind" src
@@ -889,19 +887,14 @@ rg "as unknown as SlotComponent|ComponentType<never>" src/client
 ### 10.3 运行时
 
 1. 打开 Web 页面，确认没有 `slot "..." is not declared` / `missed the module table`。
-2. 原生 Session：AAID 的 header/composer/settings 不出现；`input.model/permission`
-   仍由 DSH 原生控件渲染。
-3. AAID Session：composer、meter、badge、queue/background、tool cards 出现；
-   模型/权限两个 single 槽被 `priority:-1` 的 AAID 空组件占住，不出现原生选择器。
-4. 会话面板：AAID 子代理作为 activity section 出现；行尾 detach/archive 菜单可点；
-   点击镜像行能打开子 Session；没有镜像的行不伪造点击。
-5. 设置：AAID section 在导航中可见，图标 id 匹配；页面内保存/discard 正常；
-   卸载表单不会误提交。
-6. 重连/HMR：断开再恢复后没有双 SSE；`connection/reset` 后缓存重拉；
-   HMR 后旧 `<style>`、旧 timer、旧 reader 都不在。
-
+2. 原生 Session：AAID 的 header/composer/settings 不出现，`input.model/permission` 仍是原生控件。
+3. AAID Session：composer/meter/badge/queue/tool cards 出现；模型/权限 single 槽由
+   `priority:-1` 空组件占住，不出现原生选择器。
+4. 会话面板：AAID 子代理作为 activity section；行尾 detach/archive 可点；镜像行能打开子
+   Session，没有镜像的行不伪造点击。
+5. 设置：AAID section/图标 id 可见且匹配；页面内保存/discard 正常，卸载不误提交。
+6. 重连/HMR：恢复后无双 SSE，`connection/reset` 后缓存重拉，旧 style/timer/reader 都不在。
 ### 10.4 仍待实现的硬点
 
 - 工具卡 `loadImage` 接线；AAID 审批/提问是否接入 chain + 官方审批卡；provider 子代理
-  detach/archive 与 `workspaces.archiveSession` 的语义边界（前者走 `/aaid`）。
-- 设置页从自绘 Modal 迁到页面后，“打开设置”入口与 `close` 在两种宿主下的行为。
+  detach/archive 与 `archiveSession` 的边界（前者走 `/aaid`）；设置入口与 `close` 宿主行为。
