@@ -181,29 +181,19 @@ export class PaseoClientAdapter {
   async createAgent(input: PaseoCreateAgentInput): Promise<PaseoAgentHandle> {
     return this.run('createAgent', undefined, async () => {
       const { api, client } = await this.connection()
-      // A provider's first/default model is already what a fresh agent uses.
-      // Encoding it in the provider string makes the daemon send an explicit
-      // `session/set_model` during create; ACP providers such as the echo
-      // fixture have no such method and reject the whole create.
-      const providers = await this.pool.providers(this.hostId).catch(() => [])
-      const defaultModelId = providers.find((entry) => entry.provider === input.agentKind)?.models?.[0]?.id
-      const model = input.model !== undefined && input.model.length > 0 && input.model !== defaultModelId ? input.model : undefined
-      const snapshot = await client.createAgent({
+      const handle = await api.agents.create({
         config: {
-          provider: input.agentKind,
-          cwd: input.cwd,
-          ...(model === undefined ? {} : { model }),
+          provider: input.model === undefined || input.model.length === 0 ? input.agentKind : `${input.agentKind}/${input.model}`,
           ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
           ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
-          ...(input.options === undefined ? {} : { providerOptions: input.options }),
+          ...(input.options === undefined ? {} : { options: input.options }),
           ...(input.featureValues === undefined ? {} : { featureValues: input.featureValues }),
-          ...(input.title === undefined ? {} : { title: input.title }),
         },
+        cwd: input.cwd,
+        ...(input.title === undefined ? {} : { title: input.title }),
         metadata: { 'all-agents-in-dsh': true },
       })
-      const handle = api.agents.ref(snapshot.id)
-      await handle.refresh().catch(() => null)
-      this.handles.set(snapshot.id, { client, handle })
+      this.handles.set(handle.id, { client, handle })
       return handle
     })
   }

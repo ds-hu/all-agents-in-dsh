@@ -96,8 +96,6 @@ export interface AaidModelView {
   readonly name: string
   readonly description?: string
   readonly legacy?: boolean
-  /** The provider presents this model as its default. */
-  readonly isDefault?: boolean
   readonly contextWindowMaxTokens?: number
   readonly thinkingOptions?: readonly AaidThinkingOptionView[]
   readonly defaultThinkingOptionId?: string

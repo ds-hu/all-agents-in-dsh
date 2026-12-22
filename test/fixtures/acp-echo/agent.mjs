@@ -107,6 +107,7 @@ const METHODS = {
   newSession: 'session/new',
   prompt: 'session/prompt',
   setMode: 'session/set_mode',
+  setModel: 'session/set_model',
   closeSession: 'session/close',
   cancel: 'session/cancel',
 }
@@ -623,6 +624,12 @@ function handle(message) {
     case METHODS.setMode:
       handleSetMode(id, params)
       return
+    case METHODS.setModel: {
+      const session = sessions.get(params?.sessionId)
+      if (session !== undefined) session.model = params?.modelId
+      if (isRequest) reply(id, {})
+      return
+    }
     case METHODS.closeSession:
       if (typeof params?.sessionId === 'string') sessions.delete(params.sessionId)
       if (isRequest) reply(id, {})
