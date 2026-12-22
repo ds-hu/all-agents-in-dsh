@@ -13,13 +13,13 @@
   "error": null,
   "assertions": [],
   "dismissed": [],
-  "startedAt": "2026-12-22T15:19:59.220Z",
-  "durationMs": 82,
-  "runId": "51091915555",
+  "startedAt": "2026-12-22T16:54:00.776Z",
+  "durationMs": 71,
+  "runId": "51113598985",
   "runAttempt": "1",
-  "headSha": "a2a8bf513d8a6ca99de025b4b0bffcd6cb06f791",
+  "headSha": "02e250aa925ab2496ed9ed90745efd438fa13d96",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:41113/",
+  "safeUrl": "http://127.0.0.1:32831/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -97,7 +97,6 @@
       "agent.error",
       "agent.todos",
       "agent.usage",
-      "agent.queue",
       "agent.rewind",
       "agent.subagents",
       "agent.commands",
@@ -105,7 +104,8 @@
       "agent.thinking-seat",
       "agent.model-seat",
       "agent.mode-seat",
-      "layout.narrow"
+      "layout.narrow",
+      "agent.queue"
     ],
     "pageCapabilities": [
       "standard.isolation",

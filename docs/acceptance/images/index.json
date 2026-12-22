@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-22T15:23:56.047Z",
+  "generatedAt": "2026-12-22T16:58:20.737Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:41113/",
+  "safeUrl": "http://127.0.0.1:32831/",
   "phase": "B",
   "entries": [
     {
@@ -79,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 65160
+      "durationMs": 64518
     },
     {
       "id": "agent.attachments--echo",
@@ -114,7 +114,7 @@
           "required": true
         }
       ],
-      "durationMs": 22348
+      "durationMs": 22020
     },
     {
       "id": "agent.commands--echo",
@@ -184,7 +184,7 @@
           "required": true
         }
       ],
-      "durationMs": 22365
+      "durationMs": 22265
     },
     {
       "id": "agent.error--echo",
@@ -233,7 +233,7 @@
           "required": true
         }
       ],
-      "durationMs": 41464
+      "durationMs": 41179
     },
     {
       "id": "agent.interrupt--echo",
@@ -275,7 +275,7 @@
           "required": false
         }
       ],
-      "durationMs": 2065
+      "durationMs": 2054
     },
     {
       "id": "agent.mode-seat--echo",
@@ -312,12 +312,12 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "ch mode are you in 15:20 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 15:20 已完成 已完成，用时 1秒 The agent completed without producing output. 15:20 已完成 已完成，用时 1秒 The agent completed without producing output. 15:21 which mode are you in 15:21 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 15:21 已完成 已完成，用时 1秒 The agent completed without producing output. 15:21",
+          "actual": "ch mode are you in 16:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 16:54 已完成 已完成，用时 1秒 The agent completed without producing output. 16:54 已完成 已完成，用时 1秒 The agent completed without producing output. 16:55 which mode are you in 16:55 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 16:55 已完成 已完成，用时 1秒 The agent completed without producing output. 16:55",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 44114
+      "durationMs": 43527
     },
     {
       "id": "agent.model-seat--echo",
@@ -380,7 +380,7 @@
           "required": true
         }
       ],
-      "durationMs": 603
+      "durationMs": 430
     },
     {
       "id": "agent.permission--echo",
@@ -429,7 +429,7 @@
           "required": false
         }
       ],
-      "durationMs": 24614
+      "durationMs": 24456
     },
     {
       "id": "agent.queue--echo",
@@ -464,7 +464,7 @@
           "required": false
         }
       ],
-      "durationMs": 28299
+      "durationMs": 27983
     },
     {
       "id": "agent.rewind--echo",
@@ -480,7 +480,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 82
+      "durationMs": 71
     },
     {
       "id": "agent.stream--echo",
@@ -529,7 +529,7 @@
           "required": false
         }
       ],
-      "durationMs": 89292
+      "durationMs": 88285
     },
     {
       "id": "agent.subagents--echo",
@@ -550,7 +550,7 @@
           "required": false
         }
       ],
-      "durationMs": 286
+      "durationMs": 176
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -606,7 +606,7 @@
           "required": true
         }
       ],
-      "durationMs": 609
+      "durationMs": 484
     },
     {
       "id": "agent.todos--echo",
@@ -648,7 +648,7 @@
           "required": true
         }
       ],
-      "durationMs": 24468
+      "durationMs": 24282
     },
     {
       "id": "agent.tools--echo",
@@ -704,7 +704,7 @@
           "required": false
         }
       ],
-      "durationMs": 24731
+      "durationMs": 24390
     },
     {
       "id": "agent.usage--echo",
@@ -741,12 +741,12 @@
         {
           "kind": "text",
           "name": "meter prints grouped counts",
-          "actual": "已用 12,345 / 200,000",
+          "actual": "已用 12,345 / 200,000\nModel\nDeepSeek-V4.1-Flash",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 22080
+      "durationMs": 21883
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -769,7 +769,7 @@
         {
           "kind": "assert.sidebar-workspaces-expanded",
           "name": "the capture expanded the folded Workspace groups (or they were already open)",
-          "actual": "expanded=2 rows=2",
+          "actual": "expanded=0 rows=2",
           "ok": true,
           "required": true
         },
@@ -795,7 +795,7 @@
           "required": true
         }
       ],
-      "durationMs": 21223
+      "durationMs": 20351
     },
     {
       "id": "layout.narrow--echo",
@@ -937,7 +937,7 @@
         {
           "kind": "layout",
           "name": "the AAID menu fits inside the viewport",
-          "actual": "{\"left\":31,\"right\":239,\"top\":701,\"bottom\":769}",
+          "actual": "{\"left\":8,\"right\":216,\"top\":701,\"bottom\":769}",
           "ok": true,
           "required": true
         },
@@ -977,7 +977,7 @@
           "required": true
         }
       ],
-      "durationMs": 23561
+      "durationMs": 23168
     },
     {
       "id": "settings.page",
@@ -1040,7 +1040,7 @@
           "required": true
         }
       ],
-      "durationMs": 23876
+      "durationMs": 23326
     },
     {
       "id": "standard.isolation",
@@ -1166,7 +1166,7 @@
           "required": true
         }
       ],
-      "durationMs": 94109
+      "durationMs": 93883
     }
   ],
   "pending": [
