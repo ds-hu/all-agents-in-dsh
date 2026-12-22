@@ -7,9 +7,11 @@
  * session state (which agent a Session is bound to, tool results in flight)
  * lives in memory and in the Session log, never here.
  *
- * Every field the settings page writes is `.volatile()`: a save commits the
- * new values into the running row (and the Host reconciles the live connection
- * and provider routes) without restarting the Loader row and dropping sessions.
+ * The settings page writes its user overrides to
+ * `$DSH_HOME/all-agents-in-dsh/settings.v1.json`, so this row only supplies
+ * deployment defaults and a save never edits the profile patch. Every field
+ * the page can change is still `.volatile()`, so a deployment that does patch
+ * one while the plugin runs reconciles it without remounting the row.
  *
  * Two of them also accept an environment override (`AAID_PASEO_URL`,
  * `AAID_ENABLED_AGENTS`). Both are deployment facts a container or a CI job knows

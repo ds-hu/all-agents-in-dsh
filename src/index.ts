@@ -40,9 +40,6 @@ export const Config = configSchema
  */
 export async function apply(ctx: Context, config: ConfigOptions): Promise<void> {
   await ctx.plugin(AaidHostService, config)
-  // The service runs on a child fiber; remember the row's own context so a
-  // settings save can address the Loader entry that mounted it.
-  ctx.get('aaid')?.attachOwnerContext(ctx)
 }
 
 /** The validated shape of this row's configuration (value and type share one name). */

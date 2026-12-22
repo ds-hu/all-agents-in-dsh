@@ -29,9 +29,10 @@ the client UI both use the new native seams.
 
 ### Settings
 
-- Settings are saved back to the plugin's config row through `ctx.configEditor`
-  and survive a restart. Runtime-editable fields are volatile, so a save applies
-  without remounting the row.
+- Settings overrides are saved to
+  `$DSH_HOME/all-agents-in-dsh/settings.v1.json` and survive a restart. They
+  shadow the deployment row's defaults; a save never edits the profile patch, so
+  it cannot remount the plugin row or drop a live turn.
 - New settings: Paseo home, daemon binary, local daemon control switch, control
   timeout, credential record name and default agent.
 - The settings page reports connection transport, owner endpoint presence,
@@ -65,6 +66,8 @@ the client UI both use the new native seams.
 - Approval intent uses `remember: {approve, reject}`.
 - Paseo 0.22 `legacyLocalCredential` replaced the removed callback.
 - The SSE exact route is registered under its full `/api/aaid/stream` path.
+- Settings saves are file-backed: persisting a Paseo home or default agent no
+  longer remounts the Host row mid-session.
 
 ### Still not enabled
 

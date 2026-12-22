@@ -124,12 +124,15 @@ corrupt → empty + warning).
 ### Settings store (`src/host/settings-store.ts`)
 
 `SettingsStore` is the single in-memory owner of the live settings snapshot and
-the patch semantics behind `settings.set`: it validates each field, returns the
-next snapshot plus the connection/catalog actions the caller must reconcile, and
-exposes `persisted()` for the config editor. `src/host/config.ts` marks the
-runtime-editable fields `.volatile()`, so a saved value is re-read by the running
-row without remounting it; `liveValue()` unwraps the `Volatile` box in the
-snapshot.
+the patch semantics behind `settings.set`: it validates each field and returns
+the connection/catalog actions the caller must reconcile. User overrides are
+written by `src/host/store/settings.ts` to
+`$DSH_HOME/all-agents-in-dsh/settings.v1.json` (atomic temp+rename, `0600`) and
+loaded before the first dial, so a save survives a restart without editing the
+profile patch or remounting the plugin row. `src/host/config.ts` supplies the
+deployment defaults; its runtime-editable fields are `.volatile()` so a profile
+owner can still change a default live, and `liveValue()` unwraps the `Volatile`
+box when the store seeds its snapshot.
 
 ### Preset half (`src/preset/`)
 

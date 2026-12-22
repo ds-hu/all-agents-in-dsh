@@ -89,7 +89,7 @@ npm test        # unit tests (node --test test/*.test.mjs)
 
 ## Configuration
 
-Deployment defaults live in the plugin's config row. The settings page edits the same row through `ctx.configEditor`, so a save survives a restart and applies live where the field is marked volatile (the running row re-reads it without remounting).
+Deployment defaults live in the plugin's config row. The settings page writes user overrides to `$DSH_HOME/all-agents-in-dsh/settings.v1.json`, applied over those defaults at startup; a save never edits the profile, so it cannot remount the plugin row or drop a live turn.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -124,6 +124,7 @@ Deployment defaults live in the plugin's config row. The settings page edits the
 - **No `aaid-<provider>` model routes.** There is exactly one invisible route, `aaid`, and it advertises zero models. Old sessions that mention legacy `aaid-<kind>` routes resolve only through the legacy constants kept for compatibility — new code must not mint them.
 - **Subagent navigation prefers `uiWorkspace.openSession`.** When that service is absent, the footer dispatches `aaid:open-session` with the child session id; if neither path is available, the row is inert.
 - **No changes tab.** There is no file-changes surface in this bundle yet.
+- **Settings overrides are a separate file.** They live in `$DSH_HOME/all-agents-in-dsh/settings.v1.json`, not in the profile patch; a deployment can still use the config row to seed defaults for a new install.
 - **Local daemon control needs the Paseo CLI.** A Desktop-managed daemon is read-only here; the page reports the refusal instead of fighting the Desktop app.
 - **Slash commands come from the agent.** On an AAID session the `/` menu is isolated to the AAID source, populated from the external agent's own command catalog; picking a row inserts `/name` for the agent to interpret.
 - **Goal/todo tooling of DSH itself stays out of AAID sessions** — only the agent's own plan is projected, as `todo/write`.

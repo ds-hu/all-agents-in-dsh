@@ -19,6 +19,7 @@ import { liveValue } from './config.js'
 import { DiagnosticLog, type DiagnosticLevel } from './log.js'
 import { SettingsStore } from './settings-store.js'
 import { BindingStore, type PersistedSessionBinding } from './store/bindings.js'
+import { loadSettings, saveSettings } from './store/settings.js'
 import {
   DEFAULT_HOST_ID, PaseoHostPool, PaseoUnavailableError,
   type PaseoCredentialFetcher, type PaseoPoolStatus,
@@ -93,14 +94,6 @@ interface CredentialStorePort {
   resolve(ref: string): Promise<{ readonly value: string } | undefined>
   readRecord?(key: string): Promise<{ readonly kind: string; readonly key?: string } | undefined>
 }
-/** Structural profile-patch editor (`ctx.configEditor`); optional in Headless hosts. */
-interface ConfigEditorPort {
-  edit(entry: unknown, change: (current: Record<string, unknown>, inherited: Record<string, unknown>) => Record<string, unknown>): Promise<void>
-}
-/** Structural Loader view used to find this plugin's own row. */
-interface LoaderEntriesPort {
-  entries(): Iterable<{ readonly fiber?: unknown; readonly options: { readonly id: string } }>
-}
 /** Structural default-model service; the guard target (S21). */
 interface AgentDefaultModelPort {
   saveSelection(next: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }): Promise<void>
@@ -145,14 +138,11 @@ export class AaidHostService extends Service {
   private poolClosed = false
   private lastConnectionKey = ''
   private lastCatalogKey = ''
-  /** Context of the profile row that mounted this service (set by the Host entry). */
-  private ownerContext: Context
 
 
   /** @param ctx - Host plugin context. @param config - validated deployment config (volatile fields read live). @param options - optional prebuilt log ring and silent adapter. */
   constructor(ctx: Context, private readonly config: Config, options: AaidHostServiceOptions = {}) {
     super(ctx, 'aaid')
-    this.ownerContext = ctx
     this.log = options.logger ?? new DiagnosticLog(500)
     this.silentAdapter = options.silentAdapter ?? new SilentAaidAdapter({
       logger: {
@@ -171,9 +161,6 @@ export class AaidHostService extends Service {
     this.daemon = this.createDaemonController()
   }
 
-  /** Point the service at the profile row's own context (the service itself runs on a child fiber). */
-  attachOwnerContext(owner: Context): void { this.ownerContext = owner }
-
   /** Wire subscriptions, store, transport and guards once the service is live. */
   protected async [Service.init](): Promise<void> {
     if (this.started) return
@@ -188,6 +175,8 @@ export class AaidHostService extends Service {
     const logFile = process.env['AAID_LOG_FILE']
     if (logFile !== undefined && logFile.length > 0) this.log.attachFile(logFile)
     await this.bindings.open()
+    const storedSettings = await loadSettings()
+    if (storedSettings !== undefined) this.settings.apply(storedSettings)
     this.unsubscribers.push(this.bindings.onChange((change) => this.onBindingChange(change.sessionId)))
     this.paseoCatalog.open()
     this.subscribePoolChanges()
@@ -844,57 +833,20 @@ export class AaidHostService extends Service {
     return this.statusView()
   }
   private async applySettings(settings: Partial<AaidSettingsView>): Promise<AaidSettingsView> {
-    const beforePersisted = this.settings.persisted()
     const effects = this.settings.apply(settings)
     if (!effects.changed) return this.settingsView()
     if (effects.connection) this.rebuildDaemonController()
     if (effects.catalog) this.paseoCatalog.reconcile()
-    const persisted = await this.persistSettings(this.settings.persistedPatch(beforePersisted))
-    if (!persisted) this.log.add('warn', 'aaid: settings applied for this run but not persisted (no config editor in this profile)')
+    try {
+      await saveSettings(this.settings.persisted())
+    } catch (error: unknown) {
+      this.log.add('warn', `aaid: settings applied for this run but not persisted: ${errorMessage(error)}`)
+    }
     if (effects.connection) {
       this.paseoCatalog.reconcile()
       void this.ensureConnected().catch((error: unknown) => this.log.add('debug', `aaid: settings reconnect failed: ${errorMessage(error)}`))
     }
     return this.settingsView()
-  }
-
-  /**
-   * Write the settings back into the profile patch so they survive a restart.
-   *
-   * The row's fields are volatile, so the Loader commits this change into the
-   * running plugin instead of restarting it; live state therefore already
-   * holds the new values before the write starts. A Headless host without a
-   * config editor still applies the values for this run and reports that the
-   * write did not happen.
-   *
-   * @returns whether a profile patch was written.
-   */
-  private async persistSettings(values: Record<string, unknown>): Promise<boolean> {
-    const editor = this.ctx.get('configEditor') as ConfigEditorPort | undefined
-    if (editor === undefined) return false
-    if (Object.keys(values).length === 0) return true
-    // `ctx.fiber.entry` is the row the Loader mounted this plugin from (loader
-    // module augmentation); fall back to locating it through `ctx.loader` when
-    // a composition does not expose that field.
-    const own = this.ownerContext.fiber as unknown as { entry?: unknown }
-    const loader = this.ctx.get('loader') as LoaderEntriesPort | undefined
-    const entry = own.entry ?? (loader === undefined
-      ? undefined
-      : [...loader.entries()].find((candidate) => candidate.fiber === this.ownerContext.fiber))
-    if (entry === undefined) return false
-    const entryId = (entry as { options?: { id?: unknown } }).options?.id
-    if (entryId !== 'all-agents-in-dsh') {
-      this.log.add('warn', `aaid: settings were not persisted: resolved config entry ${String(entryId)} is not the AAID row`)
-      return false
-    }
-    try {
-      await editor.edit(entry, (current) => ({ ...current, ...values }))
-      this.log.add('info', `aaid: persisted ${Object.keys(values).join(', ')} into the profile patch`)
-      return true
-    } catch (error) {
-      this.log.add('warn', `aaid: could not persist settings: ${errorMessage(error)}`)
-      return false
-    }
   }
 
   /** Rebuild the local daemon controller after its home/bin/timeout settings changed. */

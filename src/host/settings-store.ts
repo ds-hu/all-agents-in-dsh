@@ -4,10 +4,10 @@
  * The settings page and the Host both act on this one projection. It exists
  * separately from `AaidHostService` for two reasons:
  *
- * 1. **Persistence boundary.** A save must reach the profile patch through
- *    `ctx.configEditor`, but the Host also needs the new value immediately.
- *    Keeping the plain state in one place makes "apply now, persist after"
- *    explicit instead of a set of assignments plus an unrelated YAML write.
+ * 1. **Persistence boundary.** A save must reach the durable settings file, but
+ *    the Host also needs the new value immediately. Keeping the plain state in
+ *    one place makes "apply now, persist after" explicit instead of a set of
+ *    assignments plus an unrelated file write.
  * 2. **Testability.** Validation and override semantics are pure; the service
  *    only decides which side effects a change triggers (redial, catalog
  *    reconcile, daemon controller rebuild).
@@ -51,7 +51,7 @@ export interface AaidSettingsEffects {
   readonly changed: boolean
 }
 
-/** Fields a save writes to the profile patch, in schema order. */
+/** Fields a save writes to the settings document, in schema order. */
 const PERSISTED_FIELDS = [
   'daemonUrl', 'paseoHome', 'daemonBin', 'daemonControlEnabled', 'daemonControlTimeoutMs', 'credentialRef',
   'enabledAgents', 'enabledAgentsMode', 'defaultModes', 'activeTurnBehavior', 'allowMidChatProviderSwitch',
@@ -84,11 +84,6 @@ function recordOf(value: unknown): Record<string, string> {
   const result: Record<string, string> = {}
   for (const [key, entry] of Object.entries(value)) if (typeof entry === 'string') result[key] = entry
   return result
-}
-
-/** Compare two persisted setting values without importing a deep-equal helper. */
-function sameValue(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right)
 }
 
 /**
@@ -184,7 +179,7 @@ export class SettingsStore {
     }
   }
 
-  /** Raw configuration values a save writes into the profile patch. */
+  /** Raw values a save writes into the settings document. */
   persisted(): Record<string, unknown> {
     const s = this.state
     const values: Record<string, unknown> = {
@@ -204,23 +199,6 @@ export class SettingsStore {
     }
     if (s.defaultAgent !== undefined) values['defaultAgent'] = s.defaultAgent
     return values
-  }
-
-  /**
-   * The subset of {@link persisted} that differs from an earlier snapshot.
-   *
-   * The settings page submits its whole draft, so a save usually changes one
-   * control. Persisting only that key keeps the Loader row on the volatile
-   * commit path: a save never turns an unrelated deployment field into an
-   * ordinary config change, which would remount the plugin and drop live
-   * session state.
-   *
-   * @param before - `persisted()` snapshot taken before the save.
-   * @returns the changed keys, ready to spread over the row's raw config.
-   */
-  persistedPatch(before: Record<string, unknown>): Record<string, unknown> {
-    const now = this.persisted()
-    return Object.fromEntries(Object.entries(now).filter(([key, value]) => !sameValue(value, before[key])))
   }
 
   /**

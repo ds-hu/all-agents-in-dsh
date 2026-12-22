@@ -89,7 +89,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 
 ## 配置项
 
-部署默认值在插件的配置行里。设置页通过 `ctx.configEditor` 改同一行，保存后重启仍在；标成 volatile 的字段由运行中的配置行直接重读，不重启插件。
+部署默认值在插件的配置行里。设置页保存的用户覆盖写入 `$DSH_HOME/all-agents-in-dsh/settings.v1.json`，启动时覆盖配置行里的同名默认值；保存不修改 profile，也不会重挂插件行或丢掉正在进行的回合。
 
 | 配置 | 默认值 | 含义 |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 - **没有 `aaid-<provider>` 模型路由。** 只有一条不可见的 `aaid` 路由，且它不广告任何模型。旧会话里残留的 `aaid-<kind>` 字样只由兼容用的遗留常量解析，新代码不得再生成这类路由。
 - **子 agent 导航优先用 `uiWorkspace.openSession`。** 服务不存在时，页脚派发 `aaid:open-session`（详情为子会话 id）；两条路径都不可用时这一行不动作。
 - **没有 changes 标签页。** 本 bundle 尚未提供文件变更界面。
-- **设置页修改仅限当前进程。** 不会写回 profile 的配置行。
+- **设置页的用户覆盖单独存文件。** 存在 `$DSH_HOME/all-agents-in-dsh/settings.v1.json`，不写回 profile 的配置行；部署方仍可用配置行给新安装提供默认值。
 - **`/` 命令来自 agent。** AAID 会话的 `/` 菜单隔离到 AAID 来源，并从外部 agent 自己的命令目录填充；选中一行会插入 `/name`，由 agent 解释执行。
 - **DSH 自己的 goal/todo 工具不进 AAID 会话**——只有 agent 的计划会被投影成 `todo/write`。
 
