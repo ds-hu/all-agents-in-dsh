@@ -25,7 +25,7 @@
    “注册后查 `entriesOfSlot` 再重抢”的循环。
 5. **list / hoc / Factory 多一层 DOM 根。** `[data-slot-item]`、`[data-slot-children]`、
    `[data-slot-factory]` 都是 `display:contents`；直接子元素、`:empty`、`+`/`~` 选择器受影响。
-6. **React 19 运行时。** `@types/react ~19.3`；全局 `JSX`、无参 `useRef`、
+6. **React 19 运行时。** `@types/react ^19.3.4`；全局 `JSX`、无参 `useRef`、
    `defaultProps`、`findDOMNode` 等要改。
 7. **每个 Slot 组件收到必需标准 props。** `useTheme`、`useMediaQuery`/`useMobile`、
    `useDocumentPortal`/`useDocumentViewport`；手工构造 props 的测试必须补齐。
@@ -95,13 +95,13 @@ primitives，当前通常已能命中；把 `/client` specifier 写进 `external
 
 - 入口 + `apply`：`PKG/dsh-client-ui-read-aloud/src/client/index.ts:1-24`、`mount.ts:32,34,150`；
   `inject` 服务名：`PKG/dsh-client-ui-jobs/src/client/index.ts:40-52`。
-- 清单语义：`PKG/dsh-client-modules/src/client/manifest.ts:103-121`；失败：`system.ts:435-450`。
+- 清单语义：`PKG/dsh-client-modules/src/client/manifest.ts:103-121`；失败：`system.ts:498-503`。
 - `/client` 与空包根：`docs/upgrade-guide/.../client-packages-dynamic-plugins/guide.zh.md`。
 - 生命周期/样式：`dsh-agent-preset/skills/dsh-doc/references/ui-plugin.md:9-13`。
 
 ### 1.4 AAID 迁移影响
 
-- `REPO/src/client/index.tsx:61` 的 `declare module '@deepseek-ai/dsh-client-ui-slots'` 改成
+- `REPO/src/client/index.tsx:60` 的 `declare module '@deepseek-ai/dsh-client-ui-slots'` 改成
   `.../client`；`InjectFace`、`PropsRuntime`、`PropsLocale` 一律从 `/client` 导入。
 - `package.json:112-133` 已含 primitives；补 `external` 时保持与 `tsdown.config.mjs`
   的 `EXTERNAL` 一致。`tsdown` 仍输出 `window.__ModuleLoader__.load({id, factory})` 的 CJS
@@ -295,7 +295,7 @@ toolview 声明并渲染，第二个 toolview 再声明会抛错。
 
 | 槽位 | kind/scope | key / owner |
 |---|---|---|
-| `plugins.item` | list/root | `PluginConfigViewProps{view:'summary'|'page',form?}` `:27-32,166` |
+| `plugins.item` | list/root | `PluginConfigViewProps{view:'summary'\|'page',form?}` `:27-32,166` |
 | `plugins.bundle.config` | keyed/root | key = bundle 包名 `:174`；只在 `view:'page'` 渲染 |
 | `plugins.row.config` | keyed/root | key = `<package>#<row id>` `:182`；`summary` 作行描述 |
 | `plugins.detail.badge` / `.section` | list/root | `PluginDetailProps` |
@@ -343,14 +343,14 @@ import {
 
 | 组件 | 关键 props | 备注 |
 |---|---|---|
-| `Button` | `variant?: 'primary'|'ghost'|'outline'|'toolbar'`（默认 ghost）、`size?:'md'|'sm'`、`icon?` + 原生属性 | **无 `danger`**；危险动作用 `RiskConfirmation` 或 `MenuItemButton danger` |
+| `Button` | `variant?: 'primary'\|'ghost'\|'outline'\|'toolbar'`（默认 ghost）、`size?:'md'\|'sm'`、`icon?` + 原生属性 | **无 `danger`**；危险动作用 `RiskConfirmation` 或 `MenuItemButton danger` |
 | `Switch` | `checked,onChange,label`（必填）、`disabled?,title?,describedBy?` | `role=switch`；label 是无障碍名 |
 | `SegmentedControl<V>` | `id,value,options:{value,label,disabled?,title?}[],onChange,label` | tab id `${id}-${value}`，panel `${id}-${value}-panel` |
-| `StateDot` | `state:'done'|'warning'|'ongoing'|'error'|'idle'`, `size?,appearance?` | **无 `success`**；AAID 的 success 映射 done |
-| `Tag` | `tone?:'outline'|'solid'|'neutral'|'quiet'|'success'|'info'|'warning'|'danger'` | |
+| `StateDot` | `state:'done'\|'warning'\|'ongoing'\|'error'\|'idle'`, `size?,appearance?` | **无 `success`**；AAID 的 success 映射 done |
+| `Tag` | `tone?:'outline'\|'solid'\|'neutral'\|'quiet'\|'success'\|'info'\|'warning'\|'danger'` | |
 | `Menu` | `open,anchor,items?,selectedId(s),onSelect,onClose,side,align,portal,…` | 完整 props `Menu.tsx:208-250` |
 | `MenuItemButton` | `children,shortcut?,icon?,current?,disabled?,disabledReason?,danger?,separatorBefore?,onSelect` | |
-| `Tooltip` | `label:string|(()=>string)`,`side`,`align`,`delayMs`,`disabled`,`onlyWhenClipped`；children 单元素 | `aria-label` 仍要自己给 |
+| `Tooltip` | `label:string\|(()=>string)`,`side`,`align`,`delayMs`,`disabled`,`onlyWhenClipped`；children 单元素 | `aria-label` 仍要自己给 |
 | `HoverCard` | `anchor,content,openDelayMs=500,variant,side,surface,copyText?` | `copyText` 时必须同时给 `copyLabel/copiedLabel` |
 | `Modal` | `open,onClose,title,closeLabel,description?,footer?,tone?` | 初始焦点用 `data-modal-autofocus` |
 | `RiskConfirmation` | `open,title,description,acknowledged,onAcknowledgedChange,onCancel,onConfirm` | 危险操作二次确认 |
@@ -515,8 +515,8 @@ InjectFace<{store: AaidSessionStore}> & PropsLocale<'aaid'>`，收到 `itemId/st
 
 ### 5.6 迁移影响
 
-- 删除 `...subagent.footer` 注册（`index.tsx:378` 附近）和 footer 的 slot 注释；footer 内容
-  改成 activity item 列表 + `RowActions`，per-row 菜单迁到 `.activity.item.actions`。
+- footer 已由 `sessionPanelActivities`（`index.tsx:391-411`）替换；继续补 keyed icon 与
+  `.activity.item.actions` 的 `RowActions`，per-row 菜单迁到该槽。
 - `BackgroundPill` 可保留；后台任务若要在面板展开，另注册 `aaid-background` activity，
   不要再抢 `conversation.session.panel.indicator`。静态分区才用
   `conversation.session.panel.section`。
@@ -749,7 +749,7 @@ release()
 | 现状 | 目标 |
 |---|---|
 | `engines.dsh: "^0.3.0-rc.4"` | 保持；`^0.3.0-rc.4` 接受 rc.4 与 0.3.x，拒绝 0.4（`references/dsh-version.md:24-36`） |
-| peer/dev 全 0.3.0-rc.4，React `^19.3.1`，`@types/react ~19.3` | 保持（`package.json:58-110`） |
+| peer/dev 全 0.3.0-rc.4，React `^19.3.1`，`@types/react ^19.3.4` | 保持（`package.json:58-110`） |
 | `dsh.client.inject` 含 primitives | 补 `external: ["@deepseek-ai/dsh-client-ui-primitives/client"]`，与 tsdown `EXTERNAL` 一致 |
 | tsdown external 含 primitives/client | 不要在 bundle 内打包 primitives |
 
@@ -757,15 +757,14 @@ release()
 
 | 现状 | 目标 |
 |---|---|
-| `:61` `declare module '@deepseek-ai/dsh-client-ui-slots'` | 改 `/client`；`LocaleNamespaceMap` 的 `aaid` 保留 |
-| `:79` `inject = ['slots','locale','connection','sessions','uiSession']` | 保留；需要 `sessionPanelActivities` 时在 `ctx.inject` 局部等待 |
-| `:121-122` 样式/locale effect | 保留；locale 用 typed `register('aaid',{zh,en})` |
-| `:157-166` rawSlots/`entriesOfSlot`/`spec` 探测 | 删除；`ctx.slots` 已是真实类型 |
-| `:231-400` gated registration + `registerSession` | 保留 gate；把 `SlotComponent`/`SlotRegisterOptions` 强转换成具体 `PropsRuntime<...>` |
-| `:378` `...subagent.footer` | **删除**；换 §5 活动 API |
-| `:399-407` `tool.call.toolview` generator | 保留；props 改 `ToolCallOwnerProps`（§9.5） |
-| `:459-476` `sidebar.session.row.leading` | 保留；root/inline/仅 idle，不绑定 Session |
-| `:478-493` `settings.section` | 保留 entry id/label；组件改页面内容（§9.6） |
+| `:60` `declare module '@deepseek-ai/dsh-client-ui-slots'` | 改 `/client`；`LocaleNamespaceMap` 的 `aaid` 保留 |
+| `:78` `inject = ['slots','locale','connection','sessions','uiSession']` | 保留；`sessionPanelActivities` 已在 `ctx.inject` 局部等待 |
+| `:120-121` 样式/locale effect | 保留；locale 用 typed `register('aaid',{zh,en})` |
+| `:154-169` rawSlots/`entriesOfSlot`/`spec` 探测 | 删除；`ctx.slots` 已是真实类型 |
+| `:230-374` gated registration + `registerSession` | 保留 gate；把 `SlotComponent`/`SlotRegisterOptions` 强转换成具体 `PropsRuntime<...>` |
+| `:391-411` `sessionPanelActivities` | 已替换 footer；保留并在 §5 补 icon/row-actions |
+| `:440-444` `tool.call.toolview` generator | 保留；props 改 `ToolCallOwnerProps`（§9.5） |
+| `:500-507` / `:519-530` sidebar、settings | 保留；leading 不绑定 Session，settings 改页面内容（§9.6） |
 
 ### 9.3 `src/client/slots.ts` / `isolation/model-seat.tsx`
 

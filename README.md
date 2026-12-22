@@ -1,57 +1,63 @@
 # All Agents in DSH
 
-**Chat with Codex, Claude Code and other coding agents inside DeepSeek Harness — in DSH's own chat UI.**
+**在 DeepSeek Harness 自己的聊天界面里，和 Codex、Claude Code 以及其它编码 agent 对话。**
 
-[中文](README.zh-CN.md) · [Architecture](docs/ARCHITECTURE.md) · [Acceptance](docs/ACCEPTANCE.md)
+[English](README.en.md) · [架构](docs/ARCHITECTURE.md) · [验收](docs/ACCEPTANCE.zh.md)
 
 ![All Agents in DSH](docs/preview.jpg)
 
-Pick an external agent and a model right in the composer. Its turn streams into DSH's native conversation: markdown, collapsed reasoning, DSH tool cards, the shipped todo checklist and notices. The plugin supplies the content; DSH draws every row.
+在 composer 里直接选一个外部 agent 和模型。它的这一轮回复就流进 DSH 的原生会话：markdown、可折叠思考、DSH 工具卡、自带的待办清单与通知。插件只提供内容，每一行都由 DSH 来画。
 
-> English is the reference here and [中文版](README.zh-CN.md) mirrors it.
+![在 DSH 的 composer 里选择外部 agent](docs/acceptance/images/agent.agent-picker--echo.png)
 
-## What you get
+![外部 agent 的调用渲染成 DSH 原生工具卡](docs/acceptance/images/agent.tools--echo.png)
 
-- **One bundle, one preset.** Installing the bundle adds a single row to your profile and the **AAID 模式** preset to the mode chooser. No second install step, no copied preset directory.
-- **The agent's real controls in its own seats.** An AAID conversation lists *that agent's* models, modes and thinking options in the composer's own controls. DSH's model and permission seats are emptied while an AAID conversation is staged, so native sessions keep their shipped selectors untouched — there is no global seat takeover.
-- **The silent `aaid` route is never selectable.** Internally the session binds a route named `aaid` whose model list is always empty. It never appears in the model picker or `/model`, and it is refused as the process-wide default model. It exists only so DSH's preflights pass; the real turn is driven by the preset, not by a model call.
-- **Real external agents, driven by Paseo.** The Host holds one authenticated connection per daemon, re-reads the daemon credential on every dial, and creates or reattaches the external agent for each session. Add a provider to the daemon and it shows up here with no plugin change.
-- **Native tool cards.** Shell, read, edit, write, search and fetch calls from the agent render as DSH's own cards with live status (`running` → `completed` / `failed` / `canceled`). Five Paseo-only kinds (`paseo_mcp`, `paseo_plan`, `paseo_subagent`, `paseo_tool`, `paseo_worktree_setup`) get their own cards. The agent's plan is written as DSH's own `todo/write` event, so the shipped checklist dock renders it and it survives a reload.
-- **Attachments that actually arrive.** Images go to the agent as images and files are uploaded to it, read from the claimed message itself — history is never rescanned.
-- **Approvals on DSH's native question card.** A permission, plan, question or mode-change request from the agent becomes one DSH user question, answered back to the agent by its own action id. There is no timeout that switches cards behind your back: a request settles only when you answer, cancel, or the turn ends.
-- **`/something` means the agent.** While an AAID conversation is staged, the composer's `/` menu shows only AAID's own source; DSH's packaged skills stay out. On a native conversation the menu is DSH's again. (The AAID source is populated from the agent's own command catalog.)
-- **Queue, steer, usage, rewind.** Prompts waiting in the daemon surface in a dock you can withdraw or promote; a message sent mid-turn follows your configured active-turn behavior; the finished turn shows the agent's own metrics, and a rewind can target a completed turn.
-- **A settings page that tells the truth, and a daemon you can drive.** Daemon connection state and transport, daemon URL, Paseo home, enabled-agent mode and list, active-turn behavior, connect-on-start, idle timeout, default modes, and the newest diagnostics. On a local install the same page starts, stops, restarts and reloads the Paseo daemon, tails its log, and explains every refusal instead of failing silently.
-- **Original-color agent marks, cleaned up after lock.** The composer trigger and agent picker carry each vendor's original-color mark (vendored Lobe Icons, embedded — no CDN at runtime); once the first turn starts, the agent section leaves the menu entirely and only model and thinking remain. Verified by `agent.agent-picker` ([screenshot](docs/acceptance/images/agent.agent-picker--echo.png)).
-- **Phone width follows DSH's compact chrome.** The agent/model and mode chips collapse to their glyphs, header actions drop their words, and the context reading becomes one thin line. Verified at 390×844 by `layout.narrow` ([screenshot](docs/acceptance/images/layout.narrow--echo.png)).
-- **Provider sub-agents as real child sessions.** Each provider sub-agent becomes a genuine DSH child session you can open from the header footer. Opening one goes through the shell's `aaid:open-session` event — there is no direct navigation API in this bundle.
+![设置页：连接、Agent 选择与本机 Daemon 管控](docs/acceptance/images/settings.page.png)
 
-## Requirements
+> 中文是默认版本，[English](README.en.md) 与之对应。
 
-| Component | Version |
+## 你能得到什么
+
+- **一个 bundle、一份预设。** 装上 bundle 就往 profile 里加一行，模式选择器里就多出预设 **AAID 模式**。没有第二个安装步骤，也不用手工拷贝预设目录。
+- **agent 的真实控制面，装进它自己的控件位。** AAID 会话的 composer 里列的是**这个 agent 的**模型、模式与思考档位。DSH 的模型与权限座位只在 AAID 会话被选中（staged）时被清空，DSH 原生会话始终用自带的选择器——本插件没有整站接管座位的逻辑。
+- **静默的 `aaid` 路由永远不可选。** 内部会话绑定的路由叫 `aaid`，它的模型列表恒为空，模型选择器和 `/model` 里不会出现它，也会被拒绝写成进程级默认模型。它只让 DSH 的前置检查通过；真正的回合由预设驱动，不走模型调用。
+- **真实的外部 agent，由 Paseo 驱动。** Host 为每个 daemon 持有一条带认证的连接，每次拨号都重新读取 daemon 凭据，并为每个会话创建或重新附着外部 agent。在 daemon 里加一个 provider，这里就多一个可选项，不用改插件。
+- **原生工具卡。** agent 的 shell、read、edit、write、search、fetch 调用渲染成 DSH 自己的卡片，状态实时更新（`running` → `completed` / `failed` / `canceled`）。五种 Paseo 专有调用（`paseo_mcp`、`paseo_plan`、`paseo_subagent`、`paseo_tool`、`paseo_worktree_setup`）有自己的卡片。agent 的计划写成 DSH 自己的 `todo/write` 事件，自带待办坞负责渲染，刷新重启后仍在。
+- **附件真的能送到。** 图片以图片送给 agent，文件先上传再作为附件发出——内容直接从本轮已认领的消息里取，不会回扫历史消息。
+- **审批走 DSH 原生提问卡。** agent 的权限、计划、问题或切模式请求变成一张 DSH 用户提问卡，答复按 agent 自己的动作 id 回写。没有把卡片偷偷切换走的超时：请求只能由作答、取消或回合结束来终结。
+- **`/` 菜单只属于当前 agent。** AAID 会话被选中时，composer 的 `/` 菜单只显示 AAID 自己的来源，DSH 自带 skill 不会混进来；切回原生会话，菜单恢复原样。（AAID 来源的候选就是 agent 自己的命令，见「已知限制」。）
+- **队列、插话、用量、回滚。** daemon 里排队的提示出现在坞里，可以撤回或提升；回合中途发消息按配置的 active-turn 行为走；回合结束显示 agent 自己的用量指标，也可以对已完成的回合回滚。
+- **一个说真话的设置页，还能直接管 daemon。** daemon 连接状态与传输方式、daemon 地址、Paseo home、启用 agent 的模式与列表、active-turn 行为、启动即连接、静默超时、默认模式，以及最新诊断。本机安装还能在同一个页面里 start / stop / restart / reload Paseo daemon、查看日志，并把每次拒绝的原因讲清楚。
+- **原色 agent 标记，锁定后自动清理。** composer trigger 与智能体选择器携带各厂原色品牌标记（开发期 vendored 的 Lobe Icons，已内嵌进 bundle，运行时不访问 CDN）；第一轮启动后智能体分区整体从菜单消失，只剩模型与思考强度。由 `agent.agent-picker` 验收（[截图](docs/acceptance/images/agent.agent-picker--echo.png)）。
+- **窄屏沿用 DSH 的紧凑 chrome。** agent/模型与模式 chip 收成图标，头部动作去掉文字，上下文读数压成一行；`layout.narrow` 在 390×844 下验收（[截图](docs/acceptance/images/layout.narrow--echo.png)）。
+- **provider 子 agent 是真实的子会话。** 每个 provider 子 agent 都是一个真实的 DSH 子会话，可以从会话头页脚打开。打开动作走外壳的 `aaid:open-session` 事件——本 bundle 没有直接跳转的 API。
+
+## 环境要求
+
+| 组件 | 版本 |
 | --- | --- |
-| DSH (the `web` app) | `0.3.0-rc.4` |
-| Paseo | `0.22.3` (daemon and vendor CLIs installed and authenticated as usual) |
+| DSH（`web` 应用） | `0.3.0-rc.4` |
+| Paseo | `0.22.3`（daemon 及各家 CLI 照常安装并登录） |
 | Node.js | `24.22.3+` |
 
-## Install
+## 安装
 
-1. **Start a Paseo daemon.** It owns the agent processes and their protocol work.
+1. **先起一个 Paseo daemon。** agent 进程和它们的协议通信都由它负责。
 
    ```bash
    npm install -g @getpaseo/cli
    paseo daemon start
    ```
 
-   The daemon prints the address it bound (default `127.0.0.1:6767`) and writes its credential next to it.
+   daemon 会打印它监听的地址（默认 `127.0.0.1:6767`），并在旁边写下自己的凭据。
 
-2. **Install the plugin.** Open DSH's plugin page, find `all-agents-in-dsh` and install the bundle. The CLI equivalent:
+2. **安装插件。** 打开 DSH 的插件页，找到 `all-agents-in-dsh`，安装这个 bundle。等价的命令行：
 
    ```bash
    dsh plugin --profile web add all-agents-in-dsh
    ```
 
-   Installing only adds the dependency; activating it as a bundle is this entry in the profile manifest (one bundle row — the preset ships inside the same bundle):
+   安装只添加依赖；要把它当作 bundle 启用，还需要在 profile 清单里登记这一行（只有一行，预设随 bundle 一起带进来）：
 
    ```jsonc
    // $DSH_HOME/profiles/web/package.json
@@ -64,73 +70,70 @@ Pick an external agent and a model right in the composer. Its turn streams into 
    }
    ```
 
-3. **Reload DSH** and open the plugin's settings page.
+3. **重新加载 DSH**，打开插件设置页。
 
-## Three steps to your first turn
+## 三步开始第一轮对话
 
-1. Settings → confirm the agents you want are offered (see *Configuration*).
-2. New session → choose the preset **AAID 模式**.
-3. Pick the agent and model in the composer and send a prompt.
+1. 设置 → 确认要用的 agent 正在提供（见「配置项」）。
+2. 新建会话 → 选择预设 **AAID 模式**。
+3. 在 composer 里选 agent 与模型，发送消息。
 
-The plugin finds the daemon at `daemonUrl`. For a local daemon it dials the private owner socket published in `paseo.pid` (Unix socket or Windows pipe), which 0.22 uses instead of a password on loopback. Remote daemons authenticate with the configured credential.
+插件按 `daemonUrl` 找 daemon。本机 daemon 直连 `paseo.pid` 发布的私有 owner socket（Unix socket 或 Windows 管道），0.22 在 loopback 上不再接受密码；远程 daemon 才使用配置的凭据。
 
-## Build and test
+## 构建与测试
 
 ```bash
-npm run build   # typecheck + build
-npm test        # unit tests (node --test test/*.test.mjs)
+npm run build   # 类型检查 + 构建
+npm test        # 单元测试（node --test test/*.test.mjs）
 ```
 
-## Configuration
+## 配置项
 
-Deployment defaults live in the plugin's config row. The settings page edits the same row through `ctx.configEditor`, so a save survives a restart and applies live where the field is marked volatile (the running row re-reads it without remounting).
+部署默认值在插件的配置行里。设置页通过 `ctx.configEditor` 改同一行，保存后重启仍在；标成 volatile 的字段由运行中的配置行直接重读，不重启插件。
 
-| Setting | Default | Meaning |
+| 配置 | 默认值 | 含义 |
 | --- | --- | --- |
-| `daemonUrl` | `127.0.0.1:6767` | Daemon address: `host:port`, a `ws://` URL, or a Unix socket path. *Volatile* |
-| `hosts` | `[]` | Additional daemon addresses for multi-host deployments |
-| `daemonPasswordEnv` | `PASEO_PASSWORD` | Environment variable holding the daemon password; empty means "no password" (a local daemon still authenticates with its credential file) |
-| `paseoHome` | *(auto)* | Paseo home directory; empty resolves `$PASEO_HOME`, then `~/.paseo` |
-| `daemonBin` | `paseo` | CLI used for local daemon control. *Volatile* |
-| `daemonControlEnabled` | `true` | Allow the GUI to start/stop/restart/reload a local daemon. *Volatile* |
-| `daemonControlTimeoutMs` | `20000` | How long one control verb may take before it is terminated. *Volatile* |
-| `enabledAgentsMode` | `all-ready` | `all-ready` offers every provider the daemon reports as ready and ignores `enabledAgents`; `selected` offers exactly the listed kinds (an empty list offers none) |
-| `enabledAgents` | `[]` | Agent kinds to offer in `selected` mode, by Paseo provider id. *Volatile* |
-| `defaultModes` | `{}` | Default Paseo mode per agent kind, used when a session opens a new agent |
-| `activeTurnBehavior` | `queue` | How a plain-text message sent while an external turn is running reaches the live agent: `steer` injects it now, `queue` holds it for the current turn's next step. `interrupt` still only cancels the turn and leaves the message pending |
-| `allowMidChatProviderSwitch` | `false` | Accepted and surfaced in settings; the composer still locks a started Session to its bound provider, so this value does not enable a switch yet |
-| `connectOnStart` | `true` | Connect to the daemon when the Host starts instead of on the first session |
-| `turnIdleTimeoutMs` | `900000` | How long one external turn may stay silent before it is reported as stalled |
+| `daemonUrl` | `127.0.0.1:6767` | daemon 地址：`host:port`、`ws://` URL 或 Unix socket 路径。*volatile* |
+| `hosts` | `[]` | 多 daemon 部署时的附加地址列表 |
+| `daemonPasswordEnv` | `PASEO_PASSWORD` | 存放 daemon 密码的环境变量名；留空表示无密码（本地 daemon 仍用凭据文件认证） |
+| `paseoHome` | *自动* | Paseo home 目录；留空依次解析 `$PASEO_HOME`、`~/.paseo` |
+| `enabledAgentsMode` | `all-ready` | `all-ready` 表示提供 daemon 报告为就绪的全部 provider 并忽略 `enabledAgents`；`selected` 表示只提供列表里的种类（空列表表示一个都不提供） |
+| `enabledAgents` | `[]` | `selected` 模式下提供的 agent 种类（Paseo provider id）。*volatile* |
+| `defaultModes` | `{}` | 每个 agent 新开会话时使用的默认 Paseo 模式 |
+| `activeTurnBehavior` | `queue` | 回合进行中发送的纯文本如何抵达正在运行的外部 agent：`steer` 立即注入，`queue` 留到本轮的下一个 step。`interrupt` 目前仍然只取消回合，消息保持待发送 |
+| `allowMidChatProviderSwitch` | `false` | 设置页会保存并展示，但会话一旦启动 composer 仍锁定到已绑定的 provider，所以该值目前不会放开切换 |
+| `connectOnStart` | `true` | Host 启动时就连 daemon，而不是等第一个会话 |
+| `turnIdleTimeoutMs` | `900000` | 一轮外部对话允许的静默时长，超过即报告为停滞 |
 
-`AAID_PASEO_URL` and `AAID_ENABLED_AGENTS` override `daemonUrl` and `enabledAgents` for a container or a CI job that knows these facts before any profile exists.
+容器或 CI 任务在任何 profile 存在之前就能知道这些事实，因此 `AAID_PASEO_URL` 与 `AAID_ENABLED_AGENTS` 可以覆盖 `daemonUrl` 与 `enabledAgents`。
 
-> Older profiles may still carry `pendingAnswerTimeoutMs`, `maxParallelToolCalls`, `showPlan` and `showNotices`. The rewritten interaction bridge has no card-switching timeout and there is no DSH tool execution to parallelize, so those fields no longer change behaviour; the plan always projects into the native checklist and notices are always recorded.
+> 旧 profile 里可能还留着 `pendingAnswerTimeoutMs`、`maxParallelToolCalls`、`showPlan`、`showNotices`。重写后的交互桥没有换卡超时，也没有 DSH 工具执行需要并行调度，这几项不再改变行为；计划始终投影进原生清单，通知始终记录。
 
-## Security
+## 安全
 
-- Host ↔ browser traffic rides DSH's authenticated connection channel (`/aaid` RPC plus the `/api/aaid/stream` SSE route) — there is no plugin HTTP server and no loopback trust shortcut.
-- Daemon credentials are resolved per dial (stored record → environment → local credential file), re-read every attempt because the token rotates on daemon start, and never written to logs or state files.
-- Diagnostics log connection and protocol facts, never your prompt text or attachment bytes. (Provider notices/errors are logged with their message text.)
+- Host 与浏览器之间的流量走 DSH 的认证连接通道（`/aaid` RPC 加 `/api/aaid/stream` SSE），没有插件自建的 HTTP 服务，也不做 loopback 信任捷径。
+- daemon 凭据每次拨号现取（已存记录 → 环境变量 → 本地凭据文件），因为 token 每次 daemon 重启都会轮换；凭据绝不写进日志或状态文件。
+- 诊断日志只写连接与协议事实，不写你的提示词原文，也不写附件字节。（provider 的通知/错误会连同其文字记入日志。）
 
-## Known limits
+## 已知限制
 
-- **No DSH tools for external agents.** The AAID preset mounts no first-party tools, skills, instructions or harness context. The agent works with its own tools in its own process; nothing is injected (`presets/aaid.patch.yml`).
-- **No `aaid-<provider>` model routes.** There is exactly one invisible route, `aaid`, and it advertises zero models. Old sessions that mention legacy `aaid-<kind>` routes resolve only through the legacy constants kept for compatibility — new code must not mint them.
-- **Subagent navigation prefers `uiWorkspace.openSession`.** When that service is absent, the footer dispatches `aaid:open-session` with the child session id; if neither path is available, the row is inert.
-- **No changes tab.** There is no file-changes surface in this bundle yet.
-- **Local daemon control needs the Paseo CLI.** A Desktop-managed daemon is read-only here; the page reports the refusal instead of fighting the Desktop app.
-- **Slash commands come from the agent.** On an AAID session the `/` menu is isolated to the AAID source, populated from the external agent's own command catalog; picking a row inserts `/name` for the agent to interpret.
-- **Goal/todo tooling of DSH itself stays out of AAID sessions** — only the agent's own plan is projected, as `todo/write`.
+- **不给外部 agent 提供 DSH 工具。** AAID 预设不挂任何一方工具、skill、指令或 harness 上下文。agent 用它自己进程里的工具干活，什么都不注入（见 `presets/aaid.patch.yml`）。
+- **没有 `aaid-<provider>` 模型路由。** 只有一条不可见的 `aaid` 路由，且它不广告任何模型。旧会话里残留的 `aaid-<kind>` 字样只由兼容用的遗留常量解析，新代码不得再生成这类路由。
+- **子 agent 导航优先用 `uiWorkspace.openSession`。** 服务不存在时，页脚派发 `aaid:open-session`（详情为子会话 id）；两条路径都不可用时这一行不动作。
+- **没有 changes 标签页。** 本 bundle 尚未提供文件变更界面。
+- **设置页修改仅限当前进程。** 不会写回 profile 的配置行。
+- **`/` 命令来自 agent。** AAID 会话的 `/` 菜单隔离到 AAID 来源，并从外部 agent 自己的命令目录填充；选中一行会插入 `/name`，由 agent 解释执行。
+- **DSH 自己的 goal/todo 工具不进 AAID 会话**——只有 agent 的计划会被投影成 `todo/write`。
 
-## Documentation
+## 文档
 
-| Document | What it covers |
+| 文档 | 内容 |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module map, turn data flow and event ownership |
-| [docs/DETAIL.md](docs/DETAIL.md) · [中文](docs/DETAIL.zh.md) | The plugin detail page |
-| [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) · [中文](docs/ACCEPTANCE.zh.md) | How "it works" is proven |
-| [docs/research/](docs/research/README.md) | The source study behind the design |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块地图、回合数据流与事件归属 |
+| [docs/DETAIL.zh.md](docs/DETAIL.zh.md) · [English](docs/DETAIL.md) | 插件详情页 |
+| [docs/ACCEPTANCE.zh.md](docs/ACCEPTANCE.zh.md) · [English](docs/ACCEPTANCE.md) | 「它能工作」是怎么被证明的 |
+| [docs/research/](docs/research/README.md) | 设计背后的源码研究底稿 |
 
-## License
+## 许可
 
-MIT — see [LICENSE](LICENSE). Trademarks named in this project belong to their owners; see [NOTICE](NOTICE).
+MIT，见 [LICENSE](LICENSE)。项目中提到的商标归各自所有者所有，见 [NOTICE](NOTICE)。
