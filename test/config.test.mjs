@@ -13,18 +13,18 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { Config } from '../lib/host/config.js'
+import { Config, liveValue } from '../lib/host/config.js'
 
 test('an empty configuration resolves to the documented defaults', () => {
   const config = Config({})
   // Volatile fields resolve to an accessor the settings page can rewrite live.
   assert.equal(config.daemonUrl.get(), '127.0.0.1:6767')
   assert.equal(config.daemonPasswordEnv, 'PASEO_PASSWORD')
-  assert.equal(config.paseoHome, '')
+  assert.equal(liveValue(config.paseoHome), '')
   assert.deepEqual(config.enabledAgents.get(), [])
-  assert.deepEqual(config.defaultModes, {})
-  assert.equal(config.connectOnStart, true)
-  assert.equal(config.turnIdleTimeoutMs, 15 * 60 * 1_000)
+  assert.deepEqual(liveValue(config.defaultModes), {})
+  assert.equal(liveValue(config.connectOnStart), true)
+  assert.equal(liveValue(config.turnIdleTimeoutMs), 15 * 60 * 1_000)
   assert.equal(config.maxParallelToolCalls, 8)
   assert.equal(config.showPlan, true)
   assert.equal(config.showNotices, true)
@@ -39,8 +39,8 @@ test('deployment values pass through validation', () => {
   })
   assert.equal(config.daemonUrl.get(), 'ws://127.0.0.1:6867')
   assert.deepEqual(config.enabledAgents.get(), ['codex', 'claude'])
-  assert.equal(config.defaultModes['codex'], 'plan')
-  assert.equal(config.connectOnStart, false)
+  assert.equal(liveValue(config.defaultModes)['codex'], 'plan')
+  assert.equal(liveValue(config.connectOnStart), false)
 })
 
 test('the parallel-tool bound is enforced', () => {

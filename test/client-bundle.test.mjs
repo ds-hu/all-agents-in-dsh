@@ -23,6 +23,7 @@ const PLATFORM_REQUIRES = new Set([
   'react-dom/client',
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-ui-slots',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
   'zod',
 ])
 
@@ -75,9 +76,10 @@ test('the bundle embeds the agent marks without naming a CDN host', () => {
   }
 })
 
-test('the bundle owns its UI: no primitive or store package is required', () => {
+test('the bundle reaches DSH atoms through the single declared external', () => {
+  // Client UI is DSH's, not a vendored copy: only the primitives package is
+  // allowed, and store/dockkit packages stay out of the browser artifact.
   const banned = [
-    '@deepseek-ai/dsh-client-ui-primitives',
     '@deepseek-ai/dsh-client-store',
     '@deepseek-ai/dsh-client-ui-dockkit',
   ]
@@ -86,6 +88,7 @@ test('the bundle owns its UI: no primitive or store package is required', () => 
     assert.ok(!required.has(name), `bundle must not require: ${name}`)
     assert.ok(!bundle.includes(name), `bundle text must not mention: ${name}`)
   }
+  assert.ok(required.has('@deepseek-ai/dsh-client-ui-primitives/client'), 'native atoms resolve through the host')
 })
 
 test('the bundle is the new client tree, not the deleted v1', () => {

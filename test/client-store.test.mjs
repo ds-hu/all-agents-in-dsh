@@ -437,7 +437,7 @@ test('session reduces every scoped frame type; global frames ignored; other sess
   assert.equal(store.getSnapshot().error, 'host exploded')
 
   // Every protocol stream type is now covered by this test.
-  const covered = new Set(['connection', 'catalog', 'session-patch', 'pending', 'queue', 'background', 'subagents', 'usage', 'log', 'banner', 'ready'])
+  const covered = new Set(['connection', 'catalog', 'session-patch', 'pending', 'queue', 'background', 'subagents', 'usage', 'log', 'banner', 'ready', 'daemon'])
   for (const type of AAID_STREAM_TYPE_LIST) assert.ok(covered.has(type), `uncovered frame type ${type}`)
   store.detach()
 })

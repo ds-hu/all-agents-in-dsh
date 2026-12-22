@@ -100,7 +100,7 @@ test('error codes are unique and stable', () => {
 })
 
 test('stream frame types are unique and session-scoped types are pinned', () => {
-  assert.equal(AAID_STREAM_TYPE_LIST.length, 11)
+  assert.equal(AAID_STREAM_TYPE_LIST.length, 12)
   assert.equal(new Set(AAID_STREAM_TYPE_LIST).size, AAID_STREAM_TYPE_LIST.length)
   assert.deepEqual([...SESSION_SCOPED_STREAM_TYPES].sort(), [
     'background', 'pending', 'queue', 'session-patch', 'subagents', 'usage',
@@ -225,6 +225,12 @@ function sampleFrames() {
     { type: 'usage', seq: 8, sessionId: SESSION, usage: { outputTokens: 3 } },
     { type: 'log', seq: 9, level: 'info', message: 'hello' },
     { type: 'banner', seq: 10, level: 'warning', message: 'daemon down' },
+    { type: 'daemon', seq: 11, daemon: {
+      home: '/tmp/paseo', pid: null, startedAt: null, listen: null,
+      configuredListen: '127.0.0.1:6767', localState: 'stopped', desktopManaged: false,
+      logPath: '/tmp/paseo/daemon.log', transport: 'none',
+      control: { canStart: true, canStop: false, canRestart: false, canReload: false },
+    } },
   ]
 }
 

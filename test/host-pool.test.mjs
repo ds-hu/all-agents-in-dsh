@@ -61,7 +61,7 @@ test('a fresh pool reports disconnected with no hosts until reconciled', async (
   // address() reconciles the configured targets into the pool (no dial).
   assert.equal(pool.address(), '127.0.0.1:6767')
   assert.deepEqual(pool.status().hosts, [
-    { hostId: 'default', target: '127.0.0.1:6767', state: 'disconnected', connected: false },
+    { hostId: 'default', target: '127.0.0.1:6767', transport: 'none', state: 'disconnected', connected: false },
   ])
   await pool.close()
 })
@@ -230,7 +230,7 @@ test('credential priority is fetcher -> env -> AAID_PASEO_TOKEN -> local file (s
   // The last resort is not a password value: it is the token read from the
   // pid-guarded local credential file, handed to the client as an explicit
   // legacy option (Paseo 0.22 moved it off a per-attempt callback).
-  assert.match(source, /const legacyLocalCredential = readLocalCredential\(paseoHome, target\)/)
+  assert.match(source, /const legacyLocalCredential = resolved.legacyLocalCredential/)
   assert.match(source, /legacyLocalCredential === undefined \? \{\} : \{ legacyLocalCredential \}/)
 })
 

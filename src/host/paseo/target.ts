@@ -139,9 +139,11 @@ export function normalizeDaemonTarget(input: string): string {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const url = new URL(trimmed)
     if (url.protocol === 'unix:') return `unix://${url.pathname}`
-    if (url.protocol === 'ws:' || url.protocol === 'http:') return `ws://${url.host}`
-    // TLS must survive normalization: downgrading `wss:` to a bare authority
-    // would make a remote daemon look like a plaintext local one.
+    // Plaintext spellings reduce to the bare authority the local owner-IPC and
+    // TCP paths already use, so `ws://host:port` and `host:port` stay the same
+    // pool entry. TLS must survive normalization: downgrading `wss:` to a bare
+    // authority would make a remote daemon look like a plaintext local one.
+    if (url.protocol === 'ws:' || url.protocol === 'http:') return url.host
     if (url.protocol === 'wss:' || url.protocol === 'https:') return `wss://${url.host}`
     throw new Error(`unsupported daemon address protocol: ${url.protocol}`)
   }
