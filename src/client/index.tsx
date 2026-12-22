@@ -50,7 +50,7 @@ import { ModeControls } from './surfaces/mode-controls.js'
 import { QueueDock } from './surfaces/queue-dock.js'
 import { ForkButton, RewindMenu, type RewindMode } from './surfaces/rewind.js'
 import { SessionBadge } from './surfaces/session-badge.js'
-import { SettingsEntry } from './surfaces/settings-entry.js'
+import { SettingsBundlePage, SettingsEntry } from './surfaces/settings-entry.js'
 import { SidebarAgent } from './surfaces/sidebar-agent.js'
 import { AAID_TOOL_VIEWS } from './tools/index.js'
 import { NS, en, zh, type AaidKey } from './ui/locales.js'
@@ -517,6 +517,21 @@ export function apply(ctx: Context): void {
   // `SettingsEntry` fetches `settings.get` on open and saves via
   // `settings.set`. Reads the global store; `t` arrives via the locale seat
   // with the bound fallback from inject.
+  // Native Plugins page body for this bundle. DSH draws the page chrome and
+  // navigation; the body is the same `SettingsPage` the settings card opens.
+  ctx.effect(
+    () => slots.inject('plugins.bundle.config', () => slots.register(
+      {
+        name: 'plugins.bundle.config',
+        key: 'all-agents-in-dsh',
+        locale: NS,
+        inject: () => ({ store: global, transport, t: fallbackT }),
+      } as unknown as SlotRegisterOptions,
+      SettingsBundlePage as unknown as SlotComponent,
+    )),
+    'all-agents-in-dsh: plugins bundle config',
+  )
+
   ctx.effect(
     () => slots.inject('settings.section', () => slots.register(
       // A root section without a label is not projected into the settings

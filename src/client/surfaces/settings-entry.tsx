@@ -91,3 +91,38 @@ export function SettingsEntry({ store, transport, t }: SettingsEntryProps): Reac
     </>
   )
 }
+
+/**
+ * Native Plugins-page configuration body for this bundle.
+ *
+ * The Plugins page owns the title, one-liner and navigation; this component
+ * only loads `settings.get` on mount and renders {@link SettingsPage}. There
+ * is no local modal: DSH's plugin page is the full-page surface.
+ *
+ * @param props - global store, RPC transport and translator.
+ * @returns the settings form body.
+ */
+export function SettingsBundlePage({ store, transport, t }: SettingsEntryProps): ReactNode {
+  const [settings, setSettings] = useState<AaidSettingsView | undefined>(undefined)
+  useEffect(() => {
+    store.retain()
+    return () => { store.release() }
+  }, [store])
+  useEffect(() => {
+    let cancelled = false
+    void transport.call('settings.get', {} as unknown as AaidRpcValue<'settings.get'>).then((response) => {
+      if (!cancelled && response.ok) setSettings(response.value)
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [transport])
+  const onSave = async (patch: Partial<AaidSettingsView>): Promise<void> => {
+    const response = await transport.call('settings.set', { settings: patch } as unknown as AaidRpcValue<'settings.set'>)
+    if (!response.ok) throw new Error(response.error)
+    setSettings(response.value)
+  }
+  return (
+    <div data-aaid-settings-bundle-page>
+      <SettingsPage store={store} settings={settings} onSave={onSave} t={t} />
+    </div>
+  )
+}

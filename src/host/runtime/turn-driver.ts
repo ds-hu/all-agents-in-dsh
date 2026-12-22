@@ -32,6 +32,7 @@ import type { InteractionBridge } from './interaction-bridge.js'
 import { toDshTokenUsage, TurnStreamEmitter, SILENT_MODEL, SILENT_PROVIDER, ZERO_USAGE, type TurnStreamAppendPort } from './stream-emitter.js'
 import { createToolResultEvent, toolCallContent, type ToolCallTimelineItem } from './tool-mapper.js'
 import { isRecord, permissionRequestOf, stringField, timelineItemOf, usageOf, type PaseoPermissionRequestRow } from '../paseo/normalizer.js'
+import type { AaidMetricView } from '../../shared/protocol.js'
 import type { PaseoPermissionResponse, PaseoSendOptions, PaseoStreamEvent, PaseoTaskItem, PaseoUsage } from '../paseo/model.js'
 import { todoWritePayload, type TodoItem } from '../native-events.js'
 /**
@@ -93,7 +94,8 @@ interface DriveContext {
   readonly queue: TurnQueue; readonly emitter: TurnStreamEmitter
   readonly openToolCalls: Map<string, OpenToolCall>; readonly settledCalls: Set<string>
   readonly permissions: Map<string, PendingPermission>; readonly permissionTasks: Set<Promise<void>>; readonly openCompactions: string[]
-  latestUsage: PaseoUsage | undefined; assistantMessages: number; sentMessageId: string | undefined
+  latestUsage: PaseoUsage | undefined; latestMetrics?: readonly AaidMetricView[]; lastTurnId: string | undefined
+  assistantMessages: number; sentMessageId: string | undefined
   lastPaseoMessageId: string | undefined; compactionSeq: number; release: (() => void) | undefined
 }
 /** One-consumer live queue. Each `next()` arms a fresh idle timer; `close()` settles a waiter. */
@@ -179,7 +181,7 @@ export class TurnDriver {
         agent: input.agent, session: input.session, sessionId, agentId: opened.agentId, turn: input.turn,
         signal, binding, queue, emitter, openToolCalls: new Map(), settledCalls: new Set(),
         permissions: new Map(), permissionTasks: new Set(), openCompactions: [],
-        latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined,
+        latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined, lastTurnId: undefined,
         compactionSeq: 0, release: undefined,
       }
       await this.subscribe(ctx, opened.handle, aborted)
@@ -309,6 +311,7 @@ export class TurnDriver {
       ...(raw.totalCostUsd === undefined ? {} : { totalCostUsd: raw.totalCostUsd }),
       ...(raw.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: raw.contextWindowMaxTokens }),
       ...(raw.contextWindowUsedTokens === undefined ? {} : { contextWindowUsedTokens: raw.contextWindowUsedTokens }),
+      ...(ctx.latestMetrics === undefined ? {} : { metrics: ctx.latestMetrics }),
     }
     this.deps.onUsage?.(ctx.sessionId, usage)
   }
@@ -352,6 +355,7 @@ export class TurnDriver {
         // No live Paseo turn remains to steer/queue into from here on.
         this.driving.delete(ctx.sessionId)
         ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage
+        ctx.latestMetrics = event.metrics?.map(metric => ({ label: metric.label, value: metric.value, ...(metric.tone === undefined ? {} : { tone: metric.tone }) }))
         this.publishUsage(ctx)
         await this.publishUsageFromSnapshot(ctx)
         const usage = toDshTokenUsage(ctx.latestUsage, ctx.binding.agentKind)
@@ -360,7 +364,7 @@ export class TurnDriver {
           if (ctx.assistantMessages === 0) this.appendVisibleMessage(ctx.emitter, ctx.session, ctx.turn, NO_OUTPUT_TEXT, usage ?? ZERO_USAGE)
           else if (usage !== undefined) this.deps.logger.add('info', `aaid: native usage dropped for ${ctx.sessionId}: the final step was a tool call (risk R3)`)
         }
-        await this.denyPermissions(ctx, 'The turn ended before the request was answered.', false); await this.recordBoundary(ctx); return true
+        await this.denyPermissions(ctx, 'The turn ended before the request was answered.', false); await this.recordBoundary(ctx, event.turnId); return true
       }
       case 'turn_failed': {
         const message = event.error.length > 0 ? event.error : 'the Paseo turn failed'
@@ -370,7 +374,8 @@ export class TurnDriver {
         const reason = event.reason.length > 0 ? event.reason : 'the Paseo turn was canceled'
         await this.settleInterrupted(ctx, reason, false, true); throw new DOMException(reason, 'AbortError')
       }
-      case 'turn_started': case 'thread_started': case 'mode_changed': case 'model_changed':
+      case 'turn_started': ctx.lastTurnId = event.turnId ?? ctx.lastTurnId; return false
+      case 'thread_started': case 'mode_changed': case 'model_changed':
       case 'thinking_option_changed': case 'attention_required': return false
     }
   }
@@ -527,7 +532,8 @@ export class TurnDriver {
     this.deps.logger.add('debug', `aaid: replayed ${todos.length} unfinished todo row(s) for ${ctx.sessionId}`)
   }
   /** Persist the DSH turn → Paseo message boundary when the provider reported one. */
-  private async recordBoundary(ctx: DriveContext): Promise<void> {
+  private async recordBoundary(ctx: DriveContext, turnId?: string): Promise<void> {
+    await this.deps.bindings.setLastSettledTurn(ctx.sessionId, turnId ?? ctx.lastTurnId ?? null)
     const paseoMessageId = ctx.lastPaseoMessageId ?? ctx.sentMessageId
     if (paseoMessageId === undefined || paseoMessageId.length === 0) return
     await this.deps.bindings.appendTurnBoundary(ctx.sessionId, {

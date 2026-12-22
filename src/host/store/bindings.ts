@@ -70,6 +70,8 @@ export interface PersistedSessionBinding {
   turnBoundaries: TurnBoundary[]
   /** Latest plan snapshot (`{id?,text,status,activeForm?}` items) replayed after restart; `null` if none yet. */
   lastTodos: readonly unknown[] | null
+  /** Provider turn id of the last settled turn; `null` before the first settlement. */
+  lastSettledTurnId?: string | null
   /** Wall-clock milliseconds of the last mutation of this record. */
   updatedAt: number
 }
@@ -177,6 +179,7 @@ function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
     options: isRecord(value['options']) ? cloneJson(value['options']) : {},
     locked: value['locked'] === true, subagents, turnBoundaries,
     lastTodos: Array.isArray(value['lastTodos']) ? cloneJson(value['lastTodos']) : null,
+    ...(typeof value['lastSettledTurnId'] === 'string' && value['lastSettledTurnId'].length > 0 ? { lastSettledTurnId: value['lastSettledTurnId'] } : {}),
     updatedAt: typeof value['updatedAt'] === 'number' ? value['updatedAt'] : 0,
   }
 }
@@ -199,7 +202,7 @@ function migrateV1(value: unknown): PersistedSessionBinding | undefined {
     hostId: MIGRATED_HOST_ID, paseoAgentId: stringOrNull(value['paseoAgentId']), agentKind: value['agentKind'],
     modelId: typeof value['model'] === 'string' && value['model'].length > 0 ? value['model'] : null,
     modeId: stringOrNull(value['modeId']), thinkingOptionId: stringOrNull(value['thinkingOptionId']),
-    options: {}, locked: false, subagents: {}, turnBoundaries: [], lastTodos: null,
+    options: {}, locked: false, subagents: {}, turnBoundaries: [], lastTodos: null, lastSettledTurnId: null,
     updatedAt: typeof value['updatedAt'] === 'number' ? value['updatedAt'] : 0,
   }
 }
@@ -332,6 +335,17 @@ export class BindingStore {
       const current = this.doc.bindings[sessionId]
       if (current === undefined) return false
       current.turnBoundaries.push(cloneJson(boundary))
+      current.updatedAt = Date.now()
+      return true
+    })
+  }
+
+  /** Record the provider turn id of the last settlement (no-op when unbound). */
+  setLastSettledTurn(sessionId: string, turnId: string | null): Promise<void> {
+    return this.enqueue(sessionId, () => {
+      const current = this.doc.bindings[sessionId]
+      if (current === undefined) return false
+      current.lastSettledTurnId = turnId === null || turnId.length === 0 ? null : turnId
       current.updatedAt = Date.now()
       return true
     })

@@ -10,6 +10,7 @@ import type { ReactNode } from 'react'
 import type { AaidDaemonView, AaidSettingsView, AaidStatusView } from '../../shared/protocol.js'
 import type { AaidKey } from '../ui/locales.js'
 import { Button, Segmented, StateDot, type AaidStateDotState } from '../ui/primitives.js'
+import { RiskConfirmation, SettingsValueField, Switch, TerminalBlock, type TerminalBlockLabels } from '../ui/dsh-ui.js'
 import type { SettingsPageProps, SettingsSectionProps } from './settings-types.js'
 
 /** Daemon lifecycle phase → localized label key. */
@@ -189,6 +190,9 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
   const [daemonBusy, setDaemonBusy] = useState<'start' | 'stop' | 'restart' | 'reload' | 'logs' | undefined>(undefined)
   const [daemonLogs, setDaemonLogs] = useState<readonly string[]>([])
   const [daemonError, setDaemonError] = useState<string | undefined>(undefined)
+  const [confirmStop, setConfirmStop] = useState(false)
+  const [stopAcknowledged, setStopAcknowledged] = useState(false)
+  const labels = terminalLabels(t)
   const providers = status?.providers ?? state.catalog?.providers ?? []
   const effective = new Set<string>()
   for (const p of providers) if (providerEnabled(p.id, draft.enabledAgents, p.status === 'ready' || p.status === 'loading')) effective.add(p.id)
@@ -252,15 +256,9 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
       <p className="aaid-settings-desc">{t('settings.description')}</p>
       <section className="aaid-settings-section">
         <h3 className="aaid-settings-label">{t('settings.daemon')}</h3>
-        <label className="aaid-settings-hint">{t('settings.daemon')}
-          <input type="text" value={draft.daemonUrl} placeholder={t('settings.daemonPlaceholder')} disabled={saving} onChange={e => { setDraft({ ...draft, daemonUrl: e.target.value }) }} />
-        </label>
-        <label className="aaid-settings-hint">{t('settings.runtime')}
-          <input type="text" value={draft.paseoHome} placeholder={t('settings.runtimePlaceholder')} disabled={saving} onChange={e => { setDraft({ ...draft, paseoHome: e.target.value }) }} />
-        </label>
-        <label className="aaid-settings-hint">{t('settings.daemonBin')}
-          <input type="text" value={draft.daemonBin} placeholder="paseo" disabled={saving} onChange={e => { setDraft({ ...draft, daemonBin: e.target.value }) }} />
-        </label>
+        <TextSetting id="aaid-daemon-url" label={t('settings.daemon')} hint={t('settings.daemonPlaceholder')} text={draft.daemonUrl} placeholder={t('settings.daemonPlaceholder')} disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, daemonUrl: text }) }} onReset={() => { setDraft({ ...draft, daemonUrl: seedDraft(settings).daemonUrl }) }} />
+        <TextSetting id="aaid-paseo-home" label={t('settings.runtime')} hint={t('settings.runtimePlaceholder')} text={draft.paseoHome} placeholder={t('settings.runtimePlaceholder')} disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, paseoHome: text }) }} onReset={() => { setDraft({ ...draft, paseoHome: seedDraft(settings).paseoHome }) }} />
+        <TextSetting id="aaid-daemon-bin" label={t('settings.daemonBin')} text={draft.daemonBin} placeholder="paseo" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, daemonBin: text }) }} onReset={() => { setDraft({ ...draft, daemonBin: seedDraft(settings).daemonBin }) }} />
         {status === undefined ? null : (
           <p className="aaid-note" data-aaid-connection>
             <StateDot state={connectionDot(status.connection)} label={status.connected ? t('settings.connected') : t('settings.disconnected')} />{' '}
@@ -282,16 +280,14 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
           <Button variant="ghost" size="sm" disabled={daemonBusy !== undefined} onClick={() => { void store.refreshDaemon() }}>{t('settings.daemonRefresh')}</Button>
         </div>
         <p className="aaid-settings-hint">{t('settings.daemonControlHint')}</p>
-        <label className="aaid-settings-switchrow">
+        <div className="aaid-settings-switchrow">
           <span>{t('settings.daemonControlEnabled')}</span>
-          <input type="checkbox" checked={draft.daemonControlEnabled} disabled={saving} onChange={e => { setDraft({ ...draft, daemonControlEnabled: e.target.checked }) }} />
-        </label>
+          <Switch checked={draft.daemonControlEnabled} disabled={saving} label={t('settings.daemonControlEnabled')} onChange={next => { setDraft({ ...draft, daemonControlEnabled: next }) }} />
+        </div>
         <label className="aaid-settings-hint">{t('settings.daemonTimeout')}
           <input type="number" min={1000} max={300000} step={1000} value={draft.daemonControlTimeoutMs} disabled={saving} onChange={e => { setDraft({ ...draft, daemonControlTimeoutMs: Number(e.target.value) || 20_000 }) }} />
         </label>
-        <label className="aaid-settings-hint">{t('settings.credentialRef')}
-          <input type="text" value={draft.credentialRef} placeholder="paseo-daemon-token" disabled={saving} onChange={e => { setDraft({ ...draft, credentialRef: e.target.value }) }} />
-        </label>
+        <TextSetting id="aaid-credential-ref" label={t('settings.credentialRef')} text={draft.credentialRef} placeholder="paseo-daemon-token" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, credentialRef: text }) }} onReset={() => { setDraft({ ...draft, credentialRef: seedDraft(settings).credentialRef }) }} />
         {daemon === undefined ? <p className="aaid-note">{t('state.loading')}</p> : (
           <div data-aaid-daemon-state={daemon.localState}>
             <p className="aaid-note">
@@ -311,14 +307,18 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
             )}
             <div className="aaid-card-actions">
               <Button variant="primary" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canStart} onClick={() => { control('start') }}>{t('settings.daemonStart')}</Button>
-              <Button variant="outline" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canStop} onClick={() => { control('stop') }}>{t('settings.daemonStop')}</Button>
+              <Button variant="outline" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canStop} onClick={() => { setStopAcknowledged(false); setConfirmStop(true) }}>{t('settings.daemonStop')}</Button>
               <Button variant="outline" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canRestart} onClick={() => { control('restart') }}>{t('settings.daemonRestart')}</Button>
               <Button variant="outline" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canReload} onClick={() => { control('reload') }}>{t('settings.daemonReload')}</Button>
               <Button variant="ghost" size="sm" disabled={daemonBusy !== undefined} onClick={() => { loadLogs() }}>{t('settings.daemonLogs')}</Button>
             </div>
             {daemon.control.reason === undefined ? null : <p className="aaid-settings-hint">{t(DAEMON_REASON_KEY[daemon.control.reason] ?? 'settings.daemonReason.not-ready', { reason: daemon.control.reason })}</p>}
             {daemonError === undefined ? null : <p className="aaid-error-text" role="alert">{daemonError}</p>}
-            {daemonLogs.length === 0 ? null : <pre className="aaid-settings-diagnostics" data-aaid-daemon-logs>{daemonLogs.join('\n')}</pre>}
+            {daemonLogs.length === 0 ? null : (
+              <div data-aaid-daemon-logs>
+                <TerminalBlock command={`paseo daemon logs --home ${daemon.home}`} output={daemonLogs.join('\n')} exitCode={0} labels={labels} />
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -341,7 +341,7 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
                 <span><span className="aaid-label">{p.label}</span> <span className="aaid-note">{readiness}</span>
                   {p.description === undefined ? null : <span className="aaid-settings-hint"> · {p.description}</span>}
                   {p.error === undefined ? null : <span className="aaid-error-text"> {p.error}</span>}</span>
-                <input type="checkbox" checked={effective.has(p.id)} disabled={saving || draft.enabledAgentsMode !== 'selected'} aria-label={t('settings.enableAgent', { agent: p.label })} onChange={e => { setDraft({ ...draft, enabledAgents: toggledAgents(providers.map(x => x.id), effective, p.id, e.target.checked) }) }} />
+                <Switch checked={effective.has(p.id)} disabled={saving || draft.enabledAgentsMode !== 'selected'} label={t('settings.enableAgent', { agent: p.label })} onChange={next => { setDraft({ ...draft, enabledAgents: toggledAgents(providers.map(x => x.id), effective, p.id, next) }) }} />
               </li>)})}
           </ul>
         )}
@@ -367,14 +367,14 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
             { value: 'interrupt', label: t('settings.behaviorInterrupt') },
           ]} />
         </div>
-        <label className="aaid-settings-switchrow">
+        <div className="aaid-settings-switchrow">
           <span>{t('settings.connectOnStart')}</span>
-          <input type="checkbox" checked={draft.connectOnStart} disabled={saving} onChange={e => { setDraft({ ...draft, connectOnStart: e.target.checked }) }} />
-        </label>
-        <label className="aaid-settings-switchrow">
+          <Switch checked={draft.connectOnStart} disabled={saving} label={t('settings.connectOnStart')} onChange={next => { setDraft({ ...draft, connectOnStart: next }) }} />
+        </div>
+        <div className="aaid-settings-switchrow">
           <span>{t('settings.midChatSwitch')}</span>
-          <input type="checkbox" checked={draft.allowMidChatProviderSwitch} disabled={saving} onChange={e => { setDraft({ ...draft, allowMidChatProviderSwitch: e.target.checked }) }} />
-        </label>
+          <Switch checked={draft.allowMidChatProviderSwitch} disabled={saving} label={t('settings.midChatSwitch')} onChange={next => { setDraft({ ...draft, allowMidChatProviderSwitch: next }) }} />
+        </div>
         <label className="aaid-settings-hint">{t('settings.idleTimeout')}
           <input type="number" min={1000} step={1000} value={draft.turnIdleTimeoutMs} disabled={saving} onChange={e => { setDraft({ ...draft, turnIdleTimeoutMs: Number(e.target.value) || 900_000 }) }} />
         </label>
@@ -388,9 +388,26 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
           <h3 className="aaid-settings-label">{t('settings.diagnostics')}</h3>
           <Button variant="ghost" size="sm" disabled={diagnostics.length === 0} onClick={() => { copyDiagnostics() }}>{t('common.copy')}</Button>
         </div>
-        {diagnostics.length === 0 ? null : <pre className="aaid-settings-diagnostics" data-aaid-diagnostics>{diagnostics.join('\n')}</pre>}
+        {diagnostics.length === 0 ? null : (
+            <div data-aaid-diagnostics>
+              <TerminalBlock command="all-agents-in-dsh diagnostics" output={diagnostics.join('\n')} exitCode={0} labels={labels} />
+            </div>
+          )}
       </section>
       {error === undefined ? null : <p className="aaid-error-text" role="alert">{error}</p>}
+      <RiskConfirmation
+        open={confirmStop}
+        title={t('settings.stopTitle')}
+        description={t('settings.stopDescription')}
+        acknowledgeLabel={t('settings.stopAcknowledge')}
+        cancelLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
+        confirmLabel={t('settings.daemonStop')}
+        acknowledged={stopAcknowledged}
+        onAcknowledgedChange={setStopAcknowledged}
+        onCancel={() => { setConfirmStop(false) }}
+        onConfirm={() => { setConfirmStop(false); control('stop') }}
+      />
       <div className="aaid-card-actions">
         <Button variant="primary" disabled={saving || settings === undefined} onClick={() => { save() }}>{saving ? t('common.saving') : t('common.save')}</Button>
         <Button variant="ghost" disabled={saving} onClick={() => { setDraft(seedDraft(settings)); setError(undefined) }}>{t('common.cancel')}</Button>
