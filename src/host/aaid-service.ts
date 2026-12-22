@@ -225,8 +225,8 @@ export class AaidHostService extends Service {
     if (this.stopped) return
     this.stopped = true
     trace('service stop')
-    const trace = new Error('stop').stack?.split('\n').slice(1, 4).join(' | ') ?? 'no stack'
-    this.log.add('info', `aaid: service stopping (${trace})`)
+    const stack = new Error('stop').stack?.split('\n').slice(1, 4).join(' | ') ?? 'no stack'
+    this.log.add('info', `aaid: service stopping (${stack})`)
     for (const off of this.unsubscribers.splice(0)) { try { off() } catch { /* already released */ } }
     this.silentRegistration?.()
     this.silentRegistration = undefined
