@@ -873,12 +873,12 @@ export class AaidHostService extends Service {
     // parent chain instead of assuming `this.ctx` is the row's own context.
     const own = this.ctx.fiber as unknown as { entry?: unknown }
     const loader = this.ctx.get('loader') as LoaderEntriesPort | undefined
-    let parent = (this.ctx as unknown as { parent?: Context }).parent
+    let parent = (this.ctx.fiber as unknown as { parent?: Context }).parent
     const parentEntry = (): unknown => {
       while (parent !== undefined) {
         const entry = (parent.fiber as unknown as { entry?: unknown }).entry
         if (entry !== undefined) return entry
-        parent = (parent as unknown as { parent?: Context }).parent
+        parent = (parent.fiber as unknown as { parent?: Context }).parent
       }
       return undefined
     }
