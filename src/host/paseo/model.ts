@@ -36,6 +36,7 @@ import type {
   PaseoAgentBackgroundWorkItem,
   PaseoAgentSendOptions,
 } from '@getpaseo/client'
+import type { PaseoCapabilities } from './normalizer.js'
 
 export type {
   AgentFeature,

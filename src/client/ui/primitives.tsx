@@ -17,6 +17,14 @@ import { cloneElement, createContext, useCallback, useContext, useEffect, useId,
 // `createPortal` is intentionally unused: react-dom sits outside this kit's allowed import set (react only), so overlays anchor `fixed` to their trigger instead — see the module header.
 import type { ButtonHTMLAttributes, CSSProperties, KeyboardEvent, MouseEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from './icons.js'
+import {
+  Button as DshButton,
+  Modal as DshModal,
+  SegmentedControl as DshSegmentedControl,
+  StateDot as DshStateDot,
+  type ButtonVariant as DshButtonVariant,
+  type StateDotState as DshStateDotState,
+} from './dsh-ui.js'
 
 /** Placement of an anchored panel relative to its trigger. */
 export type AaidPlacement = 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end'
@@ -196,17 +204,27 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * @returns the button element.
  */
 export function Button({ variant = 'outline', size = 'md', icon, children, className, type = 'button', ...rest }: ButtonProps): ReactNode {
+  if (variant === 'danger') {
+    // DSH has no danger button atom; keep the plugin's token-styled variant
+    // rather than painting a primary button red through a CSS override.
+    return (
+      <button type={type} className={className === undefined ? 'aaid-btn' : `aaid-btn ${className}`} data-aaid-variant="danger" data-aaid-size={size} {...rest}>
+        {icon}{children}
+      </button>
+    )
+  }
+  const mapped: DshButtonVariant = variant === 'primary' ? 'primary' : variant === 'ghost' ? 'ghost' : 'outline'
   return (
-    <button
-      type={type}
+    <DshButton
+      variant={mapped}
+      size={size}
+      {...(icon === undefined ? {} : { icon })}
       className={className === undefined ? 'aaid-btn' : `aaid-btn ${className}`}
-      data-aaid-variant={variant}
-      data-aaid-size={size}
+      type={type}
       {...rest}
     >
-      {icon}
       {children}
-    </button>
+    </DshButton>
   )
 }
 
@@ -261,14 +279,16 @@ export interface StateDotProps {
  * @returns the dot span.
  */
 export function StateDot({ state, label, className }: StateDotProps): ReactNode {
+  const mapped: DshStateDotState = state === 'success' ? 'done' : state
   return (
     <span
       className={className === undefined ? 'aaid-dot' : `aaid-dot ${className}`}
       data-aaid-state={state}
       role={label === undefined ? undefined : 'img'}
       aria-label={label}
-      aria-hidden={label === undefined ? true : undefined}
-    />
+    >
+      <DshStateDot state={mapped} />
+    </span>
   )
 }
 
@@ -624,35 +644,10 @@ export interface ModalProps {
  * @returns the modal, or null while closed.
  */
 export function Modal({ open, onClose, title, label, showClose, footer, children }: ModalProps): ReactNode {
-  const panelRef = useRef<HTMLDivElement>(null)
-  const restoreRef = useRef<Element | null>(null)
-  useEffect(() => {
-    if (!open) return
-    restoreRef.current = document.activeElement
-    panelRef.current?.focus()
-    return () => {
-      const el = restoreRef.current
-      if (el instanceof HTMLElement) el.focus()
-    }
-  }, [open])
-  useEscape(onClose, open)
-  if (!open) return null
   const closeVisible = showClose ?? title !== undefined
   return (
-    <div
-      className="aaid-modal-mask"
-      data-aaid-modal-mask
-      onMouseDown={(event: MouseEvent<HTMLDivElement>) => { if (event.target === event.currentTarget) onClose() }}
-    >
-      <div
-        ref={panelRef}
-        className="aaid-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={label ?? title}
-        data-aaid-modal
-        tabIndex={-1}
-      >
+    <DshModal open={open} onClose={onClose} title={label ?? title ?? ''} headless backdropBlur>
+      <div className="aaid-modal" role="dialog" aria-modal="true" aria-label={label ?? title} data-aaid-modal tabIndex={-1}>
         {(title !== undefined || closeVisible) && (
           <div className="aaid-modal-head">
             {title !== undefined && <h2 className="aaid-modal-title">{title}</h2>}
@@ -666,7 +661,7 @@ export function Modal({ open, onClose, title, label, showClose, footer, children
         <div className="aaid-modal-body">{children}</div>
         {footer !== undefined && <div className="aaid-modal-foot">{footer}</div>}
       </div>
-    </div>
+    </DshModal>
   )
 }
 
@@ -703,25 +698,22 @@ export interface SegmentedProps {
  * @returns the radiogroup.
  */
 export function Segmented({ options, value, defaultValue, onChange, 'aria-label': ariaLabel }: SegmentedProps): ReactNode {
-  const [inner, setInner] = useState(defaultValue)
+  const id = useId()
+  const [inner, setInner] = useState(defaultValue ?? options[0]?.value ?? '')
   const selected = value ?? inner
   return (
-    <div className="aaid-segmented" role="radiogroup" aria-label={ariaLabel} data-aaid-segmented>
-      {options.map(option => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={selected === option.value}
-          data-aaid-selected={selected === option.value ? 'true' : 'false'}
-          className="aaid-segmented-option"
-          disabled={option.disabled}
-          onClick={() => { if (value === undefined) setInner(option.value); onChange?.(option.value) }}
-        >
-          {option.icon}
-          {option.label}
-        </button>
-      ))}
+    <div className="aaid-segmented" data-aaid-segmented>
+      <DshSegmentedControl
+        id={id}
+        label={ariaLabel}
+        value={selected}
+        options={options.map((option) => ({
+          value: option.value,
+          label: option.label,
+          ...(option.disabled === undefined ? {} : { disabled: option.disabled }),
+        }))}
+        onChange={(next) => { if (value === undefined) setInner(next); onChange?.(next) }}
+      />
     </div>
   )
 }
