@@ -29,7 +29,7 @@ edits the agent's prompt.
 
 ## What it does not do
 
-v0.1.0 is **conversation only**, on purpose:
+This release is **conversation plus local daemon control**, on purpose:
 
 - no MCP tools injected into the external agent;
 - no extra system prompt, persona or tool instruction pushed into it;
@@ -42,7 +42,7 @@ you look at it.
 
 | Component | Why |
 | --- | --- |
-| DSH `0.3.0-rc.4` (Web) / Node 22 | provides the native chat and preset |
+| DSH `0.3.0-rc.4` (Web) / Node `24.22.3+` | provides the native chat and preset |
 | Paseo `0.22.3` daemon | drives the vendor CLIs; `paseo daemon start` |
 | The vendor CLI you want (`codex`, `claude`, …) | installed and authenticated as usual |
 
