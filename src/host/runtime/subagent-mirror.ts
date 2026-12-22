@@ -19,9 +19,8 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
-import { AssistantStreamAccumulator, createAssistantMessage } from '@deepseek-ai/dsh-llm'
+import { AssistantStreamAccumulator, createAssistantMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { AssistantStreamRecord, ContentBlock } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { BindingStore, PersistedSessionBinding } from '../store/bindings.js'

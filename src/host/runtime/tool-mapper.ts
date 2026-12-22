@@ -7,8 +7,7 @@
  * detail never throws — only settling a `running` item throws. No `aaid_*` name is emitted.
  * @module all-agents-in-dsh/host/runtime/tool-mapper
  */
-import { createToolResultMessage } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
+import { createToolResultMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionEventMap, SurfaceIntent } from '@deepseek-ai/dsh-session'
 import { arrayField, booleanField, isRecord, mcpIdentityOf, numberField, stringField, type PaseoMcpIdentity, type PaseoToolCallTimelineEntry } from '../paseo/normalizer.js'

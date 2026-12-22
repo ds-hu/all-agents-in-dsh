@@ -233,6 +233,10 @@ export class PaseoHostPool {
     this.drive(host, 'connect-requested')
     const password = await this.resolvePassword(host)
     this.log('info', `paseo[${host.hostId}]: connecting to ${target} (home ${paseoHome}, credentials: ${password.source})`)
+    // 0.22 renamed the lazy local-credential callback to an explicit legacy token:
+    // the daemon advertises an owner IPC socket now, and a token is read only for
+    // a pre-IPC supervisor whose pid file still publishes `listen` alone.
+    const legacyLocalCredential = readLocalCredential(paseoHome, target)
     const client = createHostClient(target, {
       clientId: `all-agents-in-dsh-${process.pid}-${host.hostId}-${Date.now().toString(36)}`,
       clientType: 'cli',
@@ -240,7 +244,7 @@ export class PaseoHostPool {
       connectTimeoutMs: CONNECT_TIMEOUT_MS,
       reconnect: { enabled: true, baseDelayMs: BASE_RETRY_DELAY_MS, maxDelayMs: MAX_RETRY_DELAY_MS },
       ...(password.value === undefined ? {} : { password: password.value }),
-      localCredential: () => readLocalCredential(paseoHome, target),
+      ...(legacyLocalCredential === undefined ? {} : { legacyLocalCredential }),
     })
     let failure: string | undefined
     try {

@@ -188,7 +188,9 @@ function intentValid(questions: readonly AskUserQuestionItem[]): boolean {
   const question = questions[0]; const intent = question?.intent
   if (question === undefined || intent === undefined) return false
   if (typeof question.detail !== 'string' || question.detail.trim().length === 0 || question.multiSelect === true) return false
-  const labels = intent.kind === 'approval' ? [intent.approve, intent.reject, ...(intent.always === undefined ? [] : [intent.always])] : [intent.approve]
+  const labels = intent.kind === 'approval'
+    ? [intent.approve, intent.reject, ...(intent.remember === undefined ? [] : [intent.remember.approve, intent.remember.reject])]
+    : [intent.approve]
   if (new Set(labels).size !== labels.length) return false
   const options = question.options ?? []
   if (!labels.every(label => options.some(option => option.label === label))) return false
