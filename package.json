@@ -22,11 +22,7 @@
     "./icon": "./icon.png",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./presets/*.patch.yml": "./presets/*.patch.yml",
-    "./package.json": "./package.json",
-    "./preset/todo-projection": {
-      "types": "./lib/types/preset/todo-projection.d.ts",
-      "default": "./lib/preset/todo-projection.js"
-    }
+    "./package.json": "./package.json"
   },
   "files": [
     "lib",

@@ -39,6 +39,7 @@ import { TurnDriver } from './runtime/turn-driver.js'
 import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
 import { appendFileSync } from 'node:fs'
+import { registerTodoProjection } from './todo-projection.js'
 
 /** Append one line to the optional acceptance trace file; never throws. */
 function trace(message: string): void {
@@ -176,6 +177,9 @@ export class AaidHostService extends Service {
     if (this.started) return
     this.started = true
     trace('service init')
+    registerTodoProjection(this.ctx, (error: unknown) => {
+      this.log.add('warn', `aaid: could not register the native todo projection: ${errorMessage(error)}`)
+    })
     this.log.attach((level, message) => {
       const logger = this.ctx.logger?.('all-agents-in-dsh')
       if (level === 'error') logger?.error?.(message)
