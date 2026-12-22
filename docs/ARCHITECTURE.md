@@ -40,6 +40,8 @@ and `src/preset/index.ts` are composition only.
 | --- | --- |
 | `src/shared/ids.ts` | Stable wire identifiers: `RPC_CHANNEL` (`/aaid`), `API_SSE_PATH` (`/api/aaid/stream`), `NEW_API_PREFIX`, `PRESET_ID` (`aaid`), `SILENT_PROVIDER` (`aaid`), bindings filename, event namespace. `PROVIDER_PREFIX`/`API_PREFIX`/`providerRouteFor` are **legacy only** — kept so old sessions resolve; new code must not mint `aaid-<kind>` routes or use `/aaid/api`. |
 | `src/shared/protocol.ts` | The frozen Host↔Client contract: the 37 RPC actions (`AAID_ACTIONS`), request/response unions with runtime validators (`isAaidRpcRequest`, `isAaidRpcResponse`), the SSE frame union (`AAID_STREAM_TYPES`, `isAaidStreamFrame`) and the shared view types. `ready.epoch` stamps each Host process; `daemon` frames carry the local daemon view. Code wins over any doc table. |
+| `src/host/rpc-router.ts` | The RPC action table and the session commands only the wire calls (draft picks, controls, rewind, fork, provider handoff). It reads the coordinator through the `AaidRpcHost` port and owns error-envelope mapping. |
+| `src/host/rpc-views.ts` / `rpc-reads.ts` | Pure wire views (session/catalog/todo normalization) and read-only payloads (queue/background/commands/subagents), testable without a daemon. |
 | `src/shared/state-machines.ts` | The only lifecycle definitions: `ConnectionState`, `SessionBindingState`, `TurnState`, `InteractionState`, `PresetVerdict`, each with a pure, never-throwing transition function returning `{ ok:false, code:'ILLEGAL_TRANSITION' }` for illegal pairs. |
 
 ### Host coordinator and service (`src/host/aaid-service.ts`, `src/host/config.ts`)

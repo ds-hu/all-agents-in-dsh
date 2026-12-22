@@ -334,3 +334,26 @@ test('reads hand out copies the caller cannot use to corrupt the store', async (
     await store.close()
   })
 })
+
+test('fork seed, settled turn and pending handoff survive a restart', async () => {
+  await withTempDir(async (dir) => {
+    const { store } = await openStore(dir)
+    await store.upsert('session-1', binding())
+    await store.setLastSettledTurn('session-1', 'turn-42')
+    await store.patch('session-1', {
+      seedPrompt: '<chat-history-summary>older context</chat-history-summary>',
+      rewoundToTurn: 7,
+      pendingSwitch: { providerId: 'claude', modelId: 'sonnet', modeId: null, thinkingOptionId: null },
+    })
+    await store.flush()
+    await store.close()
+
+    const { store: again } = await openStore(dir)
+    const got = again.get('session-1')
+    assert.equal(got.lastSettledTurnId, 'turn-42')
+    assert.match(got.seedPrompt, /older context/)
+    assert.equal(got.rewoundToTurn, 7)
+    assert.deepEqual(got.pendingSwitch, { providerId: 'claude', modelId: 'sonnet', modeId: null, thinkingOptionId: null })
+    await again.close()
+  })
+})

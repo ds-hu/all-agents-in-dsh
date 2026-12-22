@@ -1,0 +1,44 @@
+/**
+ * Wire view builders (`lib/host/rpc-views.js`): the unbound/bound split, the
+ * switch gate, the todo normalization the native dock asserts, and rewind
+ * capability flags.
+ *
+ * @module all-agents-in-dsh/test/rpc-views
+ */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { rewindAllowed, sessionViewOf, todoRowsOf, unboundSessionView } from '../lib/host/rpc-views.js'
+
+/** One durable binding fixture. */
+function binding(overrides = {}) {
+  return {
+    hostId: 'default', paseoAgentId: 'paseo-1', agentKind: 'codex', modelId: 'gpt-5',
+    modeId: null, thinkingOptionId: null, options: {}, locked: false, subagents: {},
+    turnBoundaries: [], lastTodos: null, updatedAt: 1, ...overrides,
+  }
+}
+
+test('an unbound view names no provider and cannot switch', () => {
+  const view = unboundSessionView('s')
+  assert.equal(view.bindingState, 'unbound')
+  assert.equal(view.started, false)
+  assert.equal(view.canSwitchProvider, false)
+})
+
+test('a bound view exposes the handoff gate only when the preference allows it', () => {
+  const provider = { kind: 'codex', capabilities: { supportsRewindConversation: true, supportsRewindFiles: false, supportsRewindBoth: false }, models: [], modes: [], controls: [] }
+  const enabled = sessionViewOf('s', binding(), provider, true)
+  const disabled = sessionViewOf('s', binding(), provider, false)
+  assert.equal(enabled.canSwitchProvider, true)
+  assert.equal(disabled.canSwitchProvider, false)
+  assert.equal(enabled.canRewind, true)
+  assert.equal(rewindAllowed(provider.capabilities, 'both'), false)
+  assert.equal(rewindAllowed(provider.capabilities, 'files'), false)
+})
+
+test('an in-progress todo settles as pending for the native checklist', () => {
+  assert.deepEqual(todoRowsOf([{ content: 'one', status: 'in_progress' }, { content: 'two', status: 'completed' }]), [
+    { content: 'one', status: 'pending' },
+    { content: 'two', status: 'completed' },
+  ])
+})
