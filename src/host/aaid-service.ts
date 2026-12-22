@@ -276,9 +276,21 @@ export class AaidHostService extends Service {
   // -- Session binding --------------------------------------------------------
   /** View of one bound Session, or `undefined` when no binding record exists. */
   getSession(sessionId: string): AaidSessionView | undefined {
+    trace(`getSession ${sessionId} projections=${this.projectionKeys(sessionId)}`)
     const binding = this.bindings.get(sessionId)
     return binding === undefined ? undefined : this.sessionViewOf(sessionId, binding)
   }
+  /** Debug only: client-visible projection keys the Host currently sees for a Session. */
+  private projectionKeys(sessionId: string): string {
+    try {
+      const sessions = (this.ctx as unknown as { sessions?: { get(id: string): unknown } }).sessions
+      const projections = (this.ctx as unknown as { sessionProjections?: { getProjections(session: unknown): { values: Record<string, unknown> } } }).sessionProjections
+      const session = sessions?.get(sessionId)
+      if (session === undefined || projections === undefined) return 'unavailable'
+      return Object.keys(projections.getProjections(session).values).join(',')
+    } catch (error: unknown) { return `error:${errorMessage(error)}` }
+  }
+
   /** Attach a Session to an external agent id (or the last pick when creating). @returns the persisted binding. */
   async attach(sessionId: string, paseoAgentId?: string): Promise<PersistedSessionBinding> {
     const existing = this.bindings.get(sessionId)
