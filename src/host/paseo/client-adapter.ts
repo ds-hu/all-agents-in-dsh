@@ -187,20 +187,23 @@ export class PaseoClientAdapter {
       // fixture have no such method and reject the whole create.
       const providers = await this.pool.providers(this.hostId).catch(() => [])
       const defaultModelId = providers.find((entry) => entry.provider === input.agentKind)?.models?.[0]?.id
-      const explicitModel = input.model !== undefined && input.model.length > 0 && input.model !== defaultModelId
-      const handle = await api.agents.create({
+      const model = input.model !== undefined && input.model.length > 0 && input.model !== defaultModelId ? input.model : undefined
+      const snapshot = await client.createAgent({
         config: {
-          provider: explicitModel ? `${input.agentKind}/${input.model}` : input.agentKind,
+          provider: input.agentKind,
+          cwd: input.cwd,
+          ...(model === undefined ? {} : { model }),
           ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
           ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
-          ...(input.options === undefined ? {} : { options: input.options }),
+          ...(input.options === undefined ? {} : { providerOptions: input.options }),
           ...(input.featureValues === undefined ? {} : { featureValues: input.featureValues }),
+          ...(input.title === undefined ? {} : { title: input.title }),
         },
-        cwd: input.cwd,
-        ...(input.title === undefined ? {} : { title: input.title }),
         metadata: { 'all-agents-in-dsh': true },
       })
-      this.handles.set(handle.id, { client, handle })
+      const handle = api.agents.ref(snapshot.id)
+      await handle.refresh().catch(() => null)
+      this.handles.set(snapshot.id, { client, handle })
       return handle
     })
   }
