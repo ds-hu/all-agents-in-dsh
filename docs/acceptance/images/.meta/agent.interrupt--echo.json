@@ -5,47 +5,18 @@
   "provider": "echo",
   "file": "agent.interrupt--echo.png",
   "required": true,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null,
-  "assertions": [
-    {
-      "kind": "assert.turn-active",
-      "name": "badge reached an active turn state",
-      "actual": "streaming",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "name": "[data-aaid-cancel]",
-      "actual": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "name": "turn leaves the active state after cancel",
-      "actual": "idle",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "name": "stopped marker is rendered",
-      "actual": "false",
-      "ok": false,
-      "required": false
-    }
-  ],
+  "error": "agent preset: the chip reads \"标准模式\" after selecting AAID 模式 (a capability cannot run without staging the AAID preset)",
+  "assertions": [],
   "dismissed": [],
-  "startedAt": "2026-12-22T10:26:46.874Z",
-  "durationMs": 2031,
-  "runId": "51032258101",
+  "startedAt": "2026-12-22T10:50:31.591Z",
+  "durationMs": 84132,
+  "runId": "51036559943",
   "runAttempt": "1",
-  "headSha": "543f9b83d6e174fb86079fdd9816026f658948f5",
+  "headSha": "7836fbe407067de6c1fd53fafcb3bc3933863d46",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:37695/",
+  "safeUrl": "http://127.0.0.1:40567/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -243,13 +214,5 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  },
-  "turn": {
-    "state": "idle",
-    "settled": true
-  },
-  "cancel": {
-    "selector": "[data-aaid-cancel]",
-    "clicked": true
   }
 }

@@ -5,47 +5,18 @@
   "provider": "echo",
   "file": "agent.usage--echo.png",
   "required": true,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null,
-  "assertions": [
-    {
-      "kind": "status",
-      "name": "turn settled",
-      "actual": "streaming",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "name": "[data-aaid-context-meter]",
-      "actual": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "assert.usage-window",
-      "name": "meter carries the fixture window",
-      "actual": "12345/200000",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "name": "meter prints grouped counts",
-      "actual": "已用 12,345 / 200,000",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "error": "agent preset: the chip reads \"标准模式\" after selecting AAID 模式 (a capability cannot run without staging the AAID preset)",
+  "assertions": [],
   "dismissed": [],
-  "startedAt": "2026-12-22T10:27:33.369Z",
-  "durationMs": 22127,
-  "runId": "51032258101",
+  "startedAt": "2026-12-22T10:53:19.868Z",
+  "durationMs": 84122,
+  "runId": "51036559943",
   "runAttempt": "1",
-  "headSha": "543f9b83d6e174fb86079fdd9816026f658948f5",
+  "headSha": "7836fbe407067de6c1fd53fafcb3bc3933863d46",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:37695/",
+  "safeUrl": "http://127.0.0.1:40567/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -243,9 +214,5 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  },
-  "usage": {
-    "used": 12345,
-    "total": 200000
   }
 }

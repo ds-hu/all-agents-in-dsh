@@ -5,75 +5,18 @@
   "provider": "echo",
   "file": "agent.commands--echo.png",
   "required": true,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null,
-  "assertions": [
-    {
-      "kind": "status",
-      "name": "turn settled before reading the command catalog",
-      "actual": "streaming",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "name": "[data-trigger-menu]",
-      "actual": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "status",
-      "name": "the AAID slash roster is active for this Session",
-      "actual": "active",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "selector",
-      "name": "[data-trigger-menu] [data-source=\"aaid\"]",
-      "actual": "true",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "assert.aaid-command-count",
-      "name": "the AAID group lists at least three rows",
-      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "name": "the AAID menu advertises review",
-      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "name": "the AAID menu advertises test",
-      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "name": "the AAID menu advertises release-notes",
-      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
-      "ok": true,
-      "required": true
-    }
-  ],
+  "error": "agent preset: the chip reads \"标准模式\" after selecting AAID 模式 (a capability cannot run without staging the AAID preset)",
+  "assertions": [],
   "dismissed": [],
-  "startedAt": "2026-12-22T10:28:24.020Z",
-  "durationMs": 22405,
-  "runId": "51032258101",
+  "startedAt": "2026-12-22T10:58:56.354Z",
+  "durationMs": 84149,
+  "runId": "51036559943",
   "runAttempt": "1",
-  "headSha": "543f9b83d6e174fb86079fdd9816026f658948f5",
+  "headSha": "7836fbe407067de6c1fd53fafcb3bc3933863d46",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:37695/",
+  "safeUrl": "http://127.0.0.1:40567/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -271,21 +214,5 @@
   "selectors": {
     "composer": "[data-aaid-composer-controls]",
     "badge": "[data-aaid-session-badge]"
-  },
-  "commandMenu": {
-    "surface": "[data-trigger-menu]",
-    "listbox": "[data-trigger-menu] [role=\"listbox\"]",
-    "group": "[data-trigger-menu] [data-source=\"aaid\"]",
-    "row": "[data-trigger-menu] [role=\"option\"]",
-    "expected": [
-      "review",
-      "test",
-      "release-notes"
-    ],
-    "observed": [
-      "review Review the current workspace diff and report findings",
-      "test Run the fixture test suite and report the result",
-      "skill:release-notes Write release notes for the changes in this workspace"
-    ]
   }
 }
