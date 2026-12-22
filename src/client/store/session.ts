@@ -466,6 +466,17 @@ export class AaidSessionStore {
     return response
   }
 
+  /** Restore one archived provider subagent (`subagents.unarchive`). */
+  async subagentUnarchive(subagentId: string): Promise<AaidRpcResponseFor<'subagents.unarchive'>> {
+    const detached = this.detached('subagents.unarchive')
+    if (detached !== undefined) return detached
+    const sessionId = this.requireSession('subagents.unarchive')
+    const response = await this.rpc('subagents.unarchive', { sessionId, subagentId })
+    if (response.ok) this.applySubagentsSlice(response.value.subagents)
+    else this.commit({ error: response.error })
+    return response
+  }
+
   /**
    * Answer the pending interaction. Optimistically clears the card only
    * when the answered `requestId` matches the pending one (a single stray

@@ -362,7 +362,7 @@ export class PaseoClientAdapter {
   async archiveProviderSubagents(parentAgentId: string, subagentIds: readonly string[]): Promise<void> {
     return this.run('archiveProviderSubagents', parentAgentId, async () => {
       await this.resolveHandle(parentAgentId, 'archiveProviderSubagents')
-      await (await this.connection()).client.archiveProviderSubagents(parentAgentId, { subagentIds })
+      await (await this.connection()).client.archiveProviderSubagents(parentAgentId, { subagentIds: [...subagentIds] })
     })
   }
   /** Restore one archived provider agent (the subagent's own agent id). */
@@ -372,6 +372,38 @@ export class PaseoClientAdapter {
       this.handles.delete(agentId)
     })
   }
+  /** Recent provider sessions available for import (optionally one provider). */
+  async recentProviderSessions(providerId?: string): Promise<readonly { providerId: string; providerLabel: string; providerSessionId: string; cwd: string; title?: string | null; firstPromptPreview?: string | null; lastPromptPreview?: string | null; lastActivityAt: string }[]> {
+    return this.run('recentProviderSessions', undefined, async () => {
+      const { client } = await this.connection()
+      const payload = await client.fetchRecentProviderSessions(providerId === undefined ? {} : { providers: [providerId] })
+      return payload.entries.map((entry) => ({
+        providerId: entry.providerId,
+        providerLabel: entry.providerLabel,
+        providerSessionId: entry.providerHandleId,
+        cwd: entry.cwd,
+        ...(entry.title === null ? {} : { title: entry.title }),
+        ...(entry.firstPromptPreview === null ? {} : { firstPromptPreview: entry.firstPromptPreview }),
+        ...(entry.lastPromptPreview === null ? {} : { lastPromptPreview: entry.lastPromptPreview }),
+        lastActivityAt: entry.lastActivityAt,
+      }))
+    })
+  }
+
+  /** Import one provider session as a new Paseo agent and return its id. */
+  async importProviderSession(providerId: string, providerSessionId: string, cwd?: string): Promise<string | undefined> {
+    return this.run('importProviderSession', undefined, async () => {
+      const { client } = await this.connection()
+      const agent = await client.importAgent({
+        provider: providerId,
+        sessionId: providerSessionId,
+        ...(cwd === undefined ? {} : { cwd }),
+      } as unknown as Parameters<PaseoDaemonClient['importAgent']>[0])
+      const id = agent?.id
+      return typeof id === 'string' && id.length > 0 ? id : undefined
+    })
+  }
+
   /** Raw provider timeline for one mirrored subagent; the mirror normalizes it structurally. */
   async fetchProviderSubagentTimeline(parentAgentId: string, subagentId: string): Promise<unknown> {
     return this.run('fetchProviderSubagentTimeline', parentAgentId, async () => {

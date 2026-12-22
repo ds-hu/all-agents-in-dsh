@@ -708,6 +708,24 @@ export class AaidHostService extends Service {
           })
           return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
         }
+        case AAID_ACTIONS.ImportRecent: {
+          const entries = await this.paseo.recentProviderSessions(request.providerId)
+          const sessions = entries.slice(0, clampInt(request.limit ?? 20, 1, 100)).map((entry) => ({
+            providerId: entry.providerId,
+            providerSessionId: entry.providerSessionId,
+            ...(entry.title === undefined || entry.title === null ? {} : { title: entry.title }),
+            cwd: entry.cwd,
+            ...(Number.isNaN(Date.parse(entry.lastActivityAt)) ? {} : { updatedAt: Date.parse(entry.lastActivityAt) }),
+          }))
+          return { sessions }
+        }
+        case AAID_ACTIONS.ImportApply: {
+          const agentId = await this.paseo.importProviderSession(request.providerId, request.providerSessionId)
+          if (agentId === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} did not return an imported agent`)
+          await this.applyDraftPicks(request.sessionId, { providerId: request.providerId })
+          await this.bindings.patch(request.sessionId, { paseoAgentId: agentId })
+          return { session: this.getSession(request.sessionId) ?? this.unboundView(request.sessionId) }
+        }
         case AAID_ACTIONS.LogsGet: {
           const limit = clampInt(request.limit ?? 200, 1, 500)
           const level = request.level === undefined ? undefined : request.level === 'warning' ? 'warn' : request.level
