@@ -259,6 +259,7 @@ export class AaidHostService extends Service {
   status(): AaidStatusView { return this.statusView() }
   /** Dial one host (reopening the pool after a disconnect) and refresh the catalog. @throws `PaseoUnavailableError` when unreachable. */
   async ensureConnected(hostId: string = DEFAULT_HOST_ID): Promise<void> {
+    trace(`ensureConnected host=${hostId} poolClosed=${String(this.poolClosed)}`)
     if (this.poolClosed) {
       this.poolClosed = false
       await this.pool.open()
@@ -838,6 +839,7 @@ export class AaidHostService extends Service {
     return this.getSession(request.sessionId) ?? this.unboundView(request.sessionId)
   }
   private async disconnectHost(hostId: string | undefined): Promise<AaidStatusView> {
+    trace(`disconnectHost host=${String(hostId)}`)
     if (hostId !== undefined && hostId !== DEFAULT_HOST_ID) {
       this.log.add('warn', `aaid: per-host disconnect for ${hostId} is not supported by the pool yet; left connected`)
       return this.statusView()

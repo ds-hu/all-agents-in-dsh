@@ -462,6 +462,15 @@ jobs:
             '            input:',
             '              - text',
             '              - image',
+            // The shell model is also the global default, so session startup
+            // does not persist a "different" default model. DSH 0.3 writes that
+            // selection through the profile patch; a write at the first prompt
+            // would remount every plugin row and invalidate the live AAID turn.
+            '- id: agent-default-model',
+            '  name: "@deepseek-ai/dsh-agent-default-model"',
+            '  config:',
+            '    provider: acceptance-gateway',
+            `    model: ${JSON.stringify(gatewayModel)}`,
             '- id: all-agents-in-dsh',
             '  config:',
             `    daemonUrl: ${JSON.stringify(process.env.AAID_PASEO_LISTEN)}`,
