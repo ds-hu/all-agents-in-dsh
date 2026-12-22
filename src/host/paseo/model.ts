@@ -20,6 +20,7 @@ import type {
   AgentFeature,
   AgentMode,
   AgentModelDefinition,
+  AgentOptionControl,
   AgentPermissionAction,
   AgentPermissionRequest,
   AgentPermissionResponse,
@@ -36,12 +37,14 @@ import type {
   PaseoAgentBackgroundWorkItem,
   PaseoAgentSendOptions,
 } from '@getpaseo/client'
+import { capabilitiesOf, controlListOf } from './normalizer.js'
 import type { PaseoCapabilities } from './normalizer.js'
 
 export type {
   AgentFeature,
   AgentMode,
   AgentModelDefinition,
+  AgentOptionControl,
   AgentPermissionAction,
   AgentPermissionRequest,
   AgentPermissionResponse,
@@ -116,6 +119,8 @@ export interface PaseoAgentSnapshot {
 export interface PaseoAgentControlSnapshot extends PaseoAgentSnapshot {
   /** Provider feature controls with live values (empty when the provider has none). */
   readonly features: readonly AgentFeature[]
+  /** Provider option controls with their live values. */
+  readonly controls: readonly AgentOptionControl[]
   /** The provider options the agent runs with (feature control keys live here). */
   readonly options: Readonly<Record<string, unknown>>
   /** Usage reported for the last completed turn. */
@@ -177,6 +182,8 @@ export interface PaseoSubagentDescriptor {
   readonly toolCallId?: string | null
   readonly createdAt: number
   readonly updatedAt: number
+  /** Provider archive stamp; present rows are restorable with `unarchiveAgent`. */
+  readonly archivedAt?: string | null
 }
 
 /** One uploaded prompt attachment on the daemon's filesystem. */
@@ -511,6 +518,8 @@ export function agentControlOf(value: unknown): PaseoAgentControlSnapshot | unde
   return {
     ...base,
     features,
+    controls: controlListOf(source),
+    capabilities: capabilitiesOf(source),
     options: isRecord(options) ? options : {},
     running: base.status === 'running',
     ...(usage === undefined ? {} : { usage }),

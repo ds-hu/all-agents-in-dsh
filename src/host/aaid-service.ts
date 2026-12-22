@@ -669,6 +669,28 @@ export class AaidHostService extends Service {
         }
         case AAID_ACTIONS.CommandsGet: return await this.commandsPayload(request.sessionId)
         case AAID_ACTIONS.SubagentsGet: return { subagents: await this.subagentsPayload(request.sessionId) }
+        case AAID_ACTIONS.SubagentsDetach: {
+          const binding = this.requireBinding(request.sessionId)
+          const child = binding.subagents[request.subagentId]
+          if (child !== undefined) await this.closeChild(request.sessionId, child)
+          await this.bindings.removeSubagent(request.sessionId, request.subagentId)
+          return { subagents: await this.subagentsPayload(request.sessionId) }
+        }
+        case AAID_ACTIONS.SubagentsArchive: {
+          const binding = this.requireBinding(request.sessionId)
+          const agentId = this.requireAgentId(binding)
+          // Provider archive is the durable operation; dropping the mirror is
+          // a local consequence, never the other way around.
+          await this.paseo.archiveProviderSubagents(agentId, [request.subagentId])
+          const child = binding.subagents[request.subagentId]
+          if (child !== undefined) await this.closeChild(request.sessionId, child)
+          await this.bindings.removeSubagent(request.sessionId, request.subagentId)
+          return { subagents: await this.subagentsPayload(request.sessionId) }
+        }
+        case AAID_ACTIONS.SubagentsUnarchive: {
+          await this.paseo.unarchiveAgent(request.subagentId)
+          return { subagents: await this.subagentsPayload(request.sessionId) }
+        }
         case AAID_ACTIONS.RewindApply: return { session: await this.applyRewind(request) }
         case AAID_ACTIONS.ForkContext: {
           const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
@@ -761,9 +783,17 @@ export class AaidHostService extends Service {
       id: d.id, paseoId: d.id,
       ...(binding.subagents[d.id] === undefined ? {} : { childSessionId: binding.subagents[d.id] }),
       parentId: d.parentId ?? null, title: d.title ?? null, description: d.description ?? null, subtitle: d.subtitle ?? null,
-      status: d.status, toolCallId: d.toolCallId ?? null, createdAt: d.createdAt, updatedAt: d.updatedAt, hidden: false,
+      status: d.status, toolCallId: d.toolCallId ?? null, createdAt: d.createdAt, updatedAt: d.updatedAt,
+      ...(d.archivedAt === null || d.archivedAt === undefined ? {} : { archived: true }), hidden: false,
     }))
   }
+  /** Close one mirrored child, tolerating a mirror that is not attached or already gone. */
+  private async closeChild(sessionId: string, childSessionId: string): Promise<void> {
+    try { await this.subagentMirror?.closeSubagent(sessionId, childSessionId) } catch (error: unknown) {
+      this.log.add('warn', `aaid: could not close mirrored child ${childSessionId}: ${errorMessage(error)}`)
+    }
+  }
+
   private async applyRewind(request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.RewindApply }>): Promise<AaidSessionView> {
     const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
     const scope = request.scope ?? 'conversation'; const caps = this.paseoCatalog.agent(binding.agentKind)?.capabilities

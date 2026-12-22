@@ -332,6 +332,8 @@ export interface AaidSubagentRowView {
   readonly toolCallId?: string | null
   readonly createdAt: number
   readonly updatedAt: number
+  /** Archived in the provider's subagent store (restorable). */
+  readonly archived?: boolean
   readonly hidden: boolean
 }
 

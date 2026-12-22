@@ -353,7 +353,23 @@ export class PaseoClientAdapter {
   async subagents(agentId: string): Promise<PaseoSubagentDescriptor[]> {
     return this.run('subagents', agentId, async () => {
       await this.resolveHandle(agentId, 'subagents')
-      return subagentListOf(await (await this.connection()).client.listProviderSubagents(agentId))
+      // Include archived rows so the footer can offer a restore action instead
+      // of making an archived subagent silently disappear.
+      return subagentListOf(await (await this.connection()).client.listProviderSubagents(agentId, { includeArchived: true }))
+    })
+  }
+  /** Archive one or more provider subagents under a parent (batch, atomic on the daemon). */
+  async archiveProviderSubagents(parentAgentId: string, subagentIds: readonly string[]): Promise<void> {
+    return this.run('archiveProviderSubagents', parentAgentId, async () => {
+      await this.resolveHandle(parentAgentId, 'archiveProviderSubagents')
+      await (await this.connection()).client.archiveProviderSubagents(parentAgentId, { subagentIds })
+    })
+  }
+  /** Restore one archived provider agent (the subagent's own agent id). */
+  async unarchiveAgent(agentId: string): Promise<void> {
+    return this.run('unarchiveAgent', agentId, async () => {
+      await (await this.connection()).client.unarchiveAgent(agentId)
+      this.handles.delete(agentId)
     })
   }
   /** Raw provider timeline for one mirrored subagent; the mirror normalizes it structurally. */
