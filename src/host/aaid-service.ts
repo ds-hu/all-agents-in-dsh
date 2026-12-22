@@ -579,7 +579,7 @@ export class AaidHostService extends Service {
     })
   }
   private unboundView(sessionId: string): AaidSessionView {
-    return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, turnBoundaries: [], canRewind: false, canFork: false, canSwitchProvider: false }
+    return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, todos: [], turnBoundaries: [], canRewind: false, canFork: false, canSwitchProvider: false }
   }
   /** Sync view from the durable binding; live queue/subagents ride their own RPCs. */
   private sessionViewOf(sessionId: string, binding: PersistedSessionBinding): AaidSessionView {
