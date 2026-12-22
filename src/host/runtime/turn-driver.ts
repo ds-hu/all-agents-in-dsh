@@ -426,6 +426,13 @@ export class TurnDriver {
         return false
       }
       case 'turn_completed': {
+        // Paseo can repeat the terminal frame after a reconnect; the durable
+        // turn id makes the second one a no-op instead of a duplicate boundary.
+        const settled = this.deps.bindings.get(ctx.sessionId)?.lastSettledTurnId ?? null
+        if (event.turnId !== undefined && settled !== null && event.turnId === settled) {
+          this.deps.logger.add('debug', `aaid: ignored duplicate turn_completed ${event.turnId} for ${ctx.sessionId}`)
+          return true
+        }
         // No live Paseo turn remains to steer/queue into from here on.
         this.driving.delete(ctx.sessionId)
         ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage

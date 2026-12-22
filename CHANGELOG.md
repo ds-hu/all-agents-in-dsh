@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.6.0 — native settings, fork/rewind and mid-chat handoff
+
+Closes the largest remaining 0.5.0 gaps without moving the DSH/Paseo floors.
+
+### Settings and plugin page
+
+- The settings page now uses DSH's native `SettingsValueField`, `Switch`,
+  `TerminalBlock` and `RiskConfirmation`; destructive daemon stop asks for an
+  explicit acknowledgement.
+- `plugins.bundle.config` registers the same page as the bundle's native
+  Plugins-page body, keyed by `all-agents-in-dsh`.
+
+### Sessions and provider handoff
+
+- `session.switchProvider` now performs a real handoff: while a Session is
+  bound, it records `pendingSwitch`; the next user prompt is sent through
+  Paseo's `switchAgentProvider` with the handoff context, and the binding is
+  rebuilt for the new provider. Before the first prompt the pick applies
+  directly.
+- A provider switch clears the old provider's mirrored subagents, turn
+  boundaries and pending settlement id, all of which name messages the new
+  provider cannot resolve.
+- `turn_completed` is deduplicated by `lastSettledTurnId`; provider metric rows
+  are stored on the binding-less usage view and rendered beside the context
+  meter.
+
+### Fork, rewind and subagents
+
+- Fork is native: the Host forks the DSH Session prefix at `turnEndSeq`, forces
+  the `aaid` preset, creates the child through `agents.createFromData`, stores
+  the provider handoff text as `seedPrompt`, and the client opens the new
+  Session. The first child prompt carries the seed exactly once.
+- Rewind persists its truncation point: provider rewind now drops later turn
+  boundaries, todos and the settled turn id. DSH's log stays append-only, as
+  its public API has no truncate operation.
+- Provider-subagent updates wake the mirror through
+  `observeEvents(['agent.provider_subagents.update'])`; reconnect snapshots
+  trigger a full resync and the existing poll remains the fallback.
+- The RPC dispatcher moved to `src/host/rpc-router.ts`; pure wire views and
+  read-only payloads live in `rpc-views.ts` / `rpc-reads.ts`.
+
+### Acceptance
+
+- The destructive queue probe now runs after every required capture, so a
+  provider that cannot cancel a slow ACP turn no longer cascades into unrelated
+  capabilities.
+
 ## 0.5.0 — DeepSeek Harness 0.3 / Paseo 0.22
 
 This release moves the bundle to DSH `0.3.0-rc.4` and Paseo `0.22.3`. It is a
