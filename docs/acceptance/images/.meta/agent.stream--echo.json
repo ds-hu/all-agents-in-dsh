@@ -19,8 +19,8 @@
     {
       "kind": "status",
       "name": "shipped stop control observed while running",
-      "actual": "false",
-      "ok": false,
+      "actual": "true",
+      "ok": true,
       "required": false
     },
     {
@@ -46,13 +46,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T08:03:23.875Z",
-  "durationMs": 89177,
-  "runId": "51005421996",
+  "startedAt": "2026-12-22T08:24:50.219Z",
+  "durationMs": 86832,
+  "runId": "51009232253",
   "runAttempt": "1",
-  "headSha": "f7be5755e6b35f31c4eea9b3a50887aa81bc6cda",
+  "headSha": "92b61aefd90a76daef99b420dcac617dc956a92f",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:42453/",
+  "safeUrl": "http://127.0.0.1:33219/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
