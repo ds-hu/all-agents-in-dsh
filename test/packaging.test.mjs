@@ -191,9 +191,8 @@ test('the tarball globs cover every runtime artifact', async () => {
 
 test('the engine range admits the DSH release this plugin was built against', () => {
   const engines = manifest.engines ?? {}
-  assert.match(engines.node ?? '', />=22/)
-  assert.match(engines.dsh ?? '', />=0\.2\.2/)
-  assert.match(engines.dsh ?? '', /<0\.3\.0/)
+  assert.match(engines.node ?? '', /\^24\.22\.3/)
+  assert.equal(engines.dsh, '^0.3.0-rc.4')
 })
 
 test('Paseo is a runtime dependency, not a peer the user must add', () => {

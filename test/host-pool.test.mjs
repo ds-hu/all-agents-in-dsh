@@ -227,9 +227,11 @@ test('credential priority is fetcher -> env -> AAID_PASEO_TOKEN -> local file (s
     assert.notEqual(positions[i], -1, `${token} is consulted`)
     if (i > 0) assert.ok(positions[i] > positions[i - 1], `${token} is consulted after ${order[i - 1]}`)
   }
-  // The last resort is not a password value: it is the client reading the
-  // pid-guarded local credential file per attempt.
-  assert.match(source, /localCredential: \(\) => readLocalCredential\(paseoHome, target\)/)
+  // The last resort is not a password value: it is the token read from the
+  // pid-guarded local credential file, handed to the client as an explicit
+  // legacy option (Paseo 0.22 moved it off a per-attempt callback).
+  assert.match(source, /const legacyLocalCredential = readLocalCredential\(paseoHome, target\)/)
+  assert.match(source, /legacyLocalCredential === undefined \? \{\} : \{ legacyLocalCredential \}/)
 })
 
 test('dialing with credentials in fetcher/env/local-file order', {
