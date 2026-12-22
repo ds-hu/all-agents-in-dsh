@@ -55,9 +55,9 @@ test('the package is the unscoped name the user installs', () => {
   // deliberate act: it changes the acceptance document's title and the tag the
   // publish workflow expects, so the test names the line instead of allowing any.
   // A patch release stays on the line, which is why the patch is not pinned here.
-  // v0.6.0 adds native fork/rewind, the deferred provider handoff and the
-  // native settings page on top of v0.5.0's DSH 0.3 floor.
-  assert.match(manifest.version, /^0\.6\./)
+  // v0.7.0 adds the native settings entry, credential RPCs and the host split
+  // on top of v0.5.0's DSH 0.3 floor.
+  assert.match(manifest.version, /^0\.7\./)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })

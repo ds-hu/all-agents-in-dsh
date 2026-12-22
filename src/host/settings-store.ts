@@ -99,7 +99,7 @@ export function settingsFromConfig(config: Config): AaidSettingsState {
     daemonBin: liveValue(config.daemonBin) || 'paseo',
     daemonControlEnabled: booleanOr(liveValue(config.daemonControlEnabled), true),
     daemonControlTimeoutMs: numberOr(liveValue(config.daemonControlTimeoutMs), 20_000, 1_000),
-    credentialRef: liveValue(config.credentialRef) || 'paseo-daemon-token',
+    credentialRef: liveValue(config.credentialRef) || '',
     enabledAgents: [...(liveValue(config.enabledAgents) ?? [])],
     enabledAgentsMode: liveValue(config.enabledAgentsMode) === 'selected' ? 'selected' : 'all-ready',
     activeTurnBehavior: activeTurnOf(liveValue(config.activeTurnBehavior)),
@@ -161,7 +161,7 @@ export class SettingsStore {
     if (typeof patch.daemonControlTimeoutMs === 'number' && Number.isFinite(patch.daemonControlTimeoutMs)) {
       s.daemonControlTimeoutMs = Math.min(5 * 60_000, Math.max(1_000, Math.floor(patch.daemonControlTimeoutMs)))
     }
-    if (typeof patch.credentialRef === 'string') s.credentialRef = patch.credentialRef.trim()
+    if (typeof patch.credentialRef === 'string') s.credentialRef = patch.credentialRef.trim() === 'paseo-daemon-token' ? '' : patch.credentialRef.trim()
     if (Array.isArray(patch.enabledAgents)) s.enabledAgents = patch.enabledAgents.filter((agent): agent is string => typeof agent === 'string' && agent.length > 0)
     if (patch.enabledAgentsMode === 'all-ready' || patch.enabledAgentsMode === 'selected') s.enabledAgentsMode = patch.enabledAgentsMode
     if (patch.activeTurnBehavior === 'steer' || patch.activeTurnBehavior === 'queue' || patch.activeTurnBehavior === 'interrupt') s.activeTurnBehavior = patch.activeTurnBehavior
