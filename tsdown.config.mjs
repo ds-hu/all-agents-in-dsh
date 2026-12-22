@@ -8,8 +8,10 @@
  * (react, react/jsx-runtime, react-dom, react-dom/client,
  * @deepseek-ai/cordis, @deepseek-ai/dsh-client-ui-slots, zod), so those
  * stay external — bundling a second copy would duplicate React and break
- * hooks. The bundle owns its UI: no primitive, store, or dockkit package
- * is required, so none of them may appear in the external table.
+ * hooks. DSH's own UI atoms are the one allowed UI dependency: the browser
+ * half reaches them through `src/client/ui/dsh-ui.ts`, and that exact request
+ * must stay external so the shell provides its copy. Store/dockkit packages
+ * remain out of the external table (and out of the bundle).
  *
  * Everything else (our own modules, imported icon data, pure helpers) is
  * bundled inline. The bundle id must equal this package's name: the client
