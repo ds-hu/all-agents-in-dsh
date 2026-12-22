@@ -55,9 +55,9 @@ test('the package is the unscoped name the user installs', () => {
   // deliberate act: it changes the acceptance document's title and the tag the
   // publish workflow expects, so the test names the line instead of allowing any.
   // A patch release stays on the line, which is why the patch is not pinned here.
-  // v0.5.0 moves the bundle to DSH 0.3 (native UI atoms, owner-IPC daemon)
-  // on top of the rewritten architecture (v0.3.0) and the 0.4.0 picker work.
-  assert.match(manifest.version, /^0\.5\./)
+  // v0.6.0 adds native fork/rewind, the deferred provider handoff and the
+  // native settings page on top of v0.5.0's DSH 0.3 floor.
+  assert.match(manifest.version, /^0\.6\./)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })
