@@ -5,14 +5,14 @@
   "provider": "echo",
   "file": "agent.commands--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "the AAID group lists at least three rows: expected it to hold, got ; the AAID menu advertises review: expected it to hold, got ; the AAID menu advertises test: expected it to hold, got ; the AAID menu advertises release-notes: expected it to hold, got ",
+  "error": null,
   "assertions": [
     {
       "kind": "status",
       "name": "turn settled before reading the command catalog",
-      "actual": "idle",
+      "actual": "streaming",
       "ok": true,
       "required": true
     },
@@ -40,40 +40,40 @@
     {
       "kind": "assert.aaid-command-count",
       "name": "the AAID group lists at least three rows",
-      "actual": "",
-      "ok": false,
+      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+      "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "name": "the AAID menu advertises review",
-      "actual": "",
-      "ok": false,
+      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+      "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "name": "the AAID menu advertises test",
-      "actual": "",
-      "ok": false,
+      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+      "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "name": "the AAID menu advertises release-notes",
-      "actual": "",
-      "ok": false,
+      "actual": "review Review the current workspace diff and report findings | test Run the fixture test suite and report the result | skill:release-notes Write release notes for the changes in this workspace",
+      "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T11:25:01.492Z",
-  "durationMs": 44813,
-  "runId": "51043448165",
+  "startedAt": "2026-12-22T11:44:48.294Z",
+  "durationMs": 22163,
+  "runId": "51047311618",
   "runAttempt": "1",
-  "headSha": "6cd65fb5f96602635a42655b98b8f3f17ea55766",
+  "headSha": "7d395ab0edc3d28b4a86ccec623e09d1c5145e3a",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:41593/",
+  "safeUrl": "http://127.0.0.1:44749/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -282,6 +282,10 @@
       "test",
       "release-notes"
     ],
-    "observed": []
+    "observed": [
+      "review Review the current workspace diff and report findings",
+      "test Run the fixture test suite and report the result",
+      "skill:release-notes Write release notes for the changes in this workspace"
+    ]
   }
 }

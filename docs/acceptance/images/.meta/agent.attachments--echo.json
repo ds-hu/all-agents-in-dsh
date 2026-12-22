@@ -5,40 +5,40 @@
   "provider": "echo",
   "file": "agent.attachments--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "agent received the exact file (saw image image/png 70 bytes): expected it to hold, got false; agent counted exactly one attachment: expected it to hold, got false",
+  "error": null,
   "assertions": [
     {
       "kind": "status",
       "name": "turn settled",
-      "actual": "idle",
+      "actual": "streaming",
       "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "name": "agent received the exact file (saw image image/png 70 bytes)",
-      "actual": "false",
-      "ok": false,
+      "actual": "true",
+      "ok": true,
       "required": true
     },
     {
       "kind": "text",
       "name": "agent counted exactly one attachment",
-      "actual": "false",
-      "ok": false,
+      "actual": "true",
+      "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T11:25:46.305Z",
-  "durationMs": 49928,
-  "runId": "51043448165",
+  "startedAt": "2026-12-22T11:45:10.458Z",
+  "durationMs": 22130,
+  "runId": "51047311618",
   "runAttempt": "1",
-  "headSha": "6cd65fb5f96602635a42655b98b8f3f17ea55766",
+  "headSha": "7d395ab0edc3d28b4a86ccec623e09d1c5145e3a",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:41593/",
+  "safeUrl": "http://127.0.0.1:44749/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",

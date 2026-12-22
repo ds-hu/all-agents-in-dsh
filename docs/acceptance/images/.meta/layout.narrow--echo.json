@@ -5,14 +5,14 @@
   "provider": "echo",
   "file": "layout.narrow--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "the context meter is a compact reading: expected it to hold, got 0px",
+  "error": null,
   "assertions": [
     {
       "kind": "status",
       "name": "the turn settled before the resize",
-      "actual": "idle",
+      "actual": "streaming",
       "ok": true,
       "required": true
     },
@@ -40,7 +40,7 @@
     {
       "kind": "layout",
       "name": "the composer card fits inside the viewport",
-      "actual": "{\"left\":16,\"right\":367,\"top\":656,\"bottom\":756,\"width\":351,\"height\":100}",
+      "actual": "{\"left\":16,\"right\":367,\"top\":714,\"bottom\":814,\"width\":351,\"height\":100}",
       "ok": true,
       "required": true
     },
@@ -68,7 +68,7 @@
     {
       "kind": "layout",
       "name": "the composer trigger is a single 28px row",
-      "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":718,\"bottom\":746,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
+      "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":776,\"bottom\":804,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
       "ok": true,
       "required": true
     },
@@ -96,7 +96,7 @@
     {
       "kind": "layout",
       "name": "mode and the composer trigger share one composer row",
-      "actual": "718..746",
+      "actual": "776..804",
       "ok": true,
       "required": true
     },
@@ -124,8 +124,8 @@
     {
       "kind": "layout",
       "name": "the context meter is a compact reading",
-      "actual": "0px",
-      "ok": false,
+      "actual": "22px",
+      "ok": true,
       "required": true
     },
     {
@@ -138,7 +138,7 @@
     {
       "kind": "layout",
       "name": "the AAID menu fits inside the viewport",
-      "actual": "{\"left\":31,\"right\":239,\"top\":644,\"bottom\":712}",
+      "actual": "{\"left\":8,\"right\":216,\"top\":702,\"bottom\":770}",
       "ok": true,
       "required": true
     },
@@ -179,13 +179,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T11:27:22.052Z",
-  "durationMs": 25938,
-  "runId": "51043448165",
+  "startedAt": "2026-12-22T11:46:17.311Z",
+  "durationMs": 23262,
+  "runId": "51047311618",
   "runAttempt": "1",
-  "headSha": "6cd65fb5f96602635a42655b98b8f3f17ea55766",
+  "headSha": "7d395ab0edc3d28b4a86ccec623e09d1c5145e3a",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:41593/",
+  "safeUrl": "http://127.0.0.1:44749/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -397,8 +397,8 @@
       "composer": {
         "left": 16,
         "right": 367,
-        "top": 656,
-        "bottom": 756,
+        "top": 714,
+        "bottom": 814,
         "width": 351,
         "height": 100
       },
@@ -421,12 +421,19 @@
       "mode": {
         "left": 72,
         "right": 110,
-        "top": 718,
-        "bottom": 746,
+        "top": 776,
+        "bottom": 804,
         "width": 38,
         "height": 28
       },
-      "context": null,
+      "context": {
+        "left": 0,
+        "right": 383,
+        "top": 649,
+        "bottom": 671,
+        "width": 383,
+        "height": 22
+      },
       "fork": {
         "left": 234,
         "right": 258,
@@ -437,12 +444,12 @@
       },
       "chips": [
         {
-          "label": "模式：模式",
+          "label": "模式：Read only",
           "trigger": false,
           "left": 72,
           "right": 110,
-          "top": 718,
-          "bottom": 746,
+          "top": 776,
+          "bottom": 804,
           "width": 38,
           "height": 28,
           "agentNameVisible": false,
@@ -454,8 +461,8 @@
           "trigger": true,
           "left": 215,
           "right": 311,
-          "top": 718,
-          "bottom": 746,
+          "top": 776,
+          "bottom": 804,
           "width": 96,
           "height": 28,
           "agentNameVisible": false,
@@ -552,9 +559,9 @@
     ]
   },
   "menu": {
-    "left": 31,
-    "right": 239,
-    "top": 644,
-    "bottom": 712
+    "left": 8,
+    "right": 216,
+    "top": 702,
+    "bottom": 770
   }
 }
