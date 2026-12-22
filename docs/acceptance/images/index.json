@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-22T06:21:43.562Z",
+  "generatedAt": "2026-12-22T06:45:03.770Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:45461/",
+  "safeUrl": "http://127.0.0.1:40515/",
   "phase": "B",
   "entries": [
     {
@@ -79,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 64489
+      "durationMs": 65304
     },
     {
       "id": "agent.attachments--echo",
@@ -92,7 +92,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 40912
+      "durationMs": 40911
     },
     {
       "id": "agent.commands--echo",
@@ -105,7 +105,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 40880
+      "durationMs": 41153
     },
     {
       "id": "agent.error--echo",
@@ -118,7 +118,7 @@
       "skipped": null,
       "error": "the daemon-down phase had no prepared AAID Session for this agent (phase A did not run with AAID_ERROR_PREP=1)",
       "assertions": [],
-      "durationMs": 20166
+      "durationMs": 20420
     },
     {
       "id": "agent.interrupt--echo",
@@ -131,7 +131,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 41034
+      "durationMs": 41310
     },
     {
       "id": "agent.mode-seat--echo",
@@ -144,7 +144,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 40870
+      "durationMs": 40815
     },
     {
       "id": "agent.model-seat--echo",
@@ -207,7 +207,7 @@
           "required": true
         }
       ],
-      "durationMs": 446
+      "durationMs": 582
     },
     {
       "id": "agent.permission--echo",
@@ -220,7 +220,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 40997
+      "durationMs": 41240
     },
     {
       "id": "agent.queue--echo",
@@ -233,7 +233,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 41013
+      "durationMs": 41111
     },
     {
       "id": "agent.rewind--echo",
@@ -249,7 +249,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 77
+      "durationMs": 67
     },
     {
       "id": "agent.stream--echo",
@@ -298,7 +298,7 @@
           "required": false
         }
       ],
-      "durationMs": 88326
+      "durationMs": 89588
     },
     {
       "id": "agent.subagents--echo",
@@ -319,7 +319,7 @@
           "required": false
         }
       ],
-      "durationMs": 191
+      "durationMs": 279
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -375,7 +375,7 @@
           "required": true
         }
       ],
-      "durationMs": 479
+      "durationMs": 565
     },
     {
       "id": "agent.todos--echo",
@@ -388,7 +388,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 40788
+      "durationMs": 41145
     },
     {
       "id": "agent.tools--echo",
@@ -401,7 +401,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 41271
+      "durationMs": 41587
     },
     {
       "id": "agent.usage--echo",
@@ -414,7 +414,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 40833
+      "durationMs": 40667
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -463,7 +463,7 @@
           "required": true
         }
       ],
-      "durationMs": 20309
+      "durationMs": 20533
     },
     {
       "id": "layout.narrow--echo",
@@ -476,7 +476,7 @@
       "skipped": null,
       "error": "the prompt never appeared in the conversation after sending it (2 attempts)",
       "assertions": [],
-      "durationMs": 41055
+      "durationMs": 41035
     },
     {
       "id": "settings.page",
@@ -539,7 +539,7 @@
           "required": true
         }
       ],
-      "durationMs": 23411
+      "durationMs": 23830
     },
     {
       "id": "standard.isolation",
@@ -665,7 +665,7 @@
           "required": true
         }
       ],
-      "durationMs": 93660
+      "durationMs": 93932
     }
   ],
   "pending": [
