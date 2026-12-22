@@ -131,7 +131,7 @@ export class PaseoHostPool {
   private readonly hosts = new Map<string, HostRecord>()
   private readonly listeners = new Set<(status: PaseoPoolStatus) => void>()
   private disposed = false
-  constructor(private readonly options: PaseoHostPoolOptions) {}
+  constructor(private readonly options: PaseoHostPoolOptions) { trace('constructed') }
   /** Dial every configured host best-effort; unreachable hosts stay `failed` + retry, never throws. */
   async open(): Promise<void> {
     trace('open')
@@ -145,7 +145,7 @@ export class PaseoHostPool {
   }
   /** Disconnect all hosts, stop retries, clear listeners. Idempotent. */
   async close(): Promise<void> {
-    trace('close')
+    trace(`close stack=${new Error('close').stack?.split('\n').slice(1, 4).join(' | ')}`)
     this.disposed = true
     const records = [...this.hosts.values()]
     await Promise.all(records.map(async (h) => { this.clearRetry(h); await this.teardown(h) }))
