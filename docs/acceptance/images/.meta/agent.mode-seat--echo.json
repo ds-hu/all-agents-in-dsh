@@ -33,7 +33,7 @@
     {
       "kind": "text",
       "name": "agent reports mode: read-only",
-      "actual": " 1.2K tok 12:48 已完成 已完成，用时 1秒 describe this image 12:48 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 12:48 已完成 已完成，用时 1秒 which mode are you in 12:48 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 12:48 已完成 已完成，用时 1秒 which mode are you in 12:49 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 12:49",
+      "actual": " 1.2K tok 13:56 已完成 已完成，用时 1秒 describe this image 13:57 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 13:57 已完成 已完成，用时 1秒 which mode are you in 13:57 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 13:57 已完成 已完成，用时 1秒 which mode are you in 13:57 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 13:57",
       "ok": true,
       "required": true
     },
@@ -46,13 +46,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-23T12:48:48.800Z",
-  "durationMs": 43580,
-  "runId": "51334401450",
+  "startedAt": "2026-12-23T13:57:34.778Z",
+  "durationMs": 43810,
+  "runId": "51347795894",
   "runAttempt": "1",
-  "headSha": "4a1b763607cbaaedde4c8e29e76f1136464d7fb5",
+  "headSha": "df80dd436c7b65a529fc144cff417d8bde3a57b7",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:45761/",
+  "safeUrl": "http://127.0.0.1:42201/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
