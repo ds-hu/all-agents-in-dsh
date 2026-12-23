@@ -95,7 +95,7 @@ Deployment defaults live in the plugin's config row. The settings page writes us
 | `enabledAgents` | `[]` | Agent kinds to offer in `selected` mode, by Paseo provider id. *Volatile* |
 | `defaultAgent` | *(unset)* | Default agent selected for new sessions |
 | `defaultModes` | `{}` | Default Paseo mode per agent kind, used when a session opens a new agent |
-| `activeTurnBehavior` | `steer` | How a plain-text message sent while an external turn is running reaches the live agent: `steer` injects it now, `queue` holds it until the running turn ends, `interrupt` cancels and replaces |
+| `activeTurnBehavior` | `queue` | How a plain-text message sent while an external turn is running reaches the live agent: `steer` injects it now, `queue` holds it until the running turn ends, `interrupt` cancels and replaces |
 | `allowMidChatProviderSwitch` | `false` | Allow switching agents mid-conversation with handoff context |
 | `turnIdleTimeoutMs` | `900000` | How long one external turn may stay silent before it is reported as stalled |
 

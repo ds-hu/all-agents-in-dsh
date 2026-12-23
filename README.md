@@ -95,7 +95,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 | `enabledAgents` | `[]` | `selected` 模式下提供的 agent 种类（Paseo provider id）。*volatile* |
 | `defaultAgent` | *未设置* | 新会话默认选择的 agent |
 | `defaultModes` | `{}` | 每个 agent 新开会话时使用的默认 Paseo 模式 |
-| `activeTurnBehavior` | `steer` | 回合进行中发送的纯文本如何抵达正在运行的外部 agent：`steer` 立即注入，`queue` 留到本轮结束后发送，`interrupt` 打断当前回合 |
+| `activeTurnBehavior` | `queue` | 回合进行中发送的纯文本如何抵达正在运行的外部 agent：`steer` 立即注入，`queue` 留到本轮结束后发送，`interrupt` 打断当前回合 |
 | `allowMidChatProviderSwitch` | `false` | 允许在会话中途切换 Agent（带上下文交接） |
 | `turnIdleTimeoutMs` | `900000` | 一轮外部对话允许的静默时长，超过即报告为停滞 |
 

@@ -14,10 +14,10 @@ import { Config, liveValue } from '../lib/host/config.js'
 
 test('an empty configuration resolves to the documented defaults', () => {
   const config = Config({})
-  assert.equal(config.enabledAgentsMode, 'all-ready')
+  assert.equal(liveValue(config.enabledAgentsMode), 'all-ready')
   assert.deepEqual(config.enabledAgents.get(), [])
   assert.deepEqual(liveValue(config.defaultModes), {})
-  assert.equal(liveValue(config.activeTurnBehavior), 'steer')
+  assert.equal(liveValue(config.activeTurnBehavior), 'queue')
   assert.equal(liveValue(config.allowMidChatProviderSwitch), false)
   assert.equal(liveValue(config.turnIdleTimeoutMs), 15 * 60 * 1_000)
   assert.equal(config.showPlan, true)
@@ -33,7 +33,7 @@ test('deployment values pass through validation', () => {
     activeTurnBehavior: 'queue',
     allowMidChatProviderSwitch: true,
   })
-  assert.equal(config.enabledAgentsMode, 'selected')
+  assert.equal(liveValue(config.enabledAgentsMode), 'selected')
   assert.deepEqual(config.enabledAgents.get(), ['codex', 'claude'])
   assert.equal(liveValue(config.defaultAgent), 'claude')
   assert.equal(liveValue(config.defaultModes)['codex'], 'plan')

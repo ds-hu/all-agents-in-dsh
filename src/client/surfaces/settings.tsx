@@ -156,7 +156,7 @@ function toFormValue(settings: AaidSettingsView | undefined): SettingsFormValue 
     enabledAgentsMode: settings.enabledAgentsMode ?? 'all-ready',
     defaultAgent,
     defaultMode: (settings.defaultModes ?? {})[defaultAgent] ?? '',
-    activeTurnBehavior: settings.activeTurnBehavior ?? 'steer',
+    activeTurnBehavior: settings.activeTurnBehavior ?? 'queue',
     allowMidChatProviderSwitch: settings.allowMidChatProviderSwitch ?? false,
     turnIdleTimeoutMs: settings.turnIdleTimeoutMs ?? 900_000,
   }
