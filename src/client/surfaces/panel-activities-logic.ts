@@ -63,7 +63,13 @@ export function isAaidPresetRow(
     readonly header?: { readonly agentPreset?: string | null } | null
   } | undefined,
 ): boolean {
-  const preset = row?.projectionValues?.agentPreset ?? row?.header?.agentPreset ?? row?.agentPreset
+  const projected = row?.projectionValues?.agentPreset
+  const headerPreset = row?.header?.agentPreset
+  const preset = projected !== undefined
+    ? projected
+    : headerPreset !== undefined
+      ? headerPreset
+      : row?.agentPreset
   return preset === 'aaid'
 }
 
