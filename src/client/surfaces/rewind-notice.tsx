@@ -1,10 +1,10 @@
 /**
- * Visible marker for a persisted external-agent rewind.
+ * Visible marker for a persisted external-agent rewind (`conversation.input.dock`).
  *
  * DSH's log is append-only and has no truncation API, so the transcript keeps
  * every row. The external agent, however, now remembers only the prefix up to
- * `rewoundToTurn`; this dock row states that split instead of pretending the
- * DSH history was erased. It disappears when the binding records no rewind.
+ * `rewoundToTurn`; this dock banner states that split with native `Tag` and
+ * icon chrome instead of a bare arrow glyph.
  *
  * @module all-agents-in-dsh/client/surfaces/rewind-notice
  */
@@ -12,6 +12,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidSessionStore } from '../store/session.js'
+import { IconRefreshOutlineRegular, Tag } from '../ui/dsh-ui.js'
 import type { T } from './surface-types.js'
 
 /** Props of {@link RewindNotice}. */
@@ -33,8 +34,12 @@ export function RewindNotice({ store, t }: RewindNoticeProps): ReactNode {
   if (turn === undefined) return null
   return (
     <div className="aaid-rewind-notice" data-aaid-rewind-notice data-aaid-rewind-turn={turn} role="status">
-      <span aria-hidden="true">↩</span>
-      <span>{t('rewind.notice', { turn })}</span>
+      <Tag tone="warning">
+        <span className="aaid-rewind-notice-tag">
+          <IconRefreshOutlineRegular size={12} />
+          <span>{t('rewind.notice', { turn })}</span>
+        </span>
+      </Tag>
     </div>
   )
 }

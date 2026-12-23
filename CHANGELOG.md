@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.9.0 — DSH 0.3 native UI alignment
+
+Aligns AAID's frontend slots, semantics, and controls with DSH `0.3.0-rc.4`.
+
+### Native slots and interaction surfaces
+
+- Moved the context meter to `conversation.composer.dock` as a compact 14px SVG
+  ring with a portaled detail dialog, and moved the queued-prompt dock to
+  `conversation.input.dock`.
+- Moved background tasks (`aaid-background`) and deduplicated unmirrored
+  sub-agents (`aaid-subagents`) into `sessionPanelActivities`, exposing
+  `archive` / `unarchive` / `detach` actions via
+  `conversation.session.panel.activity.item.actions` and aligning
+  `subagent/catalog` / `subagent/descriptor` event types.
+- Routed reducible 2- and 4-option tool permissions to `intent.kind === 'approval'`
+  (`aaid-perm:*`) without invalid symbolic `subject.icon` values, delegating
+  rendering to DSH's shared `conversation.approval.card` factory via a
+  priority-`-1` `conversation.composer` chain entry (3-option ACP and missing
+  detail requests safely fall back to generic `aaid-choice:*` questions).
+  Removed the dead `interaction-card.tsx` component.
+- Simplified model/permission seat claiming to DSH 0.3 deterministic
+  `priority: -1` and mounted the agent/model/thinking picker directly in
+  `conversation.input.model`.
+- Moved per-turn Rewind and Fork actions to `conversation.chat.assistant-actions`,
+  resolving `dshTurn` from `useChat` (`turn-tail` nodes) and suppressing DSH's
+  native branch button on AAID sessions with a one-shot label probe.
+- Removed the duplicate header cancel button from `SessionBadge` so turn
+  cancellation uses DSH's native composer Stop button.
+
+### Native primitives, tools, settings and cleanup
+
+- Re-exported native `Menu`, `MenuGroup`, `MenuItemButton`, `TextShimmer`, and
+  standard icons through `src/client/ui/dsh-ui.ts`; migrated composer controls,
+  mode controls, turn actions, and settings pickers to native `Menu` +
+  `MenuItemButton` while preserving existing E2E `data-aaid-*` hooks.
+- Slimmed `src/client/ui/primitives.tsx` (retaining only `Chip` and `Spinner`),
+  `src/client/ui/icons.tsx` (retaining only `BotIcon` and `RewindIcon`),
+  removed unused `RewindMenu` / `ForkButton` from `rewind.tsx`, and pruned dead
+  CSS rules from `src/client/ui/styles.ts`.
+- Updated `PaseoToolCardShell` to reuse `ToolCallOwnerProps` fields and DSH's
+  native `DisclosureRow`, and migrated `paseo-subagent.tsx` text blocks to
+  native `CodeBlock`.
+- Adopted DSH's native `SettingsForm` and `SettingsFormModel` in `settings.tsx`
+  and replaced raw `<select>` elements with native `Menu` pickers featuring
+  `AgentMark`.
+- Updated `LocaleNamespaceMap` augmentation to
+  `@deepseek-ai/dsh-client-ui-slots/client`, trimmed `src/client/slots.ts`, and
+  reused `AaidSlotsFacade` in `panel-activities.tsx`.
+- Added unit tests for `panel-activities`, `interaction-bridge`, `turn-actions`,
+  and `approval-panel`, updated `seat-claim.test.mjs`, and updated
+  `scripts/e2e/selectors.mjs` and `scripts/e2e/screenshots.mjs` for native
+  approval and composer Stop controls.
+
 ## 0.8.0 — native UI primitives, lifecycle fixes and cleanup
 
 Refines the `0.7.0` release against DSH `0.3.0-rc.4` and Paseo `0.22.3`.

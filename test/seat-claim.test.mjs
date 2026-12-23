@@ -3,10 +3,9 @@
  * (`src/client/isolation/slash.ts`), exercised against structural fakes of
  * the DSH slot registry and the input-trigger service.
  *
- * The fake registry models the desktop runner's rank rewrite: registrations
- * are appended in order and the LAST one wins a single cell, whatever rank
- * was declared. That is exactly the behaviour the claim's verify/retake loop
- * exists for.
+ * DSH 0.3 honors declared priority on single slots (lowest wins; shipped
+ * occupants use priority `0`), so seat claims register once at `SEAT_PRIORITY`
+ * (`-1`) and release cleanly on stand-down or dispose.
  *
  * @module all-agents-in-dsh/test/seat-claim
  */
@@ -14,9 +13,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  MAX_SEAT_CLAIMS,
   MODEL_SEAT_KEY,
   PERMISSION_SEAT_KEY,
+  SEAT_PRIORITY,
   createSeatClaim,
   installSeatGate,
 } from '../.tmp/test-client/client/isolation/model-seat.js'
@@ -24,7 +23,7 @@ import { installSlashIsolation } from '../.tmp/test-client/client/isolation/slas
 
 /**
  * A fake slot registry: `inject` runs the callback immediately (the slot is
- * assumed declared); winner = last registration in the cell.
+ * assumed declared) and tracks active entries by slot key.
  */
 function fakeSlots() {
   const cells = new Map()
@@ -34,6 +33,7 @@ function fakeSlots() {
   return {
     registrations,
     disposers,
+    entriesOf,
     inject(key, callback) {
       const produced = callback()
       const list = Array.isArray(produced) ? produced : [produced]
@@ -46,7 +46,7 @@ function fakeSlots() {
       const list = entriesOf(options.name)
       list.push(entry)
       cells.set(options.name, list)
-      registrations.push({ key: options.name, priority: options.priority, component })
+      registrations.push({ key: options.name, options, component })
       let disposed = false
       const dispose = () => {
         if (disposed) return
@@ -56,11 +56,6 @@ function fakeSlots() {
         if (at >= 0) list.splice(at, 1)
       }
       return dispose
-    },
-    entriesOfSlot(key) {
-      const list = entriesOf(key)
-      const head = list[list.length - 1]
-      return head === undefined ? [] : [head]
     },
     count(key) {
       return entriesOf(key).length
@@ -85,14 +80,15 @@ function fakeClaim(overrides = {}) {
   return { slots, diags, claim }
 }
 
-test('first sync registers at priority -1 and wins the cell', () => {
-  const { slots, claim } = fakeClaim()
+test('first sync registers once at SEAT_PRIORITY (-1) and marks holding', () => {
+  const { slots, diags, claim } = fakeClaim()
+  assert.equal(SEAT_PRIORITY, -1)
   claim.sync(true)
   assert.equal(slots.registrations.length, 1)
   assert.equal(slots.registrations[0].key, MODEL_SEAT_KEY)
-  assert.equal(slots.registrations[0].priority, -1)
+  assert.equal(slots.registrations[0].options.priority, SEAT_PRIORITY)
   assert.equal(claim.holding, true)
-  assert.equal(slots.entriesOfSlot(MODEL_SEAT_KEY)[0].component, slots.registrations[0].component)
+  assert.ok(diags.some((line) => line.includes('claimed at priority -1')))
 })
 
 test('re-sync while active never double-registers', () => {
@@ -104,26 +100,30 @@ test('re-sync while active never double-registers', () => {
   assert.equal(claim.holding, true)
 })
 
-test('a rival registration on top is retook by re-registering', () => {
-  const { slots, claim } = fakeClaim()
+test('registration failure releases holding state and reports diagnostics', () => {
+  const slots = fakeSlots()
+  slots.register = () => {
+    throw new Error('duplicate priority')
+  }
+  const diags = []
+  const claim = createSeatClaim({
+    slots,
+    slotKey: MODEL_SEAT_KEY,
+    occupant: emptyOccupant,
+    inject: emptyInject,
+    onDiag: (line) => diags.push(line),
+  })
   claim.sync(true)
-  const ours = slots.registrations[0].component
-  // A rival lands later and wins under the runner's last-wins rule.
-  slots.register({ name: MODEL_SEAT_KEY, priority: 0 }, () => null)
-  assert.notEqual(slots.entriesOfSlot(MODEL_SEAT_KEY)[0].component, ours)
-  claim.sync(true)
-  assert.equal(slots.registrations.length, 3) // ours + rival + retake
-  assert.equal(claim.holding, true)
-  assert.notEqual(slots.entriesOfSlot(MODEL_SEAT_KEY)[0].component, ours)
+  assert.equal(claim.holding, false)
+  assert.ok(diags.some((line) => line.includes('duplicate priority')))
 })
 
-test('stand-down disposes every installed entry', () => {
+test('stand-down disposes the installed entry and is idempotent', () => {
   const { slots, claim } = fakeClaim()
   claim.sync(true)
   claim.sync(false)
   assert.equal(slots.count(MODEL_SEAT_KEY), 0)
   assert.equal(claim.holding, false)
-  // Stand-down again: no-op, no extra disposals.
   const disposed = slots.disposers.length
   claim.sync(false)
   assert.equal(slots.disposers.length, disposed)
@@ -134,62 +134,10 @@ test('dispose is idempotent and retires the claim', () => {
   claim.sync(true)
   claim.dispose()
   assert.equal(slots.count(MODEL_SEAT_KEY), 0)
+  assert.equal(claim.holding, false)
   claim.dispose()
-  claim.sync(true) // no resurrection after dispose
+  claim.sync(true)
   assert.equal(slots.count(MODEL_SEAT_KEY), 0)
-  assert.equal(slots.registrations.length, 1)
-})
-
-test('retakes are bounded at MAX_SEAT_CLAIMS and reported', () => {
-  const { slots, diags, claim } = fakeClaim()
-  claim.sync(true)
-  // A rival that lands on top after every registration of ours.
-  slots.register({ name: MODEL_SEAT_KEY, priority: 999 }, () => null)
-  const originalRegister = slots.register.bind(slots)
-  slots.register = (options, component) => {
-    const dispose = originalRegister(options, component)
-    if (options.name === MODEL_SEAT_KEY) {
-      originalRegister({ name: MODEL_SEAT_KEY, priority: 999 }, () => null)
-    }
-    return dispose
-  }
-  claim.sync(true)
-  assert.equal(claim.holding, false)
-  assert.ok(
-    diags.some((line) => line.includes(`gave up after ${MAX_SEAT_CLAIMS} retakes`)),
-    diags.join('\n'),
-  )
-  // Our initial registration + 1 retake registration per attempt cap.
-  assert.ok(slots.registrations.length >= MAX_SEAT_CLAIMS)
-})
-
-test('a custom maxClaims bounds the retakes', () => {
-  const { slots, claim } = fakeClaim({ maxClaims: 2 })
-  claim.sync(true)
-  slots.register({ name: MODEL_SEAT_KEY, priority: 999 }, () => null)
-  const originalRegister = slots.register.bind(slots)
-  slots.register = (options, component) => {
-    const dispose = originalRegister(options, component)
-    if (options.name === MODEL_SEAT_KEY) originalRegister({ name: MODEL_SEAT_KEY, priority: 999 }, () => null)
-    return dispose
-  }
-  const before = slots.registrations.length
-  claim.sync(true)
-  assert.equal(claim.holding, false)
-  // Exactly 2 retake registrations (plus the rival's on-top entries).
-  const ours = slots.registrations.slice(before).filter((r) => r.priority < 0)
-  assert.equal(ours.length, 2)
-})
-
-test('without entriesOfSlot the claim trusts its registration', () => {
-  const slots = fakeSlots()
-  delete slots.entriesOfSlot
-  const claim = createSeatClaim({
-    slots, slotKey: MODEL_SEAT_KEY, occupant: emptyOccupant, inject: emptyInject,
-  })
-  claim.sync(true)
-  assert.equal(claim.holding, true)
-  claim.sync(true)
   assert.equal(slots.registrations.length, 1)
 })
 
@@ -205,13 +153,13 @@ test('the seat gate claims both seats only while staged AAID', () => {
   assert.equal(slots.count(MODEL_SEAT_KEY), 1)
   assert.equal(slots.count(PERMISSION_SEAT_KEY), 1)
 
-  // Occupants are empty fragments in both seats.
   for (const key of [MODEL_SEAT_KEY, PERMISSION_SEAT_KEY]) {
-    const entry = slots.entriesOfSlot(key)[0]
+    const entry = slots.entriesOf(key)[0]
+    assert.equal(entry.options.priority, SEAT_PRIORITY)
     assert.equal(entry.component({}).type, Symbol.for('react.fragment'))
   }
 
-  gate.sync() // still AAID: no double registration
+  gate.sync()
   assert.equal(slots.count(MODEL_SEAT_KEY), 1)
   assert.equal(slots.count(PERMISSION_SEAT_KEY), 1)
 
@@ -223,6 +171,31 @@ test('the seat gate claims both seats only while staged AAID', () => {
   verdict = undefined
   gate.sync()
   assert.equal(slots.count(MODEL_SEAT_KEY), 0)
+  assert.equal(slots.count(PERMISSION_SEAT_KEY), 0)
+})
+
+test('the seat gate forwards custom modelOccupant, modelInject, and modelLocale', () => {
+  const slots = fakeSlots()
+  const modelOccupant = () => 'custom-model-picker'
+  const modelInject = (sessionId) => ({ sessionId, picked: true })
+  const gate = installSeatGate({
+    slots,
+    verdict: () => ({ sessionId: 'aaid-1', isAaid: true }),
+    modelOccupant,
+    modelInject,
+    modelLocale: 'aaid',
+  })
+  gate.sync()
+
+  const modelEntry = slots.entriesOf(MODEL_SEAT_KEY)[0]
+  assert.equal(modelEntry.component, modelOccupant)
+  assert.equal(modelEntry.options.inject, modelInject)
+  assert.equal(modelEntry.options.locale, 'aaid')
+  assert.equal(modelEntry.options.priority, SEAT_PRIORITY)
+
+  const permissionEntry = slots.entriesOf(PERMISSION_SEAT_KEY)[0]
+  assert.notEqual(permissionEntry.component, modelOccupant)
+  assert.equal(permissionEntry.component({}).type, Symbol.for('react.fragment'))
 })
 
 test('the seat gate dispose releases both seats and is idempotent', () => {
@@ -291,7 +264,6 @@ test('stand-down restores the exact original array object', () => {
   isolation.sync(AAID_VERDICT)
   isolation.sync({ sessionId: 's-native', isAaid: false })
   assert.equal(triggers.live.sources, original)
-  // Our source was unregistered: the original array holds only host sources.
   assert.deepEqual([...original], [triggers.hostCommand, triggers.hostSkill])
 })
 
@@ -329,7 +301,7 @@ test('dispose is idempotent and restores exactly once', () => {
   assert.equal(triggers.live.sources, original)
   isolation.dispose()
   assert.equal(triggers.live.sources, original)
-  isolation.sync(AAID_VERDICT) // retired: no resurrection
+  isolation.sync(AAID_VERDICT)
   assert.equal(triggers.live.sources, original)
 })
 
@@ -364,7 +336,7 @@ test('an absent live.sources logs once and passes through', () => {
   assert.equal(logs.length, 1)
   assert.ok(logs[0].includes('live.sources'))
   assert.equal(triggers.live.sources, undefined)
-  isolation.dispose() // must not throw
+  isolation.dispose()
 })
 
 test('a frozen live object passes through and logs once', () => {

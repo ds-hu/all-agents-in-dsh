@@ -387,8 +387,16 @@ function isTerminalState(state) {
   return state === 'completed' || state === 'aborted' || state === 'failed' || state === 'idle'
 }
 
-/** Answer or dismiss a pending native question card (deny policy). */
+/** Answer or dismiss a pending native approval or question card (deny policy). */
 async function clearPendingCard(page, run, where) {
+  const approval = page.locator(P1.approvalCard).first()
+  if (await approval.isVisible().catch(() => false)) {
+    const deny = approval.getByRole('button', { name: labelContains(TEXT.reject) }).first()
+    if (await deny.isVisible().catch(() => false)) await deny.click({ timeout: 5_000 }).catch(() => undefined)
+    await sleep(page, 300)
+    run.log?.info?.(`cleared a pending approval card (${where})`)
+    return true
+  }
   const card = page.locator(P1.questionCard).first()
   if (!(await card.isVisible().catch(() => false))) return false
   const deny = card.locator(P1.questionOption)
@@ -407,8 +415,8 @@ async function quiescePage(page, run, where) {
   await clearPendingCard(page, run, where).catch(() => undefined)
   let state = await readTurnState(page)
   if (isActiveState(state)) {
-    const cancel = page.locator(P0.cancel).first()
-    if (await cancel.isVisible().catch(() => false)) await cancel.click({ timeout: 5_000 }).catch(() => undefined)
+    const nativeStop = page.getByRole('button', { name: exact(TEXT.stop) }).first()
+    if (await nativeStop.isVisible().catch(() => false)) await nativeStop.click({ timeout: 5_000 }).catch(() => undefined)
     const deadline = Date.now() + 20_000
     while (Date.now() < deadline) {
       state = await readTurnState(page)
@@ -1842,32 +1850,37 @@ async function captureAgentTools(ctx) {
   }
 }
 
-/** `agent.permission`: the host bridge's native question card, denied. */
+/** `agent.permission`: native approval card (reducible tool) or question card (fallback), denied. */
 async function captureAgentPermission(ctx) {
   const { page, run, agent, log } = ctx
   const assertions = []
   await sendPrompt(page, agent.permissionPrompt, run)
-  const card = page.locator(P1.questionCard).first()
-  const appeared = await card.waitFor({ state: 'visible', timeout: run.timeoutsMs.permission })
+  const either = page.locator(`${P1.approvalCard}, ${P1.questionCard}`).first()
+  const appeared = await either.waitFor({ state: 'visible', timeout: run.timeoutsMs.permission })
     .then(() => true).catch(() => false)
-  assertions.push(assertion('selector', P1.questionCard, String(appeared), appeared))
+  const approvalVisible = appeared && await page.locator(P1.approvalCard).first().isVisible().catch(() => false)
+  const cardSelector = approvalVisible ? P1.approvalCard : P1.questionCard
+  assertions.push(assertion('selector', `${P1.approvalCard} | ${P1.questionCard}`, String(appeared), appeared))
   if (!appeared) {
-    const fallback = await countOf(page, P0.interactionCard)
-    assertions.push(assertion('selector', P0.interactionCard, String(fallback), fallback > 0, false))
     await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
-    log.info('agent.permission: no native question card appeared')
+    log.info('agent.permission: no native approval or question card appeared')
     return { assertions }
   }
-  const options = await countOf(page, P1.questionOption)
-  assertions.push(assertion('selector', P1.questionOption, String(options), options > 0))
-  assertions.push(assertion('selector', 'fallback interaction card not required', String(await countOf(page, P0.interactionCard)),
-    true, false))
+  const card = page.locator(cardSelector).first()
+  if (!approvalVisible) {
+    const options = await countOf(page, P1.questionOption)
+    assertions.push(assertion('selector', P1.questionOption, String(options), options > 0))
+  }
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
 
-  const deny = page.locator(P1.questionOption).filter({ hasText: labelContains(TEXT.reject) }).first()
+  const deny = approvalVisible
+    ? card.getByRole('button', { name: labelContains(TEXT.reject) }).first()
+    : page.locator(P1.questionOption).filter({ hasText: labelContains(TEXT.reject) }).first()
   await deny.click({ timeout: 10_000 })
-  const submit = page.getByRole('button', { name: exact(TEXT.submit) }).first()
-  if (await submit.isVisible().catch(() => false)) await submit.click({ timeout: 10_000 }).catch(() => undefined)
+  if (!approvalVisible) {
+    const submit = page.getByRole('button', { name: exact(TEXT.submit) }).first()
+    if (await submit.isVisible().catch(() => false)) await submit.click({ timeout: 10_000 }).catch(() => undefined)
+  }
   await card.waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined)
   const marker = agent.permissionDeniedMarker ?? null
   if (marker !== null) {
@@ -1876,15 +1889,14 @@ async function captureAgentPermission(ctx) {
   }
   const settlement = await settleTurn(page, run, { timeout: run.timeoutsMs.permission })
   assertions.push(assertion('status', 'turn settled after the denial', String(settlement.state), settlement.settled, false))
-  log.info(`agent.permission ok=${assertions.every(item => item.ok)}`)
-  return { assertions, meta: { decision: 'denied', marker } }
+  log.info(`agent.permission ok=${assertions.every(item => item.ok)} surface=${cardSelector}`)
+  return { assertions, meta: { decision: 'denied', marker, surface: cardSelector } }
 }
 
 /**
- * `agent.interrupt`: the Host patches `turnState: 'streaming'` while the agent
- * runs, so SessionBadge renders its cancel control; `cancelTurn()` calls the
- * `turn.cancel` RPC. The proof is the AAID control itself: it must appear, be
- * clicked, and the badge must leave the active state.
+ * `agent.interrupt`: cancellation uses DSH's native composer Stop control
+ * (the duplicate header cancel button was retired); the proof is that the
+ * turn reaches an active state, Stop is clicked, and the badge leaves active.
  */
 async function captureAgentInterrupt(ctx) {
   const { page, run, agent, log } = ctx
@@ -1892,17 +1904,12 @@ async function captureAgentInterrupt(ctx) {
   await sendPrompt(page, agent.interruptPrompt, run)
   const active = await waitForActiveTurn(page, run.timeoutsMs.interruptStart)
   assertions.push(assertion('assert.turn-active', 'badge reached an active turn state', String(active), active !== null))
-  const cancel = page.locator(P0.cancel).first()
-  const cancelVisible = await cancel.waitFor({ state: 'visible', timeout: 20_000 })
+  const nativeStop = page.getByRole('button', { name: exact(TEXT.stop) }).first()
+  const stopVisible = await nativeStop.waitFor({ state: 'visible', timeout: 20_000 })
     .then(() => true).catch(() => false)
-  assertions.push(assertion('selector', P0.cancel, String(cancelVisible), cancelVisible))
-  if (cancelVisible) {
-    await cancel.click({ timeout: 10_000 })
-  } else {
-    // Fall back to the shipped stop control only so the scene is still usable;
-    // the assertion above already failed this row.
-    const nativeStop = page.getByRole('button', { name: exact(TEXT.stop) }).first()
-    if (await nativeStop.isVisible().catch(() => false)) await nativeStop.click().catch(() => undefined)
+  assertions.push(assertion('selector', 'native composer Stop button', String(stopVisible), stopVisible))
+  if (stopVisible) {
+    await nativeStop.click({ timeout: 10_000 })
   }
   const deadline = Date.now() + 60_000
   let state = active
@@ -1911,12 +1918,12 @@ async function captureAgentInterrupt(ctx) {
     if (!isActiveState(state)) break
     await sleep(page, POLL_MS)
   }
-  assertions.push(assertion('status', 'turn leaves the active state after cancel', String(state), !isActiveState(state)))
+  assertions.push(assertion('status', 'turn leaves the active state after stop', String(state), !isActiveState(state)))
   const stopped = labelContains(TEXT.stopped).test(await flowText(page))
   assertions.push(assertion('text', 'stopped marker is rendered', String(stopped), stopped, false))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.interrupt ok=${assertions.every(item => item.ok)} state=${String(state)}`)
-  return { assertions, meta: { turn: { state, settled: !isActiveState(state) }, cancel: { selector: P0.cancel, clicked: cancelVisible } } }
+  return { assertions, meta: { turn: { state, settled: !isActiveState(state) }, stop: { native: true, clicked: stopVisible } } }
 }
 
 /** `agent.todos`: the native todo/write dock. */

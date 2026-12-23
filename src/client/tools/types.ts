@@ -22,9 +22,9 @@
 
 import { createElement } from 'react'
 import type { ComponentType, ReactNode } from 'react'
-import { StateDot, type StateDotState } from '../ui/dsh-ui.js'
+import type { ToolCallOwnerProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import { DisclosureRow, StateDot, type StateDotState } from '../ui/dsh-ui.js'
 import type { JsonTreeLabels, MarkdownLabels, TerminalBlockLabels } from '../ui/dsh-ui.js'
-import { ChevronDownIcon, ChevronRightIcon } from '../ui/icons.js'
 import { Spinner } from '../ui/primitives.js'
 import type { AaidKey } from '../ui/locales.js'
 
@@ -69,26 +69,16 @@ export interface PaseoToolBlock {
 }
 
 /**
- * Props of every `paseo_*` tool card: the Tool layer's `tool.call.toolview`
- * owner share plus the `aaid` locale seat.
+ * Props of every `paseo_*` tool card: reuses common fields directly from
+ * DSH's `ToolCallOwnerProps` while keeping `block` narrowed defensively.
  */
-export interface PaseoToolViewProps {
-  /** Wire tool name that selected this card (`paseo_subagent`, …). */
-  readonly toolName: string
-  /** Call identity, stable across the call's phases. */
-  readonly callId: string
+export interface PaseoToolViewProps extends Pick<ToolCallOwnerProps, 'toolName' | 'callId' | 'cwd' | 'home' | 'inspect'> {
   /** Lifecycle stage of the call material being rendered. */
   readonly phase: PaseoToolPhase
   /** The stage's admitted block (arguments while running, result once settled). */
   readonly block: PaseoToolBlock
-  /** Session working directory (path context for summaries). */
-  readonly cwd?: string | undefined
-  /** Absolute home directory, so `cwd` collapses to `~` like the shipped cards. */
-  readonly home?: string | undefined
   /** Open one file in the editor surface. */
   readonly openFile?: ((path: string) => void) | undefined
-  /** Inspect this call in the trajectory view when available. */
-  readonly inspect?: (() => void) | undefined
   /** Row disclosure bound to this call (collapsed by default). */
   readonly useDisclosure: PaseoUseDisclosure
   /** Namespace translator for the `aaid` dictionary. */
@@ -380,12 +370,9 @@ export function paseoJsonLabels(t: AaidTranslate): JsonTreeLabels {
 }
 
 /**
- * Shared collapsed-by-default card chrome for every `paseo_*` view: a header
- * row (status dot or spinner, title, one-line summary, chevron) that toggles
- * the body on click. The header is a real `<button>` so keyboard activation
- * (Enter/Space) works without extra wiring; the disclosure comes from the
- * Tool layer's `useDisclosure` hook, which starts collapsed and subscribes to
- * enclosing-turn resets.
+ * Shared collapsed-by-default card chrome for every `paseo_*` view, backed by
+ * DSH's native `DisclosureRow` (row-click + keyboard activation, running
+ * `TextShimmer`, and hover chevron preview).
  *
  * @param shell - see {@link PaseoToolCardShellProps}.
  * @returns the card element.
@@ -395,41 +382,36 @@ export function PaseoToolCardShell({ kind, title, summary, state, expandable, ch
   const open = expandable && disclosure.expanded
   const running = state === 'running'
   const failed = state === 'failed' || state === 'canceled'
+  const summaryNode = summary !== undefined && summary !== ''
+    ? createElement(
+        'span',
+        {
+          className: 'aaid-tool-summary',
+          'data-aaid-tone': failed ? 'error' : undefined,
+          title: summary,
+        },
+        summary,
+      )
+    : undefined
   return createElement(
     'div',
     { className: 'aaid-card-body', 'data-aaid-tool-kind': kind, 'data-aaid-tool-state': state },
     createElement(
-      'button',
+      DisclosureRow,
       {
-        type: 'button',
-        className: 'aaid-track-head',
-        'aria-expanded': expandable ? open : undefined,
-        disabled: !expandable,
-        onClick: expandable ? disclosure.toggle : undefined,
-      },
-      createElement('span', { className: 'aaid-icon', 'aria-hidden': true },
-        running
+        icon: running
           ? createElement(Spinner, { label: props.t('tool.running') })
-          : createElement(StateDot, { state: shellDotState(state) })),
-      createElement('span', { className: 'aaid-track-title aaid-label' }, title),
-      summary !== undefined && summary !== ''
-        ? createElement(
-            'span',
-            {
-              className: 'aaid-track-count',
-              'data-aaid-tone': failed ? 'error' : undefined,
-              title: summary,
-            },
-            summary,
-          )
-        : null,
-      expandable
-        ? createElement('span', { className: 'aaid-icon', 'aria-hidden': true },
-            open
-              ? createElement(ChevronDownIcon, { width: 14, height: 14 })
-              : createElement(ChevronRightIcon, { width: 14, height: 14 }))
-        : null,
+          : createElement(StateDot, { state: shellDotState(state) }),
+        title,
+        open,
+        expandable,
+        running,
+        expandOnRowClick: true,
+        keepContentWhenOpen: true,
+        collapsedContent: summaryNode,
+        onToggle: disclosure.toggle,
+      },
+      createElement('div', { className: 'aaid-card-body' }, children),
     ),
-    open ? createElement('div', { className: 'aaid-card-body' }, children) : null,
   )
 }

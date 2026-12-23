@@ -23,6 +23,7 @@ import { AssistantStreamAccumulator, createAssistantMessage, ToolCallId } from '
 import type { AssistantStreamRecord, ContentBlock } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
+import type { ContinuableSubagentDescriptorData, OneShotSubagentDescriptorData, SubagentCatalogEvent, SubagentDescriptorData } from '../native-events.js'
 import type { BindingStore, PersistedSessionBinding } from '../store/bindings.js'
 import { arrayField, isRecord, numberField, stringField, timelineItemOf } from '../paseo/normalizer.js'
 import type { PaseoSubagentDescriptor, PaseoTimelineEntry } from '../paseo/normalizer.js'
@@ -89,13 +90,13 @@ export interface SubagentMirrorOptions {
   /** Poll cadence; defaults to 1500 ms and is clamped to at least 250 ms. */
   readonly pollIntervalMs?: number
 }
-/** Descriptor payloads copied from `dsh-subagent/src/descriptor.ts` (v3). */
-export type OneShotDescriptorEvent = { readonly version: typeof DESCRIPTOR_VERSION; readonly mode: 'one-shot'; readonly provider: string; readonly label?: string }
-export type ContinuableDescriptorEvent = { readonly version: typeof DESCRIPTOR_VERSION; readonly mode: 'continuable'; readonly provider: string; readonly label: string }
+/** Descriptor payloads aligned with `dsh-subagent/src/descriptor.ts` (v3). */
+export type OneShotDescriptorEvent = OneShotSubagentDescriptorData & { readonly version: typeof DESCRIPTOR_VERSION }
+export type ContinuableDescriptorEvent = ContinuableSubagentDescriptorData & { readonly version: typeof DESCRIPTOR_VERSION }
 export type MirrorDescriptorEvent = OneShotDescriptorEvent | ContinuableDescriptorEvent
-/** Catalog payloads copied from `dsh-subagent/src/catalog.ts` (v1 one-shot, v3 continuable). */
-export type OneShotCatalogEvent = { readonly version: typeof ONE_SHOT_CATALOG_VERSION; readonly childId: SessionId; readonly childCreatedAt: number; readonly mode: 'one-shot'; readonly label?: string }
-export type ContinuableCatalogEvent = { readonly version: typeof CATALOG_VERSION; readonly childId: SessionId; readonly childCreatedAt: number; readonly mode: 'continuable'; readonly label: string; readonly name: string }
+/** Catalog payloads aligned with `dsh-subagent/src/catalog.ts` (v1 one-shot, v3 continuable). */
+export type OneShotCatalogEvent = Extract<SubagentCatalogEvent, { readonly version: 1; readonly mode: 'one-shot' }>
+export type ContinuableCatalogEvent = Extract<SubagentCatalogEvent, { readonly version: 3; readonly mode: 'continuable' }>
 export type MirrorCatalogEvent = OneShotCatalogEvent | ContinuableCatalogEvent
 /** Per-child dedupe sets and the next synthetic step. */
 interface ProjectionState { readonly messages: Set<string>; readonly reasoning: Set<string>; readonly tools: Map<string, { readonly step: number; resultAppended: boolean }>; nextStep: number }
@@ -284,10 +285,10 @@ export class SubagentMirror {
     const provider = nonBlank(descriptor.provider) ? descriptor.provider : MIRROR_PROVIDER
     const childSessionId = handle.agent.session.id
     try {
-      appendLogEvent(handle.agent.session, 'subagent/descriptor', descriptorEventOf(mode, provider, label))
-      appendLogEvent(handle.agent.session, 'session/title' as never, { title: label, messageSeqs: [], source: { kind: 'user' } } as never)
+      handle.agent.session.append('subagent/descriptor', descriptorEventOf(mode, provider, label) satisfies SubagentDescriptorData)
+      appendSessionTitle(handle.agent.session, label)
       await this.options.bindings.setSubagent(state.parentSessionId, descriptor.id, childSessionId)
-      appendLogEvent(directParent.session, 'subagent/catalog', catalogEventOf(mode, childSessionId, handle.agent.session.header.createdAt, label, nameOf(directParent.session, descriptor.id)))
+      directParent.session.append('subagent/catalog', catalogEventOf(mode, childSessionId, handle.agent.session.header.createdAt, label, nameOf(directParent.session, descriptor.id)))
     } catch (error) {
       this.log('warn', `aaid: failed to publish mirrored child ${descriptor.id}: ${describe(error)}`)
       await this.options.bindings.removeSubagent(state.parentSessionId, descriptor.id).catch(() => undefined)
@@ -518,14 +519,14 @@ function catalogEventOf(mode: 'one-shot' | 'continuable', childId: SessionId, ch
 }
 
 /**
- * Append one log-only subagent fact. `native-events.ts` globally augments `subagent/catalog` with
- * the old external-only arm, and `subagent/descriptor` has no local declaration; the exact v1/v3
- * payloads are verified copies, so this one narrow cast crosses the stale augmentation while
- * `Session.append` still snapshots and JSON-validates.
+ * Append a `session/title` event for the mirrored child. `session/title` is
+ * owned by `@deepseek-ai/dsh-session-title`, which is not a direct Host
+ * dependency, so this single narrow cast isolates it while keeping
+ * `subagent/descriptor` and `subagent/catalog` fully typed via `native-events.ts`.
  */
-function appendLogEvent(session: Session, type: 'subagent/descriptor' | 'subagent/catalog', data: MirrorDescriptorEvent | MirrorCatalogEvent): void {
+function appendSessionTitle(session: Session, title: string): void {
   const append = session.append as unknown as (this: Session, type: string, data: unknown) => unknown
-  append.call(session, type, data)
+  append.call(session, 'session/title', { title, messageSeqs: [], source: { kind: 'user' } })
 }
 
 /** Collect sibling names already recorded in one direct parent's catalog. */

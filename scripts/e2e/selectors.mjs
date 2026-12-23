@@ -76,7 +76,7 @@ export function attrValue(value) {
  * - `data-aaid-composer-controls`, `-provider`, `-model` (composer-controls.tsx)
  * - `data-aaid-provider-option`, `-model-option`, `-thinking-option`
  * - `data-aaid-mode` + `data-aaid-mode-option` (mode-controls.tsx)
- * - `data-aaid-cancel`, `data-aaid-error` (session-badge.tsx)
+ * - `data-aaid-error` (session-badge.tsx)
  * - `data-aaid-open-settings` (settings.tsx)
  */
 export const P0 = {
@@ -84,11 +84,9 @@ export const P0 = {
   sessionBadge: '[data-aaid-session-badge]',
   /** The badge's structural turn state: idle|opening|sending|streaming|awaiting-tools|settling|completed|aborted|failed. */
   turnState: '[data-aaid-session-badge][data-aaid-turn-state]',
-  /** Cancel control rendered only while a turn is active. */
-  cancel: '[data-aaid-cancel]',
   /** The error text, when the view carries one. */
   badgeError: '[data-aaid-session-badge][data-aaid-error]',
-  /** Composer agent/model cluster (`conversation.input.right`). */
+  /** Composer agent/model cluster (`conversation.input.model`). */
   composerControls: '[data-aaid-composer-controls]',
   /** Session lock state on the composer cluster: `true` once started (agent section removed). */
   composerStarted: '[data-aaid-composer-controls][data-aaid-started]',
@@ -130,29 +128,25 @@ export const P0 = {
   feature: (id) => `[data-aaid-feature="${attrValue(id)}"]`,
   /** One option row of a select feature. */
   featureOption: (id) => `[data-aaid-feature-option="${attrValue(id)}"]`,
-  /** Queue dock (`conversation.composer.dock`). */
+  /** Queue dock (`conversation.input.dock`, directly above the composer card). */
   queue: '[data-aaid-queue]',
   /** One queued prompt. */
   queueRow: '[data-aaid-queue-row]',
   /** Queue held flag/hint. */
   queueHeld: '[data-aaid-queue-held]',
-  /** Background-work pill. */
-  background: '[data-aaid-background]',
-  /** One background task row. */
-  backgroundRow: '[data-aaid-background-row]',
-  /** Provider sub-agent footer inside the header catalog dropdown. */
-  subagents: '[data-aaid-subagents]',
-  /** One mirrored child row. */
-  subagentRow: '[data-aaid-subagent-row]',
-  /** Fallback pending-interaction card (surface exists; not registered today). */
-  interactionCard: '[data-aaid-interaction-card]',
-  /** The fallback card's request identity. */
-  interactionRequest: '[data-aaid-interaction-request]',
-  /** Rewind menu at a completed-turn boundary (provider-gated). */
+  /** Background work section in the Session panel (`sessionPanelActivities`, id `aaid-background`). */
+  background: '[data-session-panel-activities="aaid-background"]',
+  /** One background task row inside the Session panel. */
+  backgroundRow: '[data-session-panel-activities="aaid-background"] [data-activity-row]',
+  /** Unmirrored provider sub-agent section in the Session panel (`aaid-subagents`). */
+  subagents: '[data-session-panel-activities="aaid-subagents"]',
+  /** One unmirrored sub-agent row inside the Session panel. */
+  subagentRow: '[data-session-panel-activities="aaid-subagents"] [data-activity-row]',
+  /** Rewind menu in `conversation.chat.assistant-actions` (provider-gated, per turn). */
   rewind: '[data-aaid-rewind]',
-  /** Fork button at a completed-turn boundary. */
+  /** Fork button in `conversation.chat.assistant-actions` (per turn, suppresses native branch). */
   fork: '[data-aaid-fork]',
-  /** Context-window meter (`conversation.input.dock`). */
+  /** Context-window meter (`conversation.composer.dock`, below the composer card). */
   contextMeter: '[data-aaid-context-meter]',
   /** The meter's progressbar (aria-valuenow/aria-valuemax carry the agent's counts). */
   contextBar: '[data-aaid-context-bar]',
@@ -194,15 +188,19 @@ export const P1 = {
   inputRight: '[data-slot="conversation.input.right"]',
   /** The composer's left cluster (our mode controls register here). */
   inputLeft: '[data-slot="conversation.input.left"]',
-  /** The composer dock (context meter/queue/background register here). */
+  /** The composer dock above the input card (queue/rewind notice register here). */
   inputDock: '[data-slot="conversation.input.dock"]',
+  /** The composer dock below the input card (context meter registers here). */
+  composerDock: '[data-slot="conversation.composer.dock"]',
   /** Session header actions (badge/rewind/fork register here). */
   sessionHeaderActions: '[data-slot="conversation.session.header.actions"]',
   /** Session header. */
   sessionHeader: '[data-slot="conversation.session.header"]',
   /** New-session hero: the agent-preset chip lives here. */
   heroPreset: '[data-slot="conversation.hero.agentPreset"]',
-  /** DSH question-flow card root, the permission bridge's native surface. */
+  /** DSH shared approval card root, rendered for reducible `aaid-perm:*` tool approvals. */
+  approvalCard: '[data-approval-key]',
+  /** DSH question-flow card root, rendered for generic/3-option/plan/question requests. */
   questionCard: '[data-question-key]',
   /** One option row of that card. */
   questionOption: '[data-question-key] [data-option-row]',
@@ -369,12 +367,10 @@ export const NOTES = {
     + '(SILENT_PROVIDER, zero advertised models); the real picker is the AAID composer control '
     + '[data-aaid-composer-controls], whose committed provider/model attributes are the P0 contract.',
   approval:
-    'The host interaction bridge asks through ctx.userQuestions.ask. A reducible tool permission '
-    + 'carries an approval intent, but the shipped question composer renders it as the generic '
-    + 'question flow, so the native surface is [data-question-key] with [data-option-row] options. '
-    + 'The fallback [data-aaid-interaction-card] exists in src/client/surfaces/interaction-card.tsx '
-    + 'but index.tsx deliberately does not register it while the bridge is proven; the driver '
-    + 'accepts it as supplementary evidence, never as the required surface.',
+    'The host interaction bridge routes reducible 2- or 4-option tool permissions with '
+    + 'intent.kind === "approval" (id prefix aaid-perm:), and AAID\'s composer-chain adapter '
+    + 'renders them through DSH\'s shared conversation.approval.card ([data-approval-key]). '
+    + '3-option or non-approval shapes fall back to QuestionComposer ([data-question-key]).',
   workspace:
     'The workspace chooser is a popover, not a dialog: the hero chip and the inert composer carry '
     + 'aria-label hero.chooseWorkspace; the picker menu lists registered Workspaces plus '
@@ -383,14 +379,12 @@ export const NOTES = {
     'The composer editor is Lexical. Type with real key events (pressSequentially, chunked); '
     + 'protocol-level insertText is a fallback only for an empty draft.',
   turnState:
-    'The header badge carries data-aaid-turn-state. The Host patches it from agent/status: running '
-    + 'maps to streaming (active) and idle maps to idle. The badge drives the cancel control; there is '
-    + 'no per-turn completed/aborted/failed patch, so settlement uses the shipped stop control and the '
-    + 'interrupt row asserts that the badge leaves the active state, not a specific terminal value.',
+    'The header badge carries data-aaid-turn-state. The Host patches it from agent/status and explicit '
+    + 'turn transitions. Cancellation uses DSH\'s native composer Stop button (no duplicate header cancel).',
   interrupt:
-    'The rewrite cancels through turn.cancel (store.cancelTurn), surfaced as the badge cancel control '
-    + '[data-aaid-cancel], which renders only while the badge is active. The proof is the control '
-    + 'appearing, being clicked, and the badge leaving the active state.',
+    'TurnDriver drives DSH\'s native running flag, so cancellation uses DSH\'s native composer '
+    + 'Stop button (LABELS.*.stop). The header badge retains data-aaid-turn-state without a '
+    + 'duplicate cancel icon.',
   todo:
     'The TODO capability is native-first: the Host writes todo/write and DSH\'s own dock '
     + '([data-testid="todo-panel"]) renders it. The fixture sends the same three rows twice '
@@ -417,12 +411,11 @@ export const NOTES = {
     + 'the row is a declared product-gap until a command surface ships.',
   rewind:
     'Rewind is provider-gated (supportsRewindConversation/Files/Both). ACP echo advertises none, so '
-    + 'the row runs on Claude, whose provider flags expose all three; the proof is the header '
-    + '[data-aaid-rewind] menu at a completed-turn boundary.',
+    + 'the row runs on Claude, whose provider flags expose all three; the proof is [data-aaid-rewind] '
+    + 'inside conversation.chat.assistant-actions at a completed-turn boundary.',
   sidebar:
-    'The rewrite registers no sidebar.session.row.leading marker. Native sidebar rows cannot name the '
-    + 'bound provider, so dashboard.sidebar-agent is a declared product-gap rather than an assertion '
-    + 'on an absent hook.',
+    'AAID registers sidebar.session.row.leading with [data-aaid-sidebar-agent] only for rows whose '
+    + 'agentPreset is aaid; native rows remain untouched and open no AAID transport.',
   error:
     'agent.error is the two-phase capability: phase A leaves a prepared AAID Session per required '
     + 'agent (its sidebar row key is written to .meta/error-sessions.json), then the workflow stops '

@@ -10,8 +10,8 @@
  * @module all-agents-in-dsh/client/tools/paseo-subagent
  */
 
-import type { CSSProperties, ReactNode } from 'react'
-import { StateDot } from '../ui/dsh-ui.js'
+import type { ReactNode } from 'react'
+import { CodeBlock, StateDot } from '../ui/dsh-ui.js'
 import {
   PaseoToolCardShell,
   callArgsOf,
@@ -24,17 +24,6 @@ import {
   textOf,
   type PaseoToolViewProps,
 } from './types.js'
-
-/** Monospace pre-wrap block for prompt/log text (inline: no CSS edits here). */
-const PRE_STYLE: CSSProperties = {
-  margin: 0,
-  whiteSpace: 'pre-wrap',
-  overflowWrap: 'anywhere',
-  maxHeight: 320,
-  overflowY: 'auto',
-  fontFamily: 'var(--ds-font-family-code, ui-monospace, monospace)',
-  fontSize: 'calc(var(--dsh-content-font-size-secondary, 13px) - 1px)',
-}
 
 /** Labeled section inside an expanded card body. */
 function Section({ label, children }: { readonly label: string; readonly children?: ReactNode }): ReactNode {
@@ -116,8 +105,7 @@ export function PaseoSubagentView(props: PaseoToolViewProps): ReactNode {
     >
       {description !== undefined && (
         <Section label={t('tool.prompt')}>
-          <p className="aaid-note">{t('tool.subagent')}</p>
-          <pre style={PRE_STYLE}>{summarizeJson(description, 4000)}</pre>
+          <CodeBlock code={summarizeJson(description, 4000)} copyLabel={t('terminal.copy')} copiedLabel={t('terminal.copied')} showHeader={false} />
         </Section>
       )}
       {subAgentType !== undefined && (
@@ -127,7 +115,7 @@ export function PaseoSubagentView(props: PaseoToolViewProps): ReactNode {
       )}
       {log !== undefined && (
         <Section label={t('tool.subagent')}>
-          <pre style={PRE_STYLE}>{summarizeJson(log, 8000)}</pre>
+          <CodeBlock code={summarizeJson(log, 8000)} copyLabel={t('terminal.copy')} copiedLabel={t('terminal.copied')} showHeader={false} />
         </Section>
       )}
       {actions.length > 0 && (

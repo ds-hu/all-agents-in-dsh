@@ -1,26 +1,33 @@
 /**
- * Queue dock: the prompts waiting in the external agent's own queue
- * (CLIENT-PLAN §5), above the composer.
+ * Queue dock: the prompts waiting in the external agent's own queue, mounted
+ * in `conversation.input.dock` (tucked directly above the composer card,
+ * matching DSH's native `QueueDock`).
  *
- * Collapsed to the `queue.summary` head line until expanded; expanded, one
- * row per waiting prompt — sender kind, one-line preview, withdraw and
- * promote. The store owns the queue slice (frames and action replies
- * replace it whole); this surface only acts through
- * `queueWithdraw` / `queuePromote` and reports failures inline. Renders
- * nothing while the queue is empty.
+ * Matches native `QueueDock` behavior:
+ * * empty queue renders nothing;
+ * * a single queued item renders directly with no count header;
+ * * multiple queued items start collapsed under a clickable count header.
+ *
+ * Actions still target the Paseo queue (`queueWithdraw` / `queuePromote`),
+ * preserving AAID-specific sender labels, `held` flag, and `dispatching` lock.
  *
  * @module all-agents-in-dsh/client/surfaces/queue-dock
  */
 
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidQueueRowView } from '../../shared/protocol.js'
 import type { AaidSessionStore } from '../store/session.js'
-import { Chip, IconButton } from '../ui/primitives.js'
-import { ChevronDownIcon, ChevronRightIcon, CloseIcon, SteerIcon } from '../ui/icons.js'
-
-/** Translator of the `aaid` namespace; structural so this file has no cross-file race with `types.ts`. */
-type T = (key: string, params?: Record<string, string | number>) => string
+import {
+  IconChevronDownOutlineRegular,
+  IconChevronUpOutlineRegular,
+  IconQueueOutlineRegular,
+  IconSendOutlineRegular,
+  IconTrashOutlineRegular,
+  Tag,
+  Tooltip,
+} from '../ui/dsh-ui.js'
+import type { T } from './surface-types.js'
 
 /** Props of {@link QueueDock}. */
 export interface QueueDockProps {
@@ -30,35 +37,16 @@ export interface QueueDockProps {
   readonly t: T
 }
 
-/** Rows past this count collapse to the head line until expanded (the old queue track's rule). */
-const COLLAPSE_ABOVE = 3
-
-/**
- * Displayable message for a thrown value.
- * @param error - caught value. @returns a non-empty message.
- */
 function messageOf(error: unknown): string {
   if (error instanceof Error && error.message.length > 0) return error.message
   if (typeof error === 'string' && error.length > 0) return error
   return 'internal error'
 }
 
-/**
- * Collapse a prompt to one readable line.
- * @param text - prompt as the daemon reports it. @returns single-spaced, single-line text.
- */
 function previewOf(text: string): string {
   return text.replace(/\s+/gu, ' ').trim()
 }
 
-/**
- * Visible sender label of one queue row.
- *
- * The person's own prompts carry no label; a named sender wins, then the
- * notification kind gets its locale label.
- * @param row - queue row. @param t - translator.
- * @returns the label, or undefined for the person's own prompts.
- */
 function senderLabelOf(row: AaidQueueRowView, t: T): string | undefined {
   if (row.sender === 'user') return undefined
   const named = row.senderLabel?.trim()
@@ -67,80 +55,99 @@ function senderLabelOf(row: AaidQueueRowView, t: T): string | undefined {
   return row.sender === 'agent' ? t('queue.senderAgent') : t('queue.senderOther')
 }
 
-/**
- * One queue row: sender kind, preview, held/dispatching flags, withdraw and
- * promote. A dispatching row is already leaving — every control is inert.
- * @param props - row, busy flag, translator and the two actions.
- * @returns the list item.
- */
 function QueueRow(props: {
   readonly row: AaidQueueRowView
+  readonly showLead: boolean
   readonly busy: boolean
   readonly t: T
   readonly onWithdraw: (row: AaidQueueRowView) => void
   readonly onPromote: (row: AaidQueueRowView) => void
 }): ReactNode {
-  const { row, busy, t, onWithdraw, onPromote } = props
+  const { row, showLead, busy, t, onWithdraw, onPromote } = props
   const sender = senderLabelOf(row, t)
   const dispatching = row.state === 'dispatching'
   const disabled = busy || dispatching
   const preview = previewOf(row.text)
+  const withdrawLabel = t('queue.withdraw')
+  const steerLabel = t('queue.steer')
+
   return (
-    <li className="aaid-track-row aaid-queue-row" data-aaid-queue-row={row.id}>
-      {sender !== undefined && <span className="aaid-note">{sender}</span>}
-      {/* The row's own flag, not just the queue-wide one: Stop pauses the rows
-          already waiting, while a prompt queued afterwards is not held. */}
-      {row.held && (
-        <span className="aaid-note" title={t('queue.heldHint')}>
-          {t('queue.held')}
+    <li className="aaid-queue-row" data-aaid-queue-row={row.id}>
+      {showLead && (
+        <span className="aaid-queue-lead" aria-hidden="true">
+          <IconQueueOutlineRegular size={14} />
         </span>
       )}
+      {sender !== undefined && <span className="aaid-note">{sender}</span>}
+      {row.held && (
+        <Tag tone="warning">{t('queue.held')}</Tag>
+      )}
       {dispatching && (
-        <span className="aaid-note">
+        <span className="aaid-queue-status" role="status">
           {t('queue.stateDispatching')}
         </span>
       )}
-      <span className="aaid-label aaid-queue-preview" title={preview}>{preview}</span>
-      {/* AaidQueueRowView carries no timestamp yet; seq is the only order marker. */}
-      <span className="aaid-note">#{row.seq}</span>
-      <IconButton label={t('queue.withdraw')} size="sm" disabled={disabled} onClick={() => { onWithdraw(row) }}>
-        <CloseIcon width={14} height={14} />
-      </IconButton>
-      <IconButton label={t('queue.steer')} size="sm" disabled={disabled} onClick={() => { onPromote(row) }}>
-        <SteerIcon width={14} height={14} />
-      </IconButton>
+      <span className="aaid-queue-preview" title={preview}>{preview}</span>
+      <span className="aaid-queue-actions">
+        <Tooltip portal label={withdrawLabel} side="bottom" delayMs={500} disabled={disabled}>
+          <button
+            type="button"
+            className="aaid-queue-action"
+            aria-label={withdrawLabel}
+            title={disabled ? withdrawLabel : undefined}
+            disabled={disabled}
+            onClick={() => { onWithdraw(row) }}
+          >
+            <IconTrashOutlineRegular size={14} />
+          </button>
+        </Tooltip>
+        <Tooltip portal label={steerLabel} side="bottom" delayMs={500} disabled={disabled}>
+          <button
+            type="button"
+            className="aaid-queue-action"
+            aria-label={steerLabel}
+            title={disabled ? steerLabel : undefined}
+            disabled={disabled}
+            onClick={() => { onPromote(row) }}
+          >
+            <IconSendOutlineRegular size={14} />
+          </button>
+        </Tooltip>
+      </span>
     </li>
   )
 }
 
 /**
- * Render the queue dock for the staged Session.
+ * Render the queue dock above the composer card.
  *
- * Empty queue hides entirely. Above {@link COLLAPSE_ABOVE} rows the dock
- * starts collapsed on the `queue.summary` line and expands on demand; at or
- * below it the rows show immediately. The `queueHeld` banner (Stop paused
- * the external queue) sits in the head line either way.
- *
- * @param props - store + translator. @returns the dock, or null while empty.
+ * @param props - store + translator.
+ * @returns the dock, or null while empty.
  */
 export function QueueDock({ store, t }: QueueDockProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const rows = state.queue ?? []
   const held = state.view?.queueHeld ?? false
-  const [expanded, setExpanded] = useState(false)
+  const [collapsed, setCollapsed] = useState(true)
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | undefined>(undefined)
+  const listId = useId()
+
+  useEffect(() => {
+    if (rows.length === 0 && !collapsed) setCollapsed(true)
+  }, [rows.length, collapsed])
 
   if (rows.length === 0) return null
-  const collapsible = rows.length > COLLAPSE_ABOVE
-  const showRows = !collapsible || expanded
 
-  /**
-   * Run one queue action for one row, tracking its busy flag so the row's
-   * controls disable until the reply lands. Failures land in the error line.
-   * @param row - target row. @param run - the store action to await.
-   */
-  const act = async (row: AaidQueueRowView, run: (id: string) => Promise<{ readonly ok: boolean; readonly error?: string }>): Promise<void> => {
+  const hasHeader = rows.length > 1
+  const interactionActive = busyIds.size > 0
+  const expanded = !collapsed || interactionActive
+  const listVisible = !hasHeader || expanded
+
+  const act = async (
+    row: AaidQueueRowView,
+    run: (id: string) => Promise<{ readonly ok: boolean; readonly error?: string }>,
+  ): Promise<void> => {
     setBusyIds((current) => new Set(current).add(row.id))
     setError(undefined)
     try {
@@ -158,35 +165,48 @@ export function QueueDock({ store, t }: QueueDockProps): ReactNode {
   }
 
   return (
-    <section className="aaid-track" data-aaid-queue aria-label={t('queue.title')}>
-      <div className="aaid-track-head">
-        <span className="aaid-track-title">{t('queue.title')}</span>
-        <span className="aaid-track-count" data-aaid-queue-summary>
-          {t('queue.summary', { count: rows.length })}
-        </span>
-        {held && (
-          <span className="aaid-badge" data-aaid-queue-held title={t('queue.heldHint')}>
-            {t('queue.held')}
-          </span>
+    <section className="aaid-queue-dock" data-aaid-queue aria-label={t('queue.title')}>
+      <div className="aaid-queue-panel">
+        {hasHeader && (
+          <button
+            type="button"
+            className="aaid-queue-head"
+            aria-controls={listId}
+            aria-expanded={expanded}
+            disabled={interactionActive}
+            onClick={() => { setCollapsed(value => !value) }}
+          >
+            <span className="aaid-queue-lead" aria-hidden="true">
+              <IconQueueOutlineRegular size={14} />
+            </span>
+            <span className="aaid-queue-count" data-aaid-queue-summary>
+              {t('queue.summary', { count: rows.length })}
+            </span>
+            {held && (
+              <span data-aaid-queue-held title={t('queue.heldHint')}>
+                <Tag tone="warning">{t('queue.held')}</Tag>
+              </span>
+            )}
+            <span className="aaid-queue-chevron" aria-hidden="true">
+              {expanded ? <IconChevronDownOutlineRegular size={14} /> : <IconChevronUpOutlineRegular size={14} />}
+            </span>
+          </button>
         )}
-        {collapsible && (
-          <Chip
-            label={expanded ? t('queue.collapse') : t('queue.expand', { count: rows.length })}
-            icon={expanded ? <ChevronDownIcon width={12} height={12} /> : <ChevronRightIcon width={12} height={12} />}
-            chevron={false}
-            open={expanded}
-            aria-label={expanded ? t('queue.collapse') : t('queue.expand', { count: rows.length })}
-            onClick={() => { setExpanded((current) => !current) }}
-          />
+        {!hasHeader && held && (
+          <p className="aaid-queue-hint" data-aaid-queue-held data-aaid-queue-held-hint title={t('queue.heldHint')}>
+            <Tag tone="warning">{t('queue.held')}</Tag>
+            <span>{t('queue.heldHint')}</span>
+          </p>
         )}
-      </div>
-      {held && <p className="aaid-note" data-aaid-queue-held-hint>{t('queue.heldHint')}</p>}
-      {showRows && (
-        <ul className="aaid-track-list" aria-label={t('queue.title')}>
-          {rows.map((row) => (
+        {hasHeader && held && listVisible && (
+          <p className="aaid-queue-hint" data-aaid-queue-held-hint>{t('queue.heldHint')}</p>
+        )}
+        <ul id={listId} className="aaid-queue-list" hidden={!listVisible} aria-label={t('queue.title')}>
+          {listVisible && rows.map((row) => (
             <QueueRow
               key={row.id}
               row={row}
+              showLead={!hasHeader}
               busy={busyIds.has(row.id)}
               t={t}
               onWithdraw={(target) => { void act(target, (id) => store.queueWithdraw(id)) }}
@@ -194,8 +214,8 @@ export function QueueDock({ store, t }: QueueDockProps): ReactNode {
             />
           ))}
         </ul>
-      )}
-      {error !== undefined && <p className="aaid-error-text" role="alert">{error}</p>}
+        {error !== undefined && <p className="aaid-queue-error aaid-error-text" role="alert">{error}</p>}
+      </div>
     </section>
   )
 }
