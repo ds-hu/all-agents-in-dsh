@@ -314,3 +314,29 @@ test('a consumer slower than the queue capacity is closed, not buffered forever'
   assert.doesNotMatch(text, /"seq":4/, 'frames past the close are not staged')
   await transport.dispose()
 })
+
+test('SSE prefers webServer exact route over connection.fetch.register and falls back with a warning', async () => {
+  const { connection, calls } = fakeConnection()
+  const exact = []
+  let unregistered = 0
+  const webServer = {
+    register(route) { exact.push(route); return () => { unregistered += 1 } },
+  }
+  const dispose = await registerAaidTransport({ connection, webServer }, { dispatch: okDispatch, heartbeatMs: 0 })
+  assert.equal(exact.length, 1)
+  assert.equal(exact[0].kind, 'exact')
+  assert.equal(exact[0].path, '/api/aaid/stream')
+  assert.equal(exact[0].auth, 'required')
+  assert.equal(calls.fetch.length, 0)
+  await dispose()
+  assert.equal(unregistered, 1)
+
+  const warnings = []
+  const fallbackDispose = await registerAaidTransport(
+    { connection, webServer: { register() { throw new Error('route taken') } } },
+    { dispatch: okDispatch, heartbeatMs: 0, onWarn: (m) => warnings.push(m) },
+  )
+  assert.equal(calls.fetch.length, 1)
+  assert.match(warnings[0] ?? '', /exact route unavailable/)
+  await fallbackDispose()
+})

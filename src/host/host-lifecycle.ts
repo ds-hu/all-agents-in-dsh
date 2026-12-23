@@ -55,6 +55,7 @@ export interface HostLifecycleDeps {
 /** Init/stop wiring of one Host activation, including the Phase-2 runtime. */
 export class HostLifecycle {
   private readonly unsubscribers: Array<() => void> = []
+  private readonly lastTurnStates = new Map<string, 'streaming' | 'completed' | 'aborted' | 'failed' | 'idle'>()
   private interactionBridge: InteractionBridge | undefined
   private turnDriver: TurnDriver | undefined
   private mirror: SubagentMirror | undefined
@@ -106,6 +107,9 @@ export class HostLifecycle {
       this.deps.stream.publishSessionPatch(sessionId, { usage })
     }, onTodos: (sessionId, todos) => {
       this.deps.stream.publishSessionPatch(sessionId, { todos: todoRowsOf(todos) })
+    }, onTurnState: (sessionId, turnState, error) => {
+      this.lastTurnStates.set(sessionId, turnState)
+      this.deps.stream.publishSessionPatch(sessionId, { turnState, ...(error === undefined ? {} : { error }) })
     } })
     this.deps.attachTurnRuntime({ drivePreStep: input => driver.drive(input), forwardSteer: (id, message) => driver.forwardSteer(id, message, this.deps.ctx.agents.get(id as never) as Agent | undefined), forwardQueue: (id, message) => driver.forwardQueue(id, message, this.deps.ctx.agents.get(id as never) as Agent | undefined), interrupt: id => driver.cancel(id), closeSession: id => driver.close(id), isDriving: id => driver.isDriving(id) })
     this.interactionBridge = interaction; this.turnDriver = driver
@@ -195,14 +199,21 @@ export class HostLifecycle {
     })
   }
 
-  /** Broadcast the coarse live/idle turn state for a bound Session. */
+  /** Broadcast live/idle turn state without clobbering a driver terminal state (`completed`/`aborted`/`failed`). */
   private watchTurnState(): void {
     const source = this.deps.ctx as unknown as { on(name: string, listener: (payload: { agent: Agent; status: string }) => void): () => void }
     this.unsubscribers.push(source.on('agent/status', ({ agent, status }) => {
       const sessionId = agent.session.id
       if (this.deps.bindings.get(sessionId) === undefined) return
-      const turnState = status === 'running' ? 'streaming' : 'idle'
-      this.deps.stream.publishSessionPatch(sessionId, { turnState })
+      if (status === 'running') {
+        this.lastTurnStates.set(sessionId, 'streaming')
+        this.deps.stream.publishSessionPatch(sessionId, { turnState: 'streaming' })
+        return
+      }
+      const last = this.lastTurnStates.get(sessionId)
+      if (last === 'completed' || last === 'aborted' || last === 'failed') return
+      this.lastTurnStates.set(sessionId, 'idle')
+      this.deps.stream.publishSessionPatch(sessionId, { turnState: 'idle' })
     }))
   }
 

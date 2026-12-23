@@ -283,14 +283,8 @@ export function installAaidPreset(ctx: Context): () => void {
   const dispose = ctx.effect(() => {
     const offs: Array<() => boolean> = []
 
-    // Serial + awaited: binding here covers resumed agents that already hold
-    // queued input before any inbox event can fire (S19).
-    offs.push(ctx.on('agent/created', ({ agent }): undefined => {
-      if (!isAaidAgent(ctx, agent) || aaidService(ctx) === undefined) return undefined
-      ensureSilentModel(agent)
-      return undefined
-    }))
-
+    // Bind the silent route on inbox insertion/claim (never on `agent/created`,
+    // so switching presets or opening a fresh session leaves zero残留 selection).
     // `inserted` fires synchronously inside `send`, before `wakeDriver`;
     // `claimed` is belt-and-braces for a selection lost before the claim.
     // Neither may move the model for a non-AAID session.
@@ -355,10 +349,14 @@ export function installAaidPreset(ctx: Context): () => void {
   return () => { void dispose() }
 }
 
+/** Internal source kind for idle-wake sentinel messages (never rendered as user input). */
+const WAKE_SOURCE_KIND = 'aaid-wake'
+
 /**
  * Wake one idle AAID agent whose inbox still holds work the loop will never
  * claim again (see {@link installAaidPreset}). Sends one invisible empty
- * message — no visible content, no `user/message` write from this row — and
+ * message tagged with `source.kind === 'aaid-wake'` — ignored by the driver's
+ * input whitelist so it can never produce a bogus "no output" bubble — and
  * debounces repeats per session.
  *
  * @param ctx - the preset scope's context.
@@ -367,10 +365,12 @@ export function installAaidPreset(ctx: Context): () => void {
  */
 function wakeIfStranded(ctx: Context, agent: Agent, lastWakeAt: Map<string, number>): void {
   if (!isAaidAgent(ctx, agent) || aaidService(ctx) === undefined) return
-  if (agent.inbox.nextTurn.length === 0 && agent.inbox.nextStep.length === 0) return
+  const hasRealPending = [...agent.inbox.nextTurn, ...agent.inbox.nextStep]
+    .some((message) => (message.source as { kind?: unknown } | undefined)?.kind !== WAKE_SOURCE_KIND)
+  if (!hasRealPending) return
   const now = Date.now()
   const last = lastWakeAt.get(agent.session.id)
   if (last !== undefined && now - last < WAKE_DEBOUNCE_MS) return
   lastWakeAt.set(agent.session.id, now)
-  agent.send(createUserMessage({ content: [], source: { kind: 'user' } }), 'next-turn', true)
+  agent.send(createUserMessage({ content: [], source: { kind: WAKE_SOURCE_KIND } as unknown as UserMessage['source'] }), 'next-turn', true)
 }

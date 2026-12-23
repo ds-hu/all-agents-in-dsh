@@ -282,8 +282,7 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
           onOpenChange={setModeOpen}
           trigger={(
             <Chip
-              label={t('composer.mode')}
-              value={modeLabel}
+              label={currentMode?.label ?? t('composer.mode')}
               icon={<ModeIcon width={16} height={16} />}
               open={modeOpen}
               disabled={modeDisabled}

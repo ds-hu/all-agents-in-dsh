@@ -52,6 +52,7 @@ export class HostStream {
         void registerAaidTransport(scope as unknown as AaidTransportHostContext, {
           dispatch,
           ...(owner === undefined ? { forceRpcHandle: true } : { owner }),
+          onWarn: (message) => this.deps.log.add('warn', message),
           onTransport: (transport) => { this.transport = transport },
         }).then((d) => {
           if (cancelled) { void d().catch(() => undefined); return }

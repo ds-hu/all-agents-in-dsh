@@ -427,9 +427,9 @@ export const AAID_CSS = `
 }
 
 .aaid-btn:disabled {
-  color: var(--dsw-alias-label-dimmed, #999);
-  cursor: default;
-  opacity: 0.6;
+  color: var(--dsw-alias-label-tertiary, #6b7280);
+  border-color: var(--dsw-alias-border-l2, #e5e7eb);
+  cursor: not-allowed;
 }
 
 /* Icon-only button: 24px square (28px in the composer row via data-aaid-size). */

@@ -184,3 +184,26 @@ test('attachments are forwarded to the running agent', async () => {
   assert.deepEqual(agent.removals, ['message-1'])
   assert.equal(agent.appends.length, 1)
 })
+
+test('agent/created does not bind the silent model and idle wake uses internal source', () => {
+  const message = userMessage()
+  const agent = fakeAgent(message)
+  const sent = []
+  agent.send = (msg, target, wake) => { sent.push({ msg, target, wake }) }
+  const service = fakeService({ driving: false })
+  const ctx = fakeContext(service)
+  installAaidPreset(ctx)
+  assert.equal(ctx.handlers.has('agent/created'), false, 'must not register agent/created')
+
+  ctx.handlers.get('agent/status')({ agent, status: 'idle' })
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].msg.source.kind, 'aaid-wake')
+  assert.equal(sent[0].target, 'next-turn')
+  assert.equal(sent[0].wake, true)
+
+  // A wake-only inbox must never re-wake itself.
+  agent.inbox.clear()
+  agent.inbox.append('next-turn', sent[0].msg)
+  ctx.handlers.get('agent/status')({ agent, status: 'idle' })
+  assert.equal(sent.length, 1)
+})
