@@ -130,20 +130,20 @@ export const P0 = {
   feature: (id) => `[data-aaid-feature="${attrValue(id)}"]`,
   /** One option row of a select feature. */
   featureOption: (id) => `[data-aaid-feature-option="${attrValue(id)}"]`,
-  /** Queue dock (`conversation.composer.dock`). */
+  /** Queue dock (`conversation.input.dock`, directly above the composer card). */
   queue: '[data-aaid-queue]',
   /** One queued prompt. */
   queueRow: '[data-aaid-queue-row]',
   /** Queue held flag/hint. */
   queueHeld: '[data-aaid-queue-held]',
-  /** Background-work pill. */
-  background: '[data-aaid-background]',
-  /** One background task row. */
-  backgroundRow: '[data-aaid-background-row]',
-  /** Provider sub-agent footer inside the header catalog dropdown. */
-  subagents: '[data-aaid-subagents]',
-  /** One mirrored child row. */
-  subagentRow: '[data-aaid-subagent-row]',
+  /** Background work section in the Session panel (`sessionPanelActivities`, id `aaid-background`). */
+  background: '[data-session-panel-activities="aaid-background"]',
+  /** One background task row inside the Session panel. */
+  backgroundRow: '[data-session-panel-activities="aaid-background"] [data-activity-row]',
+  /** Unmirrored provider sub-agent section in the Session panel (`aaid-subagents`). */
+  subagents: '[data-session-panel-activities="aaid-subagents"]',
+  /** One unmirrored sub-agent row inside the Session panel. */
+  subagentRow: '[data-session-panel-activities="aaid-subagents"] [data-activity-row]',
   /** Fallback pending-interaction card (surface exists; not registered today). */
   interactionCard: '[data-aaid-interaction-card]',
   /** The fallback card's request identity. */
@@ -152,7 +152,7 @@ export const P0 = {
   rewind: '[data-aaid-rewind]',
   /** Fork button at a completed-turn boundary. */
   fork: '[data-aaid-fork]',
-  /** Context-window meter (`conversation.input.dock`). */
+  /** Context-window meter (`conversation.composer.dock`, below the composer card). */
   contextMeter: '[data-aaid-context-meter]',
   /** The meter's progressbar (aria-valuenow/aria-valuemax carry the agent's counts). */
   contextBar: '[data-aaid-context-bar]',
@@ -194,8 +194,10 @@ export const P1 = {
   inputRight: '[data-slot="conversation.input.right"]',
   /** The composer's left cluster (our mode controls register here). */
   inputLeft: '[data-slot="conversation.input.left"]',
-  /** The composer dock (context meter/queue/background register here). */
+  /** The composer dock above the input card (queue/rewind notice register here). */
   inputDock: '[data-slot="conversation.input.dock"]',
+  /** The composer dock below the input card (context meter registers here). */
+  composerDock: '[data-slot="conversation.composer.dock"]',
   /** Session header actions (badge/rewind/fork register here). */
   sessionHeaderActions: '[data-slot="conversation.session.header.actions"]',
   /** Session header. */

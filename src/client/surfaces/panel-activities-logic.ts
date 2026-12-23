@@ -1,0 +1,199 @@
+/**
+ * Pure projection helpers for AAID's `sessionPanelActivities` entries
+ * (`aaid-background` and `aaid-subagents`).
+ *
+ * Kept React- and primitives-free so `tsconfig.test.json` compiles it for
+ * direct `node:test` verification.
+ *
+ * @module all-agents-in-dsh/client/surfaces/panel-activities-logic
+ */
+
+import type { AaidBackgroundItemView, AaidSubagentRowView } from '../../shared/protocol.js'
+
+/** Normalized activity status matching DSH `SessionPanelActivityItemStatus`. */
+export type PanelActivityStatus =
+  | 'running'
+  | 'attention'
+  | 'waiting'
+  | 'done'
+  | 'failed'
+  | 'canceled'
+  | 'inactive'
+
+/** Structural view of one activity item passed to `sessionPanelActivities`. */
+export interface PanelActivityItem {
+  readonly id: string
+  readonly status: PanelActivityStatus
+  readonly text: string
+  readonly time?: number | string | null
+  readonly action?: { readonly kind: 'goto'; readonly onClick: () => void }
+  readonly onStop?: () => Promise<boolean>
+  readonly details?: {
+    readonly title?: string
+    readonly statusText?: string
+    readonly description?: readonly string[]
+  }
+}
+
+/** Structural subset of DSH's `sessions.list` snapshot needed for gating and dedupe. */
+export interface SessionsListLikeSnapshot {
+  readonly byId?: Readonly<Record<string, {
+    readonly agentPreset?: string | null
+    readonly projectionValues?: { readonly agentPreset?: string | null } | null
+    readonly header?: { readonly agentPreset?: string | null } | null
+  } | undefined>>
+  readonly projectionsBySession?: Readonly<Record<string, {
+    readonly values?: {
+      readonly subagentCatalog?: readonly { readonly id?: unknown }[]
+    } | null
+  } | undefined>>
+}
+
+/** Structural translator shape. */
+export type ActivityTranslate = (key: string, params?: Readonly<Record<string, string | number>>) => string
+
+/**
+ * Whether a session-list row is affirmatively an AAID session.
+ * Native or unloaded rows return `false` so AAID never touches `hub.get()` for them.
+ */
+export function isAaidPresetRow(
+  row: {
+    readonly agentPreset?: string | null
+    readonly projectionValues?: { readonly agentPreset?: string | null } | null
+    readonly header?: { readonly agentPreset?: string | null } | null
+  } | undefined,
+): boolean {
+  const preset = row?.projectionValues?.agentPreset ?? row?.header?.agentPreset ?? row?.agentPreset
+  return preset === 'aaid'
+}
+
+/**
+ * Collect the child Session ids already published in DSH's native
+ * `subagentCatalog` projection for `sessionId`.
+ */
+export function readNativeCatalogIds(
+  snapshot: SessionsListLikeSnapshot | undefined,
+  sessionId: string,
+): ReadonlySet<string> {
+  const catalog = snapshot?.projectionsBySession?.[sessionId]?.values?.subagentCatalog
+  if (!Array.isArray(catalog) || catalog.length === 0) return EMPTY_IDS
+  const ids = new Set<string>()
+  for (const entry of catalog) {
+    if (typeof entry?.id === 'string' && entry.id.length > 0) ids.add(entry.id)
+  }
+  return ids.size === 0 ? EMPTY_IDS : ids
+}
+
+const EMPTY_IDS: ReadonlySet<string> = new Set()
+
+/**
+ * Map a provider background/subagent status string onto DSH's closed
+ * `SessionPanelActivityItemStatus` vocabulary.
+ */
+export function normalizeActivityStatus(
+  raw: string | undefined,
+  fallback: PanelActivityStatus = 'inactive',
+): PanelActivityStatus {
+  if (raw === undefined) return fallback
+  switch (raw.trim().toLowerCase()) {
+    case 'running':
+    case 'stopping':
+    case 'in_progress':
+    case 'active':
+      return 'running'
+    case 'attention':
+    case 'needs_input':
+      return 'attention'
+    case 'waiting':
+    case 'pending':
+    case 'queued':
+      return 'waiting'
+    case 'completed':
+    case 'done':
+    case 'succeeded':
+      return 'done'
+    case 'failed':
+    case 'error':
+      return 'failed'
+    case 'canceled':
+    case 'cancelled':
+    case 'killed':
+    case 'aborted':
+      return 'canceled'
+    default:
+      return fallback
+  }
+}
+
+/**
+ * Stable cache key for the native catalog id set, used to avoid rebuilding
+ * activity arrays when nothing changed.
+ */
+export function catalogKeyOf(ids: ReadonlySet<string>): string {
+  if (ids.size === 0) return ''
+  return [...ids].sort().join('\0')
+}
+
+/**
+ * Project Paseo background work items into `sessionPanelActivities` rows.
+ * Leaving `time: undefined` lets DSH's `SessionPanelActivityHub` stamp a
+ * stable fallback status-change timestamp for elapsed/relative timing.
+ */
+export function backgroundActivityItems(
+  items: readonly AaidBackgroundItemView[],
+  options: {
+    readonly stopHandler: (itemId: string) => () => Promise<boolean>
+    readonly statusFallback?: string
+  },
+): PanelActivityItem[] {
+  return items.map((item): PanelActivityItem => {
+    const status = normalizeActivityStatus(item.status, 'running')
+    const stoppable = status === 'running' || status === 'attention' || status === 'waiting'
+    const description = item.description !== undefined && item.description !== '' ? [item.description] : undefined
+    const statusText = item.status !== undefined && item.status !== '' ? item.status : options.statusFallback
+    return {
+      id: item.id,
+      status,
+      text: item.title,
+      ...(stoppable ? { onStop: options.stopHandler(item.id) } : {}),
+      details: {
+        title: item.title,
+        ...(statusText === undefined ? {} : { statusText }),
+        ...(description === undefined ? {} : { description }),
+      },
+    }
+  })
+}
+
+/**
+ * Project AAID provider sub-agent rows into `sessionPanelActivities` rows,
+ * skipping hidden rows and rows already mirrored into DSH's native
+ * `subagentCatalog` (owned by `dsh-client-ui-subagent`).
+ */
+export function subagentActivityItems(
+  rows: readonly AaidSubagentRowView[],
+  options: {
+    readonly nativeCatalogIds: ReadonlySet<string>
+    readonly openActionFor: (row: AaidSubagentRowView) => { readonly kind: 'goto'; readonly onClick: () => void } | undefined
+  },
+): PanelActivityItem[] {
+  const out: PanelActivityItem[] = []
+  for (const row of rows) {
+    if (row.hidden) continue
+    if (row.childSessionId !== undefined && options.nativeCatalogIds.has(row.childSessionId)) continue
+    const action = row.childSessionId === undefined ? undefined : options.openActionFor(row)
+    const detailText = row.description ?? row.subtitle
+    out.push({
+      id: row.id,
+      status: normalizeActivityStatus(row.status, 'inactive'),
+      text: row.title ?? row.description ?? row.subtitle ?? row.paseoId,
+      time: row.updatedAt,
+      ...(action === undefined ? {} : { action }),
+      details: {
+        statusText: row.status,
+        ...(detailText === undefined || detailText === null || detailText === '' ? {} : { description: [detailText] }),
+      },
+    })
+  }
+  return out
+}

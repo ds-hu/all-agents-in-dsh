@@ -837,52 +837,262 @@ export const AAID_CSS = `
   min-height: 24px;
 }
 
-/* Queue row: the preview is the only growing cell, so the sender/flag notes
-   and the two 24px icon controls are never pushed out of the dock at phone
-   width. The word controls stay flex:none because they are icon-only. */
-.aaid-queue-row {
-  min-width: 0;
+/* Queue dock tucked directly above the composer card, matching DSH QueueDock. */
+.aaid-queue-dock {
+  box-sizing: border-box;
+  flex: none;
+  width: calc(
+    100% -
+    var(--dsh-composer-side-clearance, 0px) -
+    var(--dsh-composer-side-clearance, 0px) -
+    var(--dsh-composer-dock-inset, 0px) -
+    var(--dsh-composer-dock-inset, 0px)
+  );
+  max-width: calc(
+    var(--dsh-composer-card-max-width, 768px) -
+    var(--dsh-composer-dock-inset, 0px) -
+    var(--dsh-composer-dock-inset, 0px)
+  );
+  margin: 0 auto calc(0px - var(--dsh-composer-stack-gap, 0px) - 3px);
+  padding: 0 var(--dsh-composer-dock-inset, 0px);
 }
 
-.aaid-queue-row > .aaid-note,
-.aaid-queue-row > .aaid-iconbtn {
+.aaid-queue-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  padding: 2px 0;
+  border-radius: var(--dsw-radius-lg, 16px) var(--dsw-radius-lg, 16px) 0 0;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(0, 0, 0, 0.25));
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(0, 0, 0, 0.4));
+}
+
+.aaid-queue-panel::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1, #fff));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+  content: '';
+  pointer-events: none;
+}
+
+.aaid-queue-panel::after {
+  position: absolute;
+  inset: 0;
+  border: 0.5px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
+  border-bottom: none;
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+}
+
+.aaid-queue-head {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 4px 12px;
+  border: none;
+  border-radius: var(--dsw-radius-md, 12px);
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #222);
+  font-family: var(--dsw-font-family, inherit);
+  text-align: left;
+  cursor: pointer;
+}
+
+.aaid-queue-head:disabled { cursor: default; }
+
+.aaid-queue-head:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
+  outline-offset: -2px;
+}
+
+.aaid-queue-lead,
+.aaid-queue-chevron {
+  display: grid;
   flex: none;
+  place-items: center;
+  color: var(--dsw-alias-label-tertiary, #777);
+}
+
+.aaid-queue-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.aaid-queue-list {
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aaid-queue-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 5px 4px 12px;
+  border-radius: var(--dsw-radius-md, 12px);
+}
+
+.aaid-queue-row + .aaid-queue-row {
+  box-shadow: inset 0 1px 0 var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
 }
 
 .aaid-queue-preview {
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary-dimmed, var(--dsw-alias-label-primary, #222));
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 20px;
 }
 
-/* Context-occupancy reading in the composer stack above the card. The slot is
-   a full-width entry, so the row right-aligns its own contents; the shipped
-   dock reading is a 20px inline line (ring + percentage), here a thin 56px
-   bar plus one ellipsised line, with no card chrome. Full text stays on the
-   root title and the progressbar's aria-valuetext. */
-.aaid-context-meter {
+.aaid-queue-status {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary, #777);
+  font-size: var(--dsh-content-font-size-secondary, 12px);
+  white-space: nowrap;
+}
+
+.aaid-queue-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.aaid-queue-action {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #777);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .aaid-queue-action:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
+    color: var(--dsw-alias-label-secondary, #444);
+  }
+}
+
+.aaid-queue-action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.aaid-queue-action:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
+  outline-offset: -2px;
+}
+
+.aaid-queue-hint {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  height: calc(22px + var(--dsh-content-font-delta-secondary, 0px));
-  padding: 0 2px;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 12px 6px;
   color: var(--dsw-alias-label-tertiary, #777);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-size: var(--dsh-content-font-size-secondary, 12px);
+}
+
+.aaid-queue-error {
+  padding: 2px 12px 6px;
+}
+
+/* Compact context-occupancy ring in conversation.composer.dock (below card),
+   matching DSH's native ContextMeter resting button and elevated dialog. */
+.aaid-context-meter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.aaid-context-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 1px 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #777);
+  font-family: inherit;
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aaid-context-trigger[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
+  color: var(--dsw-alias-label-secondary, #444);
+}
+
+@media (hover: hover) {
+  .aaid-context-trigger:hover {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
+    color: var(--dsw-alias-label-secondary, #444);
+  }
+}
+
+.aaid-context-trigger:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
+  outline-offset: 1px;
+}
+
+.aaid-context-panel {
+  box-sizing: border-box;
+  width: min(264px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1, #fff));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
+  box-shadow: var(--dsw-elevation-prominent, 0 8px 32px rgba(0, 0, 0, 0.18));
+  color: var(--dsw-alias-label-secondary, #444);
+  font-family: var(--dsw-font-family, inherit);
+  font-size: 12px;
+  line-height: 20px;
 }
 
 .aaid-context-meter-bar {
   display: block;
-  flex: none;
-  width: 56px;
+  width: 100%;
   height: 4px;
+  margin: 8px 0 10px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--dsw-alias-border-l2, #ddd);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.08));
 }
 
 .aaid-context-meter-fill {
@@ -907,20 +1117,6 @@ export const AAID_CSS = `
   white-space: nowrap;
 }
 
-.aaid-context-metrics {
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-
-/* 14px ring + compact reading; details live in a native HoverCard. */
-.aaid-context-anchor {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
 .aaid-context-ring {
   display: inline-flex;
   width: 14px;
@@ -928,22 +1124,12 @@ export const AAID_CSS = `
   flex: 0 0 14px;
 }
 
-.aaid-context-ring-track { stroke: var(--dsw-alias-border-l2, #d4d8e0); }
+.aaid-context-ring-track { stroke: var(--dsw-alias-border-l3, #d4d8e0); }
 
-.aaid-context-ring-fill { stroke: var(--dsw-alias-state-business-primary, #3b82f6); }
+.aaid-context-ring-fill { stroke: var(--dsw-alias-label-tertiary, #777); }
 
 .aaid-context-ring[data-aaid-context-tone='warning'] .aaid-context-ring-fill { stroke: var(--dsw-alias-state-warn-primary, #d9930d); }
 .aaid-context-ring[data-aaid-context-tone='error'] .aaid-context-ring-fill { stroke: var(--dsw-alias-state-error-primary, #c0392b); }
-
-.aaid-context-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 220px;
-  padding: 4px 2px;
-  color: var(--dsw-alias-label-secondary, #444);
-  font-size: var(--dsh-content-font-size-secondary, 12px);
-}
 
 .aaid-context-detail-head {
   display: flex;
@@ -951,7 +1137,7 @@ export const AAID_CSS = `
   justify-content: space-between;
   gap: 16px;
   color: var(--dsw-alias-label-primary, #222);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .aaid-context-detail-percent { font-variant-numeric: tabular-nums; }
@@ -961,39 +1147,67 @@ export const AAID_CSS = `
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
+  padding: 1px 0;
   font-variant-numeric: tabular-nums;
-}
-
-.aaid-metric {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.aaid-metric-label {
-  color: var(--dsw-alias-label-tertiary, #777);
 }
 
 .aaid-metric-value {
-  color: var(--dsw-alias-label-secondary, #444);
+  color: var(--dsw-alias-label-primary, #222);
   font-variant-numeric: tabular-nums;
 }
 
-.aaid-metric[data-aaid-metric-tone='ok'] .aaid-metric-value { color: var(--dsw-alias-state-success-primary, #1a7f37); }
-.aaid-metric[data-aaid-metric-tone='warning'] .aaid-metric-value { color: var(--dsw-alias-state-warn-primary, #d9930d); }
-.aaid-metric[data-aaid-metric-tone='danger'] .aaid-metric-value { color: var(--dsw-alias-state-error-primary, #c0392b); }
+.aaid-metric-value[data-aaid-metric-tone='ok'] { color: var(--dsw-alias-state-success-primary, #1a7f37); }
+.aaid-metric-value[data-aaid-metric-tone='warning'] { color: var(--dsw-alias-state-warn-primary, #d9930d); }
+.aaid-metric-value[data-aaid-metric-tone='danger'] { color: var(--dsw-alias-state-error-primary, #c0392b); }
 
+/* Session-panel row-end actions for unmirrored provider sub-agents. */
+.aaid-activity-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
 
-/* Persisted rewind boundary; DSH keeps its transcript, the agent does not. */
+.aaid-activity-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--dsw-radius-xs, 4px);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #777);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .aaid-activity-action:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.06));
+    color: var(--dsw-alias-label-secondary, #444);
+  }
+}
+
+.aaid-activity-action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* Persisted rewind boundary banner in conversation.input.dock. */
 .aaid-rewind-notice {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  color: var(--dsw-alias-label-tertiary, #777);
-  font-size: var(--dsh-content-font-size-secondary, 12px);
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width, 768px);
+  margin: 0 auto;
+  padding: 0 2px;
+}
+
+.aaid-rewind-notice-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 /* Inline handoff receipt: the provider switch takes effect with the next prompt. */

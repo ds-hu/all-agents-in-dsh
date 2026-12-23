@@ -40,12 +40,12 @@ import { slotsOf, type SlotComponent, type SlotRegisterOptions } from './slots.j
 import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
 import { AaidSessionStoreHub } from './store/hub.js'
 import { AaidClientTransport, type AaidClientConnection } from './store/transport.js'
-import { BackgroundPill } from './surfaces/background.js'
 import { ComposerControls } from './surfaces/composer-controls.js'
 import { ContextMeter } from './surfaces/context-meter.js'
 import { ModeControls } from './surfaces/mode-controls.js'
 import { QueueDock } from './surfaces/queue-dock.js'
 import { InteractionCard } from './surfaces/interaction-card.js'
+import { registerAaidPanelActivities } from './surfaces/panel-activities.js'
 import { ForkButton, RewindMenu, type RewindMode } from './surfaces/rewind.js'
 import { SessionBadge } from './surfaces/session-badge.js'
 import { RewindNotice } from './surfaces/rewind-notice.js'
@@ -334,16 +334,21 @@ export function apply(ctx: Context): void {
       )
     }
 
-    /** Open a Session through the shell's navigation service or the fallback event. */
-    const openNativeSession = (childSessionId: string): void => {
+    /** Open a Session or SubagentAddress through the shell's navigation service or the fallback event. */
+    const openNativeSession = (target: unknown): void => {
       const workspace = ctx.get('uiWorkspace') as unknown as
         | { openSession?: (target: unknown) => void }
         | undefined
       if (typeof workspace?.openSession === 'function') {
-        workspace.openSession(childSessionId)
+        workspace.openSession(target)
         return
       }
-      window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: childSessionId }))
+      const detail = typeof target === 'string'
+        ? target
+        : (target as { readonly childSessionId?: string } | undefined)?.childSessionId
+      if (detail !== undefined) {
+        window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail }))
+      }
     }
 
     const ForkEntry = (props: Record<string, unknown>): ReactNode => {
@@ -365,27 +370,16 @@ export function apply(ctx: Context): void {
       )
     }
 
-    /** Open a mirrored child Session through the shell's navigation service or the shell event. */
-    const openChild = (childSessionId: string): void => {
-      const workspace = ctx.get('uiWorkspace') as unknown as
-        | { openSession?: (target: unknown) => void }
-        | undefined
-      if (typeof workspace?.openSession === 'function') {
-        workspace.openSession(childSessionId)
-        return
-      }
-      window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: childSessionId }))
-    }
-
     const registerSession = (
       slotName: string,
       id: string,
       component: SlotComponent,
       injectFn: (sessionId: string) => object = sessionInject,
+      order?: number,
     ): void => {
       disposers.push(ctx.effect(
         () => slots.inject(slotName, () => slots.register(
-          { name: slotName, id, locale: NS, inject: injectFn },
+          { name: slotName, id, locale: NS, inject: injectFn, ...(order === undefined ? {} : { order }) },
           component,
         )),
         `all-agents-in-dsh: ${slotName}#${id}`,
@@ -394,8 +388,8 @@ export function apply(ctx: Context): void {
 
     registerSession('conversation.input.right', 'aaid-composer', ComposerEntry as unknown as SlotComponent)
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
-    registerSession('conversation.input.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent)
-    registerSession('conversation.input.dock', 'aaid-rewind-notice', RewindNotice as unknown as SlotComponent)
+    registerSession('conversation.input.dock', 'aaid-rewind-notice', RewindNotice as unknown as SlotComponent, sessionInject, 10)
+    registerSession('conversation.input.dock', 'aaid-queue', QueueDock as unknown as SlotComponent, sessionInject, 20)
     registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
       ...sessionInject(id),
       onCancel: (): Promise<unknown> => hub.get(id).cancelTurn(),
@@ -403,109 +397,15 @@ export function apply(ctx: Context): void {
     registerSession('conversation.session.header.actions', 'aaid-rewind', RewindEntry as unknown as SlotComponent)
     registerSession('conversation.session.header.actions', 'aaid-fork', ForkEntry as unknown as SlotComponent)
     registerSession('conversation.composer.dock', 'aaid-interaction', InteractionCard as unknown as SlotComponent)
-    registerSession('conversation.composer.dock', 'aaid-queue', QueueDock as unknown as SlotComponent)
-    registerSession('conversation.composer.dock', 'aaid-background', BackgroundPill as unknown as SlotComponent)
+    registerSession('conversation.composer.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent, sessionInject, 10)
 
-    // DSH 0.3 removed the header `subagent.footer` sub-slot. Provider
-    // sub-agents are reported through `sessionPanelActivities` instead, which
-    // owns the island icon, the ordered activity section and row navigation.
-    // Guard strictly on `agentPreset === 'aaid'` so native Sessions never
-    // trigger `hub.get()` or `/api/aaid` traffic, keep `onClick` references
-    // stable per child id (the host compares them by identity), and never
-    // throw into the host Session panel effect.
-    const isAaidSessionId = (sessionId: string): boolean => {
-      try {
-        const list = (ctx.get('sessions') as { list?: { getSnapshot?: () => { byId?: Readonly<Record<string, { projectionValues?: { agentPreset?: unknown }; header?: { agentPreset?: unknown } }>> } } } | undefined)?.list
-        const row = list?.getSnapshot?.()?.byId?.[sessionId]
-        const preset = row?.projectionValues?.agentPreset ?? row?.header?.agentPreset
-        return preset === 'aaid'
-      } catch {
-        return false
-      }
-    }
-    const normalizeActivityStatus = (raw: string): 'running' | 'attention' | 'waiting' | 'done' | 'failed' | 'canceled' | 'inactive' => {
-      switch (raw) {
-        case 'running': return 'running'
-        case 'attention': return 'attention'
-        case 'waiting': case 'pending': return 'waiting'
-        case 'completed': case 'done': return 'done'
-        case 'failed': case 'error': return 'failed'
-        case 'canceled': case 'cancelled': return 'canceled'
-        default: return 'inactive'
-      }
-    }
-    const clickHandlers = new Map<string, () => void>()
-    const openActionFor = (childSessionId: string): { kind: 'goto'; onClick: () => void } => {
-      let onClick = clickHandlers.get(childSessionId)
-      if (onClick === undefined) {
-        onClick = () => { openChild(childSessionId) }
-        clickHandlers.set(childSessionId, onClick)
-      }
-      return { kind: 'goto', onClick }
-    }
-    ctx.inject(['sessionPanelActivities'], (panelScope) => {
-      const activities = (panelScope as unknown as {
-        sessionPanelActivities: {
-          register(activity: {
-            id: string
-            order: number
-            title: () => string
-            observe: (sessionId: string) => {
-              getSnapshot: () => readonly {
-                id: string
-                status: 'running' | 'attention' | 'waiting' | 'done' | 'failed' | 'canceled' | 'inactive'
-                text: string
-                time?: number | string | null
-                action?: { kind: 'goto'; onClick: () => void }
-                details?: { statusText?: string; description?: readonly string[] }
-              }[]
-              subscribe: (listener: () => void) => () => void
-            }
-          }): () => void
-        }
-      }).sessionPanelActivities
-      disposers.push(panelScope.effect(() => activities.register({
-        id: 'aaid-subagents',
-        order: 210,
-        title: () => fallbackT('subagent.title'),
-        observe: (sessionId: string) => {
-          if (!isAaidSessionId(sessionId)) {
-            return { getSnapshot: () => [], subscribe: () => () => undefined }
-          }
-          const store = hub.get(sessionId)
-          let lastGood: readonly {
-            id: string
-            status: 'running' | 'attention' | 'waiting' | 'done' | 'failed' | 'canceled' | 'inactive'
-            text: string
-            time?: number | string | null
-            action?: { kind: 'goto'; onClick: () => void }
-            details?: { statusText?: string; description?: readonly string[] }
-          }[] = []
-          return {
-            getSnapshot: () => {
-              try {
-                lastGood = store.getSnapshot().subagents.map((row) => ({
-                  id: row.id,
-                  status: normalizeActivityStatus(row.status),
-                  text: row.title ?? row.description ?? row.subtitle ?? row.paseoId,
-                  time: row.updatedAt,
-                  ...(row.childSessionId === undefined ? {} : {
-                    action: openActionFor(row.childSessionId),
-                  }),
-                  ...((row.description ?? row.subtitle) === undefined ? {} : {
-                    details: { statusText: row.status, description: [row.description ?? row.subtitle ?? ''] },
-                  }),
-                }))
-              } catch {
-                // Keep the last valid list; never throw into the host panel effect.
-              }
-              return lastGood
-            },
-            subscribe: store.subscribe,
-          }
-        },
-      }), 'all-agents-in-dsh: subagent activity'))
-    })
+    disposers.push(...registerAaidPanelActivities({
+      ctx,
+      slots,
+      hub,
+      t: fallbackT,
+      openChild: openNativeSession,
+    }))
 
     disposers.push(ctx.effect(
       () => slots.inject('tool.call.toolview', function* () {

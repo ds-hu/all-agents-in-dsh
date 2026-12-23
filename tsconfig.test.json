@@ -11,6 +11,7 @@
   },
   "include": [
     "src/client/verdict.ts",
+    "src/client/surfaces/panel-activities-logic.ts",
     "src/client/isolation/model-seat.tsx",
     "src/client/isolation/slash.ts",
     "src/client/store/global.ts",

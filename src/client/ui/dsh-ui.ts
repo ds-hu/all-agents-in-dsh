@@ -25,7 +25,19 @@ export {
   CodeBlock,
   DisclosureRow,
   HoverCard,
+  IconAgentsOutlineRegular,
+  IconArchiveOutlineRegular,
+  IconChevronDownOutlineRegular,
+  IconChevronUpOutlineRegular,
+  IconCloseOutlineRegular,
   IconLayersOutlineRegular,
+  IconQueueOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconRightUpOutlineRegular,
+  IconSendOutlineRegular,
+  IconTerminalOutlineRegular,
+  IconTrashOutlineRegular,
+  IconUnarchiveOutlineRegular,
   Input,
   JsonTree,
   MarkdownText,
@@ -47,6 +59,7 @@ export {
   settingsNumberField,
   settingsTextField,
   useClipboardCopy,
+  useDismissOnOutsidePointer,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 export type {
