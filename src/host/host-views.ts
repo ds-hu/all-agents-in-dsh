@@ -1,51 +1,29 @@
 /**
- * Pure read-model builders owned by the Host coordinator: status, settings,
- * host rows and the incremental session patch.
- *
- * They depend on the pool/catalog snapshots and the settings store, never on a
- * live transport, so the coordinator can stay a wiring layer and the wire
- * vocabulary stays testable without a daemon.
+ * Pure read-model builders owned by the Host coordinator.
  *
  * @module all-agents-in-dsh/host/host-views
  */
-import type { AaidHostView, AaidSessionView, AaidSettingsView, AaidStatusView } from '../shared/protocol.js'
+import type { AaidSessionView, AaidStatusView } from '../shared/protocol.js'
 import type { DiagnosticLog } from './log.js'
 import type { PaseoCatalogProviderView, PaseoCatalogSnapshot } from './paseo/catalog.js'
-import { DEFAULT_HOST_ID, type PaseoHostStatus, type PaseoPoolStatus } from './paseo/host-pool.js'
+import type { EmbeddedEngineStatus } from './paseo/embedded-engine.js'
 import { providerViewOf, rewindFlagsOf } from './rpc-views.js'
-import type { SettingsStore } from './settings-store.js'
 import type { PersistedSessionBinding } from './store/bindings.js'
 
-/** Primary host of a pool snapshot: the configured default, else the first. */
-export function primaryHostOf(hosts: readonly PaseoHostStatus[]): PaseoHostStatus | undefined {
-  return hosts.find((host) => host.hostId === DEFAULT_HOST_ID) ?? hosts[0]
-}
-
 /** Status projection for the settings page and SSE `ready` frames. */
-export function statusViewOf(log: DiagnosticLog, pool: PaseoPoolStatus, catalog: PaseoCatalogSnapshot, daemonUrl: string): AaidStatusView {
-  const primary = primaryHostOf(pool.hosts)
-  const error = primary?.error ?? catalog.error
+export function statusViewOf(log: DiagnosticLog, engine: EmbeddedEngineStatus, catalog: PaseoCatalogSnapshot): AaidStatusView {
+  const error = engine.error ?? catalog.error
   return {
-    connection: pool.state, connected: pool.connected, daemonUrl,
-    ...(primary?.version === undefined ? {} : { daemonVersion: primary.version }),
+    connection: engine.state,
+    connected: engine.connected,
+    ...(engine.version === undefined ? {} : { engineVersion: engine.version }),
+    ...(engine.dataDir === undefined ? {} : { dataDir: engine.dataDir }),
+    ...(engine.builtinPluginProviders === undefined ? {} : { builtinPluginProviders: engine.builtinPluginProviders }),
     ...(error === undefined ? {} : { error }),
-    providers: catalog.providers.map(providerViewOf), diagnostics: log.list().slice(-100),
+    providers: catalog.providers.map(providerViewOf),
+    diagnostics: log.list().slice(-100),
     ...(catalog.refreshedAt === undefined ? {} : { refreshedAt: catalog.refreshedAt }),
   }
-}
-
-/** Wire rows of the configured hosts; never dials. */
-export function hostViewsOf(hosts: readonly PaseoHostStatus[]): AaidHostView[] {
-  return hosts.map((host): AaidHostView => ({
-    id: host.hostId, url: host.target, connected: host.connected,
-    ...(host.version === undefined ? {} : { version: host.version }),
-    ...(host.error === undefined ? {} : { error: host.error }),
-  }))
-}
-
-/** Settings page projection, with the pool facts the store cannot know. */
-export function settingsViewOf(settings: SettingsStore, hosts: readonly PaseoHostStatus[], credentialConfigured: boolean): AaidSettingsView {
-  return settings.view({ hosts: hostViewsOf(hosts), credentialConfigured })
 }
 
 /** Incremental session patch after a binding commit (or removal). */

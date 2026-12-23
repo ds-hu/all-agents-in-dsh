@@ -13,6 +13,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -28,18 +29,25 @@ test('embedded engine bundle omits forbidden daemon/native/skill subsystems', as
   assert.ok(meta.builtinPluginProviders.includes('antigravity-provider'))
   assert.ok(meta.builtinPluginProviders.includes('muse-provider'))
   assert.ok(meta.builtinPluginProviders.length >= 7)
+  assert.equal(existsSync(new URL('../lib/paseo-engine.mjs.map', import.meta.url)), false, 'default build must omit 13 MB sourcemap from npm tarball')
 
   const code = await readFile(ENGINE_URL, 'utf8')
-  for (const forbidden of ['node-pty', 'sherpa-onnx-node', 'orchestration-skills', 'cloudflared-tunnel', 'tailscale-funnel', 'worktree-include']) {
+  for (const forbidden of ['node-pty', 'sherpa-onnx-node', 'orchestration-skills', 'cloudflared-tunnel', 'tailscale-funnel', 'worktree-include', 'paseo-tools.js', '@getpaseo/client', '@getpaseo/relay']) {
     assert.equal(code.includes(`"${forbidden}"`), false, `engine bundle must not require "${forbidden}"`)
   }
 })
 
-test('embedded engine boots cleanly, reports zero-injection policy, and never touches HOME skills', async () => {
+test('embedded engine boots cleanly, reports zero-injection policy, opens no TCP ports, and never touches HOME skills', async () => {
   const sandbox = await mkdtemp(join(tmpdir(), 'aaid-engine-smoke-'))
   const fakeHome = join(sandbox, 'home')
   const dataDir = join(sandbox, 'engine')
   const prevHome = process.env.HOME
+  const origListen = net.Server.prototype.listen
+  const listenCalls = []
+  net.Server.prototype.listen = function patchedListen(...args) {
+    listenCalls.push(args[0])
+    return origListen.apply(this, args)
+  }
   const logs = []
   try {
     process.env.HOME = fakeHome
@@ -61,12 +69,17 @@ test('embedded engine boots cleanly, reports zero-injection policy, and never to
       })
       assert.equal(engine.dataDir, dataDir)
       assert.ok(existsSync(join(dataDir, 'paseo.db')), 'paseo.db should be created in isolated dataDir')
+      assert.equal(listenCalls.length, 0, `embedded engine must not open listening sockets: ${JSON.stringify(listenCalls)}`)
 
       const providers = await engine.providers(false)
       const ids = new Set(providers.map((entry) => entry.provider))
       for (const expected of ['claude', 'codex', 'opencode', 'pi']) {
         assert.ok(ids.has(expected), `missing built-in provider ${expected}; got ${[...ids].join(', ')}`)
       }
+
+      // Exercise listImportableSessions contract shape (no crash on unknown provider filter).
+      const recent = await engine.recentProviderSessions('__nonexistent_provider__')
+      assert.deepEqual(recent, [])
 
       // Assert zero skill directories were created inside HOME.
       for (const rel of ['.agents/skills', '.claude/skills', '.codex/skills', '.gemini/config/skills']) {
@@ -78,8 +91,11 @@ test('embedded engine boots cleanly, reports zero-injection policy, and never to
       }
     } finally {
       await engine.dispose()
+      // dispose() must be idempotent.
+      await engine.dispose()
     }
   } finally {
+    net.Server.prototype.listen = origListen
     if (prevHome === undefined) delete process.env.HOME
     else process.env.HOME = prevHome
     await rm(sandbox, { recursive: true, force: true })

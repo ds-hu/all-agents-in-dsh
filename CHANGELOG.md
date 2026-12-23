@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.10.0 — Embedded pure Paseo Agent engine (zero-setup, zero-injection)
+
+Replaces the external Paseo daemon dependency, CLI controller, multi-host pool,
+and credential plumbing with an in-process embedded pure Agent engine built
+directly from the pinned `@getpaseo/server` devDependency.
+
+### Embedded engine & zero-injection guarantees
+
+- Added `scripts/build-paseo-engine.mjs`, `scripts/paseo-engine/entry.ts`, and
+  `src/host/paseo/engine-contract.ts` to bundle Paseo's pure Agent core plus
+  all 7 built-in `*-provider` plugins (`antigravity`, `fx`, `goose`, `hermes`,
+  `hoplite`, `mistral-vibe`, `muse`) into `lib/paseo-engine.mjs` with metadata
+  in `lib/paseo-engine.meta.json`.
+- Hard forbidden-module assertions exclude `node-pty`, `sherpa-onnx-node`,
+  `@xterm/*`, `express`, `qrcode`, `bcryptjs`, `@getpaseo/relay`,
+  `@getpaseo/client`, `orchestration-skills`, `websocket-server`, `owner-ipc`,
+  `terminal-worker`, `cloudflared-tunnel`, `tailscale-funnel`,
+  `worktree-include`, and `paseo-tools.js` (stubbing `agent/mcp-server.js`).
+- Disabled Paseo tools, MCP injection, appended system prompts, and skill
+  auto-update (`$DSH_HOME/all-agents-in-dsh/engine/` isolated data dir; zero
+  listening TCP ports; zero files written to `~/.{agents,claude,codex,gemini}/skills`).
+- Wired `createAgentMessageDelivery` properly (`dispatch`, `awaitStart`,
+  `onStop`, `canSteer`, `hasPendingPermission`, `setQueuedFollowUpHook`,
+  `runQueuedProviderSwitch`) and fixed `activeTurnBehavior: 'queue'` routing
+  and `listImportableSessions` (`providerFilter` / `result.sessions`) for
+  `@getpaseo/server@0.22.3`.
+- Default build omits the 13 MB `lib/paseo-engine.mjs.map` sourcemap from the
+  npm tarball (opt-in via `AAID_ENGINE_SOURCEMAP=1`).
+
+### Simplified Host, Protocol, Client & Packaging
+
+- Added `src/host/paseo/embedded-engine.ts` (`EmbeddedEngineRuntime`) and
+  rewrote `PaseoClientAdapter` to call the embedded engine directly.
+- Removed daemon CLI control, daemon file probing, multi-host pool, target
+  resolution, remote credential plumbing, and 12 obsolete RPC actions plus
+  the `daemon` SSE frame (29 actions, 11 stream frames); added
+  `catalog.refresh`.
+- Simplified `src/host/config.ts` and `src/host/settings-store.ts` (ignoring
+  legacy daemon/host/credential keys in existing settings files) and removed
+  `'credentials'` from Host `inject`.
+- Simplified `SettingsSection` and `SettingsPage` to display embedded engine
+  status, version, isolated `dataDir`, loaded plugin provider count,
+  zero-injection notice, and a Refresh agents button (removing daemon
+  start/stop/restart/reload/logs and remote credential forms).
+- Moved `@getpaseo/protocol` to `devDependencies`, removed `@getpaseo/client`,
+  added explicit `esbuild` devDependency, and moved
+  `@anthropic-ai/claude-agent-sdk` to `dependencies`.
+- Updated `NOTICE`, `ci.yml`, `publish.yml`, docs, and unit tests (added
+  `test/paseo-engine.test.mjs` and `test/embedded-engine.test.mjs`).
+
 ## 0.9.0 — DSH 0.3 native UI alignment
 
 Aligns AAID's frontend slots, semantics, and controls with DSH `0.3.0-rc.4`.

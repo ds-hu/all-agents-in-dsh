@@ -1,7 +1,7 @@
 {
   "name": "all-agents-in-dsh",
-  "version": "0.9.0",
-  "description": "All agents in DSH: chat with Codex, Claude Code, Antigravity, Cursor and other coding agents inside the DeepSeek Harness native Web UI. Driven by Paseo daemon inside an isolated AAID agent preset, reusing DSH native UI components, tool cards, permissions and session panels.",
+  "version": "0.10.0",
+  "description": "All agents in DSH: chat with Codex, Claude Code, Antigravity, Cursor and other coding agents inside the DeepSeek Harness native Web UI. Runs Paseo's pure Agent core in-process with zero manual daemon setup and zero default tool/prompt/skill injection, reusing DSH native UI components, tool cards, permissions and session panels.",
   "type": "module",
   "main": "lib/index.js",
   "icon": "icon.png",
@@ -55,8 +55,7 @@
     "clean": "rm -rf lib .tmp"
   },
   "dependencies": {
-    "@getpaseo/client": "0.22.3",
-    "@getpaseo/protocol": "0.22.3"
+    "@anthropic-ai/claude-agent-sdk": "0.3.354"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4",
@@ -101,10 +100,12 @@
     "@deepseek-ai/dsh-util-values": "0.3.0-rc.4",
     "@deepseek-ai/dsh-working-directory": "0.3.0-rc.4",
     "@deepseek-ai/schemastery": "~3.20.1",
+    "@getpaseo/protocol": "0.22.3",
     "@getpaseo/server": "0.22.3",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "~19.3.0",
+    "esbuild": "0.25.12",
     "playwright": "^1.65.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

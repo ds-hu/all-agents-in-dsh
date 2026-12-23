@@ -13,11 +13,16 @@ https://github.com/lobehub/lobe-icons), fetched at development time by
 `scripts/sync-agent-marks.mjs`. They are embedded in the client bundle; no
 CDN is contacted at runtime. Trademarks belong to their respective owners.
 
-Runtime dependencies keep their own licenses:
+Embedded and runtime dependencies keep their own licenses:
 
-* @getpaseo/client, @getpaseo/protocol — Apache-2.0, (c) Paseo contributors.
-  The Host half is a client of the Paseo daemon; it links these packages
-  unmodified and ships no Paseo source.
+* @getpaseo/server, @getpaseo/protocol — Apache-2.0, (c) Paseo contributors.
+  `lib/paseo-engine.mjs` bundles selected pure Agent-core modules (and the
+  built-in `*-provider` plugins) from `@getpaseo/server` and `@getpaseo/protocol`
+  at build time via `scripts/build-paseo-engine.mjs`. The Paseo daemon HTTP/WS
+  server, relay, terminal, speech, MCP server, and orchestration skills are
+  intentionally excluded.
+* @anthropic-ai/claude-agent-sdk — kept as an external runtime dependency under
+  its own license.
 * @deepseek-ai/* packages are supplied by the DeepSeek Harness installation and
   are declared as peer/dev dependencies only; nothing from them is bundled into
   this package's published artifacts.

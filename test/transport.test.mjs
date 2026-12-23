@@ -114,7 +114,7 @@ test('register() is memoized and dispose is idempotent', async () => {
 // RPC dispatch.
 test('a valid status.get resolves to the ok envelope echoing requestId', async () => {
   const { connection } = fakeConnection()
-  const value = { connection: 'connected', connected: true, daemonUrl: '127.0.0.1:6767', providers: [], diagnostics: [] }
+  const value = { connection: 'connected', connected: true, engineVersion: '0.22.3', providers: [], diagnostics: [] }
   const transport = makeTransport(connection, async () => value)
   const result = await rpc(transport, 'status.get', { requestId: 'req-42' })
   assert.equal(result.ok, true)

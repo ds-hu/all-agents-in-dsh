@@ -1,19 +1,13 @@
 /**
  * Host transport and SSE frame endpoint.
  *
- * One class owns the authenticated registration (`transport.ts`), the
- * monotone frame sequence, the ready/connection/catalog dedupe keys and every
- * frame the coordinator publishes. Lifecycle wiring and connection management
- * call these methods instead of touching an `AaidTransport` or building frame
- * literals themselves.
- *
  * @module all-agents-in-dsh/host/host-stream
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { AaidDaemonView, AaidSessionView, AaidStatusView, AaidStreamFrame } from '../shared/protocol.js'
+import type { AaidSessionView, AaidStatusView, AaidStreamFrame } from '../shared/protocol.js'
 import type { DiagnosticLog } from './log.js'
 import type { PaseoCatalogSnapshot } from './paseo/catalog.js'
-import { DEFAULT_HOST_ID, type PaseoPoolStatus } from './paseo/host-pool.js'
+import type { EmbeddedEngineStatus } from './paseo/embedded-engine.js'
 import { catalogPayloadOf } from './rpc-views.js'
 import {
   registerAaidTransport,
@@ -27,7 +21,6 @@ export interface HostStreamDeps {
   readonly epoch: number
   readonly statusView: () => AaidStatusView
   readonly catalog: () => PaseoCatalogSnapshot
-  readonly daemon: () => Promise<AaidDaemonView>
 }
 
 /** SSE/transport facade of one AAID Host activation. */
@@ -42,9 +35,6 @@ export class HostStream {
 
   /** Register the RPC channel and SSE route under the owner-scoped context. */
   start(ctx: Context, dispatch: AaidDispatch): void {
-    // The owner scope must inject `webServer`: Connection resolves that service through
-    // the explicit owner when it mounts the SSE route. A headless profile has no
-    // webServer; there the transport falls back to `connection.rpc.handle` (owner omitted).
     const run = (scope: Context, owner: Context | undefined): void => {
       scope.effect(() => {
         let dispose: AaidTransportDisposer | undefined
@@ -73,25 +63,19 @@ export class HostStream {
     await this.transportDispose?.().catch(() => undefined)
   }
 
-  /** Publish a local-daemon state change. */
-  publishDaemon(daemon: AaidDaemonView): void {
-    this.broadcast({ type: 'daemon', seq: this.nextSeq(), daemon })
-  }
-
   /** Publish one partial Session patch. */
   publishSessionPatch(sessionId: string, patch: Partial<AaidSessionView>): void {
     this.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch })
   }
 
-  /** Publish a pool change, deduped by the coarse facts the client renders. */
-  publishConnection(status: PaseoPoolStatus): void {
-    const primary = status.hosts.find((host) => host.hostId === DEFAULT_HOST_ID) ?? status.hosts[0]
-    const key = `${status.state}|${status.connected}|${primary?.error ?? ''}|${primary?.version ?? ''}`
+  /** Publish an embedded-engine state change, deduped by coarse status facts. */
+  publishConnection(status: EmbeddedEngineStatus): void {
+    const key = `${status.state}|${status.connected}|${status.error ?? ''}|${status.version ?? ''}`
     if (key === this.lastConnectionKey) return
     this.lastConnectionKey = key
     this.broadcast({
       type: 'connection', seq: this.nextSeq(), connection: status.state, connected: status.connected,
-      ...(primary?.error === undefined ? {} : { error: primary.error }),
+      ...(status.error === undefined ? {} : { error: status.error }),
     })
   }
 
@@ -104,17 +88,13 @@ export class HostStream {
     this.broadcast({ type: 'catalog', seq: this.nextSeq(), providers: payload.providers, ...(payload.refreshedAt === undefined ? {} : { refreshedAt: payload.refreshedAt }) })
   }
 
-  /** Forget the last connection frame so a reconnected pool always publishes. */
-  resetConnectionKey(): void {
-    this.lastConnectionKey = ''
-  }
-
   private publishReady(): void {
-    const base = { type: 'ready' as const, seq: this.nextSeq(), epoch: this.deps.epoch, status: this.deps.statusView(), catalog: catalogPayloadOf(this.deps.catalog()) }
-    void this.deps.daemon().then((daemon) => {
-      this.broadcast({ ...base, daemon })
-    }).catch(() => {
-      this.broadcast(base)
+    this.broadcast({
+      type: 'ready',
+      seq: this.nextSeq(),
+      epoch: this.deps.epoch,
+      status: this.deps.statusView(),
+      catalog: catalogPayloadOf(this.deps.catalog()),
     })
   }
 
@@ -128,7 +108,6 @@ export class HostStream {
   }
 }
 
-/** Human-facing message for any thrown value. */
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }

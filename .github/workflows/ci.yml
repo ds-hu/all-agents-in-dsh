@@ -71,6 +71,8 @@ jobs:
             'lib/index.js',
             'lib/client.js',
             'lib/preset/index.js',
+            'lib/paseo-engine.mjs',
+            'lib/paseo-engine.meta.json',
             'cordis.patch.yml',
             'presets/aaid.patch.yml',
             'locale/en.json',

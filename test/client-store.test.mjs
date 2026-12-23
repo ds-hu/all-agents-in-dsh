@@ -31,7 +31,7 @@ function statusView(overrides = {}) {
   return {
     connection: 'connected',
     connected: true,
-    daemonUrl: '127.0.0.1:6767',
+    engineVersion: '0.22.3',
     providers: [],
     diagnostics: [],
     ...overrides,
@@ -108,7 +108,9 @@ function fakeTransport(responder = undefined) {
       if (responder !== undefined) return responder(action, payload)
       switch (action) {
         case 'status.get': return rpcOk(action, statusView())
-        case 'catalog.get': return rpcOk(action, { providers: [], refreshedAt: 1 })
+        case 'catalog.get':
+        case 'catalog.refresh':
+          return rpcOk(action, { providers: [], refreshedAt: 1 })
         case 'session.get': return rpcOk(action, { session: sessionView({ sessionId: payload.sessionId }) })
         case 'queue.get':
         case 'queue.withdraw':
@@ -130,9 +132,6 @@ function fakeTransport(responder = undefined) {
         case 'rewind.apply':
         case 'import.apply':
           return rpcOk(action, { session: sessionView({ sessionId: payload.sessionId ?? SESSION }) })
-        case 'host.connect':
-        case 'host.disconnect':
-          return rpcOk(action, statusView())
         case 'fork.context': return rpcOk(action, { sessionId: 'fork-1' })
         default: return rpcErr(action, AAID_ERROR_CODES.Internal, `unhandled ${action}`)
       }
@@ -437,9 +436,39 @@ test('session reduces every scoped frame type; global frames ignored; other sess
   assert.equal(store.getSnapshot().error, 'host exploded')
 
   // Every protocol stream type is now covered by this test.
-  const covered = new Set(['connection', 'catalog', 'session-patch', 'pending', 'queue', 'background', 'subagents', 'usage', 'log', 'banner', 'ready', 'daemon'])
+  const covered = new Set(['connection', 'catalog', 'session-patch', 'pending', 'queue', 'background', 'subagents', 'usage', 'log', 'banner', 'ready'])
   for (const type of AAID_STREAM_TYPE_LIST) assert.ok(covered.has(type), `uncovered frame type ${type}`)
   store.detach()
+})
+
+test('global refreshCatalog updates catalog and records error envelopes', async () => {
+  let fail = false
+  const { transport, calls } = fakeTransport((action) => {
+    if (action === 'catalog.refresh') {
+      return fail
+        ? rpcErr(action, AAID_ERROR_CODES.NotConnected, 'engine down')
+        : rpcOk(action, {
+            providers: [{ id: 'claude', label: 'Claude', enabled: true, status: 'ready', models: [], modes: [] }],
+            refreshedAt: 42,
+          })
+    }
+    if (action === 'status.get') return rpcOk(action, statusView())
+    if (action === 'catalog.get') return rpcOk(action, { providers: [] })
+    return rpcErr(action, AAID_ERROR_CODES.Internal, `unhandled ${action}`)
+  })
+  const store = new AaidGlobalStore(transport)
+  store.start()
+  await flush()
+  const ok = await store.refreshCatalog()
+  assert.equal(ok.ok, true)
+  assert.equal(store.getSnapshot().catalog?.providers[0]?.id, 'claude')
+  assert.equal(store.getSnapshot().catalog?.refreshedAt, 42)
+  assert.ok(calls.some((c) => c.action === 'catalog.refresh'))
+  fail = true
+  const err = await store.refreshCatalog()
+  assert.equal(err.ok, false)
+  assert.equal(store.getSnapshot().lastError, 'engine down')
+  store.stop()
 })
 
 test('session-patch with no base view triggers refresh instead of throwing', async () => {

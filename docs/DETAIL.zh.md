@@ -8,8 +8,8 @@ Agent 对话。** 不是浏览器里塞一个终端，也不是再开一个聊�
 对应的 DSH 提问卡；Agent 自己的模型/模式控制放在 composer 里（AAID 会话被选中时
 DSH 的模型与权限座位被清空，原生会话不受影响）。
 
-Host 端插件连一个 [Paseo](https://github.com/getpaseo/paseo) daemon，各家 CLI 的
-驱动它已经做好了；浏览器端只补 DSH 本来没有对应物的那几个面。
+Host 端在进程内直接内置 [Paseo](https://github.com/getpaseo/paseo) 的纯 Agent 核心
+（`lib/paseo-engine.mjs`），无需手动下载或启动 daemon；浏览器端只补 DSH 本来没有对应物的那几个面。
 
 ## 用起来是什么样
 
@@ -24,10 +24,11 @@ Host 端插件连一个 [Paseo](https://github.com/getpaseo/paseo) daemon，各�
 
 ## 刻意不做的事
 
-这一版是**对话 + 本机 daemon 管控**，这是设计边界而不是功能缺口：
+这一版在**进程内运行纯嵌入式 Paseo Agent 核心**，这是设计边界而不是功能缺口：
 
+- 不需要手动安装、启动、停止或配置外部 daemon；
 - 不往外部 Agent 里注入 MCP 工具；
-- 不额外推送系统提示词、人设或工具说明；
+- 不额外推送系统提示词、人设或编排 Skill；
 - 不重写它的回合，不重放它已经做过的工具调用。
 
 外部 Agent 的行为和在 Paseo 里完全一致，变的只是你在哪里看它。
@@ -37,12 +38,11 @@ Host 端插件连一个 [Paseo](https://github.com/getpaseo/paseo) daemon，各�
 | 组件 | 作用 |
 | --- | --- |
 | DSH `0.3.0-rc.4`（Web）/ Node `24.22.3+` | 提供原生聊天与预设 |
-| Paseo `0.22.3` daemon | 驱动各家 CLI：`paseo daemon start` |
+| Paseo `0.22.3` Agent 核心 | 已内置打包进 `lib/paseo-engine.mjs` |
 | 你要用的那个 CLI（`codex`、`claude`…） | 照常安装、照常登录 |
 
-在插件设置里填 daemon 地址，或者用 `AAID_PASEO_URL=http://127.0.0.1:6767`。CI 和
-容器这类没有现成 profile 的场景，还可以用 `AAID_ENABLED_AGENTS=codex,claude` 固定
-Agent 列表。
+CI 和容器这类没有现成 profile 的场景，可以用 `AAID_ENABLED_AGENTS=codex,claude`
+固定 Agent 列表。
 
 ## 验证到什么程度
 

@@ -33,10 +33,7 @@ import type {
   ToolCallDetail,
   ToolCallTimelineItem,
 } from '@getpaseo/protocol/agent-types'
-import type {
-  PaseoAgentBackgroundWorkItem,
-  PaseoAgentSendOptions,
-} from '@getpaseo/client'
+import type { EmbeddedSendOptions } from './engine-contract.js'
 import { capabilitiesOf, controlListOf } from './normalizer.js'
 import type { PaseoCapabilities } from './normalizer.js'
 
@@ -167,8 +164,8 @@ export interface PaseoBackgroundItem {
   readonly title: string
   readonly description?: string
   readonly status?: string
-  /** The daemon's own item, kept for the stop call (it carries the stop token). */
-  readonly wire: PaseoAgentBackgroundWorkItem
+  /** Opaque engine item retained for the stop call (carries the stop token). */
+  readonly wire: unknown
 }
 
 /** One provider-native sub-agent. */
@@ -195,8 +192,8 @@ export interface PaseoUploadedFile {
   readonly path: string
 }
 
-/** Send options the plugin passes through to the daemon. */
-export type PaseoSendOptions = PaseoAgentSendOptions
+/** Send options the plugin passes through to the embedded engine. */
+export type PaseoSendOptions = EmbeddedSendOptions
 
 /** What the daemon answered for one send: delivery state and the wire id. */
 export interface PaseoSendReceipt {
@@ -423,7 +420,7 @@ export function backgroundListOf(payload: unknown): PaseoBackgroundItem[] {
       title,
       ...(description === undefined ? {} : { description }),
       ...(kind === undefined ? {} : { status: kind }),
-      wire: value as unknown as PaseoAgentBackgroundWorkItem,
+      wire: value,
     } satisfies PaseoBackgroundItem]
   })
 }

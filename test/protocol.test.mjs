@@ -37,11 +37,9 @@ function sampleRequest(action) {
   const byAction = {
     'status.get': {},
     'catalog.get': {},
+    'catalog.refresh': {},
     'settings.get': {},
-    'settings.set': { settings: { daemonUrl: '127.0.0.1:6767' } },
-    'host.connect': {},
-    'host.disconnect': {},
-    'hosts.list': {},
+    'settings.set': { settings: { activeTurnBehavior: 'queue' } },
     'session.get': { sessionId: SESSION },
     'session.draftPicks': { sessionId: SESSION, picks: { providerId: 'claude', modelId: 'claude-sonnet' } },
     'session.setModel': { sessionId: SESSION, modelId: 'claude-opus' },
@@ -65,22 +63,13 @@ function sampleRequest(action) {
     'logs.get': { limit: 50 },
     'import.recent': { providerId: 'claude' },
     'import.apply': { sessionId: SESSION, providerId: 'claude', providerSessionId: 'ext-1' },
-    'daemon.get': {},
-    'daemon.start': {},
-    'daemon.stop': {},
-    'daemon.restart': {},
-    'daemon.reload': {},
-    'daemon.logs': { limit: 50 },
     'session.switchProvider': { sessionId: SESSION, providerId: 'claude' },
-    'credential.status': {},
-    'credential.set': { value: 'secret-token' },
-    'credential.clear': {},
   }
   return byAction[action]
 }
 
 test('action names are unique, stable, and match their keys', () => {
-  assert.equal(AAID_ACTION_LIST.length, 40)
+  assert.equal(AAID_ACTION_LIST.length, 29)
   assert.equal(new Set(AAID_ACTION_LIST).size, AAID_ACTION_LIST.length)
   for (const [key, name] of Object.entries(AAID_ACTIONS)) {
     assert.match(name, /^[a-z]+\.[a-zA-Z]+$/, `${key} -> ${name}`)
@@ -103,7 +92,7 @@ test('error codes are unique and stable', () => {
 })
 
 test('stream frame types are unique and session-scoped types are pinned', () => {
-  assert.equal(AAID_STREAM_TYPE_LIST.length, 12)
+  assert.equal(AAID_STREAM_TYPE_LIST.length, 11)
   assert.equal(new Set(AAID_STREAM_TYPE_LIST).size, AAID_STREAM_TYPE_LIST.length)
   assert.deepEqual([...SESSION_SCOPED_STREAM_TYPES].sort(), [
     'background', 'pending', 'queue', 'session-patch', 'subagents', 'usage',
@@ -152,7 +141,7 @@ test('response envelopes round-trip through rpcOk/rpcErr and the validator', () 
   assert.deepEqual(JSON.parse(JSON.stringify(ok)), {
     ok: true, action: 'status.get', requestId: 'r1', value: { connection: 'connected' },
   })
-  const bare = rpcOk('hosts.list', { hosts: [] })
+  const bare = rpcOk('catalog.refresh', { providers: [] })
   assert.equal('requestId' in bare, false)
   assert.equal(isAaidRpcResponse(bare), true)
   const err = rpcErr('session.get', AAID_ERROR_CODES.UnknownSession, 'no such session', 'r2')
@@ -217,7 +206,7 @@ test('session response payload carries turnBoundaries (no runtime view validator
 /** One valid frame per type. */
 function sampleFrames() {
   return [
-    { type: 'ready', seq: 0, epoch: 1, status: { connection: 'connected', connected: true, daemonUrl: 'x', providers: [], diagnostics: [] } },
+    { type: 'ready', seq: 0, epoch: 1, status: { connection: 'connected', connected: true, engineVersion: '0.22.3', providers: [], diagnostics: [] } },
     { type: 'connection', seq: 1, connection: 'connected', connected: true },
     { type: 'catalog', seq: 2, providers: [] },
     { type: 'session-patch', seq: 3, sessionId: SESSION, patch: { turnState: 'streaming', turnBoundaries: [{ dshTurn: 2, turnEndSeq: 87 }] } },
@@ -227,13 +216,7 @@ function sampleFrames() {
     { type: 'subagents', seq: 7, sessionId: SESSION, subagents: [] },
     { type: 'usage', seq: 8, sessionId: SESSION, usage: { outputTokens: 3 } },
     { type: 'log', seq: 9, level: 'info', message: 'hello' },
-    { type: 'banner', seq: 10, level: 'warning', message: 'daemon down' },
-    { type: 'daemon', seq: 11, daemon: {
-      home: '/tmp/paseo', pid: null, startedAt: null, listen: null,
-      configuredListen: '127.0.0.1:6767', localState: 'stopped', desktopManaged: false,
-      logPath: '/tmp/paseo/daemon.log', transport: 'none',
-      control: { canStart: true, canStop: false, canRestart: false, canReload: false },
-    } },
+    { type: 'banner', seq: 10, level: 'warning', message: 'engine unavailable' },
   ]
 }
 

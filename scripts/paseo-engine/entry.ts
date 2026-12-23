@@ -28,7 +28,13 @@ import {
   createSqliteAgentMessageQueueStore,
 } from '@paseo-internal/agent/agent-messages/index.js'
 import { resolveAgentPrompt } from '@paseo-internal/agent/prompt-attachments.js'
-import { sendPromptToAgent } from '@paseo-internal/agent/agent-prompt.js'
+import {
+  sendPreparedPromptToAgent,
+  sendPromptToAgent,
+  waitForAgentRunStartWithTimeout,
+  waitForQueuedRunStart,
+} from '@paseo-internal/agent/agent-prompt.js'
+import { runQueuedProviderSwitch } from '@paseo-internal/agent/provider-switch-turn.js'
 import { buildAgentForkContextAttachment } from '@paseo-internal/agent/activity-curator.js'
 import { toAgentPayload, toRecentProviderSessionDescriptorPayload } from '@paseo-internal/agent/agent-projections.js'
 import { foldFeatureValues } from '@paseo-internal/agent/option-controls.js'
@@ -207,22 +213,81 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
   const agentMessages = createAgentMessageDelivery({
     store: queueStore,
     paseoHome: dataDir,
+    recipientStatus: async (agentId) => {
+      const record = await agentStorage.get(agentId)
+      if (!record) return { status: 'deleted' }
+      return {
+        status: record.archivedAt ? 'archived' : 'active',
+        ...(record.archivedQueueIds?.length ? { clearedMessageIds: record.archivedQueueIds } : {}),
+      }
+    },
+    onClearedMessageIdsPurged: (agentId, purgedIds) => agentManager.removeArchivedQueueIds(agentId, purgedIds),
     readHistory: async (agentId) => await agentManager.getTimeline(agentId),
+    tryRunOutOfBand: (request, onAccepted) => agentManager.tryRunOutOfBand(
+      request.recipientId,
+      request.prompt,
+      {
+        clientMessageId: request.messageIds[0],
+        ...(request.uploadedImages.length > 0 ? { uploadedImages: request.uploadedImages } : {}),
+        ...(request.uploadedImagesByMessageId.size > 0
+          ? { uploadedImagesByMessageId: request.uploadedImagesByMessageId }
+          : {}),
+      },
+      onAccepted,
+    ),
     isRunning: (agentId) => agentManager.hasInFlightRun(agentId),
-    canSteer: (agentId) => {
-      const live = agentManager.getAgent(agentId)
-      return live?.capabilities?.supportsSteering === true || typeof live?.session?.steer === 'function'
-    },
-    hasPendingPermission: (agentId) => {
-      const live = agentManager.getAgent(agentId)
-      return (live?.pendingPermissions?.size ?? 0) > 0
-    },
+    canSteer: (agentId) => agentManager.canSteer(agentId),
+    hasPendingPermission: (agentId) => agentManager.hasPendingPermissions(agentId),
     subscribe: (listener) => agentManager.subscribe((event) => {
       if (event.type === 'agent_state') listener(event.agent.id)
-    }),
-    onStop: () => () => {},
-    logger: logger.child({ module: 'agent-messages' }),
-  } as unknown as Parameters<typeof createAgentMessageDelivery>[0])
+    }, { replayState: false }),
+    onStop: (notify) => agentManager.onStop(notify),
+    onFollowUpCleared: (agentId) => agentManager.releasePendingTurnClaim(agentId),
+    dispatch: async (batch) => {
+      const sendLogger = logger.child({ module: 'queue-dispatch' })
+      const send = {
+        agentManager,
+        agentStorage,
+        agentId: batch.recipientId,
+        prompt: batch.prompt,
+        ...(batch.uploadedImages.length > 0 ? { uploadedImages: batch.uploadedImages } : {}),
+        ...(batch.uploadedImagesByMessageId.size > 0
+          ? { uploadedImagesByMessageId: batch.uploadedImagesByMessageId }
+          : {}),
+        activeTurnBehavior: batch.activeTurnBehavior,
+        idleOnly: batch.idleOnly,
+        admit: batch.admit,
+        clearPendingPermissions: batch.clearPendingPermissions,
+        unarchive: batch.unarchive,
+        logger: sendLogger,
+      }
+      const dispatched = batch.providerSwitch
+        ? await runQueuedProviderSwitch({
+            ...send,
+            providerSwitch: batch.providerSwitch,
+            messageId: batch.messageIds[0] ?? randomUUID(),
+          })
+        : await sendPreparedPromptToAgent({
+            ...send,
+            replaceRunning: batch.replaceRunning,
+            sessionMode: batch.sessionMode,
+            runOptions: { clientMessageId: batch.messageIds[0] },
+          })
+      if (dispatched.disposition === 'turn_started') {
+        await waitForQueuedRunStart(agentManager, batch.recipientId, dispatched.started)
+      }
+      return dispatched.disposition
+    },
+    awaitStart: (agentId, started) => waitForAgentRunStartWithTimeout(agentManager, agentId, started),
+    onError: (err, batch) => {
+      logger.error({ err, agentId: batch.recipientId, messageIds: batch.messageIds }, 'agent message delivery failed')
+    },
+  })
+  agentManager.setQueuedFollowUpHook({
+    hasReadyFollowUp: (agentId) => agentMessages.hasReadyFollowUp(agentId),
+    onForegroundTurnFinalized: (agentId) => agentMessages.notifyTurnEnded(agentId),
+  })
+  await agentMessages.start()
 
   const providerListeners = new Set<(entries: unknown[]) => void>()
   const handleProviderChange = (): void => {
@@ -296,10 +361,10 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       },
       queue: {
         list: async () => {
-          const items = await queueStore.listByRecipient(agentId)
+          const snapshot = await agentMessages.list(agentId)
           return {
-            held: items.some((item) => item.held),
-            items: items.map((item) => ({
+            held: snapshot.held,
+            items: snapshot.items.map((item) => ({
               id: item.id,
               seq: item.seq,
               text: item.text,
@@ -455,6 +520,19 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         logger: logger.child({ module: 'prompt' }),
       })
       const messageId = opts.messageId ?? randomUUID()
+      // `sendPromptToAgent` maps every non-'steer' behavior to 'interrupt', so
+      // explicitly enqueue when the caller asked for 'queue' during an active turn.
+      if (opts.activeTurnBehavior === 'queue' && agentManager.hasInFlightRun(agentId)) {
+        await agentMessages.enqueue({
+          recipientId: agentId,
+          messageId,
+          text,
+          attachments: resolved.attachments,
+          ...(opts.sessionMode === undefined ? {} : { sessionMode: opts.sessionMode }),
+          ...(opts.clearPendingPermissions === undefined ? {} : { clearPendingPermissions: opts.clearPendingPermissions }),
+        })
+        return { messageId, deliveryStatus: 'queued' }
+      }
       const result = await sendPromptToAgent({
         agentMessages,
         agentManager,
@@ -466,7 +544,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         uploadedImages: resolved.uploadedImages,
         messageId,
         sessionMode: opts.sessionMode,
-        activeTurnBehavior: opts.activeTurnBehavior === 'steer' ? 'steer' : opts.activeTurnBehavior === 'interrupt' ? 'interrupt' : 'queue',
+        activeTurnBehavior: opts.activeTurnBehavior === 'steer' ? 'steer' : 'interrupt',
         clearPendingPermissions: opts.clearPendingPermissions,
         runOptions: { clientMessageId: messageId },
         logger: logger.child({ module: 'send' }),
@@ -575,6 +653,22 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         logger: logger.child({ module: 'switch-provider' }),
       })
       const messageId = input.messageId ?? randomUUID()
+      if (input.activeTurnBehavior === 'queue' && agentManager.hasInFlightRun(agentId)) {
+        await agentMessages.enqueue({
+          recipientId: agentId,
+          messageId,
+          text: input.text,
+          attachments: resolved.attachments,
+          providerSwitch: {
+            provider: input.provider,
+            ...(input.model === undefined ? {} : { model: input.model }),
+            ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
+            ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
+            ...(input.providerOptions === undefined ? {} : { providerOptions: input.providerOptions }),
+          },
+        })
+        return { agentId, messageId, deliveryStatus: 'queued' }
+      }
       const switched = await agentManager.switchAgentProvider(agentId, {
         toProvider: input.provider,
         model: input.model,
@@ -584,7 +678,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         prompt: resolved.prompt,
         messageId,
       })
-      await sendPromptToAgent({
+      const sent = await sendPromptToAgent({
         agentMessages,
         agentManager,
         agentStorage,
@@ -592,16 +686,22 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         prompt: switched.handoffPrompt,
         uploadedImages: resolved.uploadedImages,
         messageId,
-        activeTurnBehavior: input.activeTurnBehavior === 'queue' ? 'queue' : 'steer',
+        activeTurnBehavior: 'steer',
         runOptions: { clientMessageId: messageId },
         logger: logger.child({ module: 'switch-send' }),
       })
-      return { agentId: switched.agent.id, messageId }
+      return {
+        agentId: switched.agent.id,
+        messageId,
+        ...(sent.disposition === 'queued' ? { deliveryStatus: 'queued' as const } : {}),
+      }
     },
     async recentProviderSessions(providerId?: string): Promise<readonly EmbeddedImportableSession[]> {
       assertOpen()
-      const result = await agentManager.listImportableSessions(providerId ? { providers: [providerId] } : {})
-      return result.entries.map((entry) => {
+      const result = await agentManager.listImportableSessions(
+        providerId ? { providerFilter: new Set([providerId]) } : {},
+      )
+      return result.sessions.map((entry) => {
         const label = providerSnapshotManager.getProviderLabel(entry.provider)
         const wire = toRecentProviderSessionDescriptorPayload(entry, { providerLabel: label })
         return {
@@ -659,6 +759,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       disposed = true
       providerSnapshotManager.off('change', handleProviderChange)
       detachPersistence()
+      agentManager.setQueuedFollowUpHook(null)
       await agentMessages.close().catch(() => undefined)
       agentManager.prepareForShutdown()
       const openAgents = agentManager.listAgents()

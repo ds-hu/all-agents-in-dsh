@@ -55,10 +55,9 @@ test('the package is the unscoped name the user installs', () => {
   // deliberate act: it changes the acceptance document's title and the tag the
   // publish workflow expects, so the test names the line instead of allowing any.
   // A patch release stays on the line, which is why the patch is not pinned here.
-  // v0.9.0 aligns AAID slots, semantics, and components with DSH 0.3.0-rc.4
-  // native UI surfaces (panel activities, approval factory, assistant actions,
-  // native Menu/DisclosureRow/CodeBlock/SettingsForm).
-  assert.match(manifest.version, /^0\.9\./)
+  // v0.10.0 embeds Paseo's pure Agent core in-process (`lib/paseo-engine.mjs`)
+  // with zero manual daemon setup and zero default tool/prompt/skill injection.
+  assert.match(manifest.version, /^0\.10\./)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })
@@ -184,7 +183,7 @@ test('the tarball globs cover every runtime artifact', async () => {
   for (const required of ['lib', 'presets', 'locale', 'cordis.patch.yml', 'icon.png', 'LICENSE', 'NOTICE']) {
     assert.ok(manifest.files.includes(required), required)
   }
-  for (const built of ['lib/index.js', 'lib/client.js', 'lib/preset/index.js']) {
+  for (const built of ['lib/index.js', 'lib/client.js', 'lib/preset/index.js', 'lib/paseo-engine.mjs', 'lib/paseo-engine.meta.json']) {
     const info = await stat(join(ROOT, built))
     assert.equal(info.isFile(), true, built)
   }
@@ -196,18 +195,25 @@ test('the engine range admits the DSH release this plugin was built against', ()
   assert.equal(engines.dsh, '^0.3.0-rc.4')
 })
 
-test('Paseo is a runtime dependency, not a peer the user must add', () => {
+test('Paseo is bundled at build time, not shipped as a heavy runtime dependency', () => {
   const dependencies = manifest.dependencies ?? {}
-  assert.ok('@getpaseo/client' in dependencies)
-  assert.ok('@getpaseo/protocol' in dependencies)
+  const devDependencies = manifest.devDependencies ?? {}
+  assert.equal(dependencies['@getpaseo/client'], undefined)
+  assert.equal(devDependencies['@getpaseo/client'], undefined)
+  assert.equal(dependencies['@getpaseo/server'], undefined)
+  assert.equal(dependencies['@getpaseo/protocol'], undefined)
+  assert.ok('@getpaseo/server' in devDependencies)
+  assert.ok('@getpaseo/protocol' in devDependencies)
+  assert.ok('esbuild' in devDependencies)
+  assert.ok('@anthropic-ai/claude-agent-sdk' in dependencies)
   // DSH services are the host's, so they stay peer/optional.
   assert.equal(dependencies['@deepseek-ai/dsh-tools'], undefined)
 })
 
 test('the acceptance run stays out of the main CI line', async () => {
-  // The acceptance lane starts a real daemon, real vendor CLIs, a model gateway and a
-  // browser. That is the right cost for a deliberate "prove it works" run and the
-  // wrong cost for every push, so the two lanes must not become one.
+  // The acceptance lane starts real vendor CLIs, a model gateway and a browser.
+  // That is the right cost for a deliberate "prove it works" run and the wrong
+  // cost for every push, so the two lanes must not become one.
   const ci = await readRepoFile('.github/workflows/ci.yml')
   // Comment lines may name the other lane (the header explains why it is separate);
   // what must not exist is a job, step or trigger that reaches it.
@@ -215,7 +221,7 @@ test('the acceptance run stays out of the main CI line', async () => {
     .split('\n')
     .filter(line => !line.trimStart().startsWith('#'))
     .join('\n')
-  for (const forbidden of ['acceptance', 'playwright', 'paseo', 'AAID_LLM_API_KEY', 'workflow_run']) {
+  for (const forbidden of ['acceptance', 'playwright', 'paseo daemon', 'AAID_LLM_API_KEY', 'workflow_run']) {
     assert.equal(executable.includes(forbidden), false, `ci.yml must not mention ${forbidden}`)
   }
   // …while the acceptance lane exists on its own triggers, including the manual one.

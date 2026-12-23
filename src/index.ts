@@ -27,7 +27,7 @@ export const name = 'all-agents-in-dsh'
  * `webServer` is deliberately absent: a headless profile has no browser half and
  * must still be able to drive external agents through the API.
  */
-export const inject = ['llm', 'agents', 'userQuestions', 'connection', 'credentials', 'workingDirectory', 'attachments', 'agentPresets']
+export const inject = ['llm', 'agents', 'userQuestions', 'connection', 'workingDirectory', 'attachments', 'agentPresets']
 
 /** Deployment configuration schema, exposed to the settings page. */
 export const Config = configSchema

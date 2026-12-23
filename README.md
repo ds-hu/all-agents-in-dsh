@@ -21,13 +21,14 @@
 - **一个 bundle、一份预设。** 装上 bundle 就往 profile 里加一行，模式选择器里就多出预设 **AAID 模式**。没有第二个安装步骤，也不用手工拷贝预设目录。
 - **agent 的真实控制面，装进它自己的控件位。** AAID 会话的 composer 里列的是**这个 agent 的**模型、模式与思考档位。DSH 的模型与权限座位只在 AAID 会话被选中（staged）时被清空，DSH 原生会话始终用自带的选择器——本插件没有整站接管座位的逻辑。
 - **静默的 `aaid` 路由永远不可选。** 内部会话绑定的路由叫 `aaid`，它的模型列表恒为空，模型选择器和 `/model` 里不会出现它，也会被拒绝写成进程级默认模型。它只让 DSH 的前置检查通过；真正的回合由预设驱动，不走模型调用。
-- **真实的外部 agent，由 Paseo 驱动。** Host 为每个 daemon 持有一条带认证的连接，每次拨号都重新读取 daemon 凭据，并为每个会话创建或重新附着外部 agent。在 daemon 里加一个 provider，这里就多一个可选项，不用改插件。
+- **内置 Paseo Agent 核心，零手动启停。** 插件在进程内直接启动打包自 `@getpaseo/server` 的纯 Agent 核心（`lib/paseo-engine.mjs`），无需用户再手动下载、安装或启动 `paseo daemon`，也移除了远程 host / 多 host / 密码凭据等伪需求。数据隔离存放在 `$DSH_HOME/all-agents-in-dsh/engine/`，并内置全部 7 个官方 `*-provider` 插件。
+- **默认零注入。** 禁用 Paseo 工具、MCP server、附加系统提示词与内置 skill，也不会向 `~/.claude/skills`、`~/.agents/skills`、`~/.codex/skills` 或 `~/.gemini/config/skills` 写入任何文件，与直接调用各 Agent CLI 的体验保持一致。
 - **原生工具卡。** agent 的 shell、read、edit、write、search、fetch 调用渲染成 DSH 自己的卡片，状态实时更新（`running` → `completed` / `failed` / `canceled`）。五种 Paseo 专有调用（`paseo_mcp`、`paseo_plan`、`paseo_subagent`、`paseo_tool`、`paseo_worktree_setup`）有自己的卡片。agent 的计划写成 DSH 自己的 `todo/write` 事件，自带待办坞负责渲染，刷新重启后仍在。
 - **附件真的能送到。** 图片以图片送给 agent，文件先上传再作为附件发出——内容直接从本轮已认领的消息里取，不会回扫历史消息。
 - **审批走 DSH 原生提问卡。** agent 的权限、计划、问题或切模式请求变成一张 DSH 用户提问卡，答复按 agent 自己的动作 id 回写。没有把卡片偷偷切换走的超时：请求只能由作答、取消或回合结束来终结。
 - **`/` 菜单只属于当前 agent。** AAID 会话被选中时，composer 的 `/` 菜单只显示 AAID 自己的来源，DSH 自带 skill 不会混进来；切回原生会话，菜单恢复原样。（AAID 来源的候选就是 agent 自己的命令，见「已知限制」。）
 - **队列、插话、用量、回滚。** daemon 里排队的提示出现在坞里，可以撤回或提升；回合中途发消息按配置的 active-turn 行为走；回合结束显示 agent 自己的用量指标，也可以对已完成的回合回滚。
-- **一个说真话的设置页，还能直接管 daemon。** daemon 连接状态与传输方式、daemon 地址、Paseo home、启用 agent 的模式与列表、active-turn 行为、启动即连接、静默超时、默认模式，以及最新诊断。本机安装还能在同一个页面里 start / stop / restart / reload Paseo daemon、查看日志，并把每次拒绝的原因讲清楚。
+- **一个说真话的设置页。** 展示内置引擎状态、引擎版本、隔离数据目录、已加载的内置 Provider 插件数、Agent 启用范围与列表、默认智能体/模式、active-turn 行为、回合静默超时、刷新 Agent 按钮以及最新诊断。
 - **原色 agent 标记，锁定后自动清理。** composer trigger 与智能体选择器携带各厂原色品牌标记（开发期 vendored 的 Lobe Icons，已内嵌进 bundle，运行时不访问 CDN）；第一轮启动后智能体分区整体从菜单消失，只剩模型与思考强度。由 `agent.agent-picker` 验收（[截图](docs/acceptance/images/agent.agent-picker--echo.png)）。
 - **窄屏沿用 DSH 的紧凑 chrome。** agent/模型与模式 chip 收成图标，头部动作去掉文字，上下文读数压成一行；`layout.narrow` 在 390×844 下验收（[截图](docs/acceptance/images/layout.narrow--echo.png)）。
 - **provider 子 agent 是真实的子会话。** 每个 provider 子 agent 都是一个真实的 DSH 子会话，可以从会话头页脚打开。打开动作走外壳的 `aaid:open-session` 事件——本 bundle 没有直接跳转的 API。
@@ -37,21 +38,12 @@
 | 组件 | 版本 |
 | --- | --- |
 | DSH（`web` 应用） | `0.3.0-rc.4` |
-| Paseo | `0.22.3`（daemon 及各家 CLI 照常安装并登录） |
+| Paseo Agent 核心 | `0.22.3`（已内置打包进 `lib/paseo-engine.mjs`，各家 CLI 照常安装并登录） |
 | Node.js | `24.22.3+` |
 
 ## 安装
 
-1. **先起一个 Paseo daemon。** agent 进程和它们的协议通信都由它负责。
-
-   ```bash
-   npm install -g @getpaseo/cli
-   paseo daemon start
-   ```
-
-   daemon 会打印它监听的地址（默认 `127.0.0.1:6767`），并在旁边写下自己的凭据。
-
-2. **安装插件。** 打开 DSH 的插件页，找到 `all-agents-in-dsh`，安装这个 bundle。等价的命令行：
+1. **安装插件。** 打开 DSH 的插件页，找到 `all-agents-in-dsh`，安装这个 bundle。等价的命令行：
 
    ```bash
    dsh plugin --profile web add all-agents-in-dsh
@@ -70,50 +62,52 @@
    }
    ```
 
+2. **确保本机安装了你要使用的 Agent CLI**（如 `codex`、`claude`）并照常登录，**不需要**再安装或启动 Paseo daemon。
+
 3. **重新加载 DSH**，打开插件设置页。
 
 ## 三步开始第一轮对话
 
-1. 设置 → 确认要用的 agent 正在提供（见「配置项」）。
+1. 设置 → 确认内置引擎已就绪、你要用的 agent 已启用（见「配置项」）。
 2. 新建会话 → 选择预设 **AAID 模式**。
 3. 在 composer 里选 agent 与模型，发送消息。
 
-插件按 `daemonUrl` 找 daemon。本机 daemon 直连 `paseo.pid` 发布的私有 owner socket（Unix socket 或 Windows 管道），0.22 在 loopback 上不再接受密码；远程 daemon 才使用配置的凭据。
-
-## 构建与测试
+## 构建、测试与升级 Paseo
 
 ```bash
-npm run build   # 类型检查 + 构建
+npm run build   # 构建 lib/paseo-engine.mjs + Host tsc + Client tsdown
 npm test        # 单元测试（node --test test/*.test.mjs）
 ```
 
+**升级 Paseo（3 步）：**
+
+1. 在 `package.json` 的 `devDependencies` 中同步升级 `@getpaseo/server` 与 `@getpaseo/protocol`（版本必须一致）并更新 `package-lock.json`。
+2. 运行 `npm run build`（或推送到 GitHub Actions）。所有 `@paseo-internal/*` 适配集中在 `scripts/paseo-engine/entry.ts`；如果上游改动了内部 API 或 `opencode/bridge.js` 布局，构建或 `test/paseo-engine.test.mjs` 会直接报错。
+3. 检查 `lib/paseo-engine.meta.json` 中的版本与插件列表，确认零注入与禁用模块测试全部通过。
+
 ## 配置项
 
-部署默认值在插件的配置行里。设置页保存的用户覆盖写入 `$DSH_HOME/all-agents-in-dsh/settings.v1.json`，启动时覆盖配置行里的同名默认值；保存不修改 profile，也不会重挂插件行或丢掉正在进行的回合。
+部署默认值在插件的配置行里。设置页保存的用户覆盖写入 `$DSH_HOME/all-agents-in-dsh/settings.v1.json`，启动时覆盖配置行里的同名默认值；保存不修改 profile，也不会重挂插件行或丢掉正在进行的回合。旧配置里残留的 `daemonUrl`、`hosts`、`paseoHome`、`credentialRef`、`connectOnStart` 等字段会被忽略。
 
 | 配置 | 默认值 | 含义 |
 | --- | --- | --- |
-| `daemonUrl` | `127.0.0.1:6767` | daemon 地址：`host:port`、`ws://` URL 或 Unix socket 路径。*volatile* |
-| `hosts` | `[]` | 多 daemon 部署时的附加地址列表 |
-| `daemonPasswordEnv` | `PASEO_PASSWORD` | 存放 daemon 密码的环境变量名；留空表示无密码（本地 daemon 仍用凭据文件认证） |
-| `paseoHome` | *自动* | Paseo home 目录；留空依次解析 `$PASEO_HOME`、`~/.paseo` |
-| `enabledAgentsMode` | `all-ready` | `all-ready` 表示提供 daemon 报告为就绪的全部 provider 并忽略 `enabledAgents`；`selected` 表示只提供列表里的种类（空列表表示一个都不提供） |
+| `enabledAgentsMode` | `all-ready` | `all-ready` 表示提供引擎报告为就绪的全部 provider 并忽略 `enabledAgents`；`selected` 表示只提供列表里的种类（空列表表示一个都不提供） |
 | `enabledAgents` | `[]` | `selected` 模式下提供的 agent 种类（Paseo provider id）。*volatile* |
+| `defaultAgent` | *未设置* | 新会话默认选择的 agent |
 | `defaultModes` | `{}` | 每个 agent 新开会话时使用的默认 Paseo 模式 |
-| `activeTurnBehavior` | `queue` | 回合进行中发送的纯文本如何抵达正在运行的外部 agent：`steer` 立即注入，`queue` 留到本轮的下一个 step。`interrupt` 目前仍然只取消回合，消息保持待发送 |
-| `allowMidChatProviderSwitch` | `false` | 设置页会保存并展示，但会话一旦启动 composer 仍锁定到已绑定的 provider，所以该值目前不会放开切换 |
-| `connectOnStart` | `true` | Host 启动时就连 daemon，而不是等第一个会话 |
+| `activeTurnBehavior` | `steer` | 回合进行中发送的纯文本如何抵达正在运行的外部 agent：`steer` 立即注入，`queue` 留到本轮结束后发送，`interrupt` 打断当前回合 |
+| `allowMidChatProviderSwitch` | `false` | 允许在会话中途切换 Agent（带上下文交接） |
 | `turnIdleTimeoutMs` | `900000` | 一轮外部对话允许的静默时长，超过即报告为停滞 |
 
-容器或 CI 任务在任何 profile 存在之前就能知道这些事实，因此 `AAID_PASEO_URL` 与 `AAID_ENABLED_AGENTS` 可以覆盖 `daemonUrl` 与 `enabledAgents`。
+容器或 CI 任务在任何 profile 存在之前就能知道启用列表，因此 `AAID_ENABLED_AGENTS` 可以覆盖 `enabledAgents`。
 
 > 旧 profile 里可能还留着 `pendingAnswerTimeoutMs`、`maxParallelToolCalls`、`showPlan`、`showNotices`。重写后的交互桥没有换卡超时，也没有 DSH 工具执行需要并行调度，这几项不再改变行为；计划始终投影进原生清单，通知始终记录。
 
 ## 安全
 
-- Host 与浏览器之间的流量走 DSH 的认证连接通道（`/aaid` RPC 加 `/api/aaid/stream` SSE），没有插件自建的 HTTP 服务，也不做 loopback 信任捷径。
-- daemon 凭据每次拨号现取（已存记录 → 环境变量 → 本地凭据文件），因为 token 每次 daemon 重启都会轮换；凭据绝不写进日志或状态文件。
-- 诊断日志只写连接与协议事实，不写你的提示词原文，也不写附件字节。（provider 的通知/错误会连同其文字记入日志。）
+- Host 与浏览器之间的流量走 DSH 的认证连接通道（`/aaid` RPC 加 `/api/aaid/stream` SSE），内置引擎完全在进程内调用，不监听任何 TCP 端口，也没有插件自建的 HTTP 服务。
+- 引擎数据隔离在 `$DSH_HOME/all-agents-in-dsh/engine/`，不读取也不写入 `~/.paseo` 或 `~/.{agents,claude,codex,gemini}/skills`。
+- 诊断日志只写引擎状态与协议事实，不写你的提示词原文，也不写附件字节。（provider 的通知/错误会连同其文字记入日志。）
 
 ## 已知限制
 

@@ -1,13 +1,12 @@
 # Architecture
 
-This document describes the rewritten `all-agents-in-dsh` bundle as it is built
-today (branch `refactor/aaid`): one bundle row, one AAID agent preset, a silent
-`aaid` model route that is never selectable, real external agents driven through
-a Paseo daemon, and a browser half composed of native DSH slots. Earlier
-revisions of this file recorded superseded designs (global `aaid-<provider>`
-routes, a fake streaming LLM adapter as the turn path, a preset tool executor,
-plugin-owned `/aaid/api` HTTP); those designs are gone and, where a name survives
-only for old-session compatibility, this document says so explicitly.
+This document describes the `all-agents-in-dsh` bundle as it is built today:
+one bundle row, one AAID agent preset, a silent `aaid` model route that is never
+selectable, real external agents driven through an **in-process embedded pure
+Paseo Agent core** (`lib/paseo-engine.mjs`), and a browser half composed of
+native DSH slots. Earlier revisions recorded superseded designs (global
+`aaid-<provider>` routes, external Paseo daemon management, multi-host/password
+connections, plugin-owned `/aaid/api` HTTP); those designs are gone.
 
 Design sources: `docs/REFACTOR_PLAN.md`,
 `docs/refactor/CONTRACTS.md`, `docs/refactor/ENGINE-DESIGN.md`,
@@ -39,8 +38,8 @@ and `src/preset/index.ts` are composition only.
 | Module | Responsibility |
 | --- | --- |
 | `src/shared/ids.ts` | Stable wire identifiers: `RPC_CHANNEL` (`/aaid`), `API_SSE_PATH` (`/api/aaid/stream`), `NEW_API_PREFIX`, `PRESET_ID` (`aaid`), `SILENT_PROVIDER` (`aaid`), bindings filename, event namespace. `PROVIDER_PREFIX`/`API_PREFIX`/`providerRouteFor` are **legacy only** — kept so old sessions resolve; new code must not mint `aaid-<kind>` routes or use `/aaid/api`. |
-| `src/shared/protocol.ts` | The frozen Host↔Client contract: the 40 RPC actions (`AAID_ACTIONS`), request/response unions with runtime validators (`isAaidRpcRequest`, `isAaidRpcResponse`), the SSE frame union (`AAID_STREAM_TYPES`, `isAaidStreamFrame`) and the shared view types. `ready.epoch` stamps each Host process; `daemon` frames carry the local daemon view. Code wins over any doc table. |
-| `src/host/rpc-router.ts` | The RPC action table and the session commands only the wire calls (draft picks, controls, rewind, fork, provider handoff, credentials). It reads the coordinator through the `AaidRpcHost` port and owns error-envelope mapping. |
+| `src/shared/protocol.ts` | The frozen Host↔Client contract: the 29 RPC actions (`AAID_ACTIONS`, incl. `catalog.refresh`; remote host, daemon CLI, and credential actions removed), request/response unions with runtime validators (`isAaidRpcRequest`, `isAaidRpcResponse`), the 11 SSE frame types (`AAID_STREAM_TYPES`, `isAaidStreamFrame`) and the shared view types. `ready.epoch` stamps each Host process. Code wins over any doc table. |
+| `src/host/rpc-router.ts` | The RPC action table and the session commands only the wire calls (draft picks, controls, rewind, fork, provider handoff, catalog refresh). It reads the coordinator through the `AaidRpcHost` port and owns error-envelope mapping. |
 | `src/host/rpc-views.ts` / `rpc-reads.ts` | Pure wire views (session/catalog/todo normalization) and read-only payloads (queue/background/commands/subagents), testable without a daemon. |
 | `src/shared/state-machines.ts` | The only lifecycle definitions: `ConnectionState`, `SessionBindingState`, `TurnState`, `InteractionState`, `PresetVerdict`, each with a pure, never-throwing transition function returning `{ ok:false, code:'ILLEGAL_TRANSITION' }` for illegal pairs. |
 
@@ -52,27 +51,26 @@ injections are only `llm` (for the silent adapter) plus the services the entry
 declares; everything else is probed structurally so a headless profile still
 works.
 
-Structural ports live in `host-contracts.ts`; `daemon-runtime.ts` supervises the local daemon. The coordinator is a thin facade over focused modules: `host-lifecycle.ts`
-owns activation, the silent adapter, the default-model guard and the Phase-2
+Structural ports live in `host-contracts.ts`. The coordinator is a thin facade over focused modules: `host-lifecycle.ts`
+owns activation, the silent adapter, the default-model guard, async engine boot, and the Phase-2
 runtime; `host-stream.ts` owns transport/SSE frames; `host-connection.ts` owns
-pool reopen/close; `host-settings.ts` owns settings side effects;
-`host-credentials.ts` owns the secret read/write seam. The service keeps the
+embedded engine ready/catalog refresh; `host-settings.ts` owns settings side effects. The service keeps the
 bindings store, the late-bound ports, session operations and the RPC dispatch
 for every action in `protocol.ts` that it serves (status, catalog, settings,
-hosts, session get/picks/set-model/set-thinking/set-mode/set-option, queue,
+session get/picks/set-model/set-thinking/set-mode/set-option, queue,
 background, commands, subagents, rewind, fork context, pending answer, logs,
-credentials). Actions it
+imports). Actions it
 does not serve answer with a protocol error envelope — nothing throws across
 the wire. Diagnostics are a bounded pull-only ring (`src/host/log.ts`:
-`DiagnosticLog`, 500 entries, `logs.get`); log lines carry connection/protocol
+`DiagnosticLog`, 500 entries, `logs.get`); log lines carry lifecycle/protocol
 facts, never prompt content or credentials. (One nuance: provider
 notifications/errors are logged with their message text — `src/host/runtime/turn-driver.ts` —
 so “no prompt content” means user prompts and attachment bytes, not provider
 notice text.)
 
-On startup (`connectOnStart`, default true) it dials asynchronously — a down
-daemon logs a warning and never blocks DSH. On stop it cancels interactions,
-disposes the driver and mirror, tears down transport, catalog, pool and store.
+On startup it boots `EmbeddedEngineRuntime` asynchronously — a startup error
+logs a warning and never blocks DSH. On stop it cancels interactions,
+disposes the driver and mirror, tears down transport, catalog, embedded engine, and store.
 
 ### Authenticated transport (`src/host/transport.ts`)
 
@@ -91,18 +89,24 @@ disposes the driver and mirror, tears down transport, catalog, pool and store.
   `*.get` RPC”. There is no replay beyond the retained-frame buffer and no
   separate resync frame.
 
-### Paseo layer (`src/host/paseo/`)
+### Paseo embedded engine layer (`src/host/paseo/`, `scripts/paseo-engine/`)
 
 | Module | Responsibility |
 | --- | --- |
-| `src/host/paseo/target.ts` | Daemon address normalization (`host:port`, `ws://` URL, bare port, Unix socket) and Paseo-home resolution (`$PASEO_HOME` → `~/.paseo`), plus the local-credential file reader. |
-| `src/host/paseo/daemon-files.ts` | Read-only readers for the files a local Paseo install owns: `paseo.pid`, `worker-owner-endpoint.json` (legacy supervisor fallback), `config.json` (`daemon.listen`, `log.file.path`), `/proc/sys/kernel/random/boot_id`, plus process liveness/stamp checks, bounded log tailing and secret redaction. |
-| `src/host/paseo/daemon-controller.ts` | `DaemonController`: probes `localState` and the live transport, runs the whitelisted `start`/`stop`/`restart`/`reload` verbs through `paseo --json daemon … --home <path>` with a timeout and SIGTERM→SIGKILL escalation, refuses Desktop-managed or disabled daemons, and exposes `lastAction`/`onChange`/`logs()`/`dispose()`. |
-| `src/host/paseo/host-pool.ts` | `PaseoHostPool`: one connection per configured target (`daemonUrl` + `hosts`), per-host `ConnectionState` machines, dial/reconnect. A local target first dials the private owner endpoint from `paseo.pid` (Unix 0600 socket / Windows pipe) and never falls back to TCP after an owner failure; a configured remote target authenticates with the injected credential store → `daemonPasswordEnv` env → `AAID_PASEO_TOKEN`. Credentials are never logged. |
-| `src/host/paseo/client-adapter.ts` | `PaseoClientAdapter`: every agent-scoped RPC over the pool (create/attach/send/cancel, model/mode/thinking/options via `applyAgentConfig`, queue, background, commands, subagents incl. archive/unarchive, provider-session import, rewind, fork context, upload). Agent handles are cached per socket and re-attached after a restart; failures become `PaseoRpcError` with stable codes. |
-| `src/host/paseo/catalog.ts` | `PaseoCatalog`: the daemon provider snapshot normalized to plain JSON, served stale (`stale:true`) when the daemon is down. Offered agents follow `enabledAgentsMode`, re-read on every build: `all-ready` = every ready provider; `selected` = exactly `enabledAgents` (empty = none, never a fallback to all-ready). |
-| `src/host/paseo/model.ts` | The `@getpaseo/protocol` types this bundle consumes, imported (not mirrored), as the single naming point. |
-| `src/host/paseo/normalizer.ts` | Pure, never-throwing normalization of daemon wire values (providers, timeline items, tool calls, queue/background rows) into the shapes the runtime consumes; junk is dropped or defaulted, never crashes a turn. |
+| `scripts/build-paseo-engine.mjs` | Build-time bundler (`esbuild`) compiling `scripts/paseo-engine/entry.ts` directly against `node_modules/@getpaseo/server` + `@getpaseo/protocol` into `lib/paseo-engine.mjs` (+ `lib/paseo-engine.meta.json`). Stubs `agent/mcp-server.js` and `preprocess-image`, drops usage sources/tunnels/worktrees, copies OpenCode bridge assets with fail-loud URL rewrite checks, and enforces a hard forbidden-module list (`node-pty`, `sherpa-onnx-node`, `@xterm/*`, `express`, `qrcode`, `bcryptjs`, `@getpaseo/relay`, `@getpaseo/client`, `orchestration-skills`, `paseo-tools.js`, etc.). |
+| `scripts/paseo-engine/entry.ts` | Single adapter holding every `@paseo-internal/*` import. Boots `AgentManager`, `AgentStorage`, `ProviderSnapshotManager`, `node:sqlite` (`timelineSchema` + `agentMessageQueueSchema`), `createAgentMessageDelivery` (incl. `runQueuedProviderSwitch` and `activeTurnBehavior: 'queue'`), and the 7 built-in `*-provider` plugins with hard zero-injection config (`paseoToolsEnabled: false`, `mcpBaseUrl: undefined`, `appendSystemPrompt: ''`, no `orchestration-skills`, zero TCP ports). |
+| `src/host/paseo/engine-contract.ts` | Pure TypeScript contract between the Host and `lib/paseo-engine.mjs` (zero `@getpaseo/server` imports). |
+| `src/host/paseo/embedded-engine.ts` | `EmbeddedEngineRuntime`: single-flight lazy boot over `lib/paseo-engine.mjs`, isolated `$DSH_HOME/all-agents-in-dsh/engine/` data dir, 10 s TTL catalog cache, push forwarding, and idempotent `close()`. |
+| `src/host/paseo/client-adapter.ts` | `PaseoClientAdapter`: direct in-process agent RPC over `EmbeddedEngineRuntime` (create/attach/send/cancel, model/mode/thinking/options via `applyConfig`, queue, background, commands, subagents incl. archive/unarchive, provider-session import, rewind, fork context, upload). Failures become `PaseoRpcError` with stable codes. |
+| `src/host/paseo/catalog.ts` | `PaseoCatalog`: the engine provider snapshot normalized to plain JSON, served stale (`stale:true`) when the engine is unavailable. Offered agents follow `enabledAgentsMode`, re-read on every build: `all-ready` = every ready provider; `selected` = exactly `enabledAgents` (empty = none, never a fallback to all-ready). |
+| `src/host/paseo/model.ts` | The `@getpaseo/protocol` types this bundle consumes (type-only; no runtime `@getpaseo/client` dependency). |
+| `src/host/paseo/normalizer.ts` | Pure, never-throwing normalization of provider/timeline/tool/queue/background payloads into the shapes the runtime consumes. |
+
+#### Upgrading Paseo
+
+1. Bump `@getpaseo/server` and `@getpaseo/protocol` together in `package.json` `devDependencies` (versions must match; `build-paseo-engine.mjs` fails on mismatch) and sync `package-lock.json`.
+2. Run `npm run build` (or push to GitHub Actions). Only `scripts/paseo-engine/entry.ts` touches `@paseo-internal/*`, and `build-paseo-engine.mjs` guards forbidden modules and `opencode/bridge.js` layout.
+3. Verify `lib/paseo-engine.meta.json`, `test/paseo-engine.test.mjs`, and `test/embedded-engine.test.mjs`.
 
 ### Runtime (`src/host/runtime/`)
 

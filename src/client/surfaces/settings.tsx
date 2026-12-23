@@ -2,34 +2,31 @@
  * AAID settings surfaces: compact `settings.section` card + full page.
  *
  * The full page uses DSH's native `SettingsForm`, `SettingsFormModel`,
- * `SettingsValueField`, `SettingsSecretField`, `Menu` and `MenuItemButton`
- * (no hand-rolled draft state machine or raw `<select>` elements).
+ * `SettingsValueField`, `Menu` and `MenuItemButton` (no hand-rolled draft
+ * state machine or raw `<select>` elements). Because Paseo's pure Agent core
+ * runs embedded inside the plugin, there are no external daemon URL, CLI
+ * control, multi-host, or credential fields.
  *
  * @module all-agents-in-dsh/client/surfaces/settings
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import type { AaidCredentialView, AaidDaemonView, AaidSettingsView, AaidStatusView } from '../../shared/protocol.js'
+import type { AaidSettingsView, AaidStatusView } from '../../shared/protocol.js'
 import type { AaidKey } from '../ui/locales.js'
 import {
   Button,
   CodeBlock,
-  DisclosureRow,
   IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   Menu,
   MenuItemButton,
-  RiskConfirmation,
   SegmentedControl,
   SettingsForm,
   SettingsFormModel,
-  SettingsSecretField,
   SettingsValueField,
   StateDot,
   Switch,
   Tag,
-  TerminalBlock,
-  settingsTextField,
   type SettingsFieldSpec,
   type SettingsFieldState,
   type SettingsFormPathOp,
@@ -37,33 +34,14 @@ import {
   type SettingsFormScopeSnapshot,
   type SettingsFormShell,
   type StateDotState,
-  type TerminalBlockLabels,
 } from '../ui/dsh-ui.js'
 import { AgentMark } from '../ui/agent-icon.js'
 import type { SettingsPageProps, SettingsSectionProps } from './settings-types.js'
 
-/** Daemon lifecycle phase → localized label key. */
-const DAEMON_STATE_KEY: Readonly<Record<AaidDaemonView['localState'], AaidKey>> = {
-  running: 'settings.daemonState.running',
-  starting: 'settings.daemonState.starting',
-  not_ready: 'settings.daemonState.not_ready',
-  stopped: 'settings.daemonState.stopped',
-  unreachable: 'settings.daemonState.unreachable',
-}
-
-/** Control refusal reason → localized explanation key. */
-const DAEMON_REASON_KEY: Readonly<Record<string, AaidKey>> = {
-  disabled: 'settings.daemonReason.disabled',
-  'desktop-managed': 'settings.daemonReason.desktop-managed',
-  'not-running': 'settings.daemonReason.not-running',
-  'not-ready': 'settings.daemonReason.not-ready',
-  busy: 'settings.daemonReason.busy',
-}
-
 /** Diagnostics lines shown on the page (bounded tail of the status log). */
 const DIAGNOSTICS_TAIL = 40
 
-/** Connection lifecycle → status-dot colour. */
+/** Embedded engine lifecycle -> status-dot colour. */
 function connectionDot(connection: AaidStatusView['connection']): StateDotState {
   switch (connection) {
     case 'connected': return 'done'
@@ -73,23 +51,14 @@ function connectionDot(connection: AaidStatusView['connection']): StateDotState 
   }
 }
 
-/** Terminal labels for the native log/diagnostic blocks. */
-function terminalLabels(t: (key: AaidKey, params?: Readonly<Record<string, unknown>>) => string): TerminalBlockLabels {
-  return {
-    commandLine: line => `#${line}`,
-    signal: signal => t('terminal.signal', { signal }),
-    exitCode: code => t('terminal.exitCode', { code }),
-    noExitCode: t('terminal.noExitCode'),
-    running: t('terminal.running'),
-    failed: t('terminal.failed'),
-    done: t('terminal.done'),
-    copy: t('terminal.copy'),
-    copied: t('terminal.copied'),
-    noOutput: t('terminal.noOutput'),
-    collapseAria: t('terminal.collapse'),
-    collapse: t('terminal.collapse'),
-    expandAria: hidden => t('terminal.expand', { count: hidden }),
-    expand: hidden => t('terminal.expand', { count: hidden }),
+/** Embedded engine lifecycle -> localized label key. */
+function engineStateKey(status: AaidStatusView | undefined): AaidKey {
+  if (status === undefined) return 'state.loading'
+  switch (status.connection) {
+    case 'connected': return 'settings.engineReady'
+    case 'connecting': case 'reconnecting': return 'settings.engineStarting'
+    case 'failed': return 'settings.engineError'
+    case 'disconnected': return 'settings.engineStopped'
   }
 }
 
@@ -122,39 +91,43 @@ function toggledAgents(order: readonly string[], current: ReadonlySet<string>, i
 }
 
 /**
- * Compact `settings.section` card: title/description, connection dot, daemon
- * host, provider count, connect/disconnect, and a details button that asks
- * the shell's native plugin navigation to open the bundle page.
+ * Compact `settings.section` card: title/description, embedded engine dot,
+ * engine version, provider count, refresh action, and a details button that
+ * asks the shell's native plugin navigation to open the bundle page.
  */
 export function SettingsSection({ store, t, onOpen }: SettingsSectionProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const [refreshing, setRefreshing] = useState(false)
   const status = state.status
-  const connected = status?.connected === true
-  const label = status === undefined ? t('state.loading') : connected ? t('settings.connected') : t('settings.disconnected')
   const providerCount = status?.providers.length ?? state.catalog?.providers.length ?? 0
+  const refresh = (): void => {
+    if (refreshing) return
+    setRefreshing(true)
+    void store.refreshCatalog().finally(() => { setRefreshing(false) })
+  }
   return (
     <section className="aaid-settings aaid-card-body" data-aaid-settings-section aria-label={t('settings.title')}>
       <div className="aaid-track-head">
         <span className="aaid-track-title">{t('settings.title')}</span>
         <span className="aaid-track-count" data-aaid-connection>
-          <StateDot state={status === undefined ? 'ongoing' : connectionDot(status.connection)} /> {label}
+          <StateDot state={status === undefined ? 'ongoing' : connectionDot(status.connection)} /> {t(engineStateKey(status))}
         </span>
       </div>
       <p className="aaid-settings-desc">{t('settings.description')}</p>
-      <p className="aaid-note" data-aaid-daemon-host>
-        {status?.daemonUrl ?? ''}{status?.daemonVersion === undefined ? '' : ` · ${status.daemonVersion}`}
-      </p>
+      {status?.engineVersion === undefined ? null : (
+        <p className="aaid-note" data-aaid-engine-version>
+          {t('settings.engineVersion', { version: status.engineVersion })}
+        </p>
+      )}
       <p className="aaid-note" data-aaid-provider-count>
         {t('settings.providerCount', { count: providerCount })}
       </p>
       {status?.error === undefined ? null : <p className="aaid-error-text" role="alert">{status.error}</p>}
       {state.lastError === undefined || state.lastError === status?.error ? null : <p className="aaid-error-text" role="alert">{state.lastError}</p>}
       <div className="aaid-card-actions">
-        {connected ? (
-          <Button variant="outline" size="sm" onClick={() => { void store.disconnect() }}>{t('settings.disconnect')}</Button>
-        ) : (
-          <Button variant="primary" size="sm" disabled={status === undefined} onClick={() => { void store.connect() }}>{t('settings.connect')}</Button>
-        )}
+        <Button variant="outline" size="sm" disabled={refreshing || status === undefined} onClick={refresh}>
+          {t('settings.engineRefresh')}
+        </Button>
         <Button data-aaid-open-settings variant="ghost" size="sm" disabled={onOpen === undefined} aria-label={t('settings.openDetails')} onClick={() => { onOpen?.() }}>
           {t('settings.openDetails')}
         </Button>
@@ -165,19 +138,12 @@ export function SettingsSection({ store, t, onOpen }: SettingsSectionProps): Rea
 
 /** Flat shape staged through DSH's `SettingsFormModel`. */
 interface SettingsFormValue {
-  readonly daemonUrl: string
-  readonly paseoHome: string
-  readonly daemonBin: string
-  readonly daemonControlEnabled: boolean
-  readonly daemonControlTimeoutMs: number
-  readonly credentialRef: string
   readonly enabledAgents: readonly string[]
   readonly enabledAgentsMode: AaidSettingsView['enabledAgentsMode']
   readonly defaultAgent: string
   readonly defaultMode: string
   readonly activeTurnBehavior: AaidSettingsView['activeTurnBehavior']
   readonly allowMidChatProviderSwitch: boolean
-  readonly connectOnStart: boolean
   readonly turnIdleTimeoutMs: number
 }
 
@@ -185,19 +151,12 @@ function toFormValue(settings: AaidSettingsView | undefined): SettingsFormValue 
   if (settings === undefined) return undefined
   const defaultAgent = settings.defaultAgent ?? ''
   return {
-    daemonUrl: settings.daemonUrl ?? '',
-    paseoHome: settings.paseoHome ?? '',
-    daemonBin: settings.daemonBin ?? 'paseo',
-    daemonControlEnabled: settings.daemonControlEnabled ?? true,
-    daemonControlTimeoutMs: settings.daemonControlTimeoutMs ?? 20_000,
-    credentialRef: settings.credentialRef ?? 'paseo-daemon-token',
     enabledAgents: settings.enabledAgents ?? [],
     enabledAgentsMode: settings.enabledAgentsMode ?? 'all-ready',
     defaultAgent,
     defaultMode: (settings.defaultModes ?? {})[defaultAgent] ?? '',
     activeTurnBehavior: settings.activeTurnBehavior ?? 'steer',
     allowMidChatProviderSwitch: settings.allowMidChatProviderSwitch ?? false,
-    connectOnStart: settings.connectOnStart ?? true,
     turnIdleTimeoutMs: settings.turnIdleTimeoutMs ?? 900_000,
   }
 }
@@ -255,19 +214,12 @@ function enumField(field: string, allowed: readonly string[]): SettingsFieldSpec
 }
 
 const SETTINGS_FIELD_SPECS: SettingsFieldSpec[] = [
-  settingsTextField('daemonUrl'),
-  settingsTextField('paseoHome'),
-  settingsTextField('daemonBin'),
-  booleanField('daemonControlEnabled'),
-  minNumberField('daemonControlTimeoutMs', 1000),
-  settingsTextField('credentialRef'),
   stringArrayField('enabledAgents'),
   enumField('enabledAgentsMode', ['all-ready', 'selected']),
   settingsTextField('defaultAgent'),
   settingsTextField('defaultMode'),
   enumField('activeTurnBehavior', ['steer', 'queue', 'interrupt']),
   booleanField('allowMidChatProviderSwitch'),
-  booleanField('connectOnStart'),
   minNumberField('turnIdleTimeoutMs', 1000),
 ]
 
@@ -319,19 +271,12 @@ type MutableSettingsPatch = { -readonly [K in keyof AaidSettingsView]?: AaidSett
 /** Projected snapshot subscribed from `SettingsFormModel.bind`. */
 interface BoundFormSnapshot {
   readonly shell: SettingsFormShell
-  readonly daemonUrl: SettingsFieldState
-  readonly paseoHome: SettingsFieldState
-  readonly daemonBin: SettingsFieldState
-  readonly daemonControlEnabled: SettingsFieldState
-  readonly daemonControlTimeoutMs: SettingsFieldState
-  readonly credentialRef: SettingsFieldState
   readonly enabledAgents: SettingsFieldState
   readonly enabledAgentsMode: SettingsFieldState
   readonly defaultAgent: SettingsFieldState
   readonly defaultMode: SettingsFieldState
   readonly activeTurnBehavior: SettingsFieldState
   readonly allowMidChatProviderSwitch: SettingsFieldState
-  readonly connectOnStart: SettingsFieldState
   readonly turnIdleTimeoutMs: SettingsFieldState
 }
 
@@ -351,24 +296,6 @@ function buildPatchFromOps(
     const field = op.path[0]
     if (field === undefined) continue
     switch (field) {
-      case 'daemonUrl':
-        patch.daemonUrl = op.op === 'unset' ? '' : String(op.value).trim()
-        break
-      case 'paseoHome':
-        patch.paseoHome = op.op === 'unset' ? '' : String(op.value).trim()
-        break
-      case 'daemonBin':
-        patch.daemonBin = op.op === 'unset' ? '' : String(op.value).trim()
-        break
-      case 'credentialRef':
-        patch.credentialRef = op.op === 'unset' ? '' : String(op.value).trim()
-        break
-      case 'daemonControlEnabled':
-        if (op.op === 'set') patch.daemonControlEnabled = Boolean(op.value)
-        break
-      case 'daemonControlTimeoutMs':
-        if (op.op === 'set') patch.daemonControlTimeoutMs = Number(op.value)
-        break
       case 'enabledAgents':
         if (op.op === 'set' && Array.isArray(op.value)) patch.enabledAgents = [...(op.value as string[])]
         break
@@ -391,9 +318,6 @@ function buildPatchFromOps(
       case 'allowMidChatProviderSwitch':
         if (op.op === 'set') patch.allowMidChatProviderSwitch = Boolean(op.value)
         break
-      case 'connectOnStart':
-        if (op.op === 'set') patch.connectOnStart = Boolean(op.value)
-        break
       case 'turnIdleTimeoutMs':
         if (op.op === 'set') patch.turnIdleTimeoutMs = Number(op.value)
         break
@@ -415,9 +339,12 @@ function buildPatchFromOps(
  * `SettingsFormModel`, with native `Menu` + `MenuItemButton` pickers for
  * default agent (showing `AgentMark`) and default mode.
  */
-export function SettingsPage({ store, settings, onSave, credential: initialCredential, onCredentialSet, onCredentialClear, t }: SettingsPageProps): ReactNode {
+export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [error, setError] = useState<string | undefined>(undefined)
+  const [refreshing, setRefreshing] = useState(false)
+  const [agentMenuOpen, setAgentMenuOpen] = useState(false)
+  const [modeMenuOpen, setModeMenuOpen] = useState(false)
   const onSaveRef = useRef(onSave)
   onSaveRef.current = onSave
   const tRef = useRef(t)
@@ -463,19 +390,12 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
     const actions = model.actions()
     const snapshot = model.bind<BoundFormSnapshot>(() => ({
       shell: model.shell(),
-      daemonUrl: model.field('daemonUrl'),
-      paseoHome: model.field('paseoHome'),
-      daemonBin: model.field('daemonBin'),
-      daemonControlEnabled: model.field('daemonControlEnabled'),
-      daemonControlTimeoutMs: model.field('daemonControlTimeoutMs'),
-      credentialRef: model.field('credentialRef'),
       enabledAgents: model.field('enabledAgents'),
       enabledAgentsMode: model.field('enabledAgentsMode'),
       defaultAgent: model.field('defaultAgent'),
       defaultMode: model.field('defaultMode'),
       activeTurnBehavior: model.field('activeTurnBehavior'),
       allowMidChatProviderSwitch: model.field('allowMidChatProviderSwitch'),
-      connectOnStart: model.field('connectOnStart'),
       turnIdleTimeoutMs: model.field('turnIdleTimeoutMs'),
     })) as unknown as {
       getSnapshot(): BoundFormSnapshot
@@ -496,22 +416,6 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
   const saving = form.shell.saving
 
   const status = state.status
-  const daemon = state.daemon
-  const [daemonBusy, setDaemonBusy] = useState<'start' | 'stop' | 'restart' | 'reload' | 'logs' | undefined>(undefined)
-  const [daemonLogs, setDaemonLogs] = useState<readonly string[]>([])
-  const [daemonError, setDaemonError] = useState<string | undefined>(undefined)
-  const [confirmStop, setConfirmStop] = useState(false)
-  const [stopAcknowledged, setStopAcknowledged] = useState(false)
-  const [agentMenuOpen, setAgentMenuOpen] = useState(false)
-  const [modeMenuOpen, setModeMenuOpen] = useState(false)
-  const [credential, setCredential] = useState<AaidCredentialView | undefined>(initialCredential)
-  const [secret, setSecret] = useState('')
-  const [credentialAdvancedOpen, setCredentialAdvancedOpen] = useState(false)
-  const [credentialBusy, setCredentialBusy] = useState(false)
-  const [credentialError, setCredentialError] = useState<string | undefined>(undefined)
-  useEffect(() => { setCredential(initialCredential) }, [initialCredential])
-
-  const labels = terminalLabels(t)
   const providers = status?.providers ?? state.catalog?.providers ?? []
   const orderedProviders = [
     ...providers.filter(p => p.status === 'ready' || p.status === 'loading'),
@@ -522,7 +426,6 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
   for (const p of providers) {
     if (providerEnabled(p.id, enabledList, p.status === 'ready' || p.status === 'loading')) effective.add(p.id)
   }
-  const hosts = settings?.hosts ?? []
   const diagnostics = (status?.diagnostics ?? []).slice(-DIAGNOSTICS_TAIL)
   const available = providers.filter(p => p.status === 'ready' || p.status === 'loading')
   const selectedAgent = available.find(p => p.id === form.defaultAgent.text)
@@ -530,50 +433,14 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
   const defaultModes = selectedAgent?.modes ?? []
   const selectedMode = defaultModes.find(m => m.id === form.defaultMode.text)
 
-  // Probe the local daemon once when the page opens; daemon frames update it after.
-  useEffect(() => { void store.refreshDaemon() }, [store])
-
-  const control = (action: 'start' | 'stop' | 'restart' | 'reload'): void => {
-    if (daemonBusy !== undefined) return
-    setDaemonBusy(action); setDaemonError(undefined)
-    void store.daemonControl(action).then((response) => {
-      setDaemonBusy(undefined)
-      if (!response.ok) setDaemonError(response.error)
-      else if (response.value.error !== undefined) {
-        const key = DAEMON_REASON_KEY[response.value.error]
-        setDaemonError(key !== undefined ? t(key) : response.value.error)
-      }
-    }).catch((cause: unknown) => { setDaemonBusy(undefined); setDaemonError(messageOf(cause, t('settings.daemonFailed'))) })
-  }
-
-  const loadLogs = (): void => {
-    if (daemonBusy !== undefined) return
-    setDaemonBusy('logs'); setDaemonError(undefined)
-    void store.daemonLogs(200).then((response) => {
-      setDaemonBusy(undefined)
-      if (response.ok) setDaemonLogs(response.value.lines)
-      else setDaemonError(response.error)
-    }).catch((cause: unknown) => { setDaemonBusy(undefined); setDaemonError(messageOf(cause, t('settings.daemonFailed'))) })
+  const refreshCatalog = (): void => {
+    if (refreshing) return
+    setRefreshing(true)
+    void store.refreshCatalog().finally(() => { setRefreshing(false) })
   }
 
   const copyDiagnostics = (): void => {
     if (diagnostics.length > 0) void navigator.clipboard?.writeText(diagnostics.join('\n')).catch(() => undefined)
-  }
-
-  const saveCredential = (): void => {
-    if (onCredentialSet === undefined || secret.length === 0) return
-    setCredentialBusy(true); setCredentialError(undefined)
-    void onCredentialSet(secret).then((view) => { setCredential(view); setSecret('') }, (cause: unknown) => {
-      setCredentialError(messageOf(cause, t('settings.credentialFailed')))
-    }).finally(() => { setCredentialBusy(false) })
-  }
-
-  const clearCredential = (): void => {
-    if (onCredentialClear === undefined) return
-    setCredentialBusy(true); setCredentialError(undefined)
-    void onCredentialClear().then((view) => { setCredential(view) }, (cause: unknown) => {
-      setCredentialError(messageOf(cause, t('settings.credentialFailed')))
-    }).finally(() => { setCredentialBusy(false) })
   }
 
   const checkMark = (selected: boolean): ReactNode =>
@@ -586,7 +453,7 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
         state={form.shell}
         labels={{
           unavailable: t('state.loading'),
-          readOnly: t('settings.daemonReason.disabled'),
+          readOnly: t('settings.readOnly'),
           saveFailed: error ?? t('settings.saveFailed'),
           save: t('common.save'),
           saving: t('common.saving'),
@@ -594,70 +461,26 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
         onSave={actions.save}
         onDiscard={actions.discard}
       >
-        <section className="aaid-settings-section">
-          <h3 className="aaid-settings-label">{t('settings.daemonSection')}</h3>
-          <TextSetting id="aaid-daemon-url" label={t('settings.daemon')} hint={t('settings.daemonPlaceholder')} state={form.daemonUrl} placeholder={t('settings.daemonPlaceholder')} disabled={saving} t={t} onEdit={text => { actions.edit('daemonUrl', text) }} onReset={() => { actions.resetField('daemonUrl') }} />
-          <TextSetting id="aaid-paseo-home" label={t('settings.runtime')} hint={t('settings.runtimePlaceholder')} state={form.paseoHome} placeholder={t('settings.runtimePlaceholder')} disabled={saving} t={t} onEdit={text => { actions.edit('paseoHome', text) }} onReset={() => { actions.resetField('paseoHome') }} />
-          <TextSetting id="aaid-daemon-bin" label={t('settings.daemonBin')} state={form.daemonBin} placeholder="paseo" disabled={saving} t={t} onEdit={text => { actions.edit('daemonBin', text) }} onReset={() => { actions.resetField('daemonBin') }} />
-          {status === undefined ? null : (
-            <p className="aaid-note" data-aaid-connection>
-              <StateDot state={connectionDot(status.connection)} />{' '}
-              {status.connected ? t('settings.connected') : t('settings.disconnected')}{status.daemonUrl === '' ? '' : ` · ${status.daemonUrl}`}
-            </p>
-          )}
-          {hosts.length === 0 ? null : (
-            <ul className="aaid-track-list">{hosts.map(h => (
-              <li key={h.id} className="aaid-track-row">
-                <StateDot state={h.connected ? 'done' : 'idle'} /><span className="aaid-label">{h.label ?? h.url}</span>
-                {h.version === undefined ? null : <span className="aaid-note">{h.version}</span>}
-              </li>))}
-            </ul>
-          )}
-        </section>
-        <section className="aaid-settings-section" data-aaid-daemon-panel>
+        <section className="aaid-settings-section" data-aaid-engine-panel>
           <div className="aaid-track-head">
-            <h3 className="aaid-settings-label">{t('settings.daemonControl')}</h3>
-            <Button variant="ghost" size="sm" disabled={daemonBusy !== undefined} onClick={() => { void store.refreshDaemon() }}>{t('settings.daemonRefresh')}</Button>
+            <h3 className="aaid-settings-label">{t('settings.engineSection')}</h3>
+            <Button variant="ghost" size="sm" disabled={refreshing || status === undefined} onClick={refreshCatalog}>
+              {t('settings.engineRefresh')}
+            </Button>
           </div>
-          <p className="aaid-settings-hint">{t('settings.daemonControlHint')}</p>
-          <div className="aaid-settings-switchrow">
-            <span>{t('settings.daemonControlEnabled')}</span>
-            <Switch checked={form.daemonControlEnabled.text === 'true'} disabled={saving} label={t('settings.daemonControlEnabled')} onChange={next => { actions.edit('daemonControlEnabled', next ? 'true' : 'false') }} />
-          </div>
-          <TextSetting id="aaid-daemon-timeout" label={t('settings.daemonTimeout')} state={form.daemonControlTimeoutMs} numeric placeholder="20000" disabled={saving} t={t} onEdit={text => { actions.edit('daemonControlTimeoutMs', text) }} onReset={() => { actions.resetField('daemonControlTimeoutMs') }} />
-          {daemon === undefined ? <p className="aaid-note">{t('state.loading')}</p> : (
-            <div data-aaid-daemon-state={daemon.localState}>
-              <p className="aaid-note">
-                <StateDot state={daemon.localState === 'running' ? 'done' : daemon.localState === 'unreachable' || daemon.localState === 'not_ready' ? 'error' : daemon.localState === 'starting' ? 'ongoing' : 'idle'} />
-                {' '}{t(DAEMON_STATE_KEY[daemon.localState])}
-                {daemon.pid === null ? '' : ` · PID ${daemon.pid}`}
-                {daemon.listen === null ? '' : ` · ${daemon.listen}`}
-                {daemon.desktopManaged ? ` · ${t('settings.daemonDesktopManaged')}` : ''}
-              </p>
-              <p className="aaid-note">{t('settings.daemonHome', { home: daemon.home })}</p>
-              <p className="aaid-note">{t('settings.daemonTransport', { transport: daemon.transport })}</p>
-              {daemon.error === undefined ? null : <p className="aaid-error-text" role="alert">{daemon.error}</p>}
-              {daemon.lastAction === undefined ? null : (
-                <p className={daemon.lastAction.ok ? 'aaid-note' : 'aaid-error-text'} data-aaid-daemon-action>
-                  {daemon.lastAction.ok ? '✓' : '✕'} {daemon.lastAction.action} · {daemon.lastAction.durationMs} ms · {daemon.lastAction.message}
-                </p>
-              )}
-              <div className="aaid-card-actions">
-                <Button variant="primary" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canStart} onClick={() => { control('start') }}>{t('settings.daemonStart')}</Button>
-                <Button variant="outline" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canStop} onClick={() => { setStopAcknowledged(false); setConfirmStop(true) }}>{t('settings.daemonStop')}</Button>
-                <Button variant="outline" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canRestart} onClick={() => { control('restart') }}>{t('settings.daemonRestart')}</Button>
-                <Button variant="outline" size="sm" disabled={daemonBusy !== undefined || !daemon.control.canReload} onClick={() => { control('reload') }}>{t('settings.daemonReload')}</Button>
-                <Button variant="ghost" size="sm" disabled={daemonBusy !== undefined} onClick={() => { loadLogs() }}>{t('settings.daemonLogs')}</Button>
-              </div>
-              {daemon.control.reason === undefined ? null : <p className="aaid-settings-hint">{t(DAEMON_REASON_KEY[daemon.control.reason] ?? 'settings.daemonReason.not-ready', { reason: daemon.control.reason })}</p>}
-              {daemonError === undefined ? null : <p className="aaid-error-text" role="alert">{daemonError}</p>}
-              {daemonLogs.length === 0 ? null : (
-                <div data-aaid-daemon-logs>
-                  <TerminalBlock command={`paseo daemon logs --home ${daemon.home}`} output={daemonLogs.join('\n')} exitCode={0} labels={labels} />
-                </div>
-              )}
-            </div>
+          <p className="aaid-note" data-aaid-connection>
+            <StateDot state={status === undefined ? 'ongoing' : connectionDot(status.connection)} />{' '}
+            {t(engineStateKey(status))}
+            {status?.engineVersion === undefined ? '' : ` · ${t('settings.engineVersion', { version: status.engineVersion })}`}
+          </p>
+          {status?.dataDir === undefined ? null : (
+            <p className="aaid-note" data-aaid-engine-datadir>{t('settings.engineDataDir', { path: status.dataDir })}</p>
           )}
+          {status?.builtinPluginProviders === undefined ? null : (
+            <p className="aaid-note" data-aaid-engine-plugins>{t('settings.enginePlugins', { count: status.builtinPluginProviders.length })}</p>
+          )}
+          <p className="aaid-settings-hint">{t('settings.zeroInjectionHint')}</p>
+          {status?.error === undefined ? null : <p className="aaid-error-text" role="alert">{status.error}</p>}
         </section>
         <section className="aaid-settings-section">
           <h3 className="aaid-settings-label">{t('settings.providers')}</h3>
@@ -794,42 +617,10 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
             ]} />
           </div>
           <div className="aaid-settings-switchrow">
-            <span>{t('settings.connectOnStart')}</span>
-            <Switch checked={form.connectOnStart.text === 'true'} disabled={saving} label={t('settings.connectOnStart')} onChange={next => { actions.edit('connectOnStart', next ? 'true' : 'false') }} />
-          </div>
-          <div className="aaid-settings-switchrow">
             <span>{t('settings.midChatSwitch')}</span>
             <Switch checked={form.allowMidChatProviderSwitch.text === 'true'} disabled={saving} label={t('settings.midChatSwitch')} onChange={next => { actions.edit('allowMidChatProviderSwitch', next ? 'true' : 'false') }} />
           </div>
           <TextSetting id="aaid-idle-timeout" label={t('settings.idleTimeout')} state={form.turnIdleTimeoutMs} numeric placeholder="900000" disabled={saving} t={t} onEdit={text => { actions.edit('turnIdleTimeoutMs', text) }} onReset={() => { actions.resetField('turnIdleTimeoutMs') }} />
-        </section>
-        <section className="aaid-settings-section" data-aaid-credentials>
-          <h3 className="aaid-settings-label">{t('settings.credentials')}</h3>
-          <p className="aaid-settings-hint">{t('settings.credentialsHint')}</p>
-          <SettingsSecretField
-            id="aaid-credential-secret"
-            label={t('settings.credentialValue')}
-            hint={t('settings.credentialValueHint')}
-            text={secret}
-            configured={credential?.configured === true}
-            stateLabel={credential?.configured === true ? t('settings.credentialConfigured') : t('settings.credentialMissing')}
-            disabled={credentialBusy || credential?.kind === 'none' || credential?.writable === false}
-            onEdit={setSecret}
-          />
-          <DisclosureRow
-            icon={<StateDot state={credential?.configured === true ? 'done' : 'idle'} />}
-            title={t('settings.credentialRef')}
-            open={credentialAdvancedOpen}
-            expandable
-            onToggle={() => { setCredentialAdvancedOpen(!credentialAdvancedOpen) }}
-          >
-            <TextSetting id="aaid-credential-ref" label={t('settings.credentialRef')} state={form.credentialRef} placeholder="all-agents-in-dsh/paseo-token" disabled={saving} t={t} onEdit={text => { actions.edit('credentialRef', text) }} onReset={() => { actions.resetField('credentialRef') }} />
-          </DisclosureRow>
-          <div className="aaid-card-actions">
-            <Button variant="outline" size="sm" disabled={credentialBusy || secret.length === 0} onClick={saveCredential}>{t('settings.credentialsSave')}</Button>
-            <Button variant="ghost" size="sm" disabled={credentialBusy || credential?.configured !== true} onClick={clearCredential}>{t('settings.credentialClear')}</Button>
-          </div>
-          {credentialError === undefined ? null : <p className="aaid-error-text" role="alert">{credentialError}</p>}
         </section>
         <section className="aaid-settings-section">
           <div className="aaid-track-head">
@@ -843,19 +634,6 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
           )}
         </section>
       </SettingsForm>
-      <RiskConfirmation
-        open={confirmStop}
-        title={t('settings.stopTitle')}
-        description={t('settings.stopDescription')}
-        acknowledgeLabel={t('settings.stopAcknowledge')}
-        cancelLabel={t('common.cancel')}
-        closeLabel={t('common.close')}
-        confirmLabel={t('settings.daemonStop')}
-        acknowledged={stopAcknowledged}
-        onAcknowledgedChange={setStopAcknowledged}
-        onCancel={() => { setConfirmStop(false) }}
-        onConfirm={() => { setConfirmStop(false); control('stop') }}
-      />
     </section>
   )
 }

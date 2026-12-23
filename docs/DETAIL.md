@@ -10,9 +10,10 @@ for permission requests — with the agent's own model/mode controls in the
 composer (DSH's model and permission seats are emptied while an AAID
 conversation is staged, and untouched on native sessions).
 
-The Host half talks to a [Paseo](https://github.com/getpaseo/paseo) daemon, which
-already knows how to drive every vendor CLI. The browser half adds the few
-surfaces DSH has no native equivalent for.
+The Host half embeds [Paseo](https://github.com/getpaseo/paseo)'s pure Agent core
+in-process (`lib/paseo-engine.mjs`), so you never need to install or start a
+daemon manually. The browser half adds the few surfaces DSH has no native
+equivalent for.
 
 ## How it feels
 
@@ -29,10 +30,11 @@ edits the agent's prompt.
 
 ## What it does not do
 
-This release is **conversation plus local daemon control**, on purpose:
+This release runs the **pure embedded Paseo Agent core in-process**, on purpose:
 
+- no external daemon to install, start, stop, or configure;
 - no MCP tools injected into the external agent;
-- no extra system prompt, persona or tool instruction pushed into it;
+- no extra system prompt, persona or orchestration skills pushed into it;
 - no rewriting of its turns, no replay of its tool calls.
 
 The external agent runs exactly as it would in Paseo. What changes is only where
@@ -43,12 +45,11 @@ you look at it.
 | Component | Why |
 | --- | --- |
 | DSH `0.3.0-rc.4` (Web) / Node `24.22.3+` | provides the native chat and preset |
-| Paseo `0.22.3` daemon | drives the vendor CLIs; `paseo daemon start` |
+| Paseo `0.22.3` Agent core | bundled in-process inside `lib/paseo-engine.mjs` |
 | The vendor CLI you want (`codex`, `claude`, …) | installed and authenticated as usual |
 
-Point the plugin at the daemon in its settings, or with
-`AAID_PASEO_URL=http://127.0.0.1:6767`. For a CI or container setup the agent list
-can also be fixed with `AAID_ENABLED_AGENTS=codex,claude`.
+For a CI or container setup the agent list can be fixed with
+`AAID_ENABLED_AGENTS=codex,claude`.
 
 ## Verified behaviour
 

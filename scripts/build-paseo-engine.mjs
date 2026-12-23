@@ -301,7 +301,7 @@ async function main() {
     platform: 'node',
     format: 'esm',
     target: 'node24',
-    sourcemap: true,
+    sourcemap: process.env.AAID_ENGINE_SOURCEMAP === '1',
     metafile: true,
     // Prefer @getpaseo/server's nested node_modules so Paseo's pinned deps win.
     nodePaths: [join(SERVER_PKG_DIR, 'node_modules'), join(ROOT, 'node_modules')],

@@ -24,7 +24,7 @@ import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent'
 import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
 import { createAssistantMessage, HarnessError } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, TokenUsage } from '@deepseek-ai/dsh-llm'
-import type { PaseoAgentHandle } from '@getpaseo/client'
+import type { EmbeddedAgentHandle } from '../paseo/engine-contract.js'
 import type { PaseoClientAdapter } from '../paseo/client-adapter.js'
 import { PaseoRpcError } from '../paseo/client-adapter.js'
 import type { BindingStore, PersistedSessionBinding } from '../store/bindings.js'
@@ -282,7 +282,7 @@ export class TurnDriver {
     } catch (error: unknown) { throw harnessError(`Could not open a Paseo agent for ${sessionId}: ${errorMessage(error)}`, 'AAID_AGENT_OPEN_FAILED', error) }
   }
   /** Subscribe to the live handle and await readiness (or abort). */
-  private async subscribe(ctx: DriveContext, handle: PaseoAgentHandle, aborted: Promise<void>): Promise<void> {
+  private async subscribe(ctx: DriveContext, handle: EmbeddedAgentHandle, aborted: Promise<void>): Promise<void> {
     const subscription = subscribeHandle(handle, (event) => ctx.queue.push(event), (type, detail) => {
       if (type === 'error') ctx.queue.fail(detail ?? 'the timeline subscription failed')
       else this.deps.logger.add('debug', `aaid: timeline ${type} for ${ctx.sessionId}`)
@@ -794,7 +794,7 @@ function todoItemsOf(items: readonly PaseoTaskItem[]): TodoItem[] {
   return todos
 }
 /** Subscribe to one live handle, separating control frames from stream events. */
-function subscribeHandle(handle: PaseoAgentHandle, onEvent: (event: PaseoStreamEvent) => void, onControl: (type: string, detail: string | undefined) => void): HandleSubscription {
+function subscribeHandle(handle: EmbeddedAgentHandle, onEvent: (event: PaseoStreamEvent) => void, onControl: (type: string, detail: string | undefined) => void): HandleSubscription {
   const subscription = handle.timeline.subscribe((frame) => {
     const event: unknown = frame.event
     if (!isRecord(event)) return

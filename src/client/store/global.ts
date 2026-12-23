@@ -20,7 +20,6 @@ import {
   type AaidAction,
   type AaidRpcResponseFor,
   type AaidRpcValue,
-  type AaidDaemonView,
   type AaidStatusView,
 } from '../../shared/protocol.js'
 import type { ConnectionState } from '../../shared/state-machines.js'
@@ -40,10 +39,8 @@ export interface AaidGlobalState {
   readonly status: AaidStatusView | undefined
   /** Latest catalog payload (`providers` + refresh stamps), once known. */
   readonly catalog: AaidCatalogView | undefined
-  /** Daemon connection state, mirrored from status/connection frames. */
+  /** Embedded engine connection state, mirrored from status/connection frames. */
   readonly connection: ConnectionState | undefined
-  /** Local Paseo daemon read model, once a probe delivered one. */
-  readonly daemon: AaidDaemonView | undefined
   /** Last failure message (RPC error envelope or error banner), if any. */
   readonly lastError: string | undefined
   /** Whether a `refresh()` fetch is in flight. */
@@ -59,15 +56,9 @@ const INITIAL_STATE: AaidGlobalState = {
   status: undefined,
   catalog: undefined,
   connection: undefined,
-  daemon: undefined,
   lastError: undefined,
   loading: false,
 }
-
-/** RPC name of each daemon control verb (literal map keeps the client typed). */
-const DAEMON_ACTIONS = {
-  start: 'daemon.start', stop: 'daemon.stop', restart: 'daemon.restart', reload: 'daemon.reload',
-} as const
 
 /** Non-empty message of a thrown value, when it has one. */
 function messageOf(error: unknown): string {
@@ -110,10 +101,6 @@ export class AaidGlobalStore {
         if (frame.catalog !== undefined) {
           this.applyCatalog(frame.catalog.providers, frame.catalog.refreshedAt)
         }
-        if (frame.daemon !== undefined) this.commit({ daemon: frame.daemon })
-      },
-      [AAID_STREAM_TYPES.Daemon]: (frame) => {
-        this.commit({ daemon: frame.daemon })
       },
       [AAID_STREAM_TYPES.Connection]: (frame) => {
         const status = this.state.status
@@ -238,47 +225,10 @@ export class AaidGlobalStore {
     return run
   }
 
-  /** Fetch the local daemon read model (`daemon.get`). Never rejects. */
-  async refreshDaemon(): Promise<void> {
-    const response = await this.rpc('daemon.get', {})
-    if (response.ok) this.commit({ daemon: response.value })
-    else this.commit({ lastError: response.error })
-  }
-
-  /**
-   * Run one local daemon control verb and fold the new view into state.
-   *
-   * The returned view is authoritative even when the verb failed: it carries
-   * the refusal reason and last action, and the panel renders both.
-   *
-   * @param action - one of the five daemon RPC actions.
-   * @returns the RPC response, for the caller's inline error handling.
-   */
-  async daemonControl(action: 'start' | 'stop' | 'restart' | 'reload'): Promise<AaidRpcResponseFor<'daemon.start' | 'daemon.stop' | 'daemon.restart' | 'daemon.reload'>> {
-    const name = DAEMON_ACTIONS[action]
-    const response = await this.rpc(name, {})
-    if (response.ok) this.commit({ daemon: response.value })
-    else this.commit({ lastError: response.error })
-    return response
-  }
-
-  /** Read the bounded daemon log tail (`daemon.logs`). */
-  async daemonLogs(limit?: number): Promise<AaidRpcResponseFor<'daemon.logs'>> {
-    return this.rpc('daemon.logs', limit === undefined ? {} : { limit })
-  }
-
-  /** Ask the daemon host to connect now; applies the returned status. */
-  async connect(hostId?: string): Promise<AaidRpcResponseFor<'host.connect'>> {
-    const response = await this.rpc('host.connect', hostId === undefined ? {} : { hostId })
-    if (response.ok) this.applyStatus(response.value)
-    else this.commit({ lastError: response.error })
-    return response
-  }
-
-  /** Ask the daemon host to disconnect; applies the returned status. */
-  async disconnect(hostId?: string): Promise<AaidRpcResponseFor<'host.disconnect'>> {
-    const response = await this.rpc('host.disconnect', hostId === undefined ? {} : { hostId })
-    if (response.ok) this.applyStatus(response.value)
+  /** Force-refresh the embedded engine's provider catalog (`catalog.refresh`). Never rejects. */
+  async refreshCatalog(): Promise<AaidRpcResponseFor<'catalog.refresh'>> {
+    const response = await this.rpc('catalog.refresh', {})
+    if (response.ok) this.applyCatalog(response.value.providers, response.value.refreshedAt)
     else this.commit({ lastError: response.error })
     return response
   }

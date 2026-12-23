@@ -23,7 +23,7 @@
  * @module all-agents-in-dsh/host/paseo/catalog
  */
 
-import { DEFAULT_HOST_ID, type PaseoPoolStatus } from './host-pool.js'
+import { DEFAULT_HOST_ID, type EmbeddedEngineStatus } from './embedded-engine.js'
 import {
   capabilitiesOf,
   controlListOf,
@@ -137,14 +137,11 @@ export interface PaseoCatalogLogger {
   add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
 }
 
-/**
- * Pool port: the subset of `PaseoHostPool` the catalog needs (structurally
- * satisfied by the real pool). `providers()` may throw `PaseoUnavailableError`.
- */
+/** Engine port: the subset of {@link EmbeddedEngineRuntime} the catalog needs. */
 export interface PaseoCatalogPoolPort {
-  providers(hostId?: string, force?: boolean): Promise<readonly PaseoProviderEntry[]>
-  onChange(listener: (status: PaseoPoolStatus) => void): () => void
-  status(): PaseoPoolStatus
+  providers(force?: boolean): Promise<readonly PaseoProviderEntry[]>
+  onChange(listener: (status: EmbeddedEngineStatus) => void): () => void
+  status(): EmbeddedEngineStatus
 }
 
 /**
@@ -172,8 +169,8 @@ interface HostCacheEntry {
   readonly entries: readonly PaseoProviderEntry[]
 }
 
-/** Empty pool status used when the port has nothing to report yet. */
-const EMPTY_POOL_STATUS: PaseoPoolStatus = { state: 'disconnected', connected: false, hosts: [] }
+/** Empty engine status used when the port has nothing to report yet. */
+const EMPTY_POOL_STATUS: EmbeddedEngineStatus = { state: 'disconnected', connected: false }
 
 /**
  * Provider catalog over a {@link PaseoCatalogPoolPort}. Construct (reads
@@ -296,29 +293,24 @@ export class PaseoCatalog {
     return this.agent(kind)?.controls ?? []
   }
 
-  /** One refresh round; per-host failures degrade to stale cache, never throw. */
-  private async refreshOnce(hostId: string | undefined, force: boolean): Promise<PaseoCatalogSnapshot> {
-    const known = this.safePoolStatus().hosts.map((host) => host.hostId)
-    const targets = hostId !== undefined ? [hostId] : known.length > 0 ? known : [DEFAULT_HOST_ID]
+  /** One refresh round; failures degrade to stale cache, never throw. */
+  private async refreshOnce(_hostId: string | undefined, force: boolean): Promise<PaseoCatalogSnapshot> {
+    const id = DEFAULT_HOST_ID
     const now = this.now()
-    const due = targets.filter((id) => {
-      if (force) return true
-      const cached = this.cache.get(id)
-      return cached === undefined || now - cached.at >= PASEO_CATALOG_TTL_MS
-    })
-    if (due.length === 0) return this.publish(freezeSnapshot(this.build()))
+    const cached = this.cache.get(id)
+    if (!force && cached !== undefined && now - cached.at < PASEO_CATALOG_TTL_MS) {
+      return this.publish(freezeSnapshot(this.build()))
+    }
     let firstError: string | undefined
-    await Promise.all(due.map(async (id) => {
-      try {
-        const entries = providerEntriesOf(await this.ports.pool.providers(id, force))
-        this.cache.set(id, { at: this.now(), entries })
-        this.log('debug', `aaid: catalog host ${id}: ${entries.map((entry) => `${entry.provider}=${entry.status}${entry.enabled === false ? '(disabled)' : ''}${entry.error === undefined ? '' : `(${entry.error})`}`).join(', ') || '(no providers)'}`)
-      } catch (error) {
-        const message = errorMessage(error)
-        if (firstError === undefined) firstError = message
-        this.log('warn', `aaid: catalog refresh for host ${id} failed: ${message}`)
-      }
-    }))
+    try {
+      const entries = providerEntriesOf(await this.ports.pool.providers(force))
+      this.cache.set(id, { at: this.now(), entries })
+      this.log('debug', `aaid: catalog: ${entries.map((entry) => `${entry.provider}=${entry.status}${entry.enabled === false ? '(disabled)' : ''}${entry.error === undefined ? '' : `(${entry.error})`}`).join(', ') || '(no providers)'}`)
+    } catch (error) {
+      const message = errorMessage(error)
+      firstError = message
+      this.log('warn', `aaid: catalog refresh failed: ${message}`)
+    }
     this.lastError = firstError
     const snapshot = this.publish(freezeSnapshot(this.build()))
     this.scheduleSettleRetry()
@@ -360,7 +352,7 @@ export class PaseoCatalog {
     const refreshedAt = this.newestCacheAt()
     const stale = this.lastError !== undefined
       || refreshedAt === undefined
-      || (poolStatus.hosts.length > 0 && !poolStatus.connected)
+      || !poolStatus.connected
     return {
       hosts: this.hostViews(poolStatus),
       providers,
@@ -381,38 +373,25 @@ export class PaseoCatalog {
     return raw.filter((row) => row.ready).map((row) => row.entry.provider)
   }
 
-  /** Host views: pool-reported hosts plus cache-only hosts, sorted by hostId. */
-  private hostViews(poolStatus: PaseoPoolStatus): readonly PaseoCatalogHostView[] {
-    const byId = new Map<string, PaseoCatalogHostView>()
-    for (const host of poolStatus.hosts) {
-      const cached = this.cache.get(host.hostId)
-      byId.set(host.hostId, {
-        hostId: host.hostId,
-        target: host.target,
-        state: host.state,
-        connected: host.connected,
-        ...(host.version === undefined ? {} : { version: host.version }),
-        ...(host.error === undefined ? {} : { error: host.error }),
-        ...(cached === undefined ? {} : { refreshedAt: cached.at }),
-      })
-    }
-    for (const [hostId, cached] of this.cache) {
-      if (byId.has(hostId)) continue
-      byId.set(hostId, {
-        hostId, target: '', state: 'disconnected', connected: false, refreshedAt: cached.at,
-      })
-    }
-    return [...byId.values()].sort((left, right) => compareStrings(left.hostId, right.hostId))
+  /** Single local engine host view. */
+  private hostViews(poolStatus: EmbeddedEngineStatus): readonly PaseoCatalogHostView[] {
+    const cached = this.cache.get(DEFAULT_HOST_ID)
+    return [{
+      hostId: DEFAULT_HOST_ID,
+      target: poolStatus.dataDir ?? 'embedded',
+      state: poolStatus.state,
+      connected: poolStatus.connected,
+      ...(poolStatus.version === undefined ? {} : { version: poolStatus.version }),
+      ...(poolStatus.error === undefined ? {} : { error: poolStatus.error }),
+      ...(cached === undefined ? {} : { refreshedAt: cached.at }),
+    }]
   }
 
-  /** Pool change: reconnect → refresh (TTL-guarded); disconnect → republish as stale. */
-  private onPoolChanged(status: PaseoPoolStatus): void {
+  /** Engine change: ready → refresh; otherwise republish as stale. */
+  private onPoolChanged(status: EmbeddedEngineStatus): void {
     if (status.connected) {
-      // Paseo pushes provider snapshots as their catalog probes settle. The TTL
-      // must not swallow those pushes: a provider stuck at `loading` otherwise
-      // stays disabled in the UI until a manual refresh.
       void this.refresh(undefined, true).catch((error: unknown) => {
-        this.log('warn', `aaid: catalog refresh after reconnect failed: ${errorMessage(error)}`)
+        this.log('warn', `aaid: catalog refresh after engine ready failed: ${errorMessage(error)}`)
       })
     } else {
       this.publish(freezeSnapshot(this.build()))
@@ -474,7 +453,7 @@ export class PaseoCatalog {
     return newest
   }
 
-  private safePoolStatus(): PaseoPoolStatus {
+  private safePoolStatus(): EmbeddedEngineStatus {
     try {
       return this.ports.pool.status()
     } catch {

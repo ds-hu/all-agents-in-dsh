@@ -12,7 +12,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SettingsPage, SettingsSection } from './settings.js'
-import type { AaidCredentialView, AaidSettingsView } from '../../shared/protocol.js'
+import type { AaidSettingsView } from '../../shared/protocol.js'
 import type { AaidRpcValue } from '../../shared/protocol.js'
 import type { AaidGlobalStore } from '../store/global.js'
 import type { AaidClientTransport } from '../store/transport.js'
@@ -51,7 +51,6 @@ export function SettingsEntry({ store, t, onOpen }: SettingsEntryProps): ReactNo
  */
 export function SettingsBundlePage({ store, transport, t }: SettingsEntryProps): ReactNode {
   const [settings, setSettings] = useState<AaidSettingsView | undefined>(undefined)
-  const [credential, setCredential] = useState<AaidCredentialView | undefined>(undefined)
   useEffect(() => {
     store.retain()
     return () => { store.release() }
@@ -61,33 +60,16 @@ export function SettingsBundlePage({ store, transport, t }: SettingsEntryProps):
     void transport.call('settings.get', {} as unknown as AaidRpcValue<'settings.get'>).then((response) => {
       if (!cancelled && response.ok) setSettings(response.value)
     }).catch(() => undefined)
-    void transport.call('credential.status', {} as unknown as AaidRpcValue<'credential.status'>).then((response) => {
-      if (!cancelled && response.ok) setCredential(response.value)
-    }).catch(() => undefined)
     return () => { cancelled = true }
   }, [transport])
   const onSave = async (patch: Partial<AaidSettingsView>): Promise<void> => {
     const response = await transport.call('settings.set', { settings: patch } as unknown as AaidRpcValue<'settings.set'>)
     if (!response.ok) throw new Error(response.error)
     setSettings(response.value)
-    const refreshed = await transport.call('credential.status', {} as unknown as AaidRpcValue<'credential.status'>).catch(() => undefined)
-    if (refreshed?.ok === true) setCredential(refreshed.value)
-  }
-  const onCredentialSet = async (value: string): Promise<AaidCredentialView> => {
-    const response = await transport.call('credential.set', { value } as unknown as AaidRpcValue<'credential.set'>)
-    if (!response.ok) throw new Error(response.error)
-    setCredential(response.value)
-    return response.value
-  }
-  const onCredentialClear = async (): Promise<AaidCredentialView> => {
-    const response = await transport.call('credential.clear', {} as unknown as AaidRpcValue<'credential.clear'>)
-    if (!response.ok) throw new Error(response.error)
-    setCredential(response.value)
-    return response.value
   }
   return (
     <div data-aaid-settings-bundle-page>
-      <SettingsPage store={store} settings={settings} onSave={onSave} {...credential === undefined ? {} : { credential }} onCredentialSet={onCredentialSet} onCredentialClear={onCredentialClear} t={t} />
+      <SettingsPage store={store} settings={settings} onSave={onSave} t={t} />
     </div>
   )
 }
