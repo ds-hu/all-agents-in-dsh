@@ -11,7 +11,7 @@
  */
 
 import type { CSSProperties, ReactNode } from 'react'
-import { StateDot } from '../ui/primitives.js'
+import { StateDot } from '../ui/dsh-ui.js'
 import {
   PaseoToolCardShell,
   callArgsOf,

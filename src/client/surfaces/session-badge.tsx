@@ -23,7 +23,8 @@ import type { ReactNode } from 'react'
 import { isTurnActive } from '../../shared/state-machines.js'
 import type { AaidSessionStore } from '../store/session.js'
 import { BotIcon, StopIcon } from '../ui/icons.js'
-import { IconButton, StateDot, type AaidStateDotState } from '../ui/primitives.js'
+import { IconButton } from '../ui/primitives.js'
+import { StateDot, type StateDotState } from '../ui/dsh-ui.js'
 import type { T } from './surface-types.js'
 
 /** Props of {@link SessionBadge}. */
@@ -44,7 +45,7 @@ interface BadgePresentation {
   /** Locale key of the badge word. */
   readonly key: 'badge.running' | 'badge.ready' | 'badge.error' | 'badge.needsInput' | 'badge.idle'
   /** Status-dot state matching the word. */
-  readonly dot: AaidStateDotState
+  readonly dot: StateDotState
 }
 
 /**
@@ -86,7 +87,7 @@ export function SessionBadge({ store, t, onCancel }: SessionBadgeProps): ReactNo
   } else if (view.turnState === 'failed' || (view.error !== undefined && view.turnState !== 'completed')) {
     presentation = { key: 'badge.error', dot: 'error' }
   } else if (view.turnState === 'completed' || view.started || view.bindingState === 'bound') {
-    presentation = { key: 'badge.ready', dot: 'success' }
+    presentation = { key: 'badge.ready', dot: 'done' }
   } else {
     presentation = { key: 'badge.idle', dot: 'idle' }
   }
@@ -111,7 +112,7 @@ export function SessionBadge({ store, t, onCancel }: SessionBadgeProps): ReactNo
     >
       <span className="aaid-badge" data-aaid-badge-state={presentation.key} title={label}>
         <BotIcon className="aaid-badge-identity" width={12} height={12} />
-        <StateDot state={presentation.dot} label={label} />
+        <StateDot state={presentation.dot} />
         <span className="aaid-label">{label}</span>
       </span>
       {active && cancel !== undefined && (

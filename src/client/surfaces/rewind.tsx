@@ -32,8 +32,8 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidProviderView } from '../../shared/protocol.js'
-import { Button, Menu, MenuItem } from '../ui/primitives.js'
-import { Modal, RiskConfirmation } from '../ui/dsh-ui.js'
+import { Menu, MenuItem } from '../ui/primitives.js'
+import { Button, Modal, RiskConfirmation } from '../ui/dsh-ui.js'
 import { ForkIcon, RewindIcon } from '../ui/icons.js'
 import type { T } from './surface-types.js'
 

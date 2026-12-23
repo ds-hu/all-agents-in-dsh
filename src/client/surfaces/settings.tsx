@@ -9,8 +9,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidCredentialView, AaidDaemonView, AaidSettingsView, AaidStatusView } from '../../shared/protocol.js'
 import type { AaidKey } from '../ui/locales.js'
-import { Button, Segmented, StateDot, type AaidStateDotState } from '../ui/primitives.js'
-import { RiskConfirmation, SettingsSecretField, SettingsValueField, Switch, TerminalBlock, type TerminalBlockLabels } from '../ui/dsh-ui.js'
+import { Button, CodeBlock, DisclosureRow, RiskConfirmation, SegmentedControl, SettingsSecretField, SettingsValueField, StateDot, Switch, Tag, TerminalBlock, type StateDotState, type TerminalBlockLabels } from '../ui/dsh-ui.js'
+import { AgentMark } from '../ui/agent-icon.js'
 import type { SettingsPageProps, SettingsSectionProps } from './settings-types.js'
 
 /** Daemon lifecycle phase → localized label key. */
@@ -38,9 +38,9 @@ const DIAGNOSTICS_TAIL = 40
  * @param connection - daemon connection state.
  * @returns the dot state.
  */
-function connectionDot(connection: AaidStatusView['connection']): AaidStateDotState {
+function connectionDot(connection: AaidStatusView['connection']): StateDotState {
   switch (connection) {
-    case 'connected': return 'success'
+    case 'connected': return 'done'
     case 'connecting': case 'reconnecting': return 'ongoing'
     case 'failed': return 'error'
     case 'disconnected': return 'idle'
@@ -120,7 +120,7 @@ export function SettingsSection({ store, t, onOpen }: SettingsSectionProps): Rea
       <div className="aaid-track-head">
         <span className="aaid-track-title">{t('settings.title')}</span>
         <span className="aaid-track-count" data-aaid-connection>
-          <StateDot state={status === undefined ? 'ongoing' : connectionDot(status.connection)} label={label} /> {label}
+          <StateDot state={status === undefined ? 'ongoing' : connectionDot(status.connection)} /> {label}
         </span>
       </div>
       <p className="aaid-settings-desc">{t('settings.description')}</p>
@@ -243,11 +243,16 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
   const [stopAcknowledged, setStopAcknowledged] = useState(false)
   const [credential, setCredential] = useState<AaidCredentialView | undefined>(initialCredential)
   const [secret, setSecret] = useState('')
+  const [credentialAdvancedOpen, setCredentialAdvancedOpen] = useState(false)
   const [credentialBusy, setCredentialBusy] = useState(false)
   const [credentialError, setCredentialError] = useState<string | undefined>(undefined)
   useEffect(() => { setCredential(initialCredential) }, [initialCredential])
   const labels = terminalLabels(t)
   const providers = status?.providers ?? state.catalog?.providers ?? []
+  const orderedProviders = [
+    ...providers.filter(p => p.status === 'ready' || p.status === 'loading'),
+    ...providers.filter(p => p.status !== 'ready' && p.status !== 'loading'),
+  ]
   const effective = new Set<string>()
   for (const p of providers) if (providerEnabled(p.id, draft.enabledAgents, p.status === 'ready' || p.status === 'loading')) effective.add(p.id)
   const hosts = settings?.hosts ?? []
@@ -333,14 +338,14 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
         <TextSetting id="aaid-daemon-bin" label={t('settings.daemonBin')} text={draft.daemonBin} placeholder="paseo" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, daemonBin: text }) }} onReset={() => { setDraft({ ...draft, daemonBin: seedDraft(settings).daemonBin }) }} />
         {status === undefined ? null : (
           <p className="aaid-note" data-aaid-connection>
-            <StateDot state={connectionDot(status.connection)} label={status.connected ? t('settings.connected') : t('settings.disconnected')} />{' '}
+            <StateDot state={connectionDot(status.connection)} />{' '}
             {status.connected ? t('settings.connected') : t('settings.disconnected')}{status.daemonUrl === '' ? '' : ` · ${status.daemonUrl}`}
           </p>
         )}
         {hosts.length === 0 ? null : (
           <ul className="aaid-track-list">{hosts.map(h => (
             <li key={h.id} className="aaid-track-row">
-              <StateDot state={h.connected ? 'success' : 'idle'} label={h.label ?? h.url} /><span className="aaid-label">{h.label ?? h.url}</span>
+              <StateDot state={h.connected ? 'done' : 'idle'} /><span className="aaid-label">{h.label ?? h.url}</span>
               {h.version === undefined ? null : <span className="aaid-note">{h.version}</span>}
             </li>))}
           </ul>
@@ -362,7 +367,7 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
         {daemon === undefined ? <p className="aaid-note">{t('state.loading')}</p> : (
           <div data-aaid-daemon-state={daemon.localState}>
             <p className="aaid-note">
-              <StateDot state={daemon.localState === 'running' ? 'success' : daemon.localState === 'unreachable' || daemon.localState === 'not_ready' ? 'error' : daemon.localState === 'starting' ? 'ongoing' : 'idle'} label={t(DAEMON_STATE_KEY[daemon.localState])} />
+              <StateDot state={daemon.localState === 'running' ? 'done' : daemon.localState === 'unreachable' || daemon.localState === 'not_ready' ? 'error' : daemon.localState === 'starting' ? 'ongoing' : 'idle'} />
               {' '}{t(DAEMON_STATE_KEY[daemon.localState])}
               {daemon.pid === null ? '' : ` · PID ${daemon.pid}`}
               {daemon.listen === null ? '' : ` · ${daemon.listen}`}
@@ -398,20 +403,26 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
         <p className="aaid-settings-hint">{t('settings.providersHint')}</p>
         {settings?.enabledAgentsMode === undefined && settings?.enabledAgents === undefined ? null : (
           <div className="aaid-settings-switchrow"><span>{t('settings.enabledModes')}</span>
-            <Segmented aria-label={t('settings.enabledModes')} value={draft.enabledAgentsMode} onChange={v => { setDraft({ ...draft, enabledAgentsMode: v === 'selected' ? 'selected' : 'all-ready' }) }} options={[
+            <SegmentedControl id="aaid-enabled-mode" label={t('settings.enabledModes')} value={draft.enabledAgentsMode} onChange={v => { setDraft({ ...draft, enabledAgentsMode: v === 'selected' ? 'selected' : 'all-ready' }) }} options={[
               { value: 'all-ready', label: t('settings.enabledModeAllReady') },
               { value: 'selected', label: t('settings.enabledModeSelected') },
             ]} />
           </div>
         )}
         {providers.length === 0 ? <p className="aaid-note">{t('state.loading')}</p> : (
-          <ul className="aaid-track-list">{providers.map(p => {
+          <ul className="aaid-track-list">{orderedProviders.map(p => {
             const readiness = p.status === 'ready' ? t('settings.providerReady') : p.status === 'error' ? t('settings.providerError') : t('settings.providerUnavailable')
+            const supportsRewind = p.supportsRewindConversation === true || p.supportsRewindFiles === true || p.supportsRewindBoth === true
             return (
               <li key={p.id} className="aaid-settings-switchrow" data-aaid-provider={p.id}>
-                <span><span className="aaid-label">{p.label}</span> <span className="aaid-note">{readiness}</span>
-                  {p.description === undefined ? null : <span className="aaid-settings-hint"> · {p.description}</span>}
-                  {p.error === undefined ? null : <span className="aaid-error-text"> {p.error}</span>}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <AgentMark provider={p} size={16} />
+                  <span className="aaid-label">{p.label}</span>
+                  <Tag tone={p.status === 'ready' ? 'success' : p.status === 'error' ? 'danger' : 'neutral'}>{readiness}</Tag>
+                  {supportsRewind ? <Tag tone="info">Rewind</Tag> : null}
+                  {p.description === undefined ? null : <span className="aaid-settings-hint">{p.description}</span>}
+                  {p.error === undefined ? null : <span className="aaid-error-text"> {p.error}</span>}
+                </span>
                 <Switch checked={effective.has(p.id)} disabled={saving || draft.enabledAgentsMode !== 'selected'} label={t('settings.enableAgent', { agent: p.label })} onChange={next => { setDraft({ ...draft, enabledAgents: toggledAgents(providers.map(x => x.id), effective, p.id, next) }) }} />
               </li>)})}
           </ul>
@@ -432,7 +443,7 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
           </select>
         </label>
         <div className="aaid-settings-switchrow"><span>{t('settings.defaultBehavior')}</span>
-          <Segmented aria-label={t('settings.defaultBehavior')} value={draft.activeTurnBehavior} onChange={v => { setDraft({ ...draft, activeTurnBehavior: v === 'queue' || v === 'interrupt' ? v : 'steer' }) }} options={[
+          <SegmentedControl id="aaid-active-turn-behavior" label={t('settings.defaultBehavior')} value={draft.activeTurnBehavior} onChange={v => { setDraft({ ...draft, activeTurnBehavior: v === 'queue' || v === 'interrupt' ? v : 'steer' }) }} options={[
             { value: 'steer', label: t('settings.behaviorSteer') },
             { value: 'queue', label: t('settings.behaviorQueue') },
             { value: 'interrupt', label: t('settings.behaviorInterrupt') },
@@ -453,7 +464,6 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
       <section className="aaid-settings-section" data-aaid-credentials>
         <h3 className="aaid-settings-label">{t('settings.credentials')}</h3>
         <p className="aaid-settings-hint">{t('settings.credentialsHint')}</p>
-        <TextSetting id="aaid-credential-ref" label={t('settings.credentialRef')} text={draft.credentialRef} placeholder="PASEO_TOKEN 或 all-agents-in-dsh/paseo-token" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, credentialRef: text }) }} onReset={() => { setDraft({ ...draft, credentialRef: seedDraft(settings).credentialRef }) }} />
         <SettingsSecretField
           id="aaid-credential-secret"
           label={t('settings.credentialValue')}
@@ -464,6 +474,15 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
           disabled={credentialBusy || credential?.kind === 'none' || credential?.writable === false}
           onEdit={setSecret}
         />
+        <DisclosureRow
+          icon={<StateDot state={credential?.configured === true ? 'done' : 'idle'} />}
+          title={t('settings.credentialRef')}
+          open={credentialAdvancedOpen}
+          expandable
+          onToggle={() => { setCredentialAdvancedOpen(!credentialAdvancedOpen) }}
+        >
+          <TextSetting id="aaid-credential-ref" label={t('settings.credentialRef')} text={draft.credentialRef} placeholder="all-agents-in-dsh/paseo-token" disabled={saving} t={t} onEdit={text => { setDraft({ ...draft, credentialRef: text }) }} onReset={() => { setDraft({ ...draft, credentialRef: seedDraft(settings).credentialRef }) }} />
+        </DisclosureRow>
         <div className="aaid-card-actions">
           <Button variant="outline" size="sm" disabled={credentialBusy || secret.length === 0} onClick={saveCredential}>{t('settings.credentialsSave')}</Button>
           <Button variant="ghost" size="sm" disabled={credentialBusy || credential?.configured !== true} onClick={clearCredential}>{t('settings.credentialClear')}</Button>
@@ -477,7 +496,7 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
         </div>
         {diagnostics.length === 0 ? null : (
             <div data-aaid-diagnostics>
-              <TerminalBlock command="all-agents-in-dsh diagnostics" output={diagnostics.join('\n')} exitCode={0} labels={labels} />
+              <CodeBlock code={diagnostics.join('\n')} lang="log" copyLabel={t('terminal.copy')} copiedLabel={t('terminal.copied')} showHeader={false} />
             </div>
           )}
       </section>
