@@ -2,7 +2,8 @@
  * AAID settings surfaces: compact `settings.section` card + full page (§5).
  * Pure views: read {@link AaidGlobalStore} snapshot / passed settings; act via
  * store `connect`/`disconnect` and `onSave` only (no fetch/transport import).
- * The card's details button dispatches `aaid:open-settings` for the host.
+ * The card's details button navigates to the native Plugins page via
+ * `pluginNavigation.openBundle`.
  * @module all-agents-in-dsh/client/surfaces/settings
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'

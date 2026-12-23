@@ -12,7 +12,7 @@
  * scope), so the shapes are copied instead.
  *
  * **The shapes below are copies and must track the installed DSH.**
- * Verified against `0.2.2-rc.5`:
+ * Originally verified against `0.2.2-rc.5`; maintained against `0.3.0-rc.4`:
  *
  * * `todo/write`: `dsh-tool-todo/src/types.ts` — `{ todos: TodoItem[] }`, with
  *   `TodoItem = { content: string; status: 'pending' | 'in_progress' | 'completed' }`.

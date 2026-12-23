@@ -9,7 +9,7 @@
  * open". A gate that cannot answer stands down (`undefined` / `false`) so a
  * native session always falls through to the shipped occupants.
  *
- * DSH 0.2.2-rc.5 session-list snapshot shape only:
+ * DSH session-list snapshot shape only (verified against `0.3.0-rc.4`):
  * `{ ids?, byId?, phase?, current?, currentAddress? }`. The preset rides
  * `row.projectionValues.agentPreset` (fallback: top-level `row.agentPreset`);
  * the staged row is the one with `retainedBy.mainView > 0` (the same rule
