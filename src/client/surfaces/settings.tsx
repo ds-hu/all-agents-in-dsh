@@ -35,6 +35,7 @@ import {
   type SettingsFormPathOp,
   type SettingsFormScope,
   type SettingsFormScopeSnapshot,
+  type SettingsFormShell,
   type StateDotState,
   type TerminalBlockLabels,
 } from '../ui/dsh-ui.js'
@@ -312,13 +313,35 @@ function TextSetting(props: {
   )
 }
 
+/** Mutable copy of `AaidSettingsView` fields assembled inside `buildPatchFromOps`. */
+type MutableSettingsPatch = { -readonly [K in keyof AaidSettingsView]?: AaidSettingsView[K] }
+
+/** Projected snapshot subscribed from `SettingsFormModel.bind`. */
+interface BoundFormSnapshot {
+  readonly shell: SettingsFormShell
+  readonly daemonUrl: SettingsFieldState
+  readonly paseoHome: SettingsFieldState
+  readonly daemonBin: SettingsFieldState
+  readonly daemonControlEnabled: SettingsFieldState
+  readonly daemonControlTimeoutMs: SettingsFieldState
+  readonly credentialRef: SettingsFieldState
+  readonly enabledAgents: SettingsFieldState
+  readonly enabledAgentsMode: SettingsFieldState
+  readonly defaultAgent: SettingsFieldState
+  readonly defaultMode: SettingsFieldState
+  readonly activeTurnBehavior: SettingsFieldState
+  readonly allowMidChatProviderSwitch: SettingsFieldState
+  readonly connectOnStart: SettingsFieldState
+  readonly turnIdleTimeoutMs: SettingsFieldState
+}
+
 /** Apply staged `SettingsFormModel` operations onto one AAID settings patch. */
 function buildPatchFromOps(
   current: AaidSettingsView,
   ops: readonly SettingsFormPathOp[],
 ): Partial<AaidSettingsView> {
   const base = toFormValue(current)!
-  const patch: Partial<AaidSettingsView> = {}
+  const patch: MutableSettingsPatch = {}
   let nextAgent = base.defaultAgent
   let nextMode = base.defaultMode
   let touchedAgent = false
@@ -438,7 +461,7 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
     }
     const model = new SettingsFormModel<SettingsFormValue>(scope, SETTINGS_FIELD_SPECS)
     const actions = model.actions()
-    const snapshot = model.bind(() => ({
+    const snapshot = model.bind<BoundFormSnapshot>(() => ({
       shell: model.shell(),
       daemonUrl: model.field('daemonUrl'),
       paseoHome: model.field('paseoHome'),
@@ -454,14 +477,17 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
       allowMidChatProviderSwitch: model.field('allowMidChatProviderSwitch'),
       connectOnStart: model.field('connectOnStart'),
       turnIdleTimeoutMs: model.field('turnIdleTimeoutMs'),
-    }))
+    })) as unknown as {
+      getSnapshot(): BoundFormSnapshot
+      subscribe(listener: () => void): () => void
+    }
     return { scope, model, actions, snapshot }
   }, [])
 
   useEffect(() => { formBundle.scope.update(settings) }, [formBundle, settings])
   useEffect(() => () => { formBundle.model.dispose() }, [formBundle])
 
-  const form = useSyncExternalStore(
+  const form = useSyncExternalStore<BoundFormSnapshot>(
     formBundle.snapshot.subscribe,
     formBundle.snapshot.getSnapshot,
     formBundle.snapshot.getSnapshot,
