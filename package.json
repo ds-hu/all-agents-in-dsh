@@ -37,6 +37,7 @@
     "README.en.md",
     "CHANGELOG.md",
     "LICENSE",
+    "LICENSES",
     "NOTICE"
   ],
   "engines": {

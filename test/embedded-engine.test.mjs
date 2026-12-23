@@ -128,9 +128,11 @@ test('EmbeddedEngineRuntime shares one boot across concurrent callers, caches ca
   await runtime.providers(true)
   assert.equal(fixture.calls.filter(([name]) => name === 'providers').length, 2)
 
-  // Provider push updates cache and notifies listeners.
+  // Provider push updates cache and notifies provider listeners without emitting status churn.
+  const statusCountBeforePush = statuses.length
   fixture.emitProviders([{ provider: 'codex', label: 'Codex', status: 'ready', enabled: true, models: [], modes: [] }])
   assert.equal(providerPushes, 1)
+  assert.equal(statuses.length, statusCountBeforePush, 'provider push must not emit status change')
   assert.equal((await runtime.providers(false))[0].provider, 'codex')
 
   // Close is idempotent and subsequent ensureReady fails with DISPOSED.
@@ -164,6 +166,70 @@ test('EmbeddedEngineRuntime records start failure and allows retry', async () =>
   await runtime.close()
 })
 
+test('EmbeddedEngineRuntime.close awaits in-flight start and disposes the late engine', async () => {
+  let resolveLoad
+  const fixture = fakeEngine()
+  const runtime = new EmbeddedEngineRuntime({
+    dataDir: '/tmp/aaid-race-engine',
+    loadEngine: () => new Promise((resolve) => { resolveLoad = () => resolve(fixture.engine) }),
+  })
+  const startPromise = runtime.ensureReady()
+  const closePromise = runtime.close()
+  resolveLoad()
+  await assert.rejects(() => startPromise, (error) => error instanceof EngineUnavailableError && error.code === 'DISPOSED')
+  await closePromise
+  assert.equal(fixture.disposedCount(), 1)
+  assert.equal(runtime.status().connected, false)
+})
+
+test('PaseoClientAdapter evicts cached handles when engine instance changes and classifies post-commit switch errors', async () => {
+  const first = fakeEngine()
+  const second = fakeEngine({
+    getHandle: async () => undefined,
+    switchProvider: async () => {
+      const err = new Error('turn 1 rejected')
+      err.name = 'AgentProviderSwitchStartError'
+      throw err
+    },
+  })
+  let current = first.engine
+  const adapter = new PaseoClientAdapter({
+    engine: {
+      ensureReady: async () => current,
+      providers: async (force) => current.providers(force),
+    },
+  })
+  const handle = await adapter.resolveHandle('agent-1')
+  assert.equal(handle.id, 'agent-1')
+  current = second.engine
+  await assert.rejects(
+    () => adapter.resolveHandle('agent-1'),
+    (error) => error instanceof PaseoRpcError && error.code === 'UNKNOWN_AGENT',
+  )
+  await assert.rejects(
+    () => adapter.switchProvider('agent-1', { provider: 'codex', text: 'hi' }),
+    (error) => error instanceof PaseoRpcError && error.code === 'UNKNOWN_AGENT',
+  )
+
+  const committed = fakeEngine({
+    switchProvider: async () => {
+      const err = new Error('turn 1 rejected')
+      err.name = 'AgentProviderSwitchStartError'
+      throw err
+    },
+  })
+  const adapter2 = new PaseoClientAdapter({
+    engine: {
+      ensureReady: async () => committed.engine,
+      providers: async (force) => committed.engine.providers(force),
+    },
+  })
+  await assert.rejects(
+    () => adapter2.switchProvider('agent-1', { provider: 'codex', text: 'hi' }),
+    (error) => error instanceof PaseoRpcError && error.code === 'PROVIDER_SWITCH_START_FAILED',
+  )
+})
+
 test('PaseoClientAdapter routes calls directly to the embedded engine and classifies unknown agents', async () => {
   const fixture = fakeEngine()
   const runtime = new EmbeddedEngineRuntime({
@@ -193,4 +259,68 @@ test('PaseoClientAdapter routes calls directly to the embedded engine and classi
   assert.ok(fixture.calls.some(([name, id, opts]) => name === 'subagents' && id === 'agent-1' && opts?.includeArchived === true))
 
   await runtime.close()
+})
+
+test('EmbeddedEngineRuntime.close awaits in-flight start and disposes the late engine', async () => {
+  let resolveLoad
+  const fixture = fakeEngine()
+  const runtime = new EmbeddedEngineRuntime({
+    dataDir: '/tmp/aaid-race-engine',
+    loadEngine: () => new Promise((resolve) => { resolveLoad = () => resolve(fixture.engine) }),
+  })
+  const startPromise = runtime.ensureReady()
+  const closePromise = runtime.close()
+  resolveLoad()
+  await assert.rejects(() => startPromise, (error) => error instanceof EngineUnavailableError && error.code === 'DISPOSED')
+  await closePromise
+  assert.equal(fixture.disposedCount(), 1)
+  assert.equal(runtime.status().connected, false)
+})
+
+test('PaseoClientAdapter evicts cached handles when engine instance changes and classifies post-commit switch errors', async () => {
+  const first = fakeEngine()
+  const second = fakeEngine({
+    getHandle: async () => undefined,
+    switchProvider: async () => {
+      const err = new Error('turn 1 rejected')
+      err.name = 'AgentProviderSwitchStartError'
+      throw err
+    },
+  })
+  let current = first.engine
+  const adapter = new PaseoClientAdapter({
+    engine: {
+      ensureReady: async () => current,
+      providers: async (force) => current.providers(force),
+    },
+  })
+  const handle = await adapter.resolveHandle('agent-1')
+  assert.equal(handle.id, 'agent-1')
+  current = second.engine
+  await assert.rejects(
+    () => adapter.resolveHandle('agent-1'),
+    (error) => error instanceof PaseoRpcError && error.code === 'UNKNOWN_AGENT',
+  )
+  await assert.rejects(
+    () => adapter.switchProvider('agent-1', { provider: 'codex', text: 'hi' }),
+    (error) => error instanceof PaseoRpcError && error.code === 'UNKNOWN_AGENT',
+  )
+
+  const committed = fakeEngine({
+    switchProvider: async () => {
+      const err = new Error('turn 1 rejected')
+      err.name = 'AgentProviderSwitchStartError'
+      throw err
+    },
+  })
+  const adapter2 = new PaseoClientAdapter({
+    engine: {
+      ensureReady: async () => committed.engine,
+      providers: async (force) => committed.engine.providers(force),
+    },
+  })
+  await assert.rejects(
+    () => adapter2.switchProvider('agent-1', { provider: 'codex', text: 'hi' }),
+    (error) => error instanceof PaseoRpcError && error.code === 'PROVIDER_SWITCH_START_FAILED',
+  )
 })

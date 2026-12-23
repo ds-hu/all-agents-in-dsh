@@ -46,9 +46,6 @@ CI 和容器这类没有现成 profile 的场景，可以用 `AAID_ENABLED_AGENT
 
 ## 验证到什么程度
 
-上面每一条能力都在 GitHub Actions 里对着真实 daemon、真实 Agent 跑过，截图就放在本
-仓库的验收记录旁边——包括那些不好复现的场面：停在「待批准」的权限提问、回合中途掉线
-的 daemon、按下停止后保留下的部分输出。
-
-矩阵、证据和命令见 [docs/ACCEPTANCE.zh.md](ACCEPTANCE.zh.md)，两半怎么咬合见
-[docs/ARCHITECTURE.md](ARCHITECTURE.md)。
+各项核心能力均有单元测试覆盖，并保留了针对真实 Agent 的 GitHub Actions 验收记录与
+历史截图。矩阵与证据见 [docs/ACCEPTANCE.zh.md](ACCEPTANCE.zh.md)，嵌入式引擎与前端
+如何协同见 [docs/ARCHITECTURE.md](ARCHITECTURE.md)。

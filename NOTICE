@@ -15,12 +15,24 @@ CDN is contacted at runtime. Trademarks belong to their respective owners.
 
 Embedded and runtime dependencies keep their own licenses:
 
-* @getpaseo/server, @getpaseo/protocol — Apache-2.0, (c) Paseo contributors.
+* @getpaseo/server, @getpaseo/protocol — Apache License, Version 2.0
+  Copyright (c) 2025-present Mohamed Boudra
+  Full license text is distributed in `LICENSES/Apache-2.0.txt`.
   `lib/paseo-engine.mjs` bundles selected pure Agent-core modules (and the
   built-in `*-provider` plugins) from `@getpaseo/server` and `@getpaseo/protocol`
   at build time via `scripts/build-paseo-engine.mjs`. The Paseo daemon HTTP/WS
   server, relay, terminal, speech, MCP server, and orchestration skills are
   intentionally excluded.
+  Build-time modifications made by `scripts/build-paseo-engine.mjs`:
+  - Rewrites relative asset URLs in `agent/providers/opencode/bridge.js` to
+    resolve from `lib/opencode-bridge/`.
+  - Replaces `daemon-version`, `preprocess-image` (MIME sniff + byte/count
+    limits without native `photon-node` resizing), `mcp-server`, `esbuild`, and
+    `paseo-home` (redirected to the plugin's isolated engine dataDir) with
+    virtual modules.
+  Note: when launching an owned OpenCode v2 server, Paseo's OpenCode v2
+  provider loads its `structured-only` bridge plugin from `lib/opencode-bridge/`
+  for structured event streaming (no Paseo tools, prompts, or skills).
 * @anthropic-ai/claude-agent-sdk — kept as an external runtime dependency under
   its own license.
 * @deepseek-ai/* packages are supplied by the DeepSeek Harness installation and

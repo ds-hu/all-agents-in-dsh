@@ -53,12 +53,8 @@ For a CI or container setup the agent list can be fixed with
 
 ## Verified behaviour
 
-Every capability claimed above is exercised end to end in GitHub Actions against
-a real daemon and real agents, and the screenshots are kept in this repository
-next to the acceptance record — including the cases that are hard to stage: a
-permission prompt left pending, a daemon that goes away mid-turn, and an
-interrupt that keeps partial output.
-
-See [docs/ACCEPTANCE.md](ACCEPTANCE.md) for the matrix, the evidence and the exact
-commands, and [docs/ARCHITECTURE.md](ARCHITECTURE.md) for how the two halves fit
-together.
+Every UI capability is covered by unit tests and optional GitHub Actions
+acceptance runs against real agents, with historical screenshots kept in this
+repository next to the acceptance record. See [docs/ACCEPTANCE.md](ACCEPTANCE.md)
+for the matrix and evidence, and [docs/ARCHITECTURE.md](ARCHITECTURE.md) for how
+the embedded engine and browser half fit together.

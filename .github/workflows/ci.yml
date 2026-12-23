@@ -73,6 +73,9 @@ jobs:
             'lib/preset/index.js',
             'lib/paseo-engine.mjs',
             'lib/paseo-engine.meta.json',
+            'lib/opencode-bridge/bridge-plugin.bundle.mjs',
+            'lib/opencode-bridge/v2/bridge-plugin.bundle.mjs',
+            'lib/opencode-bridge/v2/state.mjs',
             'cordis.patch.yml',
             'presets/aaid.patch.yml',
             'locale/en.json',
@@ -82,6 +85,7 @@ jobs:
             'docs/preview.jpg',
             'icon.png',
             'LICENSE',
+            'LICENSES/Apache-2.0.txt',
             'NOTICE',
           ]
           const missing = required.filter((path) => !files.has(path))

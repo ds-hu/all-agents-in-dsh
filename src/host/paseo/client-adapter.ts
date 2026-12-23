@@ -44,7 +44,7 @@ export interface PaseoClientAdapterOptions {
 }
 
 /** Stable failure codes exposed to the coordinator and RPC router. */
-export type PaseoRpcErrorCode = 'NOT_CONNECTED' | 'UNKNOWN_AGENT' | 'STALE_AGENT_HANDLE' | 'PROVIDER_SWITCH_FAILED' | 'RPC_FAILED'
+export type PaseoRpcErrorCode = 'NOT_CONNECTED' | 'UNKNOWN_AGENT' | 'STALE_AGENT_HANDLE' | 'PROVIDER_SWITCH_FAILED' | 'PROVIDER_SWITCH_START_FAILED' | 'RPC_FAILED'
 
 /** The single error type adapter callers see; `operation` names the failed call. */
 export class PaseoRpcError extends Error {
@@ -111,6 +111,7 @@ function classify(error: unknown, operation: string, agentId?: string): PaseoRpc
   }
   const name = error instanceof Error ? error.name : ''
   const message = error instanceof Error ? error.message : String(error)
+  if (name === 'AgentProviderSwitchStartError') return new PaseoRpcError(message, 'PROVIDER_SWITCH_START_FAILED', operation, agentId, error)
   if (name === 'AgentProviderSwitchError') return new PaseoRpcError(message, 'PROVIDER_SWITCH_FAILED', operation, agentId, error)
   if (/unknown agent|no such agent|agent not found|not held by this|archived/i.test(message)) {
     return new PaseoRpcError(message, 'UNKNOWN_AGENT', operation, agentId, error)
@@ -123,6 +124,7 @@ export class PaseoClientAdapter {
   private readonly enginePort: PaseoEnginePort
   private readonly logger: PaseoAdapterLogger | undefined
   private readonly handles = new Map<string, EmbeddedAgentHandle>()
+  private handleEngine: EmbeddedPaseoEngine | undefined
 
   constructor(options: PaseoClientAdapterOptions) {
     this.enginePort = options.engine
@@ -178,6 +180,7 @@ export class PaseoClientAdapter {
   async createAgent(input: PaseoCreateAgentInput): Promise<EmbeddedAgentHandle> {
     return this.run('createAgent', undefined, async () => {
       const engine = await this.enginePort.ensureReady()
+      this.syncHandleEngine(engine)
       const handle = await engine.createAgent(input)
       this.handles.set(handle.id, handle)
       return handle
@@ -216,9 +219,10 @@ export class PaseoClientAdapter {
   /** Return a live handle, evicting and throwing `UNKNOWN_AGENT` if gone/archived. */
   async resolveHandle(agentId: string, operation = 'resolveHandle'): Promise<EmbeddedAgentHandle> {
     return this.run(operation, agentId, async () => {
+      const engine = await this.enginePort.ensureReady()
+      this.syncHandleEngine(engine)
       const cached = this.handles.get(agentId)
       if (cached !== undefined) return cached
-      const engine = await this.enginePort.ensureReady()
       const handle = await engine.getHandle(agentId)
       if (handle === undefined) {
         throw new PaseoRpcError(
@@ -231,6 +235,12 @@ export class PaseoClientAdapter {
       this.handles.set(agentId, handle)
       return handle
     })
+  }
+
+  private syncHandleEngine(engine: EmbeddedPaseoEngine): void {
+    if (this.handleEngine === engine) return
+    this.handleEngine = engine
+    this.handles.clear()
   }
 
   /** Alias of {@link resolveHandle} used by `TurnDriver`. */

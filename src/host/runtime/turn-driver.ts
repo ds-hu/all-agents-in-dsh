@@ -320,6 +320,29 @@ export class TurnDriver {
     try {
       outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => ({ kind: 'aborted' as const }))])
     } catch (error: unknown) {
+      if (error instanceof PaseoRpcError && error.code === 'PROVIDER_SWITCH_START_FAILED') {
+        // Paseo already committed the switch to the target provider before turn 1
+        // failed to start; keep AAID's binding aligned with the live agent.
+        const committed: PersistedSessionBinding = {
+          ...ctx.binding,
+          agentKind: pending.providerId,
+          modelId: pending.modelId,
+          modeId: pending.modeId,
+          thinkingOptionId: pending.thinkingOptionId,
+          options: {},
+          subagents: {},
+          turnBoundaries: [],
+          lastTodos: null,
+          lastSettledTurnId: null,
+          seedPrompt: null,
+          pendingSwitch: null,
+          updatedAt: Date.now(),
+        }
+        ctx.binding = committed
+        await this.deps.bindings.patch(ctx.sessionId, committed).catch(() => undefined)
+        this.deps.logger.add('warn', `aaid: provider switch for ${ctx.sessionId} committed to ${pending.providerId} but first turn failed: ${errorMessage(error)}`)
+        throw error
+      }
       // The old provider session is still intact because Paseo applied nothing.
       // Clear the queued target so a transient failure cannot retry silently on
       // the next prompt; the user can pick again once the reason is visible.
@@ -331,6 +354,11 @@ export class TurnDriver {
       void send.catch(() => undefined)
       await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true)
       throw abortError()
+    }
+    if (outcome.receipt.deliveryStatus === 'queued') {
+      ctx.sentMessageId = outcome.receipt.messageId ?? extracted.firstMessageId
+      this.deps.logger.add('info', `aaid: queued provider switch for ${ctx.sessionId} to ${pending.providerId}`)
+      return
     }
     const binding = ctx.binding
     const next: PersistedSessionBinding = {

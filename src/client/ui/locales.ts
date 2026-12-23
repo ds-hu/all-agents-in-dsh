@@ -379,7 +379,7 @@ export const en: Record<AaidKey, string> = {
   'panel.title': 'Agent commands & skills',
   'panel.description': 'These are published by the external agent itself. Picking one inserts it into the composer; that agent runs it.',
   'panel.search': 'Search commands and skills',
-  'panel.loading': 'Reading the agent\\\\\\\'s command list…',
+  'panel.loading': 'Reading the agent\'s command list…',
   'panel.empty': 'This agent publishes no commands or skills.',
   'panel.error': 'Could not read the command list: {error}',
   'panel.kindCommand': 'Command',

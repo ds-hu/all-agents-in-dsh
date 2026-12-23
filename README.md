@@ -12,7 +12,7 @@
 
 ![外部 agent 的调用渲染成 DSH 原生工具卡](docs/acceptance/images/agent.tools--echo.png)
 
-![设置页：连接、Agent 选择与本机 Daemon 管控](docs/acceptance/images/settings.page.png)
+![设置页：内置引擎、Agent 选择与诊断](docs/acceptance/images/settings.page.png)
 
 > 中文是默认版本，[English](README.en.md) 与之对应。
 
@@ -27,7 +27,7 @@
 - **附件真的能送到。** 图片以图片送给 agent，文件先上传再作为附件发出——内容直接从本轮已认领的消息里取，不会回扫历史消息。
 - **审批走 DSH 原生提问卡。** agent 的权限、计划、问题或切模式请求变成一张 DSH 用户提问卡，答复按 agent 自己的动作 id 回写。没有把卡片偷偷切换走的超时：请求只能由作答、取消或回合结束来终结。
 - **`/` 菜单只属于当前 agent。** AAID 会话被选中时，composer 的 `/` 菜单只显示 AAID 自己的来源，DSH 自带 skill 不会混进来；切回原生会话，菜单恢复原样。（AAID 来源的候选就是 agent 自己的命令，见「已知限制」。）
-- **队列、插话、用量、回滚。** daemon 里排队的提示出现在坞里，可以撤回或提升；回合中途发消息按配置的 active-turn 行为走；回合结束显示 agent 自己的用量指标，也可以对已完成的回合回滚。
+- **队列、插话、用量、回滚。** 引擎里排队的提示出现在坞里，可以撤回或提升；回合中途发消息按配置的 active-turn 行为走；回合结束显示 agent 自己的用量指标，也可以对已完成的回合回滚。
 - **一个说真话的设置页。** 展示内置引擎状态、引擎版本、隔离数据目录、已加载的内置 Provider 插件数、Agent 启用范围与列表、默认智能体/模式、active-turn 行为、回合静默超时、刷新 Agent 按钮以及最新诊断。
 - **原色 agent 标记，锁定后自动清理。** composer trigger 与智能体选择器携带各厂原色品牌标记（开发期 vendored 的 Lobe Icons，已内嵌进 bundle，运行时不访问 CDN）；第一轮启动后智能体分区整体从菜单消失，只剩模型与思考强度。由 `agent.agent-picker` 验收（[截图](docs/acceptance/images/agent.agent-picker--echo.png)）。
 - **窄屏沿用 DSH 的紧凑 chrome。** agent/模型与模式 chip 收成图标，头部动作去掉文字，上下文读数压成一行；`layout.narrow` 在 390×844 下验收（[截图](docs/acceptance/images/layout.narrow--echo.png)）。

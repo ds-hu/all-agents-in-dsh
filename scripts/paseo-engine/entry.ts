@@ -29,19 +29,25 @@ import {
 } from '@paseo-internal/agent/agent-messages/index.js'
 import { resolveAgentPrompt } from '@paseo-internal/agent/prompt-attachments.js'
 import {
+  AgentTurnBusyError,
   sendPreparedPromptToAgent,
   sendPromptToAgent,
   waitForAgentRunStartWithTimeout,
   waitForQueuedRunStart,
 } from '@paseo-internal/agent/agent-prompt.js'
-import { runQueuedProviderSwitch } from '@paseo-internal/agent/provider-switch-turn.js'
+import { runQueuedProviderSwitch, startProviderSwitchTurn } from '@paseo-internal/agent/provider-switch-turn.js'
 import { buildAgentForkContextAttachment } from '@paseo-internal/agent/activity-curator.js'
-import { toAgentPayload, toRecentProviderSessionDescriptorPayload } from '@paseo-internal/agent/agent-projections.js'
+import {
+  buildStoredAgentPayload,
+  toAgentPayload,
+  toRecentProviderSessionDescriptorPayload,
+} from '@paseo-internal/agent/agent-projections.js'
 import { foldFeatureValues } from '@paseo-internal/agent/option-controls.js'
 import { openDaemonDatabase } from '@paseo-internal/database/index.js'
 import { attachAgentStoragePersistence } from '@paseo-internal/persistence-hooks.js'
 import { PASEO_ENGINE_VERSION } from 'virtual:paseo-daemon-version'
 import { BUILTIN_PROVIDER_PLUGIN_IDS, loadBuiltinProviderRegistrations } from 'virtual:paseo-builtin-providers'
+import { setEmbeddedPaseoHome } from 'virtual:paseo-home-override'
 
 import type {
   EmbeddedAgentHandle,
@@ -156,6 +162,7 @@ export { PASEO_ENGINE_VERSION, BUILTIN_PROVIDER_PLUGIN_IDS as BUILTIN_PROVIDER_P
 export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOptions): Promise<EmbeddedPaseoEngine> {
   const dataDir = options.dataDir
   const logger = createLogger(options.logger)
+  setEmbeddedPaseoHome(dataDir)
   await mkdir(dataDir, { recursive: true })
   await mkdir(join(dataDir, 'agents'), { recursive: true })
   await mkdir(join(dataDir, 'cache'), { recursive: true })
@@ -300,6 +307,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
   providerSnapshotManager.on('change', handleProviderChange)
 
   let disposed = false
+  let disposePromise: Promise<void> | undefined
   const assertOpen = (): void => {
     if (disposed) throw new Error('embedded Paseo engine has been disposed')
   }
@@ -331,7 +339,13 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         if (!stored || stored.archivedAt) {
           throw new Error(`Unknown agent: ${agentId}`)
         }
-        return { agent: stored }
+        return {
+          agent: buildStoredAgentPayload(
+            stored,
+            providerSnapshotManager.listRegisteredProviderIds(),
+            (provider, own) => agentManager.effectiveOptionsFor(provider, own),
+          ),
+        }
       },
       setOptions: async (patch) => {
         await agentManager.setAgentOptions(agentId, patch)
@@ -368,7 +382,11 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
               id: item.id,
               seq: item.seq,
               text: item.text,
-              sender: item.source?.kind === 'agent-message' ? 'agent' : 'user',
+              sender: item.source?.kind === 'agent-message'
+                ? { kind: 'agent_message', ...(item.source.title ? { title: item.source.title } : {}) }
+                : item.source?.kind === 'agent-notification'
+                  ? { kind: 'agent_notification', ...(item.source.title ? { title: item.source.title } : {}) }
+                  : { kind: 'user' },
               held: item.held,
               state: item.state,
             })),
@@ -387,12 +405,15 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
           const record = item as { id?: string; itemId?: string; stopToken?: string }
           const itemId = typeof record.itemId === 'string' ? record.itemId : typeof record.id === 'string' ? record.id : ''
           if (!itemId) throw new Error('background item is missing id')
+          if (typeof record.stopToken !== 'string' || record.stopToken.length === 0) {
+            throw new Error('background item is missing stopToken')
+          }
           await agentManager.stopAgentBackgroundWork({
             agentId,
             itemId,
-            ...(typeof record.stopToken === 'string' ? { stopToken: record.stopToken } : {}),
+            stopToken: record.stopToken,
             canManageAutomation: false,
-          } as Parameters<AgentManager['stopAgentBackgroundWork']>[0])
+          })
         },
       },
       detach: async () => {
@@ -453,8 +474,8 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       } as Parameters<AgentManager['listDraftControls']>[0])
       return {
         controls: resolved.controls ?? [],
-        features: resolved.features ?? [],
-        options: resolved.providerOptions ?? {},
+        features: [],
+        options: resolved.options ?? {},
       }
     },
     async createAgent(input: EmbeddedCreateAgentInput): Promise<EmbeddedAgentHandle> {
@@ -520,9 +541,29 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         logger: logger.child({ module: 'prompt' }),
       })
       const messageId = opts.messageId ?? randomUUID()
-      // `sendPromptToAgent` maps every non-'steer' behavior to 'interrupt', so
-      // explicitly enqueue when the caller asked for 'queue' during an active turn.
-      if (opts.activeTurnBehavior === 'queue' && agentManager.hasInFlightRun(agentId)) {
+      // `sendPromptToAgent` maps every non-'steer' behavior to 'interrupt'.
+      // Use `idleOnly: true` atomically and enqueue on `AgentTurnBusyError` so
+      // a turn starting between check and dispatch can never be interrupted.
+      if (opts.activeTurnBehavior === 'queue') {
+        if (!agentManager.hasInFlightRun(agentId)) {
+          try {
+            const dispatched = await sendPreparedPromptToAgent({
+              agentManager,
+              agentStorage,
+              agentId,
+              prompt: resolved.prompt,
+              uploadedImages: resolved.uploadedImages,
+              idleOnly: true,
+              sessionMode: opts.sessionMode,
+              clearPendingPermissions: opts.clearPendingPermissions,
+              runOptions: { clientMessageId: messageId },
+              logger: logger.child({ module: 'send' }),
+            })
+            return { messageId, deliveryStatus: dispatched.disposition }
+          } catch (error) {
+            if (!(error instanceof AgentTurnBusyError)) throw error
+          }
+        }
         await agentMessages.enqueue({
           recipientId: agentId,
           messageId,
@@ -617,6 +658,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       return await agentManager.fetchProviderSubagentTimeline(parentAgentId, subagentId)
     },
     onProviderSubagentUpdate(handler) {
+      assertOpen()
       return agentManager.subscribe((event) => {
         if (event.type !== 'provider_subagent') return
         const sub = event.event as { parentAgentId?: string; subagent?: { parentAgentId?: string } }
@@ -653,47 +695,47 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         logger: logger.child({ module: 'switch-provider' }),
       })
       const messageId = input.messageId ?? randomUUID()
+      const providerSwitch = {
+        provider: input.provider,
+        ...(input.model === undefined ? {} : { model: input.model }),
+        ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
+        ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
+        ...(input.providerOptions === undefined ? {} : { providerOptions: input.providerOptions }),
+      }
       if (input.activeTurnBehavior === 'queue' && agentManager.hasInFlightRun(agentId)) {
         await agentMessages.enqueue({
           recipientId: agentId,
           messageId,
           text: input.text,
           attachments: resolved.attachments,
-          providerSwitch: {
-            provider: input.provider,
-            ...(input.model === undefined ? {} : { model: input.model }),
-            ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
-            ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
-            ...(input.providerOptions === undefined ? {} : { providerOptions: input.providerOptions }),
-          },
+          providerSwitch,
         })
         return { agentId, messageId, deliveryStatus: 'queued' }
       }
-      const switched = await agentManager.switchAgentProvider(agentId, {
-        toProvider: input.provider,
-        model: input.model,
-        modeId: input.modeId,
-        thinkingOptionId: input.thinkingOptionId,
-        providerOptions: input.providerOptions,
-        prompt: resolved.prompt,
-        messageId,
-      })
-      const sent = await sendPromptToAgent({
-        agentMessages,
-        agentManager,
-        agentStorage,
-        agentId: switched.agent.id,
-        prompt: switched.handoffPrompt,
-        uploadedImages: resolved.uploadedImages,
-        messageId,
-        activeTurnBehavior: 'steer',
-        runOptions: { clientMessageId: messageId },
-        logger: logger.child({ module: 'switch-send' }),
-      })
-      return {
-        agentId: switched.agent.id,
-        messageId,
-        ...(sent.disposition === 'queued' ? { deliveryStatus: 'queued' as const } : {}),
+      try {
+        const result = await startProviderSwitchTurn({
+          agentManager,
+          logger: logger.child({ module: 'switch-send' }),
+          agentId,
+          providerSwitch,
+          prompt: resolved.prompt,
+          uploadedImages: resolved.uploadedImages,
+          messageId,
+          interruptRunning: false,
+        })
+        return { agentId: result.agent.id, messageId }
+      } catch (error) {
+        if (error instanceof AgentTurnBusyError && input.activeTurnBehavior === 'queue') {
+          await agentMessages.enqueue({
+            recipientId: agentId,
+            messageId,
+            text: input.text,
+            attachments: resolved.attachments,
+            providerSwitch,
+          })
+          return { agentId, messageId, deliveryStatus: 'queued' }
+        }
+        throw error
       }
     },
     async recentProviderSessions(providerId?: string): Promise<readonly EmbeddedImportableSession[]> {
@@ -755,30 +797,33 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       return await makeHandle(agentId).archive()
     },
     async dispose(): Promise<void> {
-      if (disposed) return
+      if (disposePromise !== undefined) return disposePromise
       disposed = true
-      providerSnapshotManager.off('change', handleProviderChange)
-      detachPersistence()
-      agentManager.setQueuedFollowUpHook(null)
-      await agentMessages.close().catch(() => undefined)
-      agentManager.prepareForShutdown()
-      const openAgents = agentManager.listAgents()
-      await Promise.allSettled(
-        openAgents.map((agent) =>
-          Promise.race([
-            agentManager.closeAgent(agent.id),
-            new Promise<void>((resolve) => {
-              const timer = setTimeout(resolve, AGENT_CLOSE_TIMEOUT_MS)
-              timer.unref?.()
-            }),
-          ]),
-        ),
-      )
-      await agentManager.flushForShutdown().catch(() => undefined)
-      await providerSnapshotManager.shutdown().catch(() => undefined)
-      await timeline.close().catch(() => undefined)
-      database.close()
-      providerListeners.clear()
+      disposePromise = (async () => {
+        providerSnapshotManager.off('change', handleProviderChange)
+        detachPersistence()
+        agentManager.setQueuedFollowUpHook(null)
+        await agentMessages.close().catch(() => undefined)
+        agentManager.prepareForShutdown()
+        const openAgents = agentManager.listAgents()
+        await Promise.allSettled(
+          openAgents.map((agent) =>
+            Promise.race([
+              agentManager.closeAgent(agent.id),
+              new Promise<void>((resolve) => {
+                const timer = setTimeout(resolve, AGENT_CLOSE_TIMEOUT_MS)
+                timer.unref?.()
+              }),
+            ]),
+          ),
+        )
+        await agentManager.flushForShutdown().catch(() => undefined)
+        await providerSnapshotManager.shutdown().catch(() => undefined)
+        await timeline.close().catch(() => undefined)
+        database.close()
+        providerListeners.clear()
+      })()
+      return disposePromise
     },
   }
 }

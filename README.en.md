@@ -12,7 +12,7 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 
 ![External agent calls render as native DSH tool cards](docs/acceptance/images/agent.tools--echo.png)
 
-![Settings: connection, agent selection and local daemon control](docs/acceptance/images/settings.page.png)
+![Settings: embedded engine, agent selection and diagnostics](docs/acceptance/images/settings.page.png)
 
 > Chinese is the default README; [English](README.en.md) mirrors it.
 
@@ -27,7 +27,7 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 - **Attachments that actually arrive.** Images go to the agent as images and files are uploaded to it, read from the claimed message itself — history is never rescanned.
 - **Approvals on DSH's native question card.** A permission, plan, question or mode-change request from the agent becomes one DSH user question, answered back to the agent by its own action id. There is no timeout that switches cards behind your back: a request settles only when you answer, cancel, or the turn ends.
 - **`/something` means the agent.** While an AAID conversation is staged, the composer's `/` menu shows only AAID's own source; DSH's packaged skills stay out. On a native conversation the menu is DSH's again. (The AAID source is populated from the agent's own command catalog.)
-- **Queue, steer, usage, rewind.** Prompts waiting in the daemon surface in a dock you can withdraw or promote; a message sent mid-turn follows your configured active-turn behavior; the finished turn shows the agent's own metrics, and a rewind can target a completed turn.
+- **Queue, steer, usage, rewind.** Prompts waiting in the engine surface in a dock you can withdraw or promote; a message sent mid-turn follows your configured active-turn behavior; the finished turn shows the agent's own metrics, and a rewind can target a completed turn.
 - **A settings page that tells the truth.** Shows embedded engine status, engine version, isolated data dir, loaded built-in provider plugin count, enabled-agent mode and toggles, default agent/mode, active-turn behavior, idle timeout, a Refresh agents button, and the newest diagnostics.
 - **Original-color agent marks, cleaned up after lock.** The composer trigger and agent picker carry each vendor's original-color mark (vendored Lobe Icons, embedded — no CDN at runtime); once the first turn starts, the agent section leaves the menu entirely and only model and thinking remain. Verified by `agent.agent-picker` ([screenshot](docs/acceptance/images/agent.agent-picker--echo.png)).
 - **Phone width follows DSH's compact chrome.** The agent/model and mode chips collapse to their glyphs, header actions drop their words, and the context reading becomes one thin line. Verified at 390×844 by `layout.narrow` ([screenshot](docs/acceptance/images/layout.narrow--echo.png)).

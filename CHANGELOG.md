@@ -28,6 +28,18 @@ directly from the pinned `@getpaseo/server` devDependency.
   `@getpaseo/server@0.22.3`.
 - Default build omits the 13 MB `lib/paseo-engine.mjs.map` sourcemap from the
   npm tarball (opt-in via `AAID_ENGINE_SOURCEMAP=1`).
+- Redirected Paseo's `resolvePaseoHome()` into the isolated engine `dataDir`
+  via virtual module (so OpenCode / image-output paths never touch `~/.paseo`),
+  preserved Apache-2.0 license text in `LICENSES/Apache-2.0.txt` with
+  modification notices in `NOTICE`, and enforced OpenCode bridge asset checks.
+- Fixed review findings: eliminated forced catalog-refresh storms, matched
+  `listDraftControls()` (`options`), `queue.list` (`sender` object), and
+  dormant `handle.refresh()` (`buildStoredAgentPayload`) contracts, switched to
+  atomic `idleOnly` queue fallback and `startProviderSwitchTurn` (handling
+  post-commit `PROVIDER_SWITCH_START_FAILED`), awaited in-flight startup in
+  `EmbeddedEngineRuntime.close()`, invalidated cached handles across engine
+  restarts, waited for loading catalog on first turn, fixed `defaultAgent`
+  clearing and `selected`+`[]` toggle display in Settings.
 
 ### Simplified Host, Protocol, Client & Packaging
 

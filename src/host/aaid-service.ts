@@ -168,7 +168,10 @@ export class AaidHostService extends Service {
     const existing = this.bindings.get(sessionId)
     if (existing !== undefined && existing.agentKind.trim() !== '') return true
     await this.connections.ensureReady().catch(() => undefined)
-    const snapshot = this.paseoCatalog.snapshot()
+    let snapshot = this.paseoCatalog.snapshot()
+    if (snapshot.offeredKinds.length === 0 && snapshot.providers.some((entry) => entry.status === 'loading')) {
+      snapshot = await this.waitForReadyCatalog(5_000)
+    }
     const preferred = this.settings.state.defaultAgent
     const kind = preferred !== undefined && snapshot.offeredKinds.includes(preferred)
       ? preferred
@@ -184,6 +187,28 @@ export class AaidHostService extends Service {
       ...(modeId === undefined || modeId === null ? {} : { modeId }),
     })
     return true
+  }
+
+  private waitForReadyCatalog(timeoutMs: number): Promise<ReturnType<PaseoCatalog['snapshot']>> {
+    return new Promise((resolve) => {
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let unsubscribe = (): void => {}
+      const finish = (snap: ReturnType<PaseoCatalog['snapshot']>): void => {
+        if (settled) return
+        settled = true
+        if (timer !== undefined) clearTimeout(timer)
+        unsubscribe()
+        resolve(snap)
+      }
+      unsubscribe = this.paseoCatalog.onChange((snap) => {
+        if (snap.offeredKinds.length > 0 || !snap.providers.some((entry) => entry.status === 'loading')) {
+          finish(snap)
+        }
+      })
+      timer = setTimeout(() => { finish(this.paseoCatalog.snapshot()) }, timeoutMs)
+      timer.unref?.()
+    })
   }
 
   isDriving(sessionId: string): boolean { return this.turnRuntime?.isDriving(sessionId) ?? false }

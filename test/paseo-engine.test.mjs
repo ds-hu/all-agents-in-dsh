@@ -81,12 +81,12 @@ test('embedded engine boots cleanly, reports zero-injection policy, opens no TCP
       const recent = await engine.recentProviderSessions('__nonexistent_provider__')
       assert.deepEqual(recent, [])
 
-      // Assert zero skill directories were created inside HOME.
-      for (const rel of ['.agents/skills', '.claude/skills', '.codex/skills', '.gemini/config/skills']) {
+      // Assert zero skill directories and zero ~/.paseo directory were created inside HOME.
+      for (const rel of ['.paseo', '.agents/skills', '.claude/skills', '.codex/skills', '.gemini/config/skills']) {
         const target = join(fakeHome, rel)
         if (existsSync(target)) {
           const entries = await readdir(target)
-          assert.deepEqual(entries, [], `unexpected skills written to ${rel}: ${entries.join(', ')}`)
+          assert.deepEqual(entries, [], `unexpected files written to ${rel}: ${entries.join(', ')}`)
         }
       }
     } finally {

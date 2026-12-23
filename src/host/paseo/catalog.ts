@@ -141,6 +141,7 @@ export interface PaseoCatalogLogger {
 export interface PaseoCatalogPoolPort {
   providers(force?: boolean): Promise<readonly PaseoProviderEntry[]>
   onChange(listener: (status: EmbeddedEngineStatus) => void): () => void
+  onProvidersChange?(listener: () => void): () => void
   status(): EmbeddedEngineStatus
 }
 
@@ -181,6 +182,7 @@ export class PaseoCatalog {
   private readonly cache = new Map<string, HostCacheEntry>()
   private readonly listeners = new Set<PaseoCatalogListener>()
   private unsubscribePool: (() => void) | undefined
+  private unsubscribeProviders: (() => void) | undefined
   private settleTimer: ReturnType<typeof setTimeout> | undefined
   private inflight: Promise<PaseoCatalogSnapshot> | undefined
   private lastError: string | undefined
@@ -190,13 +192,14 @@ export class PaseoCatalog {
     this.published = freezeSnapshot(this.build())
   }
 
-  /** Subscribe once to pool changes (which include pushed provider snapshots). Idempotent. */
+  /** Subscribe once to engine status and pushed provider updates. Idempotent. */
   open(): void {
     if (this.unsubscribePool !== undefined) return
-    // The pool already subscribes to daemon provider pushes and forwards them
-    // via onChange, so no second provider subscription is needed here.
     this.unsubscribePool = this.ports.pool.onChange((status) => {
       this.onPoolChanged(status)
+    })
+    this.unsubscribeProviders = this.ports.pool.onProvidersChange?.(() => {
+      void this.syncFromPushCache()
     })
   }
 
@@ -204,6 +207,8 @@ export class PaseoCatalog {
   close(): void {
     this.unsubscribePool?.()
     this.unsubscribePool = undefined
+    this.unsubscribeProviders?.()
+    this.unsubscribeProviders = undefined
     this.clearSettleRetry()
     this.listeners.clear()
   }
@@ -387,14 +392,27 @@ export class PaseoCatalog {
     }]
   }
 
-  /** Engine change: ready → refresh; otherwise republish as stale. */
+  /** Engine change: ready → read cache without forcing upstream probes; otherwise republish as stale. */
   private onPoolChanged(status: EmbeddedEngineStatus): void {
     if (status.connected) {
-      void this.refresh(undefined, true).catch((error: unknown) => {
+      void this.refresh(undefined, false).catch((error: unknown) => {
         this.log('warn', `aaid: catalog refresh after engine ready failed: ${errorMessage(error)}`)
       })
     } else {
       this.publish(freezeSnapshot(this.build()))
+    }
+  }
+
+  /** Pull the latest pushed snapshot from the engine's in-memory cache (never forces a probe). */
+  private async syncFromPushCache(): Promise<void> {
+    try {
+      const entries = providerEntriesOf(await this.ports.pool.providers(false))
+      this.cache.set(DEFAULT_HOST_ID, { at: this.now(), entries })
+      this.lastError = undefined
+      this.publish(freezeSnapshot(this.build()))
+      this.scheduleSettleRetry()
+    } catch (error) {
+      this.log('debug', `aaid: catalog push sync failed: ${errorMessage(error)}`)
     }
   }
 
@@ -405,7 +423,7 @@ export class PaseoCatalog {
     if (!loading) return
     this.settleTimer = setTimeout(() => {
       this.settleTimer = undefined
-      void this.refresh(undefined, true).catch((error: unknown) => {
+      void this.refresh(undefined, false).catch((error: unknown) => {
         this.log('debug', `aaid: catalog settle retry failed: ${errorMessage(error)}`)
       })
     }, PASEO_CATALOG_SETTLE_RETRY_MS)

@@ -74,8 +74,8 @@ function messageOf(error: unknown, fallback: string): string {
  * Provider on/off in the draft. Empty stored list = every ready/loading
  * provider (host rule), so toggles show real state on a fresh install.
  */
-function providerEnabled(id: string, selected: readonly string[], readyOrLoading: boolean): boolean {
-  return selected.length > 0 ? selected.includes(id) : readyOrLoading
+function providerEnabled(id: string, selected: readonly string[], readyOrLoading: boolean, allReadyMode: boolean): boolean {
+  return allReadyMode ? readyOrLoading : selected.includes(id)
 }
 
 /**
@@ -325,7 +325,7 @@ function buildPatchFromOps(
     }
   }
 
-  if (touchedAgent && nextAgent !== '') patch.defaultAgent = nextAgent
+  if (touchedAgent) patch.defaultAgent = nextAgent
   if (touchedAgent || touchedMode) {
     const nextModes: Record<string, string> = { ...(current.defaultModes ?? {}) }
     if (nextAgent !== '' && nextMode !== '') nextModes[nextAgent] = nextMode
@@ -424,8 +424,9 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
   ]
   const enabledList = parseStringList(form.enabledAgents.text)
   const effective = new Set<string>()
+  const allReadyMode = form.enabledAgentsMode.text === 'all-ready'
   for (const p of providers) {
-    if (providerEnabled(p.id, enabledList, p.status === 'ready' || p.status === 'loading')) effective.add(p.id)
+    if (providerEnabled(p.id, enabledList, p.status === 'ready' || p.status === 'loading', allReadyMode)) effective.add(p.id)
   }
   const diagnostics = (status?.diagnostics ?? []).slice(-DIAGNOSTICS_TAIL)
   const available = providers.filter(p => p.status === 'ready' || p.status === 'loading')

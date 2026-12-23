@@ -33,7 +33,7 @@ export interface AaidSettingsEffects {
 
 /** Fields a save writes to the settings document, in schema order. */
 const PERSISTED_FIELDS = [
-  'enabledAgents', 'enabledAgentsMode', 'defaultModes', 'activeTurnBehavior',
+  'enabledAgents', 'enabledAgentsMode', 'defaultAgent', 'defaultModes', 'activeTurnBehavior',
   'allowMidChatProviderSwitch', 'turnIdleTimeoutMs',
 ] as const
 

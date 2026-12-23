@@ -180,10 +180,20 @@ test('the plugin icon is a shipped raster image within the registry limit', asyn
 })
 
 test('the tarball globs cover every runtime artifact', async () => {
-  for (const required of ['lib', 'presets', 'locale', 'cordis.patch.yml', 'icon.png', 'LICENSE', 'NOTICE']) {
+  for (const required of ['lib', 'presets', 'locale', 'cordis.patch.yml', 'icon.png', 'LICENSE', 'LICENSES', 'NOTICE']) {
     assert.ok(manifest.files.includes(required), required)
   }
-  for (const built of ['lib/index.js', 'lib/client.js', 'lib/preset/index.js', 'lib/paseo-engine.mjs', 'lib/paseo-engine.meta.json']) {
+  for (const built of [
+    'lib/index.js',
+    'lib/client.js',
+    'lib/preset/index.js',
+    'lib/paseo-engine.mjs',
+    'lib/paseo-engine.meta.json',
+    'lib/opencode-bridge/bridge-plugin.bundle.mjs',
+    'lib/opencode-bridge/v2/bridge-plugin.bundle.mjs',
+    'lib/opencode-bridge/v2/state.mjs',
+    'LICENSES/Apache-2.0.txt',
+  ]) {
     const info = await stat(join(ROOT, built))
     assert.equal(info.isFile(), true, built)
   }

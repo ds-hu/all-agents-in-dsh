@@ -107,9 +107,10 @@ async function copyOpencodeBridgeAssets() {
   ]
   for (const [from, to] of assets) {
     const srcPath = join(srcRoot, from)
-    if (existsSync(srcPath)) {
-      await cp(srcPath, join(OPENCODE_OUT, to))
+    if (!existsSync(srcPath)) {
+      throw new Error(`Missing required OpenCode bridge asset: ${srcPath}`)
     }
+    await cp(srcPath, join(OPENCODE_OUT, to))
   }
 }
 
@@ -122,19 +123,73 @@ export const PASEO_ENGINE_VERSION = ${JSON.stringify(paseoVersion)};
 `
   const preprocessImageSource = `
 import { sniffRasterMimeType } from ${JSON.stringify(join(SERVER_INTERNAL_DIR, 'agent/image-dimensions.js'))};
-export const MAX_IMAGES_PER_PROMPT = 10;
-export class ImageTooLargeError extends Error { constructor(info) { super(info?.reason ?? 'image too large'); this.name = 'ImageTooLargeError'; } }
-export class TooManyImagesError extends Error { constructor(info) { super('too many images: ' + String(info?.count ?? '')); this.name = 'TooManyImagesError'; } }
-export async function preprocessImage({ image }) {
-  const sniffed = sniffRasterMimeType(Buffer.from(image.data, 'base64'));
-  return sniffed && sniffed !== image.mimeType ? { data: image.data, mimeType: sniffed } : image;
+export const MAX_IMAGE_DIMENSION = 2000;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_SOURCE_PIXELS = 50000000;
+export const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+export const MAX_IMAGES_PER_PROMPT = 100;
+export class ImageTooLargeError extends Error {
+  constructor(info) {
+    super(info?.reason ?? 'image too large');
+    this.name = 'ImageTooLargeError';
+    this.mimeType = info?.mimeType ?? '';
+    this.encodedBytes = info?.encodedBytes ?? 0;
+    this.width = info?.dimensions?.width ?? null;
+    this.height = info?.dimensions?.height ?? null;
+  }
 }
-export async function preprocessImages({ images }) {
+export class ImageDecodeError extends Error {
+  constructor(info) {
+    super('image decode failed', info?.cause ? { cause: info.cause } : undefined);
+    this.name = 'ImageDecodeError';
+    this.mimeType = info?.mimeType ?? '';
+    this.width = info?.dimensions?.width ?? 0;
+    this.height = info?.dimensions?.height ?? 0;
+  }
+}
+export class TooManyImagesError extends Error {
+  constructor(info) {
+    super('too many images: ' + String(info?.count ?? ''));
+    this.name = 'TooManyImagesError';
+    this.count = info?.count ?? 0;
+    this.limit = info?.limit ?? MAX_IMAGES_PER_PROMPT;
+  }
+}
+/** MIME sniffing + byte/count guard only (native photon-node resizing is excluded). */
+export async function preprocessImage({ image, limits }) {
+  const bytes = Buffer.from(image.data, 'base64');
+  const maxBytes = limits?.maxBytes ?? MAX_SOURCE_BYTES;
+  const sniffed = sniffRasterMimeType(bytes);
+  const mimeType = sniffed && sniffed !== image.mimeType ? sniffed : image.mimeType;
+  if (bytes.byteLength > maxBytes) {
+    throw new ImageTooLargeError({ reason: 'image exceeds ' + maxBytes + ' bytes', mimeType, encodedBytes: bytes.byteLength, dimensions: null });
+  }
+  return mimeType !== image.mimeType ? { data: image.data, mimeType } : image;
+}
+export async function preprocessImages({ images, limits }) {
   if (!images || images.length === 0) return images;
-  if (images.length > MAX_IMAGES_PER_PROMPT) throw new TooManyImagesError({ count: images.length });
+  if (images.length > MAX_IMAGES_PER_PROMPT) throw new TooManyImagesError({ count: images.length, limit: MAX_IMAGES_PER_PROMPT });
   const out = [];
-  for (const image of images) out.push(await preprocessImage({ image }));
+  for (const image of images) out.push(await preprocessImage({ image, limits }));
   return out;
+}
+`
+  const paseoHomeSource = `
+import os from 'node:os';
+import path from 'node:path';
+let isolatedHome;
+export function setEmbeddedPaseoHome(dir) {
+  isolatedHome = path.resolve(dir);
+}
+function expandHomeDir(input) {
+  if (input.startsWith('~/')) return path.join(os.homedir(), input.slice(2));
+  if (input === '~') return os.homedir();
+  return input;
+}
+export function resolvePaseoHome(env = process.env) {
+  if (isolatedHome) return isolatedHome;
+  const raw = env.PASEO_HOME ?? '~/.paseo';
+  return path.resolve(expandHomeDir(raw));
 }
 `
   const esbuildStubSource = `
@@ -198,6 +253,10 @@ export function loadBuiltinProviderRegistrations(logger) {
         path: 'virtual:paseo-builtin-providers',
         namespace: 'paseo-virtual',
       }))
+      pluginBuild.onResolve({ filter: /^virtual:paseo-home-override$/ }, () => ({
+        path: 'virtual:paseo-home-override',
+        namespace: 'paseo-virtual',
+      }))
       pluginBuild.onResolve({ filter: /^esbuild$/ }, () => ({
         path: 'virtual:esbuild-stub',
         namespace: 'paseo-virtual',
@@ -206,6 +265,7 @@ export function loadBuiltinProviderRegistrations(logger) {
       pluginBuild.onLoad({ filter: /.*/, namespace: 'paseo-virtual' }, (args) => {
         if (args.path === 'virtual:paseo-daemon-version') return { contents: daemonVersionSource, loader: 'js' }
         if (args.path === 'virtual:paseo-builtin-providers') return { contents: providersVirtualSource(), loader: 'js', resolveDir: ROOT }
+        if (args.path === 'virtual:paseo-home-override') return { contents: paseoHomeSource, loader: 'js' }
         if (args.path === 'virtual:preprocess-image') return { contents: preprocessImageSource, loader: 'js', resolveDir: ROOT }
         if (args.path === 'virtual:esbuild-stub') return { contents: esbuildStubSource, loader: 'js' }
         if (args.path === 'virtual:mcp-server-stub') return { contents: mcpServerStubSource, loader: 'js' }
@@ -244,6 +304,12 @@ export function loadBuiltinProviderRegistrations(logger) {
       pluginBuild.onResolve({ filter: /[/\\]mcp-server(\.js)?$/ }, (args) => {
         if (args.importer.includes('@getpaseo/server')) {
           return { path: 'virtual:mcp-server-stub', namespace: 'paseo-virtual' }
+        }
+        return undefined
+      })
+      pluginBuild.onResolve({ filter: /[/\\]paseo-home(\.js)?$/ }, (args) => {
+        if (args.importer.includes('@getpaseo/server')) {
+          return { path: 'virtual:paseo-home-override', namespace: 'paseo-virtual' }
         }
         return undefined
       })
@@ -323,6 +389,10 @@ async function main() {
   const includedProviders = BUILTIN_PROVIDER_PLUGINS.filter((id) =>
     existsSync(join(BUILTIN_PLUGINS_DIR, id, 'index.server.ts')),
   )
+  const topInputs = Object.entries(result.metafile.inputs)
+    .map(([file, entry]) => ({ file, bytes: entry.bytes }))
+    .sort((a, b) => b.bytes - a.bytes)
+    .slice(0, 15)
   const meta = {
     paseoVersion: serverPkg.version,
     protocolVersion: protocolPkg.version,
@@ -331,6 +401,7 @@ async function main() {
     builtinPluginProviders: includedProviders,
     excludedModules: FORBIDDEN_MODULES,
     externalPackages: EXTERNAL_PACKAGES,
+    topInputs,
   }
   await writeFile(META_FILE, `${JSON.stringify(meta, null, 2)}\n`, 'utf8')
   console.log(

@@ -146,6 +146,10 @@ export class EmbeddedEngineRuntime {
     this.disposed = true
     this.unsubscribeProviders?.()
     this.unsubscribeProviders = undefined
+    const pending = this.opening
+    if (pending !== undefined) {
+      await pending.catch(() => undefined)
+    }
     const current = this.engine
     this.engine = undefined
     this.catalog = undefined
@@ -189,7 +193,6 @@ export class EmbeddedEngineRuntime {
         for (const listener of [...this.providerListeners]) {
           try { listener() } catch (error) { this.log('warn', `aaid: provider listener failed: ${errorMessage(error)}`) }
         }
-        this.emitStatus()
       })
       this.drive('connect-succeeded')
       this.log('info', `aaid: embedded Paseo engine ${engine.version} ready (${dir}, plugins: ${engine.builtinPluginProviders.length})`)
