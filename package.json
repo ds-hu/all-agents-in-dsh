@@ -44,7 +44,8 @@
     "dsh": "^0.3.0-rc.4"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsdown",
+    "build": "npm run build:engine && tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsdown",
+    "build:engine": "node scripts/build-paseo-engine.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "check:budgets": "node scripts/check-budgets.mjs",
     "test": "node --test test/*.test.mjs",
