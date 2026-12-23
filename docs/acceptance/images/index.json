@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-22T17:57:18.892Z",
+  "generatedAt": "2026-12-23T12:52:23.756Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:32825/",
+  "safeUrl": "http://127.0.0.1:45761/",
   "phase": "B",
   "entries": [
     {
@@ -79,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 65166
+      "durationMs": 64444
     },
     {
       "id": "agent.attachments--echo",
@@ -114,7 +114,7 @@
           "required": true
         }
       ],
-      "durationMs": 22268
+      "durationMs": 22045
     },
     {
       "id": "agent.commands--echo",
@@ -184,7 +184,7 @@
           "required": true
         }
       ],
-      "durationMs": 22299
+      "durationMs": 22224
     },
     {
       "id": "agent.error--echo",
@@ -233,7 +233,7 @@
           "required": true
         }
       ],
-      "durationMs": 41484
+      "durationMs": 41303
     },
     {
       "id": "agent.interrupt--echo",
@@ -275,7 +275,7 @@
           "required": false
         }
       ],
-      "durationMs": 2063
+      "durationMs": 1810
     },
     {
       "id": "agent.mode-seat--echo",
@@ -312,12 +312,19 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": "ch mode are you in 17:53 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 17:53 已完成 已完成，用时 1秒 The agent completed without producing output. 17:53 已完成 已完成，用时 1秒 The agent completed without producing output. 17:54 which mode are you in 17:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 17:54 已完成 已完成，用时 1秒 The agent completed without producing output. 17:54",
+          "actual": " 1.2K tok 12:48 已完成 已完成，用时 1秒 describe this image 12:48 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 12:48 已完成 已完成，用时 1秒 which mode are you in 12:48 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 12:48 已完成 已完成，用时 1秒 which mode are you in 12:49 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 12:49",
+          "ok": true,
+          "required": true
+        },
+        {
+          "kind": "text",
+          "name": "no phantom empty-output bubble",
+          "actual": "false",
           "ok": true,
           "required": true
         }
       ],
-      "durationMs": 44009
+      "durationMs": 43580
     },
     {
       "id": "agent.model-seat--echo",
@@ -380,7 +387,7 @@
           "required": true
         }
       ],
-      "durationMs": 547
+      "durationMs": 479
     },
     {
       "id": "agent.permission--echo",
@@ -424,12 +431,12 @@
         {
           "kind": "status",
           "name": "turn settled after the denial",
-          "actual": "idle",
+          "actual": "completed",
           "ok": true,
           "required": false
         }
       ],
-      "durationMs": 24563
+      "durationMs": 24388
     },
     {
       "id": "agent.queue--echo",
@@ -464,7 +471,7 @@
           "required": false
         }
       ],
-      "durationMs": 28236
+      "durationMs": 27934
     },
     {
       "id": "agent.rewind--echo",
@@ -496,7 +503,7 @@
         {
           "kind": "status",
           "name": "turn settled",
-          "actual": "idle settled=true",
+          "actual": "completed settled=true",
           "ok": true,
           "required": true
         },
@@ -522,14 +529,21 @@
           "required": true
         },
         {
+          "kind": "text",
+          "name": "no phantom empty-output bubble",
+          "actual": "false",
+          "ok": true,
+          "required": true
+        },
+        {
           "kind": "status",
-          "name": "badge reports a terminal state (supplementary)",
-          "actual": "idle",
+          "name": "badge reports a terminal state",
+          "actual": "completed",
           "ok": true,
           "required": false
         }
       ],
-      "durationMs": 88880
+      "durationMs": 88206
     },
     {
       "id": "agent.subagents--echo",
@@ -550,7 +564,7 @@
           "required": false
         }
       ],
-      "durationMs": 252
+      "durationMs": 205
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -606,7 +620,7 @@
           "required": true
         }
       ],
-      "durationMs": 605
+      "durationMs": 531
     },
     {
       "id": "agent.todos--echo",
@@ -615,9 +629,9 @@
       "provider": "echo",
       "file": "agent.todos--echo.png",
       "required": true,
-      "ok": true,
+      "ok": false,
       "skipped": null,
-      "error": null,
+      "error": "row 1 completed, rows 2/3 pending: expected it to hold, got completed,in_progress,pending",
       "assertions": [
         {
           "kind": "status",
@@ -643,12 +657,12 @@
         {
           "kind": "assert.todo-second-snapshot",
           "name": "row 1 completed, rows 2/3 pending",
-          "actual": "completed,pending,pending",
-          "ok": true,
+          "actual": "completed,in_progress,pending",
+          "ok": false,
           "required": true
         }
       ],
-      "durationMs": 24422
+      "durationMs": 24278
     },
     {
       "id": "agent.tools--echo",
@@ -664,7 +678,7 @@
         {
           "kind": "status",
           "name": "turn settled",
-          "actual": "idle",
+          "actual": "completed",
           "ok": true,
           "required": true
         },
@@ -704,7 +718,7 @@
           "required": false
         }
       ],
-      "durationMs": 24694
+      "durationMs": 24379
     },
     {
       "id": "agent.usage--echo",
@@ -746,7 +760,7 @@
           "required": true
         }
       ],
-      "durationMs": 22081
+      "durationMs": 21964
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -795,7 +809,7 @@
           "required": true
         }
       ],
-      "durationMs": 20552
+      "durationMs": 20379
     },
     {
       "id": "layout.narrow--echo",
@@ -853,7 +867,7 @@
         {
           "kind": "layout",
           "name": "the AAID badge fits inside the viewport",
-          "actual": "{\"left\":190,\"right\":226,\"top\":12,\"bottom\":38,\"width\":36,\"height\":26}",
+          "actual": "{\"left\":188,\"right\":226,\"top\":12,\"bottom\":38,\"width\":38,\"height\":26}",
           "ok": true,
           "required": false
         },
@@ -916,7 +930,7 @@
         {
           "kind": "layout",
           "name": "the header badge drops its word at phone width",
-          "actual": "36px",
+          "actual": "38px",
           "ok": true,
           "required": true
         },
@@ -937,7 +951,7 @@
         {
           "kind": "layout",
           "name": "the AAID menu fits inside the viewport",
-          "actual": "{\"left\":31,\"right\":239,\"top\":701,\"bottom\":769}",
+          "actual": "{\"left\":8,\"right\":216,\"top\":702,\"bottom\":770}",
           "ok": true,
           "required": true
         },
@@ -977,7 +991,7 @@
           "required": true
         }
       ],
-      "durationMs": 23527
+      "durationMs": 23203
     },
     {
       "id": "settings.page",
@@ -1038,9 +1052,16 @@
           "actual": "",
           "ok": true,
           "required": true
+        },
+        {
+          "kind": "selector",
+          "name": "[data-aaid-daemon-panel]",
+          "actual": "true",
+          "ok": true,
+          "required": true
         }
       ],
-      "durationMs": 43462
+      "durationMs": 43405
     },
     {
       "id": "standard.isolation",
@@ -1166,7 +1187,7 @@
           "required": true
         }
       ],
-      "durationMs": 94004
+      "durationMs": 93751
     }
   ],
   "pending": [
@@ -1186,9 +1207,13 @@
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
     }
   ],
-  "missing": [],
-  "errors": {},
+  "missing": [
+    "agent.todos--echo"
+  ],
+  "errors": {
+    "agent.todos--echo": "row 1 completed, rows 2/3 pending: expected it to hold, got completed,in_progress,pending"
+  },
   "dismissed": [],
   "consoleProblems": [],
-  "verdict": "pass"
+  "verdict": "fail"
 }

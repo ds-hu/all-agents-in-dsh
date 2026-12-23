@@ -54,7 +54,7 @@
     {
       "kind": "layout",
       "name": "the AAID badge fits inside the viewport",
-      "actual": "{\"left\":190,\"right\":226,\"top\":12,\"bottom\":38,\"width\":36,\"height\":26}",
+      "actual": "{\"left\":188,\"right\":226,\"top\":12,\"bottom\":38,\"width\":38,\"height\":26}",
       "ok": true,
       "required": false
     },
@@ -117,7 +117,7 @@
     {
       "kind": "layout",
       "name": "the header badge drops its word at phone width",
-      "actual": "36px",
+      "actual": "38px",
       "ok": true,
       "required": true
     },
@@ -138,7 +138,7 @@
     {
       "kind": "layout",
       "name": "the AAID menu fits inside the viewport",
-      "actual": "{\"left\":31,\"right\":239,\"top\":701,\"bottom\":769}",
+      "actual": "{\"left\":8,\"right\":216,\"top\":702,\"bottom\":770}",
       "ok": true,
       "required": true
     },
@@ -179,13 +179,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T17:54:25.011Z",
-  "durationMs": 23527,
-  "runId": "51126612286",
+  "startedAt": "2026-12-23T12:49:32.380Z",
+  "durationMs": 23203,
+  "runId": "51334401450",
   "runAttempt": "1",
-  "headSha": "e316ed8306efe5a8b937f0d957eef6f1975e84be",
+  "headSha": "4a1b763607cbaaedde4c8e29e76f1136464d7fb5",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:32825/",
+  "safeUrl": "http://127.0.0.1:45761/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -411,11 +411,11 @@
         "height": 0
       },
       "badge": {
-        "left": 190,
+        "left": 188,
         "right": 226,
         "top": 12,
         "bottom": 38,
-        "width": 36,
+        "width": 38,
         "height": 26
       },
       "mode": {
@@ -429,8 +429,8 @@
       "context": {
         "left": 0,
         "right": 383,
-        "top": 522,
-        "bottom": 544,
+        "top": 649,
+        "bottom": 671,
         "width": 383,
         "height": 22
       },
@@ -559,9 +559,9 @@
     ]
   },
   "menu": {
-    "left": 31,
-    "right": 239,
-    "top": 701,
-    "bottom": 769
+    "left": 8,
+    "right": 216,
+    "top": 702,
+    "bottom": 770
   }
 }

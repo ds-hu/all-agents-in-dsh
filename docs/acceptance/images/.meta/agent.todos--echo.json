@@ -5,9 +5,9 @@
   "provider": "echo",
   "file": "agent.todos--echo.png",
   "required": true,
-  "ok": true,
+  "ok": false,
   "skipped": null,
-  "error": null,
+  "error": "row 1 completed, rows 2/3 pending: expected it to hold, got completed,in_progress,pending",
   "assertions": [
     {
       "kind": "status",
@@ -33,19 +33,19 @@
     {
       "kind": "assert.todo-second-snapshot",
       "name": "row 1 completed, rows 2/3 pending",
-      "actual": "completed,pending,pending",
-      "ok": true,
+      "actual": "completed,in_progress,pending",
+      "ok": false,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T17:52:08.441Z",
-  "durationMs": 24422,
-  "runId": "51126612286",
+  "startedAt": "2026-12-23T12:47:16.991Z",
+  "durationMs": 24278,
+  "runId": "51334401450",
   "runAttempt": "1",
-  "headSha": "e316ed8306efe5a8b937f0d957eef6f1975e84be",
+  "headSha": "4a1b763607cbaaedde4c8e29e76f1136464d7fb5",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:32825/",
+  "safeUrl": "http://127.0.0.1:45761/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
