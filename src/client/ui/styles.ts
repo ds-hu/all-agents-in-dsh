@@ -277,9 +277,21 @@ export const AAID_CSS = `
   mask-size: contain;
 }
 
-/* Drill-in root rows: current value sits before the chevron, vertically centered. */
-.aaid-menu-value-row {
+/* Drill-in root rows and inner row layouts rendered inside DSH's native Menu. */
+.aaid-menu-row-content {
+  display: flex;
   align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.aaid-menu-value-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
 }
 
 .aaid-menu-value {
@@ -336,9 +348,8 @@ export const AAID_CSS = `
 }
 
 /* Phone-width header: the 767px cut is the shipped narrow breakpoint (settings
-   sheets). The dot keeps its own aria-label and the cancel icon button keeps
-   its row seat; only the header badge's word is dropped and the pill tightens.
-   The badge title (set on the element) still explains the state on hover. */
+   sheets). The badge keeps its icon and dot while dropping the word; title
+   tooltip still names the state on hover. */
 @media (max-width: 767px) {
   [data-aaid-session-badge] > .aaid-badge {
     padding: 0 4px;
@@ -349,191 +360,7 @@ export const AAID_CSS = `
   }
 }
 
-/* Header actions (fork / rewind): DSH keeps its header controls icon-sized on
-   phones and lets the title keep the freed width. The accessible name lives on
-   the button, so dropping the visible word changes nothing for a screen reader.
-   The 767px cut is the same shipped narrow breakpoint as the badge above. */
-@media (max-width: 767px) {
-  .aaid-header-action {
-    flex: none;
-    width: 24px;
-    min-width: 24px;
-    padding: 0;
-    gap: 0;
-  }
-
-  .aaid-header-action .aaid-label {
-    display: none;
-  }
-}
-
-/* ------------------------------------------------------------------ button */
-
-.aaid-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2, #ddd);
-  border-radius: var(--dsw-radius-lg, 16px);
-  background: transparent;
-  color: var(--dsw-alias-label-primary, #222);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.aaid-btn[data-aaid-variant='primary'] {
-  border-color: transparent;
-  background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-state-business-primary, #3b82f6));
-  color: var(--dsw-alias-label-on-color, #fff);
-}
-
-.aaid-btn[data-aaid-variant='ghost'] {
-  border-color: transparent;
-  color: var(--dsw-alias-label-secondary, #555);
-}
-
-.aaid-btn[data-aaid-variant='danger'] {
-  border-color: transparent;
-  background: var(--dsw-alias-state-error-primary, #c0392b);
-  color: var(--dsw-alias-label-on-color, #fff);
-}
-
-.aaid-btn[data-aaid-size='sm'] {
-  min-height: 24px;
-  padding: 0 8px;
-  font-size: 12px;
-}
-
-@media (hover: hover) {
-  .aaid-btn:hover:not(:disabled) {
-    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.06));
-  }
-
-  .aaid-btn[data-aaid-variant='primary']:hover:not(:disabled) {
-    background: var(--dsw-alias-button-primary-hover, var(--dsw-alias-state-business-primary, #3b82f6));
-  }
-}
-
-.aaid-btn:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
-  outline-offset: 1px;
-}
-
-.aaid-btn:disabled {
-  color: var(--dsw-alias-label-tertiary, #6b7280);
-  border-color: var(--dsw-alias-border-l2, #e5e7eb);
-  cursor: not-allowed;
-}
-
-/* Icon-only button: 24px square (28px in the composer row via data-aaid-size). */
-.aaid-iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--dsw-radius-sm, 8px);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary, #777);
-  cursor: pointer;
-}
-
-.aaid-iconbtn[data-aaid-size='md'] {
-  width: 28px;
-  height: 28px;
-}
-
-@media (hover: hover) {
-  .aaid-iconbtn:hover:not(:disabled) {
-    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.06));
-    color: var(--dsw-alias-label-secondary, #555);
-  }
-}
-
-.aaid-iconbtn:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
-  outline-offset: 1px;
-}
-
-.aaid-iconbtn:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-/* ------------------------------------------------------------ menu/popover */
-
-/* Portaled panel: menu surface, panel elevation, hairline stroke. Position is
-   set inline by the anchor computation; this class owns only the chrome. */
-.aaid-menu {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  min-width: 200px;
-  max-width: min(360px, calc(100vw - 24px));
-  max-height: min(420px, calc(100dvh - 96px));
-  padding: 4px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  border-radius: var(--dsw-radius-lg, 16px);
-  background: var(--dsw-alias-bg-layer-1, #fff);
-  color: var(--dsw-alias-label-primary, #222);
-  box-shadow: var(--dsw-elevation-panel, 0 8px 32px rgba(0, 0, 0, 0.18));
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(0, 0, 0, 0.25));
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(0, 0, 0, 0.4));
-}
-
-.aaid-menu-item {
-  box-sizing: border-box;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  min-height: 28px;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: var(--dsw-radius-md, 12px);
-  background: transparent;
-  color: inherit;
-  font-family: inherit;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(20px + var(--dsh-content-font-delta, 0px));
-  text-align: start;
-  cursor: pointer;
-}
-
-.aaid-menu-item[data-aaid-highlighted='true'],
-.aaid-menu-item:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.06));
-}
-
-.aaid-menu-item:disabled {
-  color: var(--dsw-alias-label-dimmed, #999);
-  cursor: default;
-}
-
-.aaid-menu-item:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
-  outline-offset: -1px;
-}
-
-.aaid-menu-item-icon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 20px;
-  color: var(--dsw-alias-label-tertiary, #777);
-}
+/* ------------------------------------------- native menu inner row layouts */
 
 .aaid-menu-item-body {
   display: flex;
@@ -570,127 +397,7 @@ export const AAID_CSS = `
   color: var(--dsw-alias-state-business-primary, #3b82f6);
 }
 
-.aaid-menu-separator {
-  height: 0;
-  margin: 4px 8px;
-  border-top: 0.5px solid var(--dsw-alias-border-l1, #ddd);
-}
-
-.aaid-menu-heading {
-  margin: 4px 8px 2px;
-  color: var(--dsw-alias-label-tertiary, #777);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 16px;
-}
-
-.aaid-popover {
-  /* Same chrome as the menu panel; the popover body owns its padding. */
-  padding: 10px 12px;
-}
-
-/* -------------------------------------------------------------------- modal */
-
-.aaid-modal-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: var(--dsw-alias-bg-mask-2, rgba(0, 0, 0, 0.45));
-}
-
-.aaid-modal {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  width: min(520px, 100%);
-  max-height: calc(100dvh - 32px);
-  overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l2, #ddd);
-  border-radius: var(--dsw-radius-lg, 16px);
-  background: var(--dsw-alias-bg-layer-1, #fff);
-  color: var(--dsw-alias-label-primary, #222);
-  box-shadow: var(--dsw-elevation-panel, 0 8px 32px rgba(0, 0, 0, 0.18));
-}
-
-.aaid-modal-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px 0;
-}
-
-.aaid-modal-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 22px;
-}
-
-.aaid-modal-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 12px 16px;
-  font-size: var(--dsh-content-font-size, 14px);
-  line-height: 1.5;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(0, 0, 0, 0.25));
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(0, 0, 0, 0.4));
-}
-
-.aaid-modal-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 0 16px 14px;
-}
-
-/* ------------------------------------------------------- state dot/spinner */
-
-/* 8px status dot: ongoing pulses, done/error/warn/idle are steady. */
-.aaid-dot {
-  display: inline-block;
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--dsw-alias-label-caption, #999);
-}
-
-.aaid-dot[data-aaid-state='ongoing'] {
-  background: var(--dsw-alias-state-business-primary, #3b82f6);
-  animation: aaid-dot-pulse 1.4s ease-in-out infinite;
-}
-
-.aaid-dot[data-aaid-state='done'] {
-  background: var(--dsw-alias-state-done-primary, var(--dsw-alias-state-success-primary, #2e9e62));
-}
-
-.aaid-dot[data-aaid-state='success'] {
-  background: var(--dsw-alias-state-success-primary, #2e9e62);
-}
-
-.aaid-dot[data-aaid-state='error'] {
-  background: var(--dsw-alias-state-error-primary, #c0392b);
-}
-
-.aaid-dot[data-aaid-state='warning'] {
-  background: var(--dsw-alias-state-warn-primary, #d9930d);
-}
-
-.aaid-dot[data-aaid-state='idle'] {
-  background: var(--dsw-alias-state-idle-primary, var(--dsw-alias-label-caption, #999));
-}
-
-@keyframes aaid-dot-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
+/* ------------------------------------------------------------------ spinner */
 
 .aaid-spinner {
   display: inline-block;
@@ -707,66 +414,6 @@ export const AAID_CSS = `
   to { transform: rotate(360deg); }
 }
 
-/* ----------------------------------------------------------------- tooltip */
-
-.aaid-tooltip {
-  position: fixed;
-  z-index: 1001;
-  max-width: 280px;
-  padding: 4px 8px;
-  border-radius: var(--dsw-radius-sm, 8px);
-  background: var(--dsw-alias-tooltip-bg, var(--dsw-alias-bg-layer-3, #333));
-  color: var(--dsw-alias-tooltip-label, #fff);
-  font-size: 12px;
-  line-height: 16px;
-  pointer-events: none;
-  overflow-wrap: anywhere;
-}
-
-/* --------------------------------------------------------------- segmented */
-
-.aaid-segmented {
-  display: inline-flex;
-  padding: 2px;
-  gap: 2px;
-  border-radius: var(--dsw-radius-md, 12px);
-  background: var(--dsw-alias-bg-layer-2, #eee);
-}
-
-.aaid-segmented-option {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 24px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--dsw-radius-sm, 8px);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary, #555);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.aaid-segmented-option[data-aaid-selected='true'] {
-  background: var(--dsw-alias-bg-layer-1, #fff);
-  color: var(--dsw-alias-label-primary, #222);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-
-.aaid-segmented-option:disabled {
-  color: var(--dsw-alias-label-dimmed, #999);
-  cursor: default;
-}
-
-.aaid-segmented-option:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #3b82f6));
-  outline-offset: 1px;
-}
-
 /* ------------------------------------------------ composer control groups */
 
 /* Mode + provider feature cluster (conversation.input.left). The native
@@ -778,6 +425,34 @@ export const AAID_CSS = `
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+}
+
+.aaid-mode-heading {
+  margin-inline-start: 4px;
+  color: var(--dsw-alias-label-tertiary, #777);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.aaid-tool-summary {
+  margin-inline-start: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary, #777);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aaid-tool-summary[data-aaid-tone='error'] {
+  color: var(--dsw-alias-state-error-primary, #c0392b);
+}
+
+.aaid-settings-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
 }
 
 /* ------------------------------------------------- composer tracks / cards */

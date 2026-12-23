@@ -59,7 +59,7 @@ import { injectAaidStyles } from './ui/styles.js'
 import type { StagedVerdict } from './verdict.js'
 import type { AaidRpcValue } from '../shared/protocol.js'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Copy owned by the All-Agents-in-DSH browser half. */
     aaid: AaidKey

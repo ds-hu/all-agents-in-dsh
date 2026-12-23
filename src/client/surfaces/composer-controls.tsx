@@ -21,15 +21,22 @@
  * @module all-agents-in-dsh/client/surfaces/composer-controls
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidModelView, AaidProviderView } from '../../shared/protocol.js'
 import { isTurnActive } from '../../shared/state-machines.js'
 import type { AaidCatalogView } from '../store/global.js'
 import type { AaidSessionStore } from '../store/session.js'
 import { AgentMark } from '../ui/agent-icon.js'
-import { ChevronDownIcon, ChevronLeftIcon } from '../ui/icons.js'
-import { Menu, MenuItem, MenuValueRow, Spinner } from '../ui/primitives.js'
+import {
+  IconCheckOutlineRegular,
+  IconChevronDownOutlineRegular,
+  IconChevronLeftOutlineRegular,
+  IconChevronRightOutlineRegular,
+  Menu,
+  MenuItemButton,
+} from '../ui/dsh-ui.js'
+import { Spinner } from '../ui/primitives.js'
 import type { T } from './surface-types.js'
 
 /** Props of {@link ComposerControls}. */
@@ -86,7 +93,6 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   const [failure, setFailure] = useState<string | undefined>(undefined)
   const [open, setOpen] = useState(false)
   const [section, setSection] = useState<MenuSection>('root')
-  const panelRef = useRef<HTMLDivElement>(null)
 
   const providers = catalog.providers
   const boundProviderId = view?.binding?.providerId ?? view?.draft?.providerId
@@ -144,7 +150,7 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   const drillTo = (next: MenuSection): void => {
     setSection(next)
     requestAnimationFrame(() => {
-      panelRef.current?.querySelector<HTMLElement>('[data-aaid-menu-back] [role="menuitem"]')?.focus()
+      document.querySelector<HTMLElement>('[data-aaid-menu-section] [data-aaid-menu-back] [role="menuitem"]')?.focus()
     })
   }
 
@@ -242,30 +248,58 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
 
   const backRow = (title: string): ReactNode => (
     <span data-aaid-menu-back style={{ display: 'contents' }}>
-      <MenuItem closeOnSelect={false} onSelect={() => { drillTo('root') }} className="aaid-menu-back-row" title={t('composer.menuBack')}>
-        <span className="aaid-menu-item-icon" aria-hidden="true"><ChevronLeftIcon width={14} height={14} /></span>
-        <span className="aaid-menu-item-body">
+      <MenuItemButton
+        icon={<IconChevronLeftOutlineRegular size={14} />}
+        onSelect={() => { drillTo('root') }}
+      >
+        <span className="aaid-menu-back-row">
           <span className="aaid-menu-item-title">{title}</span>
         </span>
-      </MenuItem>
+      </MenuItemButton>
     </span>
+  )
+
+  const checkMark = (selected: boolean): ReactNode =>
+    selected ? <span className="aaid-menu-item-check"><IconCheckOutlineRegular size={14} /></span> : null
+
+  const valueRow = (label: string, value: string, target: MenuSection): ReactNode => (
+    <MenuItemButton onSelect={() => { drillTo(target) }}>
+      <span className="aaid-menu-value-row">
+        <span className="aaid-menu-item-body">
+          <span className="aaid-menu-item-title">{label}</span>
+        </span>
+        <span className="aaid-menu-value">{value}</span>
+        <span className="aaid-menu-value-chevron" aria-hidden="true">
+          <IconChevronRightOutlineRegular size={14} />
+        </span>
+      </span>
+    </MenuItemButton>
   )
 
   const modelSection = (
     <>
       {backRow(t('composer.model'))}
       {(selectedProvider?.models ?? []).length === 0 && (
-        <MenuItem disabled label={t('composer.emptyModels')} />
+        <MenuItemButton disabled onSelect={() => undefined}>
+          <span className="aaid-menu-item-title">{t('composer.emptyModels')}</span>
+        </MenuItemButton>
       )}
       {(selectedProvider?.models ?? []).map((model) => (
         <span key={model.id} data-aaid-model-option={model.id} style={{ display: 'contents' }}>
-          <MenuItem
-            label={model.name}
-            hint={model.description}
-            checked={model.id === currentModelId}
+          <MenuItemButton
             disabled={disabledAll || selectedProvider?.status !== 'ready'}
-            onSelect={() => { pickModel(model) }}
-          />
+            onSelect={() => { setOpen(false); pickModel(model) }}
+          >
+            <span className="aaid-menu-row-content">
+              <span className="aaid-menu-item-body">
+                <span className="aaid-menu-item-title">{model.name}</span>
+                {model.description !== undefined && (
+                  <span className="aaid-menu-item-hint">{model.description}</span>
+                )}
+              </span>
+              {checkMark(model.id === currentModelId)}
+            </span>
+          </MenuItemButton>
         </span>
       ))}
     </>
@@ -274,21 +308,33 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   const thinkingSection = (
     <>
       {backRow(t('composer.thinking'))}
-      <MenuItem
-        label={t('composer.thinkingDefault')}
-        checked={currentThinkingId === null}
+      <MenuItemButton
         disabled={disabledAll}
-        onSelect={() => { pickThinking(null) }}
-      />
+        onSelect={() => { setOpen(false); pickThinking(null) }}
+      >
+        <span className="aaid-menu-row-content">
+          <span className="aaid-menu-item-body">
+            <span className="aaid-menu-item-title">{t('composer.thinkingDefault')}</span>
+          </span>
+          {checkMark(currentThinkingId === null)}
+        </span>
+      </MenuItemButton>
       {thinkingOptions.map((option) => (
         <span key={option.id} data-aaid-thinking-option={option.id} style={{ display: 'contents' }}>
-          <MenuItem
-            label={option.name}
-            hint={option.description}
-            checked={option.id === currentThinkingId}
+          <MenuItemButton
             disabled={disabledAll}
-            onSelect={() => { pickThinking(option.id) }}
-          />
+            onSelect={() => { setOpen(false); pickThinking(option.id) }}
+          >
+            <span className="aaid-menu-row-content">
+              <span className="aaid-menu-item-body">
+                <span className="aaid-menu-item-title">{option.name}</span>
+                {option.description !== undefined && (
+                  <span className="aaid-menu-item-hint">{option.description}</span>
+                )}
+              </span>
+              {checkMark(option.id === currentThinkingId)}
+            </span>
+          </MenuItemButton>
         </span>
       ))}
     </>
@@ -302,7 +348,9 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
     <>
       {backRow(t('composer.agentPick', { count: readyProviders.length }))}
       {providers.length === 0 && (
-        <MenuItem disabled label={t('composer.hintUnavailable')} />
+        <MenuItemButton disabled onSelect={() => undefined}>
+          <span className="aaid-menu-item-title">{t('composer.hintUnavailable')}</span>
+        </MenuItemButton>
       )}
       {orderedProviders.map((provider) => {
         const usable = provider.enabled && provider.status === 'ready' && provider.models.length > 0
@@ -313,14 +361,21 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
             : provider.description
         return (
           <span key={provider.id} data-aaid-provider-option={provider.id} style={{ display: 'contents' }}>
-            <MenuItem
-              label={provider.label}
-              hint={hint}
+            <MenuItemButton
               icon={<AgentMark provider={provider} size={16} />}
-              checked={provider.id === selectedProvider?.id}
               disabled={disabledAll || !usable}
-              onSelect={() => { pickProvider(provider) }}
-            />
+              onSelect={() => { setOpen(false); pickProvider(provider) }}
+            >
+              <span className="aaid-menu-row-content">
+                <span className="aaid-menu-item-body">
+                  <span className="aaid-menu-item-title">{provider.label}</span>
+                  {hint !== undefined && (
+                    <span className="aaid-menu-item-hint">{hint}</span>
+                  )}
+                </span>
+                {checkMark(provider.id === selectedProvider?.id)}
+              </span>
+            </MenuItemButton>
           </span>
         )
       })}
@@ -329,13 +384,9 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
 
   const rootSection = (
     <>
-      <MenuValueRow label={t('composer.model')} value={modelLabel} onSelect={() => { drillTo('model') }} />
-      {hasThinking && (
-        <MenuValueRow label={t('composer.thinking')} value={currentThinkingName} onSelect={() => { drillTo('thinking') }} />
-      )}
-      {!started && (
-        <MenuValueRow label={t('composer.agent')} value={agentLabel} onSelect={() => { drillTo('agent') }} />
-      )}
+      {valueRow(t('composer.model'), modelLabel, 'model')}
+      {hasThinking && valueRow(t('composer.thinking'), currentThinkingName, 'thinking')}
+      {!started && valueRow(t('composer.agent'), agentLabel, 'agent')}
     </>
   )
 
@@ -349,18 +400,23 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
       style={{ display: 'contents' }}
     >
       <Menu
-        placement="top-end"
+        portal
+        side="top"
+        align="end"
+        autoFocus
         open={open}
-        onOpenChange={setOpen}
-        panelRef={panelRef}
-        trigger={(
+        onClose={() => { setOpen(false) }}
+        anchor={(
           <button
             type="button"
             className="aaid-chip aaid-composer-trigger"
             data-aaid-composer-trigger
             disabled={disabledAll}
             title={lockTitle}
+            aria-haspopup="menu"
+            aria-expanded={open}
             aria-label={t('composer.agentSeat', { name: hasThinking ? `${agentLabel} · ${modelLabel} · ${t('composer.thinking')}: ${currentThinkingName}` : `${agentLabel} · ${modelLabel}` })}
+            onClick={() => { setOpen(!open) }}
           >
             <span className="aaid-chip-icon">
               <AgentMark provider={triggerProvider} size={16} />
@@ -371,7 +427,7 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
               <span className="aaid-composer-thinking-caption">{currentThinkingName}</span>
             )}
             <span className="aaid-chip-chevron" data-aaid-open={open ? 'true' : 'false'}>
-              <ChevronDownIcon width={12} height={12} />
+              <IconChevronDownOutlineRegular size={12} />
             </span>
           </button>
         )}

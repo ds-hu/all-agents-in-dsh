@@ -21,7 +21,7 @@ import { useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { AaidBackgroundItemView, AaidSubagentRowView } from '../../shared/protocol.js'
-import type { SlotComponent, SlotRegisterOptions } from '../slots.js'
+import type { AaidSlotsFacade } from '../slots.js'
 import type { AaidSessionStoreHub } from '../store/hub.js'
 import type { AaidSessionStore } from '../store/session.js'
 import {
@@ -73,11 +73,7 @@ interface SessionPanelActivitiesLike {
   }): () => void
 }
 
-/** Narrow `slots` face used to register icons and row actions. */
-interface SlotsLike {
-  inject(key: string, callback: () => (() => void) | Iterable<() => void>): () => void
-  register(options: SlotRegisterOptions, component: SlotComponent): () => void
-}
+import type { SlotComponent } from '../slots.js'
 
 /** Native child address passed to `uiWorkspace.openSession`. */
 export interface SubagentAddressLike {
@@ -89,7 +85,7 @@ export interface SubagentAddressLike {
 /** Dependencies required to mount AAID's session-panel activities. */
 export interface RegisterPanelActivitiesDeps {
   readonly ctx: Context
-  readonly slots: SlotsLike
+  readonly slots: AaidSlotsFacade
   readonly hub: AaidSessionStoreHub
   readonly t: ActivityTranslate
   readonly openChild: (target: SubagentAddressLike | string) => void

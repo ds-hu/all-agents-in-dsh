@@ -19,12 +19,13 @@ import type { AaidSessionStore } from '../store/session.js'
 import {
   Button,
   IconBranchOutlineRegular,
+  Menu,
+  MenuItemButton,
   Modal,
   RiskConfirmation,
   Tooltip,
 } from '../ui/dsh-ui.js'
 import { RewindIcon } from '../ui/icons.js'
-import { Menu, MenuItem } from '../ui/primitives.js'
 import {
   modeHint,
   modeLabel,
@@ -129,32 +130,42 @@ export function AaidRewindAction({ messageId, useChat, store, getCapabilities, t
         </Tooltip>
       ) : (
         <Menu
-          placement="top-start"
+          portal
+          side="top"
+          align="start"
+          autoFocus
           open={menuOpen}
-          onOpenChange={setMenuOpen}
-          trigger={(
+          onClose={() => { setMenuOpen(false) }}
+          anchor={(
             <button
               type="button"
               className="aaid-turn-action"
               aria-label={t('rewind.action')}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
               title={t('rewind.action')}
               disabled={busy}
+              onClick={() => { setMenuOpen(!menuOpen) }}
             >
               <RewindIcon width={15} height={15} />
             </button>
           )}
         >
           {modes.map((mode) => (
-            <MenuItem
+            <MenuItemButton
               key={mode}
-              label={modeLabel(mode, t)}
-              hint={modeHint(mode, t)}
               onSelect={() => {
+                setMenuOpen(false)
                 setError(undefined)
                 setAcknowledged(false)
                 setConfirmMode(mode)
               }}
-            />
+            >
+              <span className="aaid-menu-item-body">
+                <span className="aaid-menu-item-title">{modeLabel(mode, t)}</span>
+                <span className="aaid-menu-item-hint">{modeHint(mode, t)}</span>
+              </span>
+            </MenuItemButton>
           ))}
         </Menu>
       )}

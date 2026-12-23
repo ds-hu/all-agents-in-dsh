@@ -24,9 +24,16 @@ import type { AaidControlView, AaidModeView } from '../../shared/protocol.js'
 import { isTurnActive } from '../../shared/state-machines.js'
 import type { AaidCatalogView } from '../store/global.js'
 import type { AaidSessionStore } from '../store/session.js'
-import { AgentIcon, CheckIcon, ModeIcon } from '../ui/icons.js'
-import { Chip, Menu, MenuHeading, MenuItem, MenuSeparator } from '../ui/primitives.js'
-import { RiskConfirmation } from '../ui/dsh-ui.js'
+import {
+  IconCheckOutlineRegular,
+  IconSlidersTwoOutlineRegular,
+  IconUserOutlineRegular,
+  Menu,
+  MenuGroup,
+  MenuItemButton,
+  RiskConfirmation,
+} from '../ui/dsh-ui.js'
+import { Chip } from '../ui/primitives.js'
 import type { T } from './surface-types.js'
 
 /** Props of {@link ModeControls}. */
@@ -215,34 +222,42 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
     >
       {canSwitch && (
         <Menu
-          placement="top-start"
+          portal
+          side="top"
+          align="start"
+          autoFocus
           open={switchOpen}
-          onOpenChange={setSwitchOpen}
-          trigger={(
+          onClose={() => { setSwitchOpen(false) }}
+          anchor={(
             <Chip
               label={t('composer.switchProvider')}
               value={provider?.label ?? view.binding?.providerId ?? ''}
-              icon={<AgentIcon width={16} height={16} />}
+              icon={<IconUserOutlineRegular size={16} />}
               open={switchOpen}
               title={t('composer.switchProviderHint')}
               aria-label={t('composer.switchProvider')}
+              onClick={() => { setSwitchOpen(!switchOpen) }}
             />
           )}
         >
-          <MenuHeading>{t('composer.switchProvider')}</MenuHeading>
-          {switchTargets.map((candidate) => (
-            <MenuItem
-              key={candidate.id}
-              label={candidate.label}
-              hint={t('composer.switchProviderHint')}
-              onSelect={() => {
-                setSwitchOpen(false)
-                setSwitchNotice(undefined)
-                setSwitchAcknowledged(false)
-                setSwitchTarget(candidate)
-              }}
-            />
-          ))}
+          <MenuGroup label={t('composer.switchProvider')}>
+            {switchTargets.map((candidate) => (
+              <MenuItemButton
+                key={candidate.id}
+                onSelect={() => {
+                  setSwitchOpen(false)
+                  setSwitchNotice(undefined)
+                  setSwitchAcknowledged(false)
+                  setSwitchTarget(candidate)
+                }}
+              >
+                <span className="aaid-menu-item-body">
+                  <span className="aaid-menu-item-title">{candidate.label}</span>
+                  <span className="aaid-menu-item-hint">{t('composer.switchProviderHint')}</span>
+                </span>
+              </MenuItemButton>
+            ))}
+          </MenuGroup>
         </Menu>
       )}
       {switchNotice === undefined ? null : (
@@ -277,66 +292,70 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
       )}
       {modes.length > 0 && (
         <Menu
-          placement="top-start"
+          portal
+          side="top"
+          align="start"
+          autoFocus
           open={modeOpen}
-          onOpenChange={setModeOpen}
-          trigger={(
+          onClose={() => { setModeOpen(false) }}
+          anchor={(
             <Chip
               label={currentMode?.label ?? t('composer.mode')}
-              icon={<ModeIcon width={16} height={16} />}
+              icon={<IconSlidersTwoOutlineRegular size={16} />}
               open={modeOpen}
               disabled={modeDisabled}
               title={modeTitle}
               aria-label={t('composer.modeSeat', { name: modeLabel })}
+              onClick={() => { setModeOpen(!modeOpen) }}
             />
           )}
         >
-          <MenuHeading>{t('composer.mode')}</MenuHeading>
-          {modes.map((mode) => (
-            <span key={mode.id} data-aaid-mode-option={mode.id} style={{ display: 'contents' }}>
-            <MenuItem
-              label={mode.label}
-              hint={mode.description ?? (mode.unattended === true ? t('composer.permFullAccess') : undefined)}
-              checked={mode.id === currentModeId}
-              disabled={modeDisabled}
-              onSelect={() => { pickMode(mode.id) }}
-            >
-              <span className="aaid-menu-item-body">
-                <span className="aaid-menu-item-title">
-                  {mode.label}
-                  {mode.unattended === true && (
-                    <span className="aaid-menu-item-hint">{t('composer.permFullAccess')}</span>
-                  )}
-                </span>
-                {mode.description !== undefined && (
-                  <span className="aaid-menu-item-hint">{mode.description}</span>
-                )}
+          <MenuGroup label={t('composer.mode')}>
+            {modes.map((mode) => (
+              <span key={mode.id} data-aaid-mode-option={mode.id} style={{ display: 'contents' }}>
+                <MenuItemButton
+                  disabled={modeDisabled}
+                  onSelect={() => { setModeOpen(false); pickMode(mode.id) }}
+                >
+                  <span className="aaid-menu-row-content">
+                    <span className="aaid-menu-item-body">
+                      <span className="aaid-menu-item-title">
+                        {mode.label}
+                        {mode.unattended === true && (
+                          <span className="aaid-menu-item-hint">{t('composer.permFullAccess')}</span>
+                        )}
+                      </span>
+                      {mode.description !== undefined && (
+                        <span className="aaid-menu-item-hint">{mode.description}</span>
+                      )}
+                    </span>
+                    {mode.id === currentModeId && (
+                      <span className="aaid-menu-item-check"><IconCheckOutlineRegular size={14} /></span>
+                    )}
+                  </span>
+                </MenuItemButton>
               </span>
-              {mode.id === currentModeId && (
-                <span className="aaid-menu-item-check"><CheckIcon width={14} height={14} /></span>
-              )}
-            </MenuItem>
-            </span>
-          ))}
-          {started && currentModeId !== null && (
-            <>
-              <MenuSeparator />
-              <MenuItem
-                label={t('composer.thinkingDefault')}
+            ))}
+            {started && currentModeId !== null && (
+              <MenuItemButton
+                separatorBefore
                 disabled={modeDisabled}
-                onSelect={() => { pickMode(null) }}
-              />
-            </>
-          )}
-          {!started && (
-            <MenuItem disabled label={t('composer.hintStartedMode')} />
-          )}
+                onSelect={() => { setModeOpen(false); pickMode(null) }}
+              >
+                <span className="aaid-menu-item-title">{t('composer.thinkingDefault')}</span>
+              </MenuItemButton>
+            )}
+            {!started && (
+              <MenuItemButton disabled onSelect={() => undefined}>
+                <span className="aaid-menu-item-hint">{t('composer.hintStartedMode')}</span>
+              </MenuItemButton>
+            )}
+          </MenuGroup>
         </Menu>
       )}
       {controls.length > 0 && (
         <>
-          {modes.length > 0 && <MenuSeparator />}
-          <span className="aaid-menu-heading">{t('composer.featureSection')}</span>
+          <span className="aaid-mode-heading">{t('composer.featureSection')}</span>
           {controls.map((control) => {
             if (control.kind === 'toggle') {
               const on = control.value === true
@@ -364,41 +383,62 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
             return (
               <Menu
                 key={control.id}
-                placement="top-start"
+                portal
+                side="top"
+                align="start"
+                autoFocus
                 open={open}
-                onOpenChange={(next) => { setOpenControlId(next ? control.id : undefined) }}
-                trigger={(
+                onClose={() => { setOpenControlId(undefined) }}
+                anchor={(
                   <Chip
                     label={control.label}
                     value={current?.label ?? (control.value === null || control.value === undefined ? t('composer.thinkingDefault') : String(control.value))}
                     open={open}
                     disabled={disabledAll}
                     title={control.tooltip ?? control.description}
+                    onClick={() => { setOpenControlId(open ? undefined : control.id) }}
                   />
                 )}
               >
-                <MenuHeading>{t('composer.featureSection')}</MenuHeading>
-                {options.length === 0 && (
-                  <MenuItem disabled label={t('composer.emptyModels')} />
-                )}
-                {options.map((option) => (
-                  <span key={option.id} data-aaid-feature-option={option.id} style={{ display: 'contents' }}>
-                    <MenuItem
-                      label={option.label}
-                      hint={option.description}
-                      checked={option.id === control.value}
-                      disabled={disabledAll}
-                      onSelect={() => { pickOption(control, option.id) }}
-                    />
-                  </span>
-                ))}
-                <MenuSeparator />
-                <MenuItem
-                  label={t('composer.thinkingDefault')}
-                  checked={control.value === null}
-                  disabled={disabledAll}
-                  onSelect={() => { pickOption(control, null) }}
-                />
+                <MenuGroup label={t('composer.featureSection')}>
+                  {options.length === 0 && (
+                    <MenuItemButton disabled onSelect={() => undefined}>
+                      <span className="aaid-menu-item-title">{t('composer.emptyModels')}</span>
+                    </MenuItemButton>
+                  )}
+                  {options.map((option) => (
+                    <span key={option.id} data-aaid-feature-option={option.id} style={{ display: 'contents' }}>
+                      <MenuItemButton
+                        disabled={disabledAll}
+                        onSelect={() => { setOpenControlId(undefined); pickOption(control, option.id) }}
+                      >
+                        <span className="aaid-menu-row-content">
+                          <span className="aaid-menu-item-body">
+                            <span className="aaid-menu-item-title">{option.label}</span>
+                            {option.description !== undefined && (
+                              <span className="aaid-menu-item-hint">{option.description}</span>
+                            )}
+                          </span>
+                          {option.id === control.value && (
+                            <span className="aaid-menu-item-check"><IconCheckOutlineRegular size={14} /></span>
+                          )}
+                        </span>
+                      </MenuItemButton>
+                    </span>
+                  ))}
+                  <MenuItemButton
+                    separatorBefore
+                    disabled={disabledAll}
+                    onSelect={() => { setOpenControlId(undefined); pickOption(control, null) }}
+                  >
+                    <span className="aaid-menu-row-content">
+                      <span className="aaid-menu-item-title">{t('composer.thinkingDefault')}</span>
+                      {control.value === null && (
+                        <span className="aaid-menu-item-check"><IconCheckOutlineRegular size={14} /></span>
+                      )}
+                    </span>
+                  </MenuItemButton>
+                </MenuGroup>
               </Menu>
             )
           })}
