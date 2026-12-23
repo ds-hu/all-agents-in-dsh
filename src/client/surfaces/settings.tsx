@@ -27,6 +27,7 @@ import {
   StateDot,
   Switch,
   Tag,
+  settingsTextField,
   type SettingsFieldSpec,
   type SettingsFieldState,
   type SettingsFormPathOp,
