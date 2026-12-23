@@ -56,10 +56,10 @@ const FORBIDDEN_MODULES = [
   'node-pty',
   'sherpa-onnx-node',
   '@xterm/',
-  'express',
   'qrcode',
   'bcryptjs',
   '@getpaseo/relay',
+  '@getpaseo/client',
   'orchestration-skills',
   'websocket-server',
   'owner-ipc',
@@ -68,9 +68,12 @@ const FORBIDDEN_MODULES = [
   'cloudflared-tunnel',
   'tailscale-funnel',
   'worktree-include',
+  'paseo-tools.js',
   '@silvia-odwyer/photon-node',
   'pino-pretty',
 ]
+
+const FORBIDDEN_PACKAGE_NAMES = ['express']
 
 /**
  * Runtime packages kept external (listed in `package.json` dependencies or
@@ -85,7 +88,8 @@ const requireFromServer = createRequire(join(SERVER_PKG_DIR, 'package.json'))
 const { build } = requireFromServer('esbuild')
 
 function isForbidden(specifier) {
-  return FORBIDDEN_MODULES.some((pattern) => specifier.includes(pattern))
+  if (FORBIDDEN_MODULES.some((pattern) => specifier.includes(pattern))) return true
+  return FORBIDDEN_PACKAGE_NAMES.some((name) => new RegExp(`(^|[/\\\\])${name}([/\\\\]|$)`).test(specifier))
 }
 
 function readJson(path) {
@@ -136,6 +140,14 @@ export async function preprocessImages({ images }) {
   const esbuildStubSource = `
 export async function build() {
   throw new Error('runtime esbuild compilation is disabled in the embedded Paseo engine');
+}
+`
+  const mcpServerStubSource = `
+export function createPaseoMcpServer() {
+  throw new Error('Paseo internal MCP server is disabled in the embedded engine');
+}
+export function createAgentMcpServer() {
+  throw new Error('Paseo internal MCP server is disabled in the embedded engine');
 }
 `
   const providersVirtualSource = () => {
@@ -196,6 +208,7 @@ export function loadBuiltinProviderRegistrations(logger) {
         if (args.path === 'virtual:paseo-builtin-providers') return { contents: providersVirtualSource(), loader: 'js', resolveDir: ROOT }
         if (args.path === 'virtual:preprocess-image') return { contents: preprocessImageSource, loader: 'js', resolveDir: ROOT }
         if (args.path === 'virtual:esbuild-stub') return { contents: esbuildStubSource, loader: 'js' }
+        if (args.path === 'virtual:mcp-server-stub') return { contents: mcpServerStubSource, loader: 'js' }
         return undefined
       })
 
@@ -225,6 +238,12 @@ export function loadBuiltinProviderRegistrations(logger) {
       pluginBuild.onResolve({ filter: /preprocess-image(\.js)?$/ }, (args) => {
         if (args.importer.includes('@getpaseo/server')) {
           return { path: 'virtual:preprocess-image', namespace: 'paseo-virtual' }
+        }
+        return undefined
+      })
+      pluginBuild.onResolve({ filter: /[/\\]mcp-server(\.js)?$/ }, (args) => {
+        if (args.importer.includes('@getpaseo/server')) {
+          return { path: 'virtual:mcp-server-stub', namespace: 'paseo-virtual' }
         }
         return undefined
       })
