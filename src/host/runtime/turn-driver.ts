@@ -36,8 +36,8 @@ import type { AaidMetricView } from '../../shared/protocol.js'
 import type { PaseoPermissionResponse, PaseoSendOptions, PaseoStreamEvent, PaseoTaskItem, PaseoUsage } from '../paseo/model.js'
 import { todoWritePayload, type TodoItem } from '../native-events.js'
 /**
- * `@deepseek-ai/dsh-compaction` is intentionally not a dependency; these are copies of its installed
- * `0.2.2-rc.5` event shapes, like `native-events.ts` does for `todo/write`.
+ * `@deepseek-ai/dsh-compaction` is intentionally not a dependency; these are copies of its
+ * event shapes, like `native-events.ts` does for `todo/write`.
  */
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
@@ -61,6 +61,8 @@ export interface TurnDriverDeps {
   readonly onTodos?: (sessionId: string, todos: readonly TodoItem[]) => void
   /** Publish the last provider usage snapshot so the client meter can update. */
   readonly onUsage?: (sessionId: string, usage: { readonly inputTokens?: number; readonly cachedInputTokens?: number; readonly outputTokens?: number; readonly totalCostUsd?: number; readonly contextWindowMaxTokens?: number; readonly contextWindowUsedTokens?: number }) => void
+  /** Publish exact turn-lifecycle transitions (`streaming`, `completed`, `aborted`, `failed`, `idle`). */
+  readonly onTurnState?: (sessionId: string, turnState: 'streaming' | 'completed' | 'aborted' | 'failed' | 'idle', error?: string) => void
 }
 /** Input of one preset-scope direct drive. */
 export interface TurnDriveInput {
@@ -174,7 +176,13 @@ export class TurnDriver {
       // The native loop appends `user/message` only inside its model step; a
       // driven turn never enters that step, so the driver is the only writer
       // that can keep the person's own bubble in the native transcript.
-      for (const message of input.messages) input.session.append('user/message', message, { surfaceOp: 'append' })
+      // Internal wake/injected messages were already rejected by `extractInput`.
+      for (const message of input.messages) {
+        const kind = messageSourceKind(message)
+        if (kind !== undefined && kind !== 'user' && kind !== 'retry') continue
+        input.session.append('user/message', message, { surfaceOp: 'append' })
+      }
+      this.deps.onTurnState?.(sessionId, 'streaming')
       const makeContext = (active: PersistedSessionBinding, agentId: string): DriveContext => ({
         agent: input.agent, session: input.session, sessionId, agentId, turn: input.turn,
         signal, binding: active, queue, emitter, openToolCalls: new Map(), settledCalls: new Set(),
@@ -406,16 +414,29 @@ export class TurnDriver {
       const awaitingHuman = [...ctx.permissions.values()].some((entry) => !entry.responded)
       const outcome = await ctx.queue.next(awaitingHuman ? undefined : this.idleTimeoutMs)
       switch (outcome.kind) {
-        case 'event': if (await this.handleEvent(ctx, outcome.event)) return 'driven'; continue
+        case 'event': if (await this.handleEvent(ctx, outcome.event)) { this.deps.onTurnState?.(ctx.sessionId, 'completed'); return 'driven' }; continue
         case 'aborted':
-          await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true); throw abortError()
-        case 'timeout':
+          await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true)
+          this.deps.onTurnState?.(ctx.sessionId, 'aborted')
+          throw abortError()
+        case 'timeout': {
+          const message = `No Paseo event arrived within ${this.idleTimeoutMs} ms; the turn was canceled.`
           await this.settleInterrupted(ctx, 'The Paseo turn timed out.', true, true)
-          throw harnessError(`No Paseo event arrived within ${this.idleTimeoutMs} ms; the turn was canceled.`, 'AAID_TURN_TIMEOUT')
-        case 'failed':
-          await this.settleInterrupted(ctx, outcome.message, true, true); throw harnessError(`The Paseo stream failed: ${outcome.message}`, 'AAID_STREAM_FAILED')
-        case 'closed':
-          await this.settleInterrupted(ctx, 'The Paseo stream closed.', false, true); throw harnessError('The Paseo stream closed before the turn settled.', 'AAID_STREAM_CLOSED')
+          this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+          throw harnessError(message, 'AAID_TURN_TIMEOUT')
+        }
+        case 'failed': {
+          const message = `The Paseo stream failed: ${outcome.message}`
+          await this.settleInterrupted(ctx, outcome.message, true, true)
+          this.deps.onTurnState?.(ctx.sessionId, 'failed', outcome.message)
+          throw harnessError(message, 'AAID_STREAM_FAILED')
+        }
+        case 'closed': {
+          const message = 'The Paseo stream closed before the turn settled.'
+          await this.settleInterrupted(ctx, 'The Paseo stream closed.', false, true)
+          this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+          throw harnessError(message, 'AAID_STREAM_CLOSED')
+        }
       }
     }
   }
@@ -459,11 +480,15 @@ export class TurnDriver {
       }
       case 'turn_failed': {
         const message = event.error.length > 0 ? event.error : 'the Paseo turn failed'
-        await this.settleInterrupted(ctx, message, false, true); throw harnessError(`The Paseo agent failed: ${message}`, 'AAID_TURN_FAILED')
+        await this.settleInterrupted(ctx, message, false, true)
+        this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+        throw harnessError(`The Paseo agent failed: ${message}`, 'AAID_TURN_FAILED')
       }
       case 'turn_canceled': {
         const reason = event.reason.length > 0 ? event.reason : 'the Paseo turn was canceled'
-        await this.settleInterrupted(ctx, reason, false, true); throw new DOMException(reason, 'AbortError')
+        await this.settleInterrupted(ctx, reason, false, true)
+        this.deps.onTurnState?.(ctx.sessionId, 'aborted')
+        throw new DOMException(reason, 'AbortError')
       }
       case 'turn_started': ctx.lastTurnId = event.turnId ?? ctx.lastTurnId; return false
       case 'thread_started': case 'mode_changed': case 'model_changed':

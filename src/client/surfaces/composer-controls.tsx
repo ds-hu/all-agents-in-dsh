@@ -291,13 +291,17 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
     </>
   )
 
+  const readyProviders = providers.filter((provider) => provider.enabled && provider.status === 'ready' && provider.models.length > 0)
+  const unavailableProviders = providers.filter((provider) => !(provider.enabled && provider.status === 'ready' && provider.models.length > 0))
+  const orderedProviders = [...readyProviders, ...unavailableProviders]
+
   const agentSection = started ? null : (
     <>
-      {backRow(t('composer.agentPick', { count: providers.length }))}
+      {backRow(t('composer.agentPick', { count: readyProviders.length }))}
       {providers.length === 0 && (
         <MenuItem disabled label={t('composer.hintUnavailable')} />
       )}
-      {providers.map((provider) => {
+      {orderedProviders.map((provider) => {
         const usable = provider.enabled && provider.status === 'ready' && provider.models.length > 0
         const hint = !provider.enabled || provider.status !== 'ready'
           ? provider.error ?? t('composer.hintUnavailable')

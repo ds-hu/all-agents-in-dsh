@@ -68,6 +68,16 @@ export interface AaidConnectionFetchRoute {
   readonly fetch: (request: Request) => Promise<Response>
 }
 
+/** Optional exact-route webServer port (avoids `/api` prefix waterfall deadlock on Desktop updates). */
+export interface AaidWebServerPort {
+  register(route: {
+    readonly kind: 'exact'
+    readonly path: string
+    readonly auth: 'required'
+    readonly resource: (request: Request) => Promise<Response>
+  }): () => void
+}
+
 /** Structural view of `ctx.connection` used by the transport. */
 export interface AaidConnectionPort {
   readonly rpc: { handle(channel: string, handler: AaidConnectionRpcHandler): () => Promise<void> }
@@ -103,6 +113,10 @@ export type AaidDispatch = (request: AaidRpcRequest, context: AaidDispatchContex
 export interface AaidTransportConstructorOptions {
   /** Owner context passed to the private `register` probe; see {@link ChannelRegisteringConnection}. */
   readonly owner?: unknown
+  /** Optional `webServer` exact-route port; tried before `connection.fetch.register`. */
+  readonly webServer?: AaidWebServerPort
+  /** Optional warning logger for fallback diagnostics. */
+  readonly onWarn?: (message: string) => void
   /** Retained frames available for `Last-Event-ID` replay. Default 256. */
   readonly replayCapacity?: number
   /** Per-subscriber staged chunks before a slow consumer is closed. Default 256. */
@@ -123,6 +137,7 @@ export interface AaidTransportOptions extends AaidTransportConstructorOptions {
 /** Minimal host context {@link registerAaidTransport} needs. */
 export interface AaidTransportHostContext {
   readonly connection: AaidConnectionPort
+  readonly webServer?: AaidWebServerPort
 }
 
 /** Async disposer removing every registration and live subscription. */
@@ -220,6 +235,8 @@ function parseSseParams(request: Request): SseParams {
  */
 export class AaidTransport {
   private readonly connection: ChannelRegisteringConnection
+  private readonly webServer: AaidWebServerPort | undefined
+  private readonly onWarn: ((message: string) => void) | undefined
   private readonly dispatch: AaidDispatch
   private readonly owner: unknown
   private readonly replayCapacity: number
@@ -236,6 +253,8 @@ export class AaidTransport {
    */
   constructor(connection: AaidConnectionPort, dispatch: AaidDispatch, options: AaidTransportConstructorOptions = {}) {
     this.connection = connection
+    this.webServer = options.webServer
+    this.onWarn = options.onWarn
     this.dispatch = dispatch
     this.owner = options.owner
     this.replayCapacity = capacityOf(options.replayCapacity, DEFAULT_REPLAY_CAPACITY)
@@ -360,14 +379,7 @@ export class AaidTransport {
     const rpcDisposer = this.registerRpc()
     let fetchDisposer: (() => Promise<void>) | undefined
     try {
-      fetchDisposer = typeof this.connection.fetch?.register === 'function'
-        ? asDisposer(this.connection.fetch.register({
-          path: API_SSE_PATH,
-          methods: ['GET'],
-          requestBody: 'buffered',
-          fetch: (request) => this.handleSse(request),
-        }))
-        : undefined
+      fetchDisposer = this.registerSseRoute()
     } catch (error) {
       this.registration = undefined
       await rpcDisposer().catch(() => {})
@@ -382,6 +394,37 @@ export class AaidTransport {
       await fetchDisposer?.().catch(() => {})
       await rpcDisposer().catch(() => {})
     }
+  }
+
+  /**
+   * Prefer `webServer` exact-route registration (matches before the `/api`
+   * prefix waterfall so Desktop update drains do not deadlock on an open SSE
+   * stream, matching `dsh-ntr` v0.8.4 #51). Fall back to `connection.fetch`
+   * only when no `webServer` is present or the exact route refuses the path.
+   */
+  private registerSseRoute(): (() => Promise<void>) | undefined {
+    if (this.webServer !== undefined && typeof this.webServer.register === 'function') {
+      try {
+        const unregister = this.webServer.register({
+          kind: 'exact',
+          path: API_SSE_PATH,
+          auth: 'required',
+          resource: (request) => this.handleSse(request),
+        })
+        return async () => { if (typeof unregister === 'function') unregister() }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        this.onWarn?.(`aaid transport: ${API_SSE_PATH} exact route unavailable (${reason}); falling back to /api prefix route`)
+      }
+    }
+    return typeof this.connection.fetch?.register === 'function'
+      ? asDisposer(this.connection.fetch.register({
+        path: API_SSE_PATH,
+        methods: ['GET'],
+        requestBody: 'buffered',
+        fetch: (request) => this.handleSse(request),
+      }))
+      : undefined
   }
 
   /**
@@ -506,6 +549,7 @@ export async function registerAaidTransport(
 ): Promise<AaidTransportDisposer> {
   const transport = new AaidTransport(ctx.connection, options.dispatch, {
     ...options,
+    ...(ctx.webServer === undefined ? {} : { webServer: options.webServer ?? ctx.webServer }),
     owner: options.forceRpcHandle === true ? undefined : (options.owner ?? ctx),
   })
   options.onTransport?.(transport)

@@ -10,9 +10,8 @@
  * @module all-agents-in-dsh/client/tools/paseo-worktree
  */
 
-import type { CSSProperties, ReactNode } from 'react'
-import { StateDot } from '../ui/primitives.js'
-import type { AaidStateDotState } from '../ui/primitives.js'
+import type { ReactNode } from 'react'
+import { StateDot, TerminalBlock, type StateDotState } from '../ui/dsh-ui.js'
 import {
   PaseoToolCardShell,
   callArgsOf,
@@ -20,23 +19,13 @@ import {
   firstLineOf,
   metaRecordOf,
   numberOf,
+  paseoTerminalLabels,
   recordOf,
   resultTextOf,
   summarizeJson,
   textOf,
   type PaseoToolViewProps,
 } from './types.js'
-
-/** Monospace pre-wrap block for the setup log (inline: no CSS edits here). */
-const PRE_STYLE: CSSProperties = {
-  margin: 0,
-  whiteSpace: 'pre-wrap',
-  overflowWrap: 'anywhere',
-  maxHeight: 320,
-  overflowY: 'auto',
-  fontFamily: 'var(--ds-font-family-code, ui-monospace, monospace)',
-  fontSize: 'calc(var(--dsh-content-font-size-secondary, 13px) - 1px)',
-}
 
 /** One recorded setup command (`{ index, command, cwd, log, status, exitCode, durationMs? }`). */
 interface WorktreeCommand {
@@ -50,9 +39,9 @@ interface WorktreeCommand {
 }
 
 /** Map one command status onto the shared status-dot language. */
-function commandDot(status: string): AaidStateDotState {
+function commandDot(status: string): StateDotState {
   switch (status) {
-    case 'completed': return 'success'
+    case 'completed': return 'done'
     case 'failed': return 'error'
     case 'running': return 'ongoing'
     default: return 'idle'
@@ -127,7 +116,14 @@ export function PaseoWorktreeView(props: PaseoToolViewProps): ReactNode {
     >
       {branchName !== undefined && <p className="aaid-note">{branchName}</p>}
       {worktreePath !== undefined && <p className="aaid-note">{worktreePath}</p>}
-      {log !== undefined && <pre style={PRE_STYLE}>{summarizeJson(log, 8000)}</pre>}
+      {log !== undefined && (
+        <TerminalBlock
+          command={branchName ?? worktreePath ?? t('tool.worktreeSetup')}
+          output={summarizeJson(log, 8000)}
+          exitCode={failed ? 1 : 0}
+          labels={paseoTerminalLabels(t)}
+        />
+      )}
       {commands.length > 0 && (
         <ul className="aaid-track-list">
           {commands.map(command => (

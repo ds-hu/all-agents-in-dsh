@@ -65,22 +65,50 @@ export function useEscape(handler: () => void, active = true): void {
 }
 
 /**
- * Anchor a fixed panel to a trigger rect.
+ * Measure and compute a fixed-position style clamped to the viewport,
+ * compensating for any transformed/filtered ancestor that creates a
+ * containing block for `position: fixed` overlays.
  *
- * @param rect - trigger bounding rect.
+ * @param triggerEl - trigger button element.
+ * @param panelEl - mounted panel element (if available).
  * @param placement - panel placement.
- * @param width - estimated panel width for clamping (default 280).
+ * @param fallbackWidth - estimated panel width when unmeasured (default 280).
  * @returns fixed-position style clamped to the viewport.
  */
-function anchoredStyle(rect: DOMRect, placement: AaidPlacement, width = 280): CSSProperties {
+function placeAnchoredPanel(triggerEl: HTMLElement, panelEl: HTMLElement | null, placement: AaidPlacement, fallbackWidth = 280): CSSProperties {
+  const rect = triggerEl.getBoundingClientRect()
   const vw = window.innerWidth
   const vh = window.innerHeight
   const gap = 6
-  const left = placement.endsWith('end')
-    ? Math.max(8, Math.min(rect.right - width, vw - width - 8))
-    : Math.max(8, Math.min(rect.left, vw - width - 8))
-  if (placement.startsWith('top')) return { position: 'fixed', left, bottom: vh - rect.top + gap, zIndex: 1000 }
-  return { position: 'fixed', left, top: Math.min(rect.bottom + gap, vh - 48), zIndex: 1000 }
+  const measured = panelEl?.getBoundingClientRect()
+  const width = measured !== undefined && measured.width > 0 ? measured.width : fallbackWidth
+  const viewportLeft = Math.max(8, Math.min(placement.endsWith('end') ? rect.right - width : rect.left, vw - width - 8))
+  let originLeft = 0
+  let originTop = 0
+  let originBottom = vh
+  if (panelEl !== null) {
+    const prevLeft = panelEl.style.left
+    const prevRight = panelEl.style.right
+    const prevTop = panelEl.style.top
+    const prevBottom = panelEl.style.bottom
+    panelEl.style.left = '0px'
+    panelEl.style.right = 'auto'
+    panelEl.style.top = '0px'
+    panelEl.style.bottom = 'auto'
+    const zero = panelEl.getBoundingClientRect()
+    originLeft = zero.left
+    originTop = zero.top
+    panelEl.style.top = 'auto'
+    panelEl.style.bottom = '0px'
+    originBottom = panelEl.getBoundingClientRect().bottom
+    panelEl.style.left = prevLeft
+    panelEl.style.right = prevRight
+    panelEl.style.top = prevTop
+    panelEl.style.bottom = prevBottom
+  }
+  const left = viewportLeft - originLeft
+  if (placement.startsWith('top')) return { position: 'fixed', left, bottom: originBottom - (rect.top - gap), zIndex: 1000 }
+  return { position: 'fixed', left, top: Math.min(rect.bottom + gap, vh - 48) - originTop, zIndex: 1000 }
 }
 
 /**
@@ -510,7 +538,7 @@ export function Menu({ trigger, open, defaultOpen = false, onOpenChange, placeme
     if (!isOpen) return
     const place = (): void => {
       const triggerEl = anchorRef.current?.querySelector<HTMLElement>('button')
-      if (triggerEl !== undefined && triggerEl !== null) setStyle(anchoredStyle(triggerEl.getBoundingClientRect(), placement))
+      if (triggerEl !== undefined && triggerEl !== null) setStyle(placeAnchoredPanel(triggerEl, panelRef.current, placement))
     }
     place()
     panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus()
@@ -577,6 +605,7 @@ export interface PopoverProps {
  */
 export function Popover({ trigger, open, defaultOpen = false, onOpenChange, placement = 'bottom-start', label, children }: PopoverProps): ReactNode {
   const anchorRef = useRef<HTMLSpanElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const [innerOpen, setInnerOpen] = useState(defaultOpen)
   const isOpen = open ?? innerOpen
@@ -593,7 +622,7 @@ export function Popover({ trigger, open, defaultOpen = false, onOpenChange, plac
     if (!isOpen) return
     const place = (): void => {
       const triggerEl = anchorRef.current?.querySelector<HTMLElement>('button')
-      if (triggerEl !== undefined && triggerEl !== null) setStyle(anchoredStyle(triggerEl.getBoundingClientRect(), placement))
+      if (triggerEl !== undefined && triggerEl !== null) setStyle(placeAnchoredPanel(triggerEl, panelRef.current, placement))
     }
     place()
     window.addEventListener('resize', place)
@@ -610,7 +639,7 @@ export function Popover({ trigger, open, defaultOpen = false, onOpenChange, plac
     <span ref={anchorRef} style={{ display: 'inline-flex' }}>
       {triggerEl}
       {isOpen && (
-        <div id={panelId} className="aaid-menu aaid-popover" role="dialog" aria-label={label} data-aaid-popover style={style}>
+        <div ref={panelRef} id={panelId} className="aaid-menu aaid-popover" role="dialog" aria-label={label} data-aaid-popover style={style}>
           {children}
         </div>
       )}

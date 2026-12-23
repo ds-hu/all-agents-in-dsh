@@ -15,7 +15,8 @@ import { useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidBackgroundItemView } from '../../shared/protocol.js'
 import type { AaidSessionStore } from '../store/session.js'
-import { Button, Chip, Popover, Spinner, StateDot } from '../ui/primitives.js'
+import { Chip, Popover, Spinner } from '../ui/primitives.js'
+import { Button, StateDot } from '../ui/dsh-ui.js'
 import { StopIcon, TimerIcon } from '../ui/icons.js'
 
 /** Translator of the `aaid` namespace; structural so this file has no cross-file race with `types.ts`. */
@@ -68,7 +69,7 @@ function BackgroundRow(props: {
         <Spinner label={t('state.loading')} />
       ) : (
         <Button
-          variant={armed ? 'danger' : 'ghost'}
+          variant={armed ? 'primary' : 'ghost'}
           size="sm"
           icon={<StopIcon width={12} height={12} />}
           aria-label={t('composer.backgroundStop', { title: item.title })}

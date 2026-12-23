@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.8.0 — native UI primitives, lifecycle fixes and cleanup
+
+Refines the `0.7.0` release against DSH `0.3.0-rc.4` and Paseo `0.22.3`.
+
+### Runtime and transport fixes
+
+- Stopped binding the silent model on `agent/created` and tagged the stranded-turn
+  wake sentinel (`aaid-wake`) so wake checks never re-wake themselves or emit
+  phantom empty-output bubbles.
+- Skipped appending `user/message` entries for non-user/retry wake sources, and
+  propagated explicit `turnState` transitions (`streaming` / `completed` /
+  `aborted` / `failed`) from `turn-driver.ts` to `host-lifecycle.ts` so idle
+  status updates do not clobber terminal turn states.
+- Registered the SSE endpoint via `webServer` exact route matching
+  (`kind: 'exact'`, `auth: 'required'`) before falling back to
+  `connection.fetch.register` with a warning, avoiding Desktop update drain
+  deadlocks.
+- Added an in-flight mutex in `DaemonController` so concurrent daemon control
+  requests return `error: 'busy'` instead of racing.
+
+### Native UI and settings polish
+
+- Expanded `src/client/ui/dsh-ui.ts` to re-export native `CodeBlock`,
+  `JsonTree`, `MarkdownText`, `Pill`, `SegmentedTabs`, `Tag`, `relativeTime` and
+  `useClipboardCopy` from `@deepseek-ai/dsh-client-ui-primitives/client`.
+- Migrated tool cards (`paseo-plan`, `paseo-worktree`, `paseo-mcp`,
+  `paseo-tool`, `paseo-subagent`) and surfaces (`settings`, `session-badge`,
+  `interaction-card`, `background`, `rewind`) onto native `dsh-ui` primitives.
+  Replaced the hand-rolled plan markdown parser with `MarkdownText`, diagnostics
+  `TerminalBlock` with `CodeBlock`, and raw number timeout inputs with
+  `SettingsValueField`.
+- Fixed `sessionPanelActivities` isolation (`isAaidSessionId` guard, cached
+  click handlers, strict 7-state normalization, error fallback) and removed the
+  duplicate `TodoDock` registration now that native DSH `TodoPanel` renders
+  accurately.
+- Fixed composer agent count to count only ready providers (sorting ready
+  providers first), removed the redundant mode button label, sharpened disabled
+  button and context-ring contrast, added localized `settings.daemonReason.busy`,
+  and added brand icons and capability `Tag`s in the settings provider list
+  with `credentialRef` tucked under `DisclosureRow`.
+
+### Cleanup and acceptance
+
+- Removed the unused `src/client/surfaces/todo-dock.tsx` component, dead
+  `.aaid-todo-*` and `.aaid-settings-diagnostics` CSS rules, and unused
+  `todo.title` / `todo.progress` locale keys.
+- Updated package and locale descriptions and stale `0.2.2-rc.5` /
+  `aaid:open-settings` comments. Fixed the Node.js step label in `publish.yml`.
+- Updated `scripts/e2e/screenshots.mjs` to assert daemon panel visibility,
+  absence of phantom empty-output bubbles, and native `TodoPanel`'s
+  `completed,in_progress,pending` state.
+- Added unit tests for wake sentinel non-self-wake, `webServer` exact-route SSE
+  registration, and the daemon controller mutex.
+
 ## 0.7.0 — native entry points and the remaining interaction gaps
 
 Closes the items left open after 0.6.0. DSH and Paseo floors are unchanged.

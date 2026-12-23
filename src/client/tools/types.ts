@@ -22,9 +22,10 @@
 
 import { createElement } from 'react'
 import type { ComponentType, ReactNode } from 'react'
-import { Spinner, StateDot } from '../ui/primitives.js'
-import type { AaidStateDotState } from '../ui/primitives.js'
+import { StateDot, type StateDotState } from '../ui/dsh-ui.js'
+import type { JsonTreeLabels, MarkdownLabels, TerminalBlockLabels } from '../ui/dsh-ui.js'
 import { ChevronDownIcon, ChevronRightIcon } from '../ui/icons.js'
+import { Spinner } from '../ui/primitives.js'
 import type { AaidKey } from '../ui/locales.js'
 
 /** Namespace translator seat handed to every registered tool view. */
@@ -323,12 +324,58 @@ export interface PaseoToolCardShellProps {
 }
 
 /** Map a call state onto the shared status-dot language. */
-function shellDotState(state: PaseoCallState): AaidStateDotState {
+function shellDotState(state: PaseoCallState): StateDotState {
   switch (state) {
     case 'running': return 'ongoing'
-    case 'completed': return 'success'
+    case 'completed': return 'done'
     case 'failed': return 'error'
     case 'canceled': return 'warning'
+  }
+}
+
+/** Shared native `MarkdownLabels` for `paseo_plan` cards. */
+export function paseoMarkdownLabels(t: AaidTranslate): MarkdownLabels {
+  return {
+    code: { copyLabel: t('terminal.copy'), copiedLabel: t('terminal.copied') },
+    footnotes: t('tool.detail'),
+  }
+}
+
+/** Shared native `TerminalBlockLabels` for `paseo_worktree_setup` cards. */
+export function paseoTerminalLabels(t: AaidTranslate): TerminalBlockLabels {
+  return {
+    commandLine: line => `#${line}`,
+    signal: signal => t('terminal.signal', { signal }),
+    exitCode: code => t('terminal.exitCode', { code }),
+    noExitCode: t('terminal.noExitCode'),
+    running: t('terminal.running'),
+    failed: t('terminal.failed'),
+    done: t('terminal.done'),
+    copy: t('terminal.copy'),
+    copied: t('terminal.copied'),
+    noOutput: t('terminal.noOutput'),
+    collapseAria: t('terminal.collapse'),
+    collapse: t('terminal.collapse'),
+    expandAria: hidden => t('terminal.expand', { count: hidden }),
+    expand: hidden => t('terminal.expand', { count: hidden }),
+  }
+}
+
+/** Shared native `JsonTreeLabels` for `paseo_mcp` and `paseo_tool` cards. */
+export function paseoJsonLabels(t: AaidTranslate): JsonTreeLabels {
+  const copy = t('common.copy')
+  const copied = t('terminal.copied')
+  return {
+    copyValue: copy,
+    copyJson: copy,
+    copyPath: copy,
+    copyPrettyJson: copy,
+    copyCompactJson: copy,
+    copied,
+    copyFailed: t('tool.failed'),
+    collapseNode: t('terminal.collapse'),
+    expandNode: t('tool.detail'),
+    copyButtonTitle: action => action,
   }
 }
 
@@ -348,11 +395,6 @@ export function PaseoToolCardShell({ kind, title, summary, state, expandable, ch
   const open = expandable && disclosure.expanded
   const running = state === 'running'
   const failed = state === 'failed' || state === 'canceled'
-  const dotLabel = running
-    ? props.t('tool.running')
-    : failed
-      ? props.t('tool.failed')
-      : props.t('badge.ready')
   return createElement(
     'div',
     { className: 'aaid-card-body', 'data-aaid-tool-kind': kind, 'data-aaid-tool-state': state },
@@ -368,7 +410,7 @@ export function PaseoToolCardShell({ kind, title, summary, state, expandable, ch
       createElement('span', { className: 'aaid-icon', 'aria-hidden': true },
         running
           ? createElement(Spinner, { label: props.t('tool.running') })
-          : createElement(StateDot, { state: shellDotState(state), label: dotLabel })),
+          : createElement(StateDot, { state: shellDotState(state) })),
       createElement('span', { className: 'aaid-track-title aaid-label' }, title),
       summary !== undefined && summary !== ''
         ? createElement(

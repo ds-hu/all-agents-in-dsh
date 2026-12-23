@@ -11,13 +11,15 @@
  * @module all-agents-in-dsh/client/tools/paseo-mcp
  */
 
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { CodeBlock, JsonTree } from '../ui/dsh-ui.js'
 import {
   PaseoToolCardShell,
   callArgsOf,
   callStateOf,
   firstLineOf,
   metaRecordOf,
+  paseoJsonLabels,
   recordOf,
   resultErrorOf,
   resultTextOf,
@@ -27,15 +29,12 @@ import {
   type PaseoToolViewProps,
 } from './types.js'
 
-/** Monospace pre-wrap block for input/output JSON (inline: no CSS edits here). */
-const PRE_STYLE: CSSProperties = {
-  margin: 0,
-  whiteSpace: 'pre-wrap',
-  overflowWrap: 'anywhere',
-  maxHeight: 320,
-  overflowY: 'auto',
-  fontFamily: 'var(--ds-font-family-code, ui-monospace, monospace)',
-  fontSize: 'calc(var(--dsh-content-font-size-secondary, 13px) - 1px)',
+/** Render structured values with native `JsonTree`, text with native `CodeBlock`. */
+function StructuredValue({ value, label, t }: { readonly value: unknown; readonly label: string; readonly t: PaseoToolViewProps['t'] }): ReactNode {
+  if (typeof value === 'object' && value !== null) {
+    return <JsonTree data={value} label={label} labels={paseoJsonLabels(t)} copyable expandTopLevel />
+  }
+  return <CodeBlock code={summarizeJson(value, 8000)} copyLabel={t('terminal.copy')} copiedLabel={t('terminal.copied')} showHeader={false} />
 }
 
 /** Labeled section inside an expanded card body. */
@@ -122,16 +121,16 @@ export function PaseoMcpView(props: PaseoToolViewProps): ReactNode {
       )}
       {input !== undefined && (
         <Section label={t('tool.input')}>
-          <pre style={PRE_STYLE}>{summarizeJson(input, 4000)}</pre>
+          <StructuredValue value={input} label={t('tool.input')} t={t} />
         </Section>
       )}
       {output !== undefined && (
         <Section label={t('tool.output')}>
-          <pre style={PRE_STYLE}>{summarizeJson(output, 8000)}</pre>
+          <StructuredValue value={output} label={t('tool.output')} t={t} />
         </Section>
       )}
       {failed && resultText !== undefined && output !== resultText && (
-        <pre style={PRE_STYLE}>{summarizeJson(resultText, 8000)}</pre>
+        <StructuredValue value={resultText} label={t('tool.output')} t={t} />
       )}
     </PaseoToolCardShell>
   )

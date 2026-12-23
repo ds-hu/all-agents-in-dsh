@@ -33,19 +33,26 @@
     {
       "kind": "text",
       "name": "agent reports mode: read-only",
-      "actual": "ch mode are you in 17:53 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 17:53 已完成 已完成，用时 1秒 The agent completed without producing output. 17:53 已完成 已完成，用时 1秒 The agent completed without producing output. 17:54 which mode are you in 17:54 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 17:54 已完成 已完成，用时 1秒 The agent completed without producing output. 17:54",
+      "actual": " 1.2K tok 14:12 已完成 已完成，用时 1秒 describe this image 14:12 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 14:12 已完成 已完成，用时 1秒 which mode are you in 14:13 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 14:13 已完成 已完成，用时 1秒 which mode are you in 14:13 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 14:13",
+      "ok": true,
+      "required": true
+    },
+    {
+      "kind": "text",
+      "name": "no phantom empty-output bubble",
+      "actual": "false",
       "ok": true,
       "required": true
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-22T17:53:41.001Z",
-  "durationMs": 44009,
-  "runId": "51126612286",
+  "startedAt": "2026-12-23T14:13:11.973Z",
+  "durationMs": 44097,
+  "runId": "51350944875",
   "runAttempt": "1",
-  "headSha": "e316ed8306efe5a8b937f0d957eef6f1975e84be",
+  "headSha": "7282fb08ca6739fe7f8185cfdf09e7d98dcfb589",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:32825/",
+  "safeUrl": "http://127.0.0.1:36607/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",

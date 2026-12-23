@@ -21,7 +21,7 @@ import { useCallback, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidPendingOptionView, AaidPendingView } from '../../shared/protocol.js'
 import type { AaidSessionStore } from '../store/session.js'
-import { Button, type AaidButtonVariant } from '../ui/primitives.js'
+import { Button, type ButtonVariant } from '../ui/dsh-ui.js'
 
 /** Translator of the `aaid` namespace; structural so this file has no cross-file race with `types.ts`. */
 type T = (key: string, params?: Record<string, string | number>) => string
@@ -74,11 +74,11 @@ function isNativeShaped(pending: AaidPendingView): boolean {
  * Button variant of one option tone.
  * @param tone - option tone. @returns the primitive variant.
  */
-function variantOf(tone: AaidPendingOptionView['tone']): AaidButtonVariant {
+function variantOf(tone: AaidPendingOptionView['tone']): ButtonVariant {
   switch (tone) {
     case 'allow': return 'primary'
     case 'always': return 'primary'
-    case 'deny': return 'danger'
+    case 'deny': return 'outline'
     case 'neutral': return 'outline'
   }
 }

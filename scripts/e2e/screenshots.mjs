@@ -1548,6 +1548,11 @@ async function captureSettings(ctx) {
     await page.locator(P0.providerCount).first().innerText().catch(() => ''),
     (await page.locator(P0.providerCount).first().isVisible().catch(() => false))
       || (await countOf(page, `${P0.settingsPage} [data-aaid-provider]`)) > 0))
+  const daemonPanel = page.locator('[data-aaid-daemon-panel]').first()
+  const daemonVisible = await daemonPanel.isVisible().catch(() => false)
+  assertions.push(assertion('selector', '[data-aaid-daemon-panel]', String(daemonVisible), daemonVisible))
+  if (daemonVisible) await daemonPanel.scrollIntoViewIfNeeded().catch(() => undefined)
+  await page.waitForTimeout(200)
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   await useCapabilityViewport(page, run)
   log.info(`settings.page ok=${assertions.every(item => item.ok)}`)
@@ -1612,7 +1617,10 @@ async function captureAgentStream(ctx) {
   assertions.push(assertion('status', 'shipped stop control observed while running', String(settled.sawActive), settled.sawActive, false))
   assertions.push(assertion('text', `reply contains ${marker}`, String(seen), seen))
   assertions.push(assertion('text', 'assistant text is rendered', String(text.length > 0), text.length > 0))
-  assertions.push(assertion('status', 'badge reports a terminal state (supplementary)',
+  assertions.push(assertion('text', 'no phantom empty-output bubble',
+    String(text.includes('The agent completed without producing output.')),
+    !text.includes('The agent completed without producing output.')))
+  assertions.push(assertion('status', 'badge reports a terminal state',
     String(await readTurnState(page)), isTerminalState(await readTurnState(page)), false))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.stream ok=${assertions.every(item => item.ok)}`)
@@ -1930,8 +1938,8 @@ async function captureAgentTodo(ctx) {
     const statuses = await page.locator(P1.todoItem).evaluateAll(nodes => nodes.map(node => node.getAttribute('data-status')))
     const labels = await page.locator(P1.todoItem).evaluateAll(nodes => nodes.map(node => node.textContent?.trim() ?? ''))
     assertions.push(assertion('assert.todo-rows', 'three checklist rows', String(labels.length), labels.length === 3))
-    assertions.push(assertion('assert.todo-second-snapshot', 'row 1 completed, rows 2/3 pending',
-      statuses.join(','), statuses[0] === 'completed' && statuses.slice(1).every(status => status === 'pending')))
+    assertions.push(assertion('assert.todo-second-snapshot', 'row 1 completed, row 2 in_progress, row 3 pending',
+      statuses.join(','), statuses[0] === 'completed' && statuses[1] === 'in_progress' && statuses[2] === 'pending'))
   }
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.todos ok=${assertions.every(item => item.ok)}`)
@@ -2101,6 +2109,9 @@ async function captureAgentModeSeat(ctx) {
   assertions.push(assertion('status', 'readback turn settled', String(second.state), second.settled))
   const text = await flowText(page)
   assertions.push(assertion('text', 'agent reports mode: read-only', text.slice(-400), text.includes('mode: read-only')))
+  assertions.push(assertion('text', 'no phantom empty-output bubble',
+    String(text.includes('The agent completed without producing output.')),
+    !text.includes('The agent completed without producing output.')))
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.mode-seat ok=${assertions.every(item => item.ok)}`)
   return { assertions, meta: { mode: committed } }

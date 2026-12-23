@@ -197,6 +197,7 @@ export class DaemonController {
   private watching: ReturnType<typeof setInterval> | undefined
   private cached: AaidDaemonView | undefined
   private cachedKey: string | undefined
+  private inFlight: DaemonVerb | undefined
   private disposed = false
   private readonly now: () => number
 
@@ -221,33 +222,42 @@ export class DaemonController {
     return view
   }
 
-  /** Run one lifecycle verb under the configured policy and timeout. */
+  /** Run one lifecycle verb under the configured policy, mutex and timeout. */
   async run(action: DaemonVerb): Promise<AaidDaemonView> {
+    if (this.inFlight !== undefined) {
+      this.options.logger?.add('warn', `aaid daemon: refused concurrent ${action} while ${this.inFlight} is running`)
+      return { ...(await this.probe()), error: 'busy' }
+    }
     const before = await readDaemonRuntime(this.options.home)
     const refusal = this.refusal(action, before)
     if (refusal !== undefined) {
       this.options.logger?.add('warn', `aaid daemon: refused ${action} (${refusal}) in ${this.options.home}`)
       return { ...(await this.probe()), error: refusal }
     }
-    const startedAt = this.now()
-    const args = ['--json', 'daemon', action, '--home', this.options.home]
-    this.options.logger?.add('info', `aaid daemon: ${action} (home ${this.options.home})`)
-    const result = await (this.options.run?.(args, this.options.timeoutMs)
-      ?? runCli(this.options.bin, args, this.options.timeoutMs, { ...process.env, PASEO_HOME: this.options.home }))
-    // A failed verb is still a fact the panel shows; readiness polling only runs after a clean exit.
-    if (result.timedOut || result.code !== 0) {
-      this.record(action, false, startedAt, failureDetail(result))
+    this.inFlight = action
+    try {
+      const startedAt = this.now()
+      const args = ['--json', 'daemon', action, '--home', this.options.home]
+      this.options.logger?.add('info', `aaid daemon: ${action} (home ${this.options.home})`)
+      const result = await (this.options.run?.(args, this.options.timeoutMs)
+        ?? runCli(this.options.bin, args, this.options.timeoutMs, { ...process.env, PASEO_HOME: this.options.home }))
+      // A failed verb is still a fact the panel shows; readiness polling only runs after a clean exit.
+      if (result.timedOut || result.code !== 0) {
+        this.record(action, false, startedAt, failureDetail(result))
+        const view = await this.probe()
+        return { ...view, lastAction: this.lastAction, error: failureDetail(result) }
+      }
+      const ready = await this.waitFor(action, before.pid?.pid, startedAt + this.options.timeoutMs)
+      const after = await readDaemonRuntime(this.options.home)
+      const ok = action === 'reload' ? true : ready
+      const message = summarise(action, after)
+      this.record(action, ok, startedAt, message)
       const view = await this.probe()
-      return { ...view, lastAction: this.lastAction, error: failureDetail(result) }
+      this.emit(view)
+      return view
+    } finally {
+      this.inFlight = undefined
     }
-    const ready = await this.waitFor(action, before.pid?.pid, startedAt + this.options.timeoutMs)
-    const after = await readDaemonRuntime(this.options.home)
-    const ok = action === 'reload' ? true : ready
-    const message = summarise(action, after)
-    this.record(action, ok, startedAt, message)
-    const view = await this.probe()
-    this.emit(view)
-    return view
   }
 
   /** Bounded, redacted tail of the daemon log. */

@@ -21,10 +21,8 @@
  *   fork, queue/background, subagent activity, tool cards), all registered
  *   through the slots facade inside `ctx.effect`, with `inject(sessionId)`
  *   handing each its store;
- * * the root-scoped settings section (`settings.section`), not gated.
- *
- * `InteractionCard` is deliberately NOT registered: native question cards
- * own the bridge's asks while the interaction surface proofs out.
+ * * the root-scoped settings section (`settings.section`) and native plugin
+ *   bundle configuration page (`plugins.bundle.config`), not gated.
  *
  * @module all-agents-in-dsh/client
  */
@@ -43,7 +41,6 @@ import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
 import { AaidSessionStoreHub } from './store/hub.js'
 import { AaidClientTransport, type AaidClientConnection } from './store/transport.js'
 import { BackgroundPill } from './surfaces/background.js'
-import { TodoDock } from './surfaces/todo-dock.js'
 import { ComposerControls } from './surfaces/composer-controls.js'
 import { ContextMeter } from './surfaces/context-meter.js'
 import { ModeControls } from './surfaces/mode-controls.js'
@@ -398,7 +395,6 @@ export function apply(ctx: Context): void {
     registerSession('conversation.input.right', 'aaid-composer', ComposerEntry as unknown as SlotComponent)
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
     registerSession('conversation.input.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent)
-    registerSession('conversation.input.dock', 'aaid-todo', TodoDock as unknown as SlotComponent)
     registerSession('conversation.input.dock', 'aaid-rewind-notice', RewindNotice as unknown as SlotComponent)
     registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
       ...sessionInject(id),
@@ -413,6 +409,40 @@ export function apply(ctx: Context): void {
     // DSH 0.3 removed the header `subagent.footer` sub-slot. Provider
     // sub-agents are reported through `sessionPanelActivities` instead, which
     // owns the island icon, the ordered activity section and row navigation.
+    // Guard strictly on `agentPreset === 'aaid'` so native Sessions never
+    // trigger `hub.get()` or `/api/aaid` traffic, keep `onClick` references
+    // stable per child id (the host compares them by identity), and never
+    // throw into the host Session panel effect.
+    const isAaidSessionId = (sessionId: string): boolean => {
+      try {
+        const list = (ctx.get('sessions') as { list?: { getSnapshot?: () => { byId?: Readonly<Record<string, { projectionValues?: { agentPreset?: unknown }; header?: { agentPreset?: unknown } }>> } } } | undefined)?.list
+        const row = list?.getSnapshot?.()?.byId?.[sessionId]
+        const preset = row?.projectionValues?.agentPreset ?? row?.header?.agentPreset
+        return preset === 'aaid'
+      } catch {
+        return false
+      }
+    }
+    const normalizeActivityStatus = (raw: string): 'running' | 'attention' | 'waiting' | 'done' | 'failed' | 'canceled' | 'inactive' => {
+      switch (raw) {
+        case 'running': return 'running'
+        case 'attention': return 'attention'
+        case 'waiting': case 'pending': return 'waiting'
+        case 'completed': case 'done': return 'done'
+        case 'failed': case 'error': return 'failed'
+        case 'canceled': case 'cancelled': return 'canceled'
+        default: return 'inactive'
+      }
+    }
+    const clickHandlers = new Map<string, () => void>()
+    const openActionFor = (childSessionId: string): { kind: 'goto'; onClick: () => void } => {
+      let onClick = clickHandlers.get(childSessionId)
+      if (onClick === undefined) {
+        onClick = () => { openChild(childSessionId) }
+        clickHandlers.set(childSessionId, onClick)
+      }
+      return { kind: 'goto', onClick }
+    }
     ctx.inject(['sessionPanelActivities'], (panelScope) => {
       const activities = (panelScope as unknown as {
         sessionPanelActivities: {
@@ -427,7 +457,7 @@ export function apply(ctx: Context): void {
                 text: string
                 time?: number | string | null
                 action?: { kind: 'goto'; onClick: () => void }
-                details?: { description?: readonly string[] }
+                details?: { statusText?: string; description?: readonly string[] }
               }[]
               subscribe: (listener: () => void) => () => void
             }
@@ -439,22 +469,38 @@ export function apply(ctx: Context): void {
         order: 210,
         title: () => fallbackT('subagent.title'),
         observe: (sessionId: string) => {
+          if (!isAaidSessionId(sessionId)) {
+            return { getSnapshot: () => [], subscribe: () => () => undefined }
+          }
           const store = hub.get(sessionId)
+          let lastGood: readonly {
+            id: string
+            status: 'running' | 'attention' | 'waiting' | 'done' | 'failed' | 'canceled' | 'inactive'
+            text: string
+            time?: number | string | null
+            action?: { kind: 'goto'; onClick: () => void }
+            details?: { statusText?: string; description?: readonly string[] }
+          }[] = []
           return {
-            getSnapshot: () => store.getSnapshot().subagents.map((row) => ({
-              id: row.id,
-              status: row.status === 'running'
-                ? 'running' as const
-                : row.status === 'completed' ? 'done' as const : row.status,
-              text: row.title ?? row.description ?? row.subtitle ?? row.paseoId,
-              time: row.updatedAt,
-              ...(row.childSessionId === undefined ? {} : {
-                action: { kind: 'goto' as const, onClick: () => { openChild(row.childSessionId as string) } },
-              }),
-              ...((row.description ?? row.subtitle) === undefined ? {} : {
-                details: { description: [row.description ?? row.subtitle ?? ''] },
-              }),
-            })),
+            getSnapshot: () => {
+              try {
+                lastGood = store.getSnapshot().subagents.map((row) => ({
+                  id: row.id,
+                  status: normalizeActivityStatus(row.status),
+                  text: row.title ?? row.description ?? row.subtitle ?? row.paseoId,
+                  time: row.updatedAt,
+                  ...(row.childSessionId === undefined ? {} : {
+                    action: openActionFor(row.childSessionId),
+                  }),
+                  ...((row.description ?? row.subtitle) === undefined ? {} : {
+                    details: { statusText: row.status, description: [row.description ?? row.subtitle ?? ''] },
+                  }),
+                }))
+              } catch {
+                // Keep the last valid list; never throw into the host panel effect.
+              }
+              return lastGood
+            },
             subscribe: store.subscribe,
           }
         },

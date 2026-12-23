@@ -12,13 +12,15 @@
  * @module all-agents-in-dsh/client/tools/paseo-tool
  */
 
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { CodeBlock, JsonTree } from '../ui/dsh-ui.js'
 import {
   PaseoToolCardShell,
   callArgsOf,
   callStateOf,
   firstLineOf,
   metaRecordOf,
+  paseoJsonLabels,
   resultErrorOf,
   resultTextOf,
   summarizeJson,
@@ -27,15 +29,12 @@ import {
   type PaseoToolViewProps,
 } from './types.js'
 
-/** Monospace pre-wrap block for args/result JSON and text (inline: no CSS edits here). */
-const PRE_STYLE: CSSProperties = {
-  margin: 0,
-  whiteSpace: 'pre-wrap',
-  overflowWrap: 'anywhere',
-  maxHeight: 320,
-  overflowY: 'auto',
-  fontFamily: 'var(--ds-font-family-code, ui-monospace, monospace)',
-  fontSize: 'calc(var(--dsh-content-font-size-secondary, 13px) - 1px)',
+/** Render structured values with native `JsonTree`, text with native `CodeBlock`. */
+function StructuredValue({ value, label, t }: { readonly value: unknown; readonly label: string; readonly t: PaseoToolViewProps['t'] }): ReactNode {
+  if (typeof value === 'object' && value !== null) {
+    return <JsonTree data={value} label={label} labels={paseoJsonLabels(t)} copyable expandTopLevel />
+  }
+  return <CodeBlock code={summarizeJson(value, 8000)} copyLabel={t('terminal.copy')} copiedLabel={t('terminal.copied')} showHeader={false} />
 }
 
 /** Labeled section inside an expanded card body. */
@@ -95,28 +94,28 @@ export function PaseoToolView(props: PaseoToolViewProps): ReactNode {
       )}
       {args !== undefined && (
         <Section label={t('tool.args')}>
-          <pre style={PRE_STYLE}>{summarizeJson(args, 4000)}</pre>
+          <StructuredValue value={args} label={t('tool.args')} t={t} />
         </Section>
       )}
       {structured ? (
         <>
           {metaInput !== undefined && (
             <Section label={t('tool.input')}>
-              <pre style={PRE_STYLE}>{summarizeJson(metaInput, 4000)}</pre>
+              <StructuredValue value={metaInput} label={t('tool.input')} t={t} />
             </Section>
           )}
           {metaOutput !== undefined && (
             <Section label={t('tool.output')}>
-              <pre style={PRE_STYLE}>{summarizeJson(metaOutput, 8000)}</pre>
+              <StructuredValue value={metaOutput} label={t('tool.output')} t={t} />
             </Section>
           )}
         </>
       ) : metaDetail !== undefined ? (
         <Section label={t('tool.detail')}>
-          <pre style={PRE_STYLE}>{summarizeJson(metaDetail, 8000)}</pre>
+          <StructuredValue value={metaDetail} label={t('tool.detail')} t={t} />
         </Section>
       ) : bodyText !== undefined ? (
-        <pre style={PRE_STYLE}>{summarizeJson(bodyText, 8000)}</pre>
+        <StructuredValue value={bodyText} label={t('tool.output')} t={t} />
       ) : null}
     </PaseoToolCardShell>
   )
