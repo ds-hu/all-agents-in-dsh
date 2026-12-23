@@ -27,6 +27,7 @@ export {
   HoverCard,
   IconAgentsOutlineRegular,
   IconArchiveOutlineRegular,
+  IconBranchOutlineRegular,
   IconChevronDownOutlineRegular,
   IconChevronUpOutlineRegular,
   IconCloseOutlineRegular,

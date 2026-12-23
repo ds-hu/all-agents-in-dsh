@@ -34,21 +34,22 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { stagedVerdictSource } from './gate.js'
-import { installSeatGate, type SeatEntry, type SeatSlots } from './isolation/model-seat.js'
+import { installSeatGate, type SeatSlots } from './isolation/model-seat.js'
 import { installSlashIsolation, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
 import { slotsOf, type SlotComponent, type SlotRegisterOptions } from './slots.js'
 import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
 import { AaidSessionStoreHub } from './store/hub.js'
 import { AaidClientTransport, type AaidClientConnection } from './store/transport.js'
+import { AaidApprovalPanel, selectAaidApproval } from './surfaces/approval-panel.js'
 import { ComposerControls } from './surfaces/composer-controls.js'
 import { ContextMeter } from './surfaces/context-meter.js'
 import { ModeControls } from './surfaces/mode-controls.js'
 import { QueueDock } from './surfaces/queue-dock.js'
-import { InteractionCard } from './surfaces/interaction-card.js'
 import { registerAaidPanelActivities } from './surfaces/panel-activities.js'
-import { ForkButton, RewindMenu, type RewindMode } from './surfaces/rewind.js'
 import { SessionBadge } from './surfaces/session-badge.js'
 import { RewindNotice } from './surfaces/rewind-notice.js'
+import { AaidForkAction, AaidRewindAction, type UseChatLike } from './surfaces/turn-actions.js'
+import { findHostBranchButton } from './surfaces/turn-actions-logic.js'
 import { SettingsBundlePage, SettingsEntry } from './surfaces/settings-entry.js'
 import { IconLayersOutlineRegular } from './ui/dsh-ui.js'
 import { SidebarAgent } from './surfaces/sidebar-agent.js'
@@ -56,7 +57,7 @@ import { AAID_TOOL_VIEWS } from './tools/index.js'
 import { NS, en, zh, type AaidKey } from './ui/locales.js'
 import { injectAaidStyles } from './ui/styles.js'
 import type { StagedVerdict } from './verdict.js'
-import type { AaidRpcValue, AaidSessionView } from '../shared/protocol.js'
+import type { AaidRpcValue } from '../shared/protocol.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -95,21 +96,36 @@ function slashTriggersOf(ctx: Context): SlashTriggers | undefined {
   }
 }
 
-/**
- * The latest completed-turn boundary a header action may name, read off the
- * session view. The host projects completed-turn boundaries oldest first;
- * the last one is the rewind/fork target. The legacy `turn` field is kept as
- * a tolerant fallback. Callers hide rewind/fork rather than guessing a turn
- * the daemon would refuse when neither source yields a valid turn.
- */
-function latestTurnOf(view: AaidSessionView): number | undefined {
-  const boundaries = view.turnBoundaries
-  if (Array.isArray(boundaries)) {
-    const turn = boundaries[boundaries.length - 1]?.dshTurn
-    if (typeof turn === 'number' && Number.isInteger(turn) && turn >= 1) return turn
+/** Root marker toggled while an AAID Session is staged (scopes native branch hiding). */
+const AAID_SESSION_ATTR = 'data-aaid-session'
+
+const setSessionScopeMarker = (active: boolean): void => {
+  if (typeof document === 'undefined') return
+  document.documentElement.toggleAttribute(AAID_SESSION_ATTR, active)
+}
+
+let probedBranchLabels = false
+const probeHostBranchLabels = (): void => {
+  if (probedBranchLabels || typeof document === 'undefined') return
+  if (document.querySelector('[data-turn-tail]') === null) return
+  probedBranchLabels = true
+  if (findHostBranchButton(document) === null) {
+    console.warn('all-agents-in-dsh: native branch button aria-label did not match; duplicate branch icon may appear on AAID sessions')
   }
-  const legacy = (view as unknown as { readonly turn?: unknown }).turn
-  return typeof legacy === 'number' && Number.isInteger(legacy) && legacy >= 1 ? legacy : undefined
+}
+
+/**
+ * Resolve the rewind capabilities for one provider id from the global catalog.
+ */
+function capabilitiesForProvider(global: AaidGlobalStore, providerId: string | undefined) {
+  if (providerId === undefined) return undefined
+  const provider = global.getSnapshot().catalog?.providers.find((p) => p.id === providerId)
+  if (provider === undefined) return undefined
+  return {
+    supportsRewindConversation: provider.supportsRewindConversation,
+    supportsRewindFiles: provider.supportsRewindFiles,
+    supportsRewindBoth: provider.supportsRewindBoth,
+  }
 }
 
 /**
@@ -154,32 +170,40 @@ export function apply(ctx: Context): void {
   const slots = slotsOf(ctx)
   if (slots === undefined) return
 
-  // The slots facade types `register` structurally (no `entriesOfSlot`);
-  // the seat gate verifies its winner through it, so hand over the real
-  // registry face the gate probes when the host exposes it.
-  const rawSlots = ctx.get('slots') as unknown as Record<string, unknown> | undefined
   const seatSlots: SeatSlots = {
     inject: (key, callback) => slots.inject(key, callback),
     register: (options, component) =>
       slots.register(options as unknown as SlotRegisterOptions, component as SlotComponent),
-    ...(typeof rawSlots?.['entriesOfSlot'] === 'function'
-      ? {
-          entriesOfSlot: (key: string) =>
-            (rawSlots['entriesOfSlot'] as (k: string) => readonly SeatEntry[])(key),
-        }
-      : {}),
-    ...(typeof rawSlots?.['spec'] === 'function'
-      ? {
-          spec: (key: string) =>
-            (rawSlots['spec'] as (k: string) => { kind?: string } | undefined)(key),
-        }
-      : {}),
+  }
+
+  const tOf = (props: Record<string, unknown>): SurfaceT => {
+    const t = props['t']
+    return typeof t === 'function' ? (t as SurfaceT) : fallbackT
+  }
+
+  // `conversation.input.model` occupant: mounts AAID's agent/model/thinking
+  // picker straight in the native model seat instead of blanking it.
+  const ModelSeatOccupant = (props: unknown): ReactNode => {
+    const record = (props ?? {}) as Record<string, unknown>
+    const sessionId = typeof record['sessionId'] === 'string' ? record['sessionId'] : undefined
+    const locked = record['locked'] === true
+    const snapshot = useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
+    if (sessionId === undefined) return null
+    const store = hub.get(sessionId)
+    const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
+    return <ComposerControls store={store} catalog={catalog} locked={locked} t={tOf(record)} />
   }
 
   const verdictOf = stagedVerdictSource(ctx)
   const seatGate = installSeatGate({
     slots: seatSlots,
     verdict: verdictOf,
+    modelOccupant: ModelSeatOccupant,
+    modelInject: (sessionId) => ({
+      sessionId: typeof sessionId === 'string' ? sessionId : undefined,
+      t: fallbackT,
+    }),
+    modelLocale: NS,
     onDiag: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
   })
 
@@ -244,6 +268,7 @@ export function apply(ctx: Context): void {
 
   const unmount = (): void => {
     mountedFor = undefined
+    setSessionScopeMarker(false)
     global.release()
     while (disposers.length > 0) {
       try {
@@ -256,82 +281,22 @@ export function apply(ctx: Context): void {
 
   const mount = (sessionId: string): void => {
     mountedFor = sessionId
+    setSessionScopeMarker(true)
+    probeHostBranchLabels()
     global.retain()
     const store = hub.get(sessionId)
-    // Single-flight per store; the hub instance is shared by every surface
-    // of this Session, so the first attach wins and later ones are no-ops.
-    // Detach happens only at plugin teardown via `hub.disposeAll` in the
-    // stores effect -- a surface unmount/re-mount cycle must not close the
-    // shared subscription under its siblings.
     store.attach(sessionId)
 
-    // Inject face: ONLY the per-Session store + id + fallback `t`. Catalog
-    // and global state belong to the wrappers below, which subscribe to the
-    // global store live instead of freezing a snapshot at inject time.
     const sessionInject = (id: string) => ({
       store: hub.get(id),
       sessionId: id,
       t: fallbackT,
     })
 
-    const tOf = (props: Record<string, unknown>): SurfaceT => {
-      const t = props['t']
-      return typeof t === 'function' ? (t as SurfaceT) : fallbackT
-    }
-
-    // Composer/mode wrappers: subscribe to the GLOBAL store and hand the
-    // surface the live catalog (empty providers until the first load lands,
-    // never `undefined` -- the surfaces require a catalog value).
-    const ComposerEntry = (props: Record<string, unknown>): ReactNode => {
-      const snapshot = useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
-      const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
-      return <ComposerControls store={store} catalog={catalog} t={tOf(props)} />
-    }
     const ModeEntry = (props: Record<string, unknown>): ReactNode => {
       const snapshot = useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
       const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
       return <ModeControls store={store} catalog={catalog} t={tOf(props)} />
-    }
-
-    // Rewind and fork are SEPARATE seats, each subscribing to the session
-    // store live for its gate (`canRewind`/`canFork`), provider capability
-    // flags (from the global catalog), and the latest turn boundary.
-    const capabilitiesOf = (view: {
-      readonly binding?: { readonly providerId?: string }
-      readonly draft?: { readonly providerId?: string }
-    }) => {
-      const providerId = view.binding?.providerId ?? view.draft?.providerId
-      if (providerId === undefined) return undefined
-      const provider = global.getSnapshot().catalog?.providers.find((p) => p.id === providerId)
-      if (provider === undefined) return undefined
-      return {
-        supportsRewindConversation: provider.supportsRewindConversation,
-        supportsRewindFiles: provider.supportsRewindFiles,
-        supportsRewindBoth: provider.supportsRewindBoth,
-      }
-    }
-
-    const RewindEntry = (props: Record<string, unknown>): ReactNode => {
-      const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-      // Capability flags ride the global catalog; subscribe so a catalog
-      // refresh re-gates the menu without a remount.
-      useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
-      const view = state.view
-      if (view === undefined) return null
-      const turn = latestTurnOf(view)
-      const capabilities = capabilitiesOf(view)
-      return (
-        <RewindMenu
-          canRewind={view.canRewind}
-          {...(capabilities === undefined ? {} : { capabilities })}
-          onRewind={async (mode: RewindMode) => {
-            if (turn === undefined) throw new Error('no completed-turn boundary')
-            const response = await store.applyRewind(turn, mode)
-            if (!response.ok) throw new Error(response.error)
-          }}
-          t={tOf(props)}
-        />
-      )
     }
 
     /** Open a Session or SubagentAddress through the shell's navigation service or the fallback event. */
@@ -351,24 +316,28 @@ export function apply(ctx: Context): void {
       }
     }
 
-    const ForkEntry = (props: Record<string, unknown>): ReactNode => {
-      const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-      const view = state.view
-      if (view === undefined) return null
-      const turn = latestTurnOf(view)
+    const RewindActionEntry = (props: Record<string, unknown>): ReactNode => {
+      useSyncExternalStore(global.subscribe, global.getSnapshot, global.getSnapshot)
       return (
-        <ForkButton
-          canFork={view.canFork && turn !== undefined}
-          turn={turn ?? 0}
-          onFork={async (forkTurn: number) => {
-            const response = await store.forkContext(forkTurn)
-            if (!response.ok) throw new Error(response.error)
-            if (response.value.sessionId !== undefined) openNativeSession(response.value.sessionId)
-          }}
+        <AaidRewindAction
+          messageId={typeof props['messageId'] === 'string' ? props['messageId'] : undefined}
+          useChat={typeof props['useChat'] === 'function' ? (props['useChat'] as UseChatLike) : undefined}
+          store={store}
+          getCapabilities={(providerId) => capabilitiesForProvider(global, providerId)}
           t={tOf(props)}
         />
       )
     }
+
+    const ForkActionEntry = (props: Record<string, unknown>): ReactNode => (
+      <AaidForkAction
+        messageId={typeof props['messageId'] === 'string' ? props['messageId'] : undefined}
+        useChat={typeof props['useChat'] === 'function' ? (props['useChat'] as UseChatLike) : undefined}
+        store={store}
+        onOpenSession={openNativeSession}
+        t={tOf(props)}
+      />
+    )
 
     const registerSession = (
       slotName: string,
@@ -386,18 +355,28 @@ export function apply(ctx: Context): void {
       ))
     }
 
-    registerSession('conversation.input.right', 'aaid-composer', ComposerEntry as unknown as SlotComponent)
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
     registerSession('conversation.input.dock', 'aaid-rewind-notice', RewindNotice as unknown as SlotComponent, sessionInject, 10)
     registerSession('conversation.input.dock', 'aaid-queue', QueueDock as unknown as SlotComponent, sessionInject, 20)
-    registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent, (id) => ({
-      ...sessionInject(id),
-      onCancel: (): Promise<unknown> => hub.get(id).cancelTurn(),
-    }))
-    registerSession('conversation.session.header.actions', 'aaid-rewind', RewindEntry as unknown as SlotComponent)
-    registerSession('conversation.session.header.actions', 'aaid-fork', ForkEntry as unknown as SlotComponent)
-    registerSession('conversation.composer.dock', 'aaid-interaction', InteractionCard as unknown as SlotComponent)
+    registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent)
     registerSession('conversation.composer.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent, sessionInject, 10)
+    registerSession('conversation.chat.assistant-actions', 'aaid-rewind', RewindActionEntry as unknown as SlotComponent, sessionInject, 19)
+    registerSession('conversation.chat.assistant-actions', 'aaid-fork', ForkActionEntry as unknown as SlotComponent, sessionInject, 20)
+
+    // Composer-chain takeover for `aaid-perm:*` tool-approval questions,
+    // delegating rendering to DSH's shared `conversation.approval.card` factory.
+    disposers.push(ctx.effect(
+      () => slots.inject('conversation.composer', () => slots.register(
+        {
+          name: 'conversation.composer',
+          priority: -1,
+          locale: NS,
+          select: (owner: object) => selectAaidApproval(owner as { readonly pendingInteraction?: unknown }),
+        },
+        AaidApprovalPanel as unknown as SlotComponent,
+      )),
+      'all-agents-in-dsh: approval composer card',
+    ))
 
     disposers.push(...registerAaidPanelActivities({
       ctx,

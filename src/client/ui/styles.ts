@@ -1210,6 +1210,62 @@ export const AAID_CSS = `
   gap: 5px;
 }
 
+/* Suppress DSH's native branch button on AAID sessions so forks always preserve
+   the AAID preset and provider handoff seedPrompt (mirrors dsh-ntr). */
+html[data-aaid-session] [data-turn-tail] button[aria-label="在新对话中分支"]:not([data-aaid-fork]),
+html[data-aaid-session] [data-turn-tail] button[aria-label="Branch into a new conversation"]:not([data-aaid-fork]) {
+  display: none;
+}
+
+/* Per-turn Rewind / Fork buttons inside conversation.chat.assistant-actions,
+   matching DSH's MessageIconActions.module.css metrics. */
+.aaid-turn-action-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.aaid-turn-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(28px + var(--dsh-content-font-delta, 0px));
+  height: calc(28px + var(--dsh-content-font-delta, 0px));
+  padding: 6px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #777);
+  cursor: pointer;
+}
+
+.aaid-turn-action svg {
+  flex: none;
+  width: calc(16px + var(--dsh-content-font-delta, 0px));
+  height: calc(16px + var(--dsh-content-font-delta, 0px));
+}
+
+@media (hover: hover) {
+  .aaid-turn-action:hover:not(:disabled):not([data-unavailable]) {
+    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
+    color: var(--dsw-alias-label-secondary, #444);
+  }
+}
+
+.aaid-turn-action[data-unavailable] {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.aaid-turn-action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.aaid-turn-action-error {
+  font-size: 12px;
+}
+
 /* Inline handoff receipt: the provider switch takes effect with the next prompt. */
 .aaid-handoff-banner {
   display: inline-flex;

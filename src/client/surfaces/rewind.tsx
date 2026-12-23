@@ -116,7 +116,7 @@ function modeAllowed(caps: RewindCapabilities, mode: RewindMode): boolean {
  * @param capabilities - per-mode detail, when projected.
  * @returns the modes to offer, in menu order.
  */
-function visibleModes(canRewind: boolean, capabilities: RewindCapabilities | undefined): readonly RewindMode[] {
+export function visibleModes(canRewind: boolean, capabilities: RewindCapabilities | undefined): readonly RewindMode[] {
   if (!canRewind) return []
   if (capabilities === undefined) return REWIND_MODES
   return REWIND_MODES.filter((mode) => modeAllowed(capabilities, mode))
@@ -129,7 +129,7 @@ function visibleModes(canRewind: boolean, capabilities: RewindCapabilities | und
  * @param t - namespace translator.
  * @returns the mode label.
  */
-function modeLabel(mode: RewindMode, t: T): string {
+export function modeLabel(mode: RewindMode, t: T): string {
   switch (mode) {
     case 'conversation': return t('rewind.modeConversation')
     case 'files': return t('rewind.modeFiles')
@@ -147,7 +147,7 @@ function modeLabel(mode: RewindMode, t: T): string {
  * @param t - namespace translator.
  * @returns the hint line.
  */
-function modeHint(mode: RewindMode, t: T): string {
+export function modeHint(mode: RewindMode, t: T): string {
   switch (mode) {
     case 'conversation': return t('rewind.hintConversation')
     case 'files': return t('rewind.hintFiles')

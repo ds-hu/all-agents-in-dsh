@@ -38,6 +38,8 @@ export interface ComposerControlsProps {
   readonly store: AaidSessionStore
   /** Provider catalog (agents/models) from the global store. */
   readonly catalog: AaidCatalogView
+  /** Owner lock flag from `conversation.input.model`. */
+  readonly locked?: boolean
   /** Namespace translator (`aaid`). */
   readonly t: T
 }
@@ -77,7 +79,7 @@ function firstModel(provider: AaidProviderView): AaidModelView | undefined {
  * @param props - Session store, catalog and translator.
  * @returns the trigger in one fragment, or a spinner before the first view.
  */
-export function ComposerControls({ store, catalog, t }: ComposerControlsProps): ReactNode {
+export function ComposerControls({ store, catalog, locked: ownerLocked = false, t }: ComposerControlsProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const view = state.view
   const [busy, setBusy] = useState(false)
@@ -112,19 +114,20 @@ export function ComposerControls({ store, catalog, t }: ComposerControlsProps): 
     thinkingOptions.find((option) => option.id === currentThinkingId)?.name ??
     (currentThinkingId === null || currentThinkingId === undefined ? t('composer.thinkingDefault') : currentThinkingId)
   const locked =
-    view !== undefined &&
-    (view.bindingState === 'creating' || isTurnActive(view.turnState))
+    ownerLocked ||
+    (view !== undefined &&
+      (view.bindingState === 'creating' || isTurnActive(view.turnState)))
   const disabledAll = locked || busy || view === undefined
 
   // A lock that engages while the menu is open (turn starts elsewhere) must
   // not leave the menu floating over a disabled trigger. Starting also
   // removes the agent section, so a drilled-in agent section closes too.
   useEffect(() => {
-    if (view !== undefined && (view.bindingState === 'creating' || isTurnActive(view.turnState))) {
+    if (ownerLocked || (view !== undefined && (view.bindingState === 'creating' || isTurnActive(view.turnState)))) {
       setOpen(false)
       setSection('root')
     }
-  }, [view])
+  }, [ownerLocked, view])
 
   useEffect(() => {
     if (started && section === 'agent') {

@@ -88,7 +88,7 @@ export const P0 = {
   cancel: '[data-aaid-cancel]',
   /** The error text, when the view carries one. */
   badgeError: '[data-aaid-session-badge][data-aaid-error]',
-  /** Composer agent/model cluster (`conversation.input.right`). */
+  /** Composer agent/model cluster (`conversation.input.model`). */
   composerControls: '[data-aaid-composer-controls]',
   /** Session lock state on the composer cluster: `true` once started (agent section removed). */
   composerStarted: '[data-aaid-composer-controls][data-aaid-started]',
@@ -148,9 +148,9 @@ export const P0 = {
   interactionCard: '[data-aaid-interaction-card]',
   /** The fallback card's request identity. */
   interactionRequest: '[data-aaid-interaction-request]',
-  /** Rewind menu at a completed-turn boundary (provider-gated). */
+  /** Rewind menu in `conversation.chat.assistant-actions` (provider-gated, per turn). */
   rewind: '[data-aaid-rewind]',
-  /** Fork button at a completed-turn boundary. */
+  /** Fork button in `conversation.chat.assistant-actions` (per turn, suppresses native branch). */
   fork: '[data-aaid-fork]',
   /** Context-window meter (`conversation.composer.dock`, below the composer card). */
   contextMeter: '[data-aaid-context-meter]',
@@ -371,12 +371,10 @@ export const NOTES = {
     + '(SILENT_PROVIDER, zero advertised models); the real picker is the AAID composer control '
     + '[data-aaid-composer-controls], whose committed provider/model attributes are the P0 contract.',
   approval:
-    'The host interaction bridge asks through ctx.userQuestions.ask. A reducible tool permission '
-    + 'carries an approval intent, but the shipped question composer renders it as the generic '
-    + 'question flow, so the native surface is [data-question-key] with [data-option-row] options. '
-    + 'The fallback [data-aaid-interaction-card] exists in src/client/surfaces/interaction-card.tsx '
-    + 'but index.tsx deliberately does not register it while the bridge is proven; the driver '
-    + 'accepts it as supplementary evidence, never as the required surface.',
+    'The host interaction bridge routes reducible 2- or 4-option tool permissions with '
+    + 'intent.kind === "approval" (id prefix aaid-perm:), and AAID\'s composer-chain adapter '
+    + 'renders them through DSH\'s shared conversation.approval.card ([data-approval-key]). '
+    + '3-option or non-approval shapes fall back to QuestionComposer ([data-question-key]).',
   workspace:
     'The workspace chooser is a popover, not a dialog: the hero chip and the inert composer carry '
     + 'aria-label hero.chooseWorkspace; the picker menu lists registered Workspaces plus '
@@ -390,9 +388,9 @@ export const NOTES = {
     + 'no per-turn completed/aborted/failed patch, so settlement uses the shipped stop control and the '
     + 'interrupt row asserts that the badge leaves the active state, not a specific terminal value.',
   interrupt:
-    'The rewrite cancels through turn.cancel (store.cancelTurn), surfaced as the badge cancel control '
-    + '[data-aaid-cancel], which renders only while the badge is active. The proof is the control '
-    + 'appearing, being clicked, and the badge leaving the active state.',
+    'TurnDriver drives DSH\'s native running flag, so cancellation uses DSH\'s native composer '
+    + 'Stop button (LABELS.*.stop). The header badge retains data-aaid-turn-state without a '
+    + 'duplicate cancel icon.',
   todo:
     'The TODO capability is native-first: the Host writes todo/write and DSH\'s own dock '
     + '([data-testid="todo-panel"]) renders it. The fixture sends the same three rows twice '
@@ -419,8 +417,8 @@ export const NOTES = {
     + 'the row is a declared product-gap until a command surface ships.',
   rewind:
     'Rewind is provider-gated (supportsRewindConversation/Files/Both). ACP echo advertises none, so '
-    + 'the row runs on Claude, whose provider flags expose all three; the proof is the header '
-    + '[data-aaid-rewind] menu at a completed-turn boundary.',
+    + 'the row runs on Claude, whose provider flags expose all three; the proof is [data-aaid-rewind] '
+    + 'inside conversation.chat.assistant-actions at a completed-turn boundary.',
   sidebar:
     'The rewrite registers no sidebar.session.row.leading marker. Native sidebar rows cannot name the '
     + 'bound provider, so dashboard.sidebar-agent is a declared product-gap rather than an assertion '

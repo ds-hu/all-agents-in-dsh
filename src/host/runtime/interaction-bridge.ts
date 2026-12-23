@@ -173,7 +173,66 @@ function classify(request: PaseoPermissionRequestRow): Prepared {
       if (intentValid(questions)) return { route: 'plan', actions, specs, questions }
     }
   }
+  if (request.kind === 'tool') {
+    const pair = approvalPairOf(actions)
+    const detail = detailText(request)
+    const subject = subjectOf(request)
+    if (pair !== undefined && detail.trim().length > 0) {
+      const questions: AskUserQuestionItem[] = [{
+        id: `aaid-perm:${request.id}`,
+        question: headingOf(request),
+        detail,
+        options: actions.map(a => ({ label: a.label })),
+        intent: {
+          kind: 'approval',
+          approve: pair.approve.label,
+          reject: pair.reject.label,
+          ...(pair.remember === undefined ? {} : {
+            remember: { approve: pair.remember.approve.label, reject: pair.remember.reject.label },
+          }),
+          ...(subject === undefined ? {} : { subject }),
+        },
+      }]
+      if (intentValid(questions)) return { route: 'tool', actions, specs, questions }
+    }
+  }
   return { route: 'generic', actions, specs, questions: [genericItemOf(request, actions)] }
+}
+
+const PERSISTENT_ACTION_RE = /\b(?:always|remember|persist)\b|始终|总是|记住/i
+
+function isPersistentAction(action: PaseoPermissionActionRow): boolean {
+  return PERSISTENT_ACTION_RE.test(action.label) || PERSISTENT_ACTION_RE.test(action.id)
+}
+
+/**
+ * Extract the exact 2-option (`allow` + `deny`) or 4-option (`allow` + `deny`
+ * + `remember.allow` + `remember.deny`) pair required by `dsh-user-questions`
+ * for `intent.kind === 'approval'`. Any other shape (such as ACP's 3-option
+ * allow-once / always-allow / deny) returns `undefined` so `classify()` falls
+ * back safely to the generic question flow instead of failing `BAD_INTENT`.
+ */
+function approvalPairOf(actions: readonly PaseoPermissionActionRow[]): {
+  approve: PaseoPermissionActionRow
+  reject: PaseoPermissionActionRow
+  remember?: { approve: PaseoPermissionActionRow; reject: PaseoPermissionActionRow }
+} | undefined {
+  const allows = actions.filter(a => a.behavior === 'allow')
+  const denies = actions.filter(a => a.behavior === 'deny')
+  if (actions.length === 2 && allows.length === 1 && denies.length === 1) {
+    const approve = allows[0]; const reject = denies[0]
+    if (approve === undefined || reject === undefined) return undefined
+    return { approve, reject }
+  }
+  if (actions.length === 4 && allows.length === 2 && denies.length === 2) {
+    const allowRemember = allows.find(isPersistentAction) ?? allows[1]
+    const allowOnce = allows.find(a => a !== allowRemember)
+    const denyRemember = denies.find(isPersistentAction) ?? denies[1]
+    const denyOnce = denies.find(a => a !== denyRemember)
+    if (allowOnce === undefined || allowRemember === undefined || denyOnce === undefined || denyRemember === undefined) return undefined
+    return { approve: allowOnce, reject: denyOnce, remember: { approve: allowRemember, reject: denyRemember } }
+  }
+  return undefined
 }
 
 /** The generic composer-chain question: provider labels verbatim, payload in `detail`. */
@@ -360,15 +419,19 @@ function detailBody(detail: PaseoToolCallDetail): string {
     default: return clip(safeJson({ input: detail.input, output: detail.output }))
   }
 }
-/** The thing the request is about, when the provider named it (approval `subject`). */
-function subjectOf(request: PaseoPermissionRequestRow): { name: string; icon?: string } | undefined {
+/**
+ * The thing the request is about, when the provider named it (approval `subject`).
+ * Intentionally omits `icon`: DSH's `ApprovalCard` renders `subject.icon` as an
+ * `<img src>`, so bare symbolic names like `'file'` would produce broken images.
+ */
+function subjectOf(request: PaseoPermissionRequestRow): { name: string } | undefined {
   const detail = request.detail
   if (detail === undefined) return undefined
   switch (detail.kind) {
-    case 'read': case 'edit': case 'write': return { name: detail.filePath, icon: 'file' }
-    case 'shell': return { name: detail.command, icon: 'terminal' }
-    case 'fetch': return { name: detail.url, icon: 'globe' }
-    case 'search': return { name: detail.query, icon: 'search' }
+    case 'read': case 'edit': case 'write': return { name: detail.filePath }
+    case 'shell': return { name: detail.command }
+    case 'fetch': return { name: detail.url }
+    case 'search': return { name: detail.query }
     default: return undefined
   }
 }
