@@ -365,9 +365,7 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
           <span>{t('settings.daemonControlEnabled')}</span>
           <Switch checked={draft.daemonControlEnabled} disabled={saving} label={t('settings.daemonControlEnabled')} onChange={next => { setDraft({ ...draft, daemonControlEnabled: next }) }} />
         </div>
-        <label className="aaid-settings-hint">{t('settings.daemonTimeout')}
-          <input type="number" min={1000} max={300000} step={1000} value={draft.daemonControlTimeoutMs} disabled={saving} onChange={e => { setDraft({ ...draft, daemonControlTimeoutMs: Number(e.target.value) || 20_000 }) }} />
-        </label>
+        <TextSetting id="aaid-daemon-timeout" label={t('settings.daemonTimeout')} text={String(draft.daemonControlTimeoutMs)} placeholder="20000" disabled={saving} t={t} onEdit={text => { const n = Number(text); setDraft({ ...draft, daemonControlTimeoutMs: Number.isFinite(n) && n >= 1000 ? Math.round(n) : draft.daemonControlTimeoutMs }) }} onReset={() => { setDraft({ ...draft, daemonControlTimeoutMs: seedDraft(settings).daemonControlTimeoutMs }) }} />
         {daemon === undefined ? <p className="aaid-note">{t('state.loading')}</p> : (
           <div data-aaid-daemon-state={daemon.localState}>
             <p className="aaid-note">
@@ -461,9 +459,7 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
           <span>{t('settings.midChatSwitch')}</span>
           <Switch checked={draft.allowMidChatProviderSwitch} disabled={saving} label={t('settings.midChatSwitch')} onChange={next => { setDraft({ ...draft, allowMidChatProviderSwitch: next }) }} />
         </div>
-        <label className="aaid-settings-hint">{t('settings.idleTimeout')}
-          <input type="number" min={1000} step={1000} value={draft.turnIdleTimeoutMs} disabled={saving} onChange={e => { setDraft({ ...draft, turnIdleTimeoutMs: Number(e.target.value) || 900_000 }) }} />
-        </label>
+        <TextSetting id="aaid-idle-timeout" label={t('settings.idleTimeout')} text={String(draft.turnIdleTimeoutMs)} placeholder="900000" disabled={saving} t={t} onEdit={text => { const n = Number(text); setDraft({ ...draft, turnIdleTimeoutMs: Number.isFinite(n) && n >= 1000 ? Math.round(n) : draft.turnIdleTimeoutMs }) }} onReset={() => { setDraft({ ...draft, turnIdleTimeoutMs: seedDraft(settings).turnIdleTimeoutMs }) }} />
       </section>
       <section className="aaid-settings-section" data-aaid-credentials>
         <h3 className="aaid-settings-label">{t('settings.credentials')}</h3>

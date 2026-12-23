@@ -1938,8 +1938,8 @@ async function captureAgentTodo(ctx) {
     const statuses = await page.locator(P1.todoItem).evaluateAll(nodes => nodes.map(node => node.getAttribute('data-status')))
     const labels = await page.locator(P1.todoItem).evaluateAll(nodes => nodes.map(node => node.textContent?.trim() ?? ''))
     assertions.push(assertion('assert.todo-rows', 'three checklist rows', String(labels.length), labels.length === 3))
-    assertions.push(assertion('assert.todo-second-snapshot', 'row 1 completed, rows 2/3 pending',
-      statuses.join(','), statuses[0] === 'completed' && statuses.slice(1).every(status => status === 'pending')))
+    assertions.push(assertion('assert.todo-second-snapshot', 'row 1 completed, row 2 in_progress, row 3 pending',
+      statuses.join(','), statuses[0] === 'completed' && statuses[1] === 'in_progress' && statuses[2] === 'pending'))
   }
   await capture(page, ctx.outDir, ctx.file, run.timeoutsMs.screenshot)
   log.info(`agent.todos ok=${assertions.every(item => item.ok)}`)
