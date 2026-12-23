@@ -344,7 +344,7 @@ export function paseoMarkdownLabels(t: AaidTranslate): MarkdownLabels {
 /** Shared native `TerminalBlockLabels` for `paseo_worktree_setup` cards. */
 export function paseoTerminalLabels(t: AaidTranslate): TerminalBlockLabels {
   return {
-    commandLine: line => line,
+    commandLine: line => `#${line}`,
     signal: signal => t('terminal.signal', { signal }),
     exitCode: code => t('terminal.exitCode', { code }),
     noExitCode: t('terminal.noExitCode'),
@@ -395,11 +395,6 @@ export function PaseoToolCardShell({ kind, title, summary, state, expandable, ch
   const open = expandable && disclosure.expanded
   const running = state === 'running'
   const failed = state === 'failed' || state === 'canceled'
-  const dotLabel = running
-    ? props.t('tool.running')
-    : failed
-      ? props.t('tool.failed')
-      : props.t('badge.ready')
   return createElement(
     'div',
     { className: 'aaid-card-body', 'data-aaid-tool-kind': kind, 'data-aaid-tool-state': state },
@@ -415,7 +410,7 @@ export function PaseoToolCardShell({ kind, title, summary, state, expandable, ch
       createElement('span', { className: 'aaid-icon', 'aria-hidden': true },
         running
           ? createElement(Spinner, { label: props.t('tool.running') })
-          : createElement(StateDot, { state: shellDotState(state), label: dotLabel })),
+          : createElement(StateDot, { state: shellDotState(state) })),
       createElement('span', { className: 'aaid-track-title aaid-label' }, title),
       summary !== undefined && summary !== ''
         ? createElement(
