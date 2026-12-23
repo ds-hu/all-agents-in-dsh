@@ -28,6 +28,7 @@ const DAEMON_REASON_KEY: Readonly<Record<string, AaidKey>> = {
   'desktop-managed': 'settings.daemonReason.desktop-managed',
   'not-running': 'settings.daemonReason.not-running',
   'not-ready': 'settings.daemonReason.not-ready',
+  busy: 'settings.daemonReason.busy',
 }
 
 /** Diagnostics lines shown on the page (bounded tail of the status log). */
@@ -271,7 +272,10 @@ export function SettingsPage({ store, settings, onSave, credential: initialCrede
     void store.daemonControl(action).then((response) => {
       setDaemonBusy(undefined)
       if (!response.ok) setDaemonError(response.error)
-      else if (response.value.error !== undefined) setDaemonError(response.value.error)
+      else if (response.value.error !== undefined) {
+        const key = DAEMON_REASON_KEY[response.value.error]
+        setDaemonError(key !== undefined ? t(key) : response.value.error)
+      }
     }).catch((cause: unknown) => { setDaemonBusy(undefined); setDaemonError(messageOf(cause, t('settings.daemonFailed'))) })
   }
   /** Read the daemon log tail on demand (never polled). */

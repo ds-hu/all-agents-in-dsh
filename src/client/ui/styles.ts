@@ -928,9 +928,9 @@ export const AAID_CSS = `
   flex: 0 0 14px;
 }
 
-.aaid-context-ring-track { stroke: var(--dsw-alias-border-l1, #ddd); }
+.aaid-context-ring-track { stroke: var(--dsw-alias-border-l2, #d4d8e0); }
 
-.aaid-context-ring-fill { stroke: var(--dsw-alias-label-secondary, #666); }
+.aaid-context-ring-fill { stroke: var(--dsw-alias-state-business-primary, #3b82f6); }
 
 .aaid-context-ring[data-aaid-context-tone='warning'] .aaid-context-ring-fill { stroke: var(--dsw-alias-state-warn-primary, #d9930d); }
 .aaid-context-ring[data-aaid-context-tone='error'] .aaid-context-ring-fill { stroke: var(--dsw-alias-state-error-primary, #c0392b); }
