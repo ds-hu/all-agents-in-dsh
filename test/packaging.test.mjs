@@ -55,9 +55,10 @@ test('the package is the unscoped name the user installs', () => {
   // deliberate act: it changes the acceptance document's title and the tag the
   // publish workflow expects, so the test names the line instead of allowing any.
   // A patch release stays on the line, which is why the patch is not pinned here.
-  // v0.8.0 refines runtime lifecycle fixes, exact-route SSE registration, native
-  // UI primitive migrations and dead-code cleanup on top of DSH 0.3 / Paseo 0.22.
-  assert.match(manifest.version, /^0\.8\./)
+  // v0.9.0 aligns AAID slots, semantics, and components with DSH 0.3.0-rc.4
+  // native UI surfaces (panel activities, approval factory, assistant actions,
+  // native Menu/DisclosureRow/CodeBlock/SettingsForm).
+  assert.match(manifest.version, /^0\.9\./)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })

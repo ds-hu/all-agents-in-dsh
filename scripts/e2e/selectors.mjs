@@ -76,7 +76,7 @@ export function attrValue(value) {
  * - `data-aaid-composer-controls`, `-provider`, `-model` (composer-controls.tsx)
  * - `data-aaid-provider-option`, `-model-option`, `-thinking-option`
  * - `data-aaid-mode` + `data-aaid-mode-option` (mode-controls.tsx)
- * - `data-aaid-cancel`, `data-aaid-error` (session-badge.tsx)
+ * - `data-aaid-error` (session-badge.tsx)
  * - `data-aaid-open-settings` (settings.tsx)
  */
 export const P0 = {
@@ -84,8 +84,6 @@ export const P0 = {
   sessionBadge: '[data-aaid-session-badge]',
   /** The badge's structural turn state: idle|opening|sending|streaming|awaiting-tools|settling|completed|aborted|failed. */
   turnState: '[data-aaid-session-badge][data-aaid-turn-state]',
-  /** Cancel control rendered only while a turn is active. */
-  cancel: '[data-aaid-cancel]',
   /** The error text, when the view carries one. */
   badgeError: '[data-aaid-session-badge][data-aaid-error]',
   /** Composer agent/model cluster (`conversation.input.model`). */
@@ -144,10 +142,6 @@ export const P0 = {
   subagents: '[data-session-panel-activities="aaid-subagents"]',
   /** One unmirrored sub-agent row inside the Session panel. */
   subagentRow: '[data-session-panel-activities="aaid-subagents"] [data-activity-row]',
-  /** Fallback pending-interaction card (surface exists; not registered today). */
-  interactionCard: '[data-aaid-interaction-card]',
-  /** The fallback card's request identity. */
-  interactionRequest: '[data-aaid-interaction-request]',
   /** Rewind menu in `conversation.chat.assistant-actions` (provider-gated, per turn). */
   rewind: '[data-aaid-rewind]',
   /** Fork button in `conversation.chat.assistant-actions` (per turn, suppresses native branch). */
@@ -204,7 +198,9 @@ export const P1 = {
   sessionHeader: '[data-slot="conversation.session.header"]',
   /** New-session hero: the agent-preset chip lives here. */
   heroPreset: '[data-slot="conversation.hero.agentPreset"]',
-  /** DSH question-flow card root, the permission bridge's native surface. */
+  /** DSH shared approval card root, rendered for reducible `aaid-perm:*` tool approvals. */
+  approvalCard: '[data-approval-key]',
+  /** DSH question-flow card root, rendered for generic/3-option/plan/question requests. */
   questionCard: '[data-question-key]',
   /** One option row of that card. */
   questionOption: '[data-question-key] [data-option-row]',
@@ -383,10 +379,8 @@ export const NOTES = {
     'The composer editor is Lexical. Type with real key events (pressSequentially, chunked); '
     + 'protocol-level insertText is a fallback only for an empty draft.',
   turnState:
-    'The header badge carries data-aaid-turn-state. The Host patches it from agent/status: running '
-    + 'maps to streaming (active) and idle maps to idle. The badge drives the cancel control; there is '
-    + 'no per-turn completed/aborted/failed patch, so settlement uses the shipped stop control and the '
-    + 'interrupt row asserts that the badge leaves the active state, not a specific terminal value.',
+    'The header badge carries data-aaid-turn-state. The Host patches it from agent/status and explicit '
+    + 'turn transitions. Cancellation uses DSH\'s native composer Stop button (no duplicate header cancel).',
   interrupt:
     'TurnDriver drives DSH\'s native running flag, so cancellation uses DSH\'s native composer '
     + 'Stop button (LABELS.*.stop). The header badge retains data-aaid-turn-state without a '
@@ -420,9 +414,8 @@ export const NOTES = {
     + 'the row runs on Claude, whose provider flags expose all three; the proof is [data-aaid-rewind] '
     + 'inside conversation.chat.assistant-actions at a completed-turn boundary.',
   sidebar:
-    'The rewrite registers no sidebar.session.row.leading marker. Native sidebar rows cannot name the '
-    + 'bound provider, so dashboard.sidebar-agent is a declared product-gap rather than an assertion '
-    + 'on an absent hook.',
+    'AAID registers sidebar.session.row.leading with [data-aaid-sidebar-agent] only for rows whose '
+    + 'agentPreset is aaid; native rows remain untouched and open no AAID transport.',
   error:
     'agent.error is the two-phase capability: phase A leaves a prepared AAID Session per required '
     + 'agent (its sidebar row key is written to .meta/error-sessions.json), then the workflow stops '
