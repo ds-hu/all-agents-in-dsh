@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-23T14:00:36.494Z",
+  "generatedAt": "2026-12-23T14:16:49.168Z",
   "plugin": "all-agents-in-dsh",
-  "safeUrl": "http://127.0.0.1:42201/",
+  "safeUrl": "http://127.0.0.1:36607/",
   "phase": "B",
   "entries": [
     {
@@ -79,7 +79,7 @@
           "required": true
         }
       ],
-      "durationMs": 65370
+      "durationMs": 65205
     },
     {
       "id": "agent.attachments--echo",
@@ -114,7 +114,7 @@
           "required": true
         }
       ],
-      "durationMs": 22195
+      "durationMs": 22313
     },
     {
       "id": "agent.commands--echo",
@@ -184,7 +184,7 @@
           "required": true
         }
       ],
-      "durationMs": 22221
+      "durationMs": 22362
     },
     {
       "id": "agent.error--echo",
@@ -233,7 +233,7 @@
           "required": true
         }
       ],
-      "durationMs": 41158
+      "durationMs": 41275
     },
     {
       "id": "agent.interrupt--echo",
@@ -275,7 +275,7 @@
           "required": false
         }
       ],
-      "durationMs": 1909
+      "durationMs": 1945
     },
     {
       "id": "agent.mode-seat--echo",
@@ -312,7 +312,7 @@
         {
           "kind": "text",
           "name": "agent reports mode: read-only",
-          "actual": " 1.2K tok 13:56 已完成 已完成，用时 1秒 describe this image 13:57 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 13:57 已完成 已完成，用时 1秒 which mode are you in 13:57 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 13:57 已完成 已完成，用时 1秒 which mode are you in 13:57 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 13:57",
+          "actual": " 1.2K tok 14:12 已完成 已完成，用时 1秒 describe this image 14:12 已完成 已完成，用时 2秒 echo: describe this image saw image image/png 70 bytes attachments: 1 received 用量 1.2K tok 14:12 已完成 已完成，用时 1秒 which mode are you in 14:13 已完成 已完成，用时 2秒 echo: which mode are you in mode: default 用量 1.2K tok 14:13 已完成 已完成，用时 1秒 which mode are you in 14:13 已完成 已完成，用时 2秒 echo: which mode are you in mode: read-only 用量 1.2K tok 14:13",
           "ok": true,
           "required": true
         },
@@ -324,7 +324,7 @@
           "required": true
         }
       ],
-      "durationMs": 43810
+      "durationMs": 44097
     },
     {
       "id": "agent.model-seat--echo",
@@ -387,7 +387,7 @@
           "required": true
         }
       ],
-      "durationMs": 564
+      "durationMs": 617
     },
     {
       "id": "agent.permission--echo",
@@ -436,7 +436,7 @@
           "required": false
         }
       ],
-      "durationMs": 24491
+      "durationMs": 24588
     },
     {
       "id": "agent.queue--echo",
@@ -445,9 +445,9 @@
       "provider": "echo",
       "file": "agent.queue--echo.png",
       "required": false,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "queued prompt text is visible: expected it to hold, got 等待发送 1 条等待发送 发送中 please start a slow turn for the queue check #12",
+      "error": null,
       "assertions": [
         {
           "kind": "status",
@@ -466,26 +466,12 @@
         {
           "kind": "selector",
           "name": "[data-aaid-queue]",
-          "actual": "true",
-          "ok": true,
-          "required": false
-        },
-        {
-          "kind": "assert.queue-rows",
-          "name": "the dock lists the waiting prompt",
-          "actual": "1",
-          "ok": true,
-          "required": true
-        },
-        {
-          "kind": "text",
-          "name": "queued prompt text is visible",
-          "actual": "等待发送 1 条等待发送 发送中 please start a slow turn for the queue check #12",
+          "actual": "false",
           "ok": false,
-          "required": true
+          "required": false
         }
       ],
-      "durationMs": 11864
+      "durationMs": 28054
     },
     {
       "id": "agent.rewind--echo",
@@ -501,7 +487,7 @@
       },
       "error": null,
       "assertions": [],
-      "durationMs": 101
+      "durationMs": 116
     },
     {
       "id": "agent.stream--echo",
@@ -557,7 +543,7 @@
           "required": false
         }
       ],
-      "durationMs": 88380
+      "durationMs": 89364
     },
     {
       "id": "agent.subagents--echo",
@@ -578,7 +564,7 @@
           "required": false
         }
       ],
-      "durationMs": 266
+      "durationMs": 283
     },
     {
       "id": "agent.thinking-seat--echo",
@@ -634,7 +620,7 @@
           "required": true
         }
       ],
-      "durationMs": 536
+      "durationMs": 667
     },
     {
       "id": "agent.todos--echo",
@@ -676,7 +662,7 @@
           "required": true
         }
       ],
-      "durationMs": 24467
+      "durationMs": 24485
     },
     {
       "id": "agent.tools--echo",
@@ -732,7 +718,7 @@
           "required": false
         }
       ],
-      "durationMs": 24455
+      "durationMs": 24696
     },
     {
       "id": "agent.usage--echo",
@@ -774,7 +760,7 @@
           "required": true
         }
       ],
-      "durationMs": 22044
+      "durationMs": 22178
     },
     {
       "id": "dashboard.sidebar-agent",
@@ -823,7 +809,7 @@
           "required": true
         }
       ],
-      "durationMs": 20399
+      "durationMs": 20453
     },
     {
       "id": "layout.narrow--echo",
@@ -832,9 +818,9 @@
       "provider": "echo",
       "file": "layout.narrow--echo.png",
       "required": true,
-      "ok": false,
+      "ok": true,
       "skipped": null,
-      "error": "the AAID menu fits inside the viewport: expected it to hold, got {\"left\":-5,\"right\":203,\"top\":660,\"bottom\":728}",
+      "error": null,
       "assertions": [
         {
           "kind": "status",
@@ -867,7 +853,7 @@
         {
           "kind": "layout",
           "name": "the composer card fits inside the viewport",
-          "actual": "{\"left\":16,\"right\":367,\"top\":672,\"bottom\":772,\"width\":351,\"height\":100}",
+          "actual": "{\"left\":16,\"right\":367,\"top\":714,\"bottom\":814,\"width\":351,\"height\":100}",
           "ok": true,
           "required": true
         },
@@ -895,7 +881,7 @@
         {
           "kind": "layout",
           "name": "the composer trigger is a single 28px row",
-          "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":734,\"bottom\":762,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
+          "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":776,\"bottom\":804,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
           "ok": true,
           "required": true
         },
@@ -923,7 +909,7 @@
         {
           "kind": "layout",
           "name": "mode and the composer trigger share one composer row",
-          "actual": "734..762",
+          "actual": "776..804",
           "ok": true,
           "required": true
         },
@@ -965,8 +951,8 @@
         {
           "kind": "layout",
           "name": "the AAID menu fits inside the viewport",
-          "actual": "{\"left\":-5,\"right\":203,\"top\":660,\"bottom\":728}",
-          "ok": false,
+          "actual": "{\"left\":103,\"right\":311,\"top\":702,\"bottom\":770}",
+          "ok": true,
           "required": true
         },
         {
@@ -1005,7 +991,7 @@
           "required": true
         }
       ],
-      "durationMs": 23360
+      "durationMs": 23459
     },
     {
       "id": "settings.page",
@@ -1075,7 +1061,7 @@
           "required": true
         }
       ],
-      "durationMs": 43779
+      "durationMs": 43938
     },
     {
       "id": "standard.isolation",
@@ -1201,13 +1187,13 @@
           "required": true
         }
       ],
-      "durationMs": 93995
+      "durationMs": 94024
     }
   ],
   "pending": [
     {
       "id": "agent.queue--echo",
-      "reason": "failed",
+      "reason": "captured",
       "note": "the queue dock exists, but the Paseo daemon reports no queued item for the ACP echo provider while a turn runs; flip to required when a deterministic queue producer is available."
     },
     {
@@ -1221,13 +1207,9 @@
       "note": "the rewrite implements the rewind menu and host fork/rewind, but no provider reachable in this lane advertises rewind: the echo fixture does not, and Claude Code cannot run because the gateway exposes no /v1/messages endpoint. Flip to required when a rewind-capable provider is present."
     }
   ],
-  "missing": [
-    "layout.narrow--echo"
-  ],
-  "errors": {
-    "layout.narrow--echo": "the AAID menu fits inside the viewport: expected it to hold, got {\"left\":-5,\"right\":203,\"top\":660,\"bottom\":728}"
-  },
+  "missing": [],
+  "errors": {},
   "dismissed": [],
   "consoleProblems": [],
-  "verdict": "fail"
+  "verdict": "pass"
 }

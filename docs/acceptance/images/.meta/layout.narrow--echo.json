@@ -5,9 +5,9 @@
   "provider": "echo",
   "file": "layout.narrow--echo.png",
   "required": true,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "the AAID menu fits inside the viewport: expected it to hold, got {\"left\":-5,\"right\":203,\"top\":660,\"bottom\":728}",
+  "error": null,
   "assertions": [
     {
       "kind": "status",
@@ -40,7 +40,7 @@
     {
       "kind": "layout",
       "name": "the composer card fits inside the viewport",
-      "actual": "{\"left\":16,\"right\":367,\"top\":672,\"bottom\":772,\"width\":351,\"height\":100}",
+      "actual": "{\"left\":16,\"right\":367,\"top\":714,\"bottom\":814,\"width\":351,\"height\":100}",
       "ok": true,
       "required": true
     },
@@ -68,7 +68,7 @@
     {
       "kind": "layout",
       "name": "the composer trigger is a single 28px row",
-      "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":734,\"bottom\":762,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
+      "actual": "{\"label\":\"智能体与模型：AAID echo (fixture) · DeepSeek-V4.1-Flash · 思考强度: 默认\",\"trigger\":true,\"left\":215,\"right\":311,\"top\":776,\"bottom\":804,\"width\":96,\"height\":28,\"agentNameVisible\":false,\"captionVisible\":false,\"modelVisible\":true}",
       "ok": true,
       "required": true
     },
@@ -96,7 +96,7 @@
     {
       "kind": "layout",
       "name": "mode and the composer trigger share one composer row",
-      "actual": "734..762",
+      "actual": "776..804",
       "ok": true,
       "required": true
     },
@@ -138,8 +138,8 @@
     {
       "kind": "layout",
       "name": "the AAID menu fits inside the viewport",
-      "actual": "{\"left\":-5,\"right\":203,\"top\":660,\"bottom\":728}",
-      "ok": false,
+      "actual": "{\"left\":103,\"right\":311,\"top\":702,\"bottom\":770}",
+      "ok": true,
       "required": true
     },
     {
@@ -179,13 +179,13 @@
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-23T13:58:18.589Z",
-  "durationMs": 23360,
-  "runId": "51347795894",
+  "startedAt": "2026-12-23T14:13:56.071Z",
+  "durationMs": 23459,
+  "runId": "51350944875",
   "runAttempt": "1",
-  "headSha": "df80dd436c7b65a529fc144cff417d8bde3a57b7",
+  "headSha": "7282fb08ca6739fe7f8185cfdf09e7d98dcfb589",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:42201/",
+  "safeUrl": "http://127.0.0.1:36607/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -397,8 +397,8 @@
       "composer": {
         "left": 16,
         "right": 367,
-        "top": 672,
-        "bottom": 772,
+        "top": 714,
+        "bottom": 814,
         "width": 351,
         "height": 100
       },
@@ -421,16 +421,16 @@
       "mode": {
         "left": 72,
         "right": 110,
-        "top": 734,
-        "bottom": 762,
+        "top": 776,
+        "bottom": 804,
         "width": 38,
         "height": 28
       },
       "context": {
         "left": 0,
         "right": 383,
-        "top": 607,
-        "bottom": 629,
+        "top": 649,
+        "bottom": 671,
         "width": 383,
         "height": 22
       },
@@ -448,8 +448,8 @@
           "trigger": false,
           "left": 72,
           "right": 110,
-          "top": 734,
-          "bottom": 762,
+          "top": 776,
+          "bottom": 804,
           "width": 38,
           "height": 28,
           "agentNameVisible": false,
@@ -461,8 +461,8 @@
           "trigger": true,
           "left": 215,
           "right": 311,
-          "top": 734,
-          "bottom": 762,
+          "top": 776,
+          "bottom": 804,
           "width": 96,
           "height": 28,
           "agentNameVisible": false,
@@ -559,9 +559,9 @@
     ]
   },
   "menu": {
-    "left": -5,
-    "right": 203,
-    "top": 660,
-    "bottom": 728
+    "left": 103,
+    "right": 311,
+    "top": 702,
+    "bottom": 770
   }
 }

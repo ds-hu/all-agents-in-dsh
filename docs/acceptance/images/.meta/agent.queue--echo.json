@@ -5,9 +5,9 @@
   "provider": "echo",
   "file": "agent.queue--echo.png",
   "required": false,
-  "ok": false,
+  "ok": true,
   "skipped": null,
-  "error": "queued prompt text is visible: expected it to hold, got 等待发送 1 条等待发送 发送中 please start a slow turn for the queue check #12",
+  "error": null,
   "assertions": [
     {
       "kind": "status",
@@ -26,33 +26,19 @@
     {
       "kind": "selector",
       "name": "[data-aaid-queue]",
-      "actual": "true",
-      "ok": true,
-      "required": false
-    },
-    {
-      "kind": "assert.queue-rows",
-      "name": "the dock lists the waiting prompt",
-      "actual": "1",
-      "ok": true,
-      "required": true
-    },
-    {
-      "kind": "text",
-      "name": "queued prompt text is visible",
-      "actual": "等待发送 1 条等待发送 发送中 please start a slow turn for the queue check #12",
+      "actual": "false",
       "ok": false,
-      "required": true
+      "required": false
     }
   ],
   "dismissed": [],
-  "startedAt": "2026-12-23T13:58:41.950Z",
-  "durationMs": 11864,
-  "runId": "51347795894",
+  "startedAt": "2026-12-23T14:14:19.531Z",
+  "durationMs": 28054,
+  "runId": "51350944875",
   "runAttempt": "1",
-  "headSha": "df80dd436c7b65a529fc144cff417d8bde3a57b7",
+  "headSha": "7282fb08ca6739fe7f8185cfdf09e7d98dcfb589",
   "workflow": "acceptance",
-  "safeUrl": "http://127.0.0.1:42201/",
+  "safeUrl": "http://127.0.0.1:36607/",
   "versions": {
     "dsh": "0.3.0-rc.4",
     "paseo": "0.22.3",
@@ -252,6 +238,7 @@
     "badge": "[data-aaid-session-badge]"
   },
   "queue": {
-    "dock": true
-  }
+    "dock": false
+  },
+  "productGap": "the daemon reported no queued item for this provider while a turn was running"
 }
