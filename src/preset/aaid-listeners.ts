@@ -284,7 +284,7 @@ export function installAaidPreset(ctx: Context): () => void {
     const offs: Array<() => boolean> = []
 
     // Bind the silent route on inbox insertion/claim (never on `agent/created`,
-    // so switching presets or opening a fresh session leaves zero残留 selection).
+    // so switching presets or opening a fresh session leaves no stale selection).
     // `inserted` fires synchronously inside `send`, before `wakeDriver`;
     // `claimed` is belt-and-braces for a selection lost before the claim.
     // Neither may move the model for a non-AAID session.
