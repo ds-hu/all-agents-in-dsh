@@ -158,11 +158,16 @@ export class TooManyImagesError extends Error {
 /** MIME sniffing + byte/count guard only (native photon-node resizing is excluded). */
 export async function preprocessImage({ image, limits }) {
   const bytes = Buffer.from(image.data, 'base64');
-  const maxBytes = limits?.maxBytes ?? MAX_SOURCE_BYTES;
+  const maxBytes = limits?.maxBytes ?? MAX_IMAGE_BYTES;
   const sniffed = sniffRasterMimeType(bytes);
   const mimeType = sniffed && sniffed !== image.mimeType ? sniffed : image.mimeType;
   if (bytes.byteLength > maxBytes) {
-    throw new ImageTooLargeError({ reason: 'image exceeds ' + maxBytes + ' bytes', mimeType, encodedBytes: bytes.byteLength, dimensions: null });
+    throw new ImageTooLargeError({
+      reason: 'image exceeds ' + Math.round(maxBytes / (1024 * 1024)) + ' MB limit (' + bytes.byteLength + ' bytes); compress or resize the image before sending',
+      mimeType,
+      encodedBytes: bytes.byteLength,
+      dimensions: null,
+    });
   }
   return mimeType !== image.mimeType ? { data: image.data, mimeType } : image;
 }
@@ -278,6 +283,12 @@ export function loadBuiltinProviderRegistrations(logger) {
         return { path: join(SERVER_INTERNAL_DIR, sub) }
       })
 
+      // Map @paseo-utils/* -> node_modules/@getpaseo/server/dist/server/utils/*
+      pluginBuild.onResolve({ filter: /^@paseo-utils\// }, (args) => {
+        const sub = args.path.slice('@paseo-utils/'.length)
+        return { path: join(SERVER_DIST_DIR, 'utils', sub) }
+      })
+
       // Resolve nested @getpaseo/plugin package cleanly.
       pluginBuild.onResolve({ filter: /^@getpaseo\/plugin(\/|$)/ }, (args) => {
         try {
@@ -343,6 +354,16 @@ export function loadBuiltinProviderRegistrations(logger) {
           throw new Error(`Unexpected OpenCode bridge layout in ${args.path}; update scripts/build-paseo-engine.mjs URL rewrite`)
         }
         return { contents: source, loader: 'js' }
+      })
+
+      // Inject real Paseo version into ACP clientInfo (bundled layout has no adjacent package.json).
+      pluginBuild.onLoad({ filter: /acp-internal[/\\]connection\.js$/ }, async (args) => {
+        const original = await readFile(args.path, 'utf8')
+        const target = 'return "0.0.0";'
+        if (!original.includes(target)) {
+          throw new Error(`Unexpected ACP connection version fallback in ${args.path}; update scripts/build-paseo-engine.mjs`)
+        }
+        return { contents: original.replace(target, `return ${JSON.stringify(paseoVersion)};`), loader: 'js' }
       })
     },
   }

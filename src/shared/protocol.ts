@@ -24,8 +24,10 @@ export const AAID_ACTIONS = {
   StatusGet: 'status.get',
   CatalogGet: 'catalog.get',
   CatalogRefresh: 'catalog.refresh',
+  ProviderDiagnostic: 'provider.diagnostic',
   SettingsGet: 'settings.get',
   SettingsSet: 'settings.set',
+  SettingsImportLegacy: 'settings.importLegacy',
   SessionGet: 'session.get',
   SessionDraftPicks: 'session.draftPicks',
   SessionSetModel: 'session.setModel',
@@ -160,6 +162,28 @@ export interface AaidStatusView {
   readonly refreshedAt?: number
 }
 
+/** Per-provider runtime override or derived custom provider entry (command/env/extends). */
+export interface AaidProviderOverrideView {
+  readonly extends?: string
+  readonly label?: string
+  readonly description?: string
+  readonly enabled?: boolean
+  readonly command?: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
+  readonly disallowedTools?: readonly string[]
+  readonly models?: readonly unknown[]
+  readonly additionalModels?: readonly unknown[]
+  readonly options?: Readonly<Record<string, unknown>>
+}
+
+/** Result of an opt-in read-only import from `~/.paseo/config.json`. */
+export interface AaidLegacyImportView {
+  readonly sourcePath: string
+  readonly importedProviders: readonly string[]
+  readonly skippedProviders: readonly string[]
+  readonly settings: AaidSettingsView
+}
+
 /** Plugin settings the settings page reads and writes. */
 export interface AaidSettingsView {
   readonly enabledAgentsMode: 'all-ready' | 'selected'
@@ -169,6 +193,8 @@ export interface AaidSettingsView {
   readonly activeTurnBehavior: 'steer' | 'queue' | 'interrupt'
   readonly allowMidChatProviderSwitch: boolean
   readonly turnIdleTimeoutMs: number
+  /** Optional per-provider overrides and custom ACP/derived providers. */
+  readonly providerOverrides?: Readonly<Record<string, AaidProviderOverrideView>>
 }
 
 /** Picks made before the first prompt (draft binding; applied at create). */
@@ -355,8 +381,10 @@ export type AaidRpcRequest =
   | ({ readonly action: typeof AAID_ACTIONS.StatusGet } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.CatalogGet } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.CatalogRefresh } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.ProviderDiagnostic; readonly providerId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SettingsGet } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SettingsSet; readonly settings: Partial<AaidSettingsView> } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.SettingsImportLegacy; readonly paseoHome?: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionGet; readonly sessionId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.TurnCancel; readonly sessionId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionDraftPicks; readonly sessionId: string; readonly picks: AaidDraftPicks } & AaidRpcRequestBase)
@@ -367,7 +395,7 @@ export type AaidRpcRequest =
   | ({ readonly action: typeof AAID_ACTIONS.SessionSwitchProvider; readonly sessionId: string; readonly providerId: string; readonly modelId?: string; readonly modeId?: string | null } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.QueueGet; readonly sessionId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.QueueWithdraw; readonly sessionId: string; readonly queueItemId: string } & AaidRpcRequestBase)
-  | ({ readonly action: typeof AAID_ACTIONS.QueuePromote; readonly sessionId: string; readonly queueItemId: string } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.QueuePromote; readonly sessionId: string; readonly queueItemId: string; readonly behavior?: 'steer' | 'interrupt' } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.BackgroundGet; readonly sessionId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.BackgroundStop; readonly sessionId: string; readonly backgroundItemId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.CommandsGet; readonly sessionId: string } & AaidRpcRequestBase)
@@ -387,8 +415,10 @@ export interface AaidRpcPayloads {
   'status.get': AaidStatusView
   'catalog.get': { readonly providers: readonly AaidProviderView[]; readonly refreshedAt?: number }
   'catalog.refresh': { readonly providers: readonly AaidProviderView[]; readonly refreshedAt?: number }
+  'provider.diagnostic': { readonly providerId: string; readonly diagnostic: string }
   'settings.get': AaidSettingsView
   'settings.set': AaidSettingsView
+  'settings.importLegacy': AaidLegacyImportView
   'session.get': { readonly session: AaidSessionView }
   'turn.cancel': { readonly session: AaidSessionView }
   'session.draftPicks': { readonly session: AaidSessionView }
@@ -606,6 +636,7 @@ export function isAaidStreamType(value: unknown): value is AaidStreamType {
 /** Required string payload fields per action. */
 const REQUIRED_STRING_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'session.get': ['sessionId'],
+  'provider.diagnostic': ['providerId'],
   'turn.cancel': ['sessionId'],
   'session.draftPicks': ['sessionId'],
   'session.setModel': ['sessionId', 'modelId'],

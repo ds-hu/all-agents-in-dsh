@@ -16,6 +16,7 @@ import type { AaidKey } from '../ui/locales.js'
 import {
   Button,
   CodeBlock,
+  DisclosureRow,
   IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   Menu,
@@ -146,6 +147,7 @@ interface SettingsFormValue {
   readonly activeTurnBehavior: AaidSettingsView['activeTurnBehavior']
   readonly allowMidChatProviderSwitch: boolean
   readonly turnIdleTimeoutMs: number
+  readonly providerOverrides: string
 }
 
 function toFormValue(settings: AaidSettingsView | undefined): SettingsFormValue | undefined {
@@ -159,6 +161,7 @@ function toFormValue(settings: AaidSettingsView | undefined): SettingsFormValue 
     activeTurnBehavior: settings.activeTurnBehavior ?? 'queue',
     allowMidChatProviderSwitch: settings.allowMidChatProviderSwitch ?? false,
     turnIdleTimeoutMs: settings.turnIdleTimeoutMs ?? 900_000,
+    providerOverrides: JSON.stringify(settings.providerOverrides ?? {}, null, 2),
   }
 }
 
@@ -214,6 +217,27 @@ function enumField(field: string, allowed: readonly string[]): SettingsFieldSpec
   }
 }
 
+function jsonRecordField(field: string): SettingsFieldSpec {
+  return {
+    field,
+    format: value => typeof value === 'string' ? value : JSON.stringify(value ?? {}, null, 2),
+    parse: (text) => {
+      const trimmed = text.trim()
+      if (trimmed === '') return { kind: 'set', value: '{}' }
+      try {
+        const parsed = JSON.parse(trimmed) as unknown
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+        for (const entry of Object.values(parsed)) {
+          if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return undefined
+        }
+        return { kind: 'set', value: JSON.stringify(parsed, null, 2) }
+      } catch {
+        return undefined
+      }
+    },
+  }
+}
+
 const SETTINGS_FIELD_SPECS: SettingsFieldSpec[] = [
   stringArrayField('enabledAgents'),
   enumField('enabledAgentsMode', ['all-ready', 'selected']),
@@ -222,6 +246,7 @@ const SETTINGS_FIELD_SPECS: SettingsFieldSpec[] = [
   enumField('activeTurnBehavior', ['steer', 'queue', 'interrupt']),
   booleanField('allowMidChatProviderSwitch'),
   minNumberField('turnIdleTimeoutMs', 1000),
+  jsonRecordField('providerOverrides'),
 ]
 
 function parseStringList(text: string): string[] {
@@ -279,6 +304,7 @@ interface BoundFormSnapshot {
   readonly activeTurnBehavior: SettingsFieldState
   readonly allowMidChatProviderSwitch: SettingsFieldState
   readonly turnIdleTimeoutMs: SettingsFieldState
+  readonly providerOverrides: SettingsFieldState
 }
 
 /** Apply staged `SettingsFormModel` operations onto one AAID settings patch. */
@@ -322,6 +348,13 @@ function buildPatchFromOps(
       case 'turnIdleTimeoutMs':
         if (op.op === 'set') patch.turnIdleTimeoutMs = Number(op.value)
         break
+      case 'providerOverrides':
+        if (op.op === 'unset') {
+          patch.providerOverrides = {}
+        } else if (op.op === 'set' && typeof op.value === 'string') {
+          patch.providerOverrides = JSON.parse(op.value) as AaidSettingsView['providerOverrides']
+        }
+        break
     }
   }
 
@@ -340,12 +373,18 @@ function buildPatchFromOps(
  * `SettingsFormModel`, with native `Menu` + `MenuItemButton` pickers for
  * default agent (showing `AgentMark`) and default mode.
  */
-export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps): ReactNode {
+export function SettingsPage({ store, settings, onSave, onDiagnostic, onImportLegacy, t }: SettingsPageProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [error, setError] = useState<string | undefined>(undefined)
   const [refreshing, setRefreshing] = useState(false)
   const [agentMenuOpen, setAgentMenuOpen] = useState(false)
   const [modeMenuOpen, setModeMenuOpen] = useState(false)
+  const [overridesOpen, setOverridesOpen] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importNotice, setImportNotice] = useState<string | undefined>(undefined)
+  const [importError, setImportError] = useState<string | undefined>(undefined)
+  const [diagReports, setDiagReports] = useState<Readonly<Record<string, string>>>({})
+  const [diagBusy, setDiagBusy] = useState<ReadonlySet<string>>(new Set())
   const onSaveRef = useRef(onSave)
   onSaveRef.current = onSave
   const tRef = useRef(t)
@@ -398,6 +437,7 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
       activeTurnBehavior: model.field('activeTurnBehavior'),
       allowMidChatProviderSwitch: model.field('allowMidChatProviderSwitch'),
       turnIdleTimeoutMs: model.field('turnIdleTimeoutMs'),
+      providerOverrides: model.field('providerOverrides'),
     })) as unknown as {
       getSnapshot(): BoundFormSnapshot
       subscribe(listener: () => void): () => void
@@ -443,6 +483,46 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
 
   const copyDiagnostics = (): void => {
     if (diagnostics.length > 0) void navigator.clipboard?.writeText(diagnostics.join('\n')).catch(() => undefined)
+  }
+
+  const runProviderDiagnostic = (providerId: string): void => {
+    if (onDiagnostic === undefined || diagBusy.has(providerId)) return
+    setDiagBusy(current => new Set(current).add(providerId))
+    void onDiagnostic(providerId).then((report) => {
+      setDiagReports(current => ({ ...current, [providerId]: report }))
+    }).catch((cause: unknown) => {
+      const msg = messageOf(cause, 'unknown error')
+      setDiagReports(current => ({ ...current, [providerId]: t('settings.providerDiagnosticFailed', { message: msg }) }))
+    }).finally(() => {
+      setDiagBusy(current => {
+        const next = new Set(current)
+        next.delete(providerId)
+        return next
+      })
+    })
+  }
+
+  const runLegacyImport = (): void => {
+    if (onImportLegacy === undefined || importing) return
+    setImporting(true)
+    setImportError(undefined)
+    setImportNotice(undefined)
+    void onImportLegacy().then((result) => {
+      if (result.importedProviders.length === 0) {
+        setImportNotice(t('settings.importLegacyEmpty', { path: result.sourcePath }))
+      } else {
+        setImportNotice(t('settings.importLegacyDone', {
+          count: result.importedProviders.length,
+          path: result.sourcePath,
+          providers: result.importedProviders.join(', '),
+        }))
+      }
+      setOverridesOpen(true)
+    }).catch((cause: unknown) => {
+      setImportError(t('settings.importLegacyFailed', { message: messageOf(cause, 'unknown error') }))
+    }).finally(() => {
+      setImporting(false)
+    })
   }
 
   const checkMark = (selected: boolean): ReactNode =>
@@ -499,17 +579,33 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
             <ul className="aaid-track-list">{orderedProviders.map(p => {
               const readiness = p.status === 'ready' ? t('settings.providerReady') : p.status === 'error' ? t('settings.providerError') : t('settings.providerUnavailable')
               const supportsRewind = p.supportsRewindConversation === true || p.supportsRewindFiles === true || p.supportsRewindBoth === true
+              const diagReport = diagReports[p.id]
+              const isChecking = diagBusy.has(p.id)
               return (
-                <li key={p.id} className="aaid-settings-switchrow" data-aaid-provider={p.id}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <AgentMark provider={p} size={16} />
-                    <span className="aaid-label">{p.label}</span>
-                    <Tag tone={p.status === 'ready' ? 'success' : p.status === 'error' ? 'danger' : 'neutral'}>{readiness}</Tag>
-                    {supportsRewind ? <Tag tone="info">Rewind</Tag> : null}
-                    {p.description === undefined ? null : <span className="aaid-settings-hint">{p.description}</span>}
-                    {p.error === undefined ? null : <span className="aaid-error-text"> {p.error}</span>}
-                  </span>
-                  <Switch checked={effective.has(p.id)} disabled={saving || form.enabledAgentsMode.text !== 'selected'} label={t('settings.enableAgent', { agent: p.label })} onChange={next => { actions.edit('enabledAgents', JSON.stringify(toggledAgents(providers.map(x => x.id), effective, p.id, next))) }} />
+                <li key={p.id} data-aaid-provider={p.id}>
+                  <div className="aaid-settings-switchrow">
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <AgentMark provider={p} size={16} />
+                      <span className="aaid-label">{p.label}</span>
+                      <Tag tone={p.status === 'ready' ? 'success' : p.status === 'error' ? 'danger' : 'neutral'}>{readiness}</Tag>
+                      {supportsRewind ? <Tag tone="info">Rewind</Tag> : null}
+                      {p.description === undefined ? null : <span className="aaid-settings-hint">{p.description}</span>}
+                      {p.error === undefined ? null : <span className="aaid-error-text"> {p.error}</span>}
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      {onDiagnostic === undefined ? null : (
+                        <Button variant="ghost" size="sm" data-aaid-provider-diagnostic={p.id} disabled={isChecking} onClick={() => { runProviderDiagnostic(p.id) }}>
+                          {isChecking ? t('settings.providerDiagnosticRunning') : t('settings.providerDiagnostic')}
+                        </Button>
+                      )}
+                      <Switch checked={effective.has(p.id)} disabled={saving || form.enabledAgentsMode.text !== 'selected'} label={t('settings.enableAgent', { agent: p.label })} onChange={next => { actions.edit('enabledAgents', JSON.stringify(toggledAgents(providers.map(x => x.id), effective, p.id, next))) }} />
+                    </span>
+                  </div>
+                  {diagReport === undefined ? null : (
+                    <div data-aaid-provider-diagnostic-output={p.id} style={{ marginTop: 8 }}>
+                      <CodeBlock code={diagReport} lang="log" copyLabel={t('terminal.copy')} copiedLabel={t('terminal.copied')} showHeader={false} />
+                    </div>
+                  )}
                 </li>)})}
             </ul>
           )}
@@ -623,6 +719,36 @@ export function SettingsPage({ store, settings, onSave, t }: SettingsPageProps):
             <Switch checked={form.allowMidChatProviderSwitch.text === 'true'} disabled={saving} label={t('settings.midChatSwitch')} onChange={next => { actions.edit('allowMidChatProviderSwitch', next ? 'true' : 'false') }} />
           </div>
           <TextSetting id="aaid-idle-timeout" label={t('settings.idleTimeout')} state={form.turnIdleTimeoutMs} numeric placeholder="900000" disabled={saving} t={t} onEdit={text => { actions.edit('turnIdleTimeoutMs', text) }} onReset={() => { actions.resetField('turnIdleTimeoutMs') }} />
+        </section>
+        <section className="aaid-settings-section" data-aaid-provider-overrides>
+          <DisclosureRow
+            icon={<StateDot state={Object.keys(settings?.providerOverrides ?? {}).length > 0 ? 'done' : 'idle'} />}
+            title={t('settings.providerOverrides')}
+            open={overridesOpen}
+            expandable
+            onToggle={() => { setOverridesOpen(!overridesOpen) }}
+          >
+            <p className="aaid-settings-hint">{t('settings.providerOverridesHint')}</p>
+            <TextSetting
+              id="aaid-provider-overrides"
+              label={t('settings.providerOverridesLabel')}
+              state={form.providerOverrides}
+              placeholder="{}"
+              disabled={saving}
+              t={t}
+              onEdit={text => { actions.edit('providerOverrides', text) }}
+              onReset={() => { actions.resetField('providerOverrides') }}
+            />
+            {onImportLegacy === undefined ? null : (
+              <div className="aaid-card-actions">
+                <Button variant="outline" size="sm" data-aaid-import-legacy disabled={importing || saving} onClick={runLegacyImport}>
+                  {importing ? t('settings.importLegacyImporting') : t('settings.importLegacy')}
+                </Button>
+              </div>
+            )}
+            {importNotice === undefined ? null : <p className="aaid-note" data-aaid-import-notice>{importNotice}</p>}
+            {importError === undefined ? null : <p className="aaid-error-text" role="alert">{importError}</p>}
+          </DisclosureRow>
         </section>
         <section className="aaid-settings-section">
           <div className="aaid-track-head">

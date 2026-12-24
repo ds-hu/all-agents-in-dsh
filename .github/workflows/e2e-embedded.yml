@@ -1,0 +1,169 @@
+# Hermetic Real-DSH Web UI E2E against the embedded Paseo engine (NO external daemon, NO secrets).
+name: e2e-embedded
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-embedded-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: UTC
+  LANG: C.UTF-8
+  AAID_DSH_VERSION: '0.3.0-rc.4'
+  AAID_PNPM_VERSION: '11'
+
+jobs:
+  e2e:
+    name: real DSH Web UI (embedded engine + ACP Echo)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Prepare isolated homes
+        run: |
+          set -euo pipefail
+          AAID_TMP="$RUNNER_TEMP/aaid-e2e"
+          rm -rf "${AAID_TMP:?}"
+          mkdir -p "$AAID_TMP/dsh/all-agents-in-dsh" "$AAID_TMP/home" "$AAID_TMP/xdg" \
+                   "$AAID_TMP/workspace" "$AAID_TMP/logs" "$AAID_TMP/shots"
+          {
+            echo "AAID_TMP=$AAID_TMP"
+            echo "DSH_HOME=$AAID_TMP/dsh"
+            echo "HOME=$AAID_TMP/home"
+            echo "XDG_CONFIG_HOME=$AAID_TMP/xdg"
+            echo "AAID_WORKSPACE=$AAID_TMP/workspace"
+            echo "AAID_LOGS=$AAID_TMP/logs"
+            echo "AAID_SHOTS=$AAID_TMP/shots"
+            echo "AAID_LOG_FILE=$AAID_TMP/logs/aaid-host.log"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build and pack plugin tarball
+        run: |
+          set -euo pipefail
+          npm run build
+          TARBALL=$(npm pack --silent --pack-destination "$AAID_TMP" | tail -1)
+          echo "AAID_TARBALL=$AAID_TMP/$TARBALL" >> "$GITHUB_ENV"
+
+      - name: Install DSH and Playwright Chromium
+        run: |
+          set -euo pipefail
+          npm install -g "pnpm@$AAID_PNPM_VERSION" "@deepseek-ai/dsh@$AAID_DSH_VERSION"
+          npx --no-install playwright install --with-deps chromium
+          dsh --version
+
+      - name: Configure isolated DSH profile with ACP Echo override
+        run: |
+          set -euo pipefail
+          dsh plugin --profile web add "$AAID_TARBALL"
+          node - "$DSH_HOME/all-agents-in-dsh/settings.v1.json" "$GITHUB_WORKSPACE/test/fixtures/acp-echo/agent.mjs" <<'NODE'
+          const fs = require('node:fs')
+          const [settingsPath, fixturePath] = process.argv.slice(2)
+          const doc = {
+            version: 1,
+            settings: {
+              enabledAgentsMode: 'all-ready',
+              activeTurnBehavior: 'queue',
+              providerOverrides: {
+                'acp-echo': {
+                  extends: 'acp',
+                  label: 'ACP Echo',
+                  command: [process.execPath, fixturePath],
+                  env: {
+                    AAID_ECHO_SLOW_MS: '6000',
+                    AAID_ECHO_TODO_HOLD_MS: '300',
+                  },
+                },
+              },
+            },
+          }
+          fs.writeFileSync(settingsPath, JSON.stringify(doc, null, 2) + '\n', 'utf8')
+          console.log('wrote', settingsPath)
+          NODE
+
+      - name: Start DSH Web UI (no external Paseo daemon)
+        run: |
+          set -euo pipefail
+          : > "$AAID_LOG_FILE"
+          nohup dsh --profile web --no-open --host 127.0.0.1 --port 0 > "$AAID_LOGS/dsh.log" 2>&1 &
+          echo $! > "$AAID_LOGS/dsh.pid"
+          url=""
+          for _ in $(seq 1 120); do
+            url=$(grep -oE 'dsh web: http://127\.0\.0\.1:[0-9]+/\?token=[A-Za-z0-9._~-]+' "$AAID_LOGS/dsh.log" | head -1 | sed 's/^dsh web: //' || true)
+            [ -n "$url" ] && break
+            if ! kill -0 "$(cat "$AAID_LOGS/dsh.pid")" 2>/dev/null; then
+              echo "::error::dsh exited early"
+              tail -200 "$AAID_LOGS/dsh.log" || true
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ -z "$url" ]; then
+            echo "::error::dsh did not publish URL within 120s"
+            tail -200 "$AAID_LOGS/dsh.log" || true
+            exit 1
+          fi
+          TOKEN="${url##*token=}"
+          echo "::add-mask::$TOKEN"
+          echo "DSH_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Probe AAID SSE route
+        run: |
+          set -euo pipefail
+          origin="${DSH_URL%%/?token=*}"
+          jar="$AAID_TMP/cookies.txt"
+          curl -sS -o /dev/null -c "$jar" --max-time 20 "$DSH_URL"
+          code=000
+          for _ in $(seq 1 20); do
+            code=$(curl -sS -o /dev/null -b "$jar" --max-time 8 -w '%{http_code}' "$origin/api/aaid/stream" || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "GET /api/aaid/stream -> HTTP $code"
+          [ "$code" = "200" ]
+
+      - name: Run real E2E scenarios
+        run: |
+          set -euo pipefail
+          node "$GITHUB_WORKSPACE/scripts/e2e/embedded-scenarios.mjs" \
+            --url "$DSH_URL" \
+            --workspace "$AAID_WORKSPACE" \
+            --out "$AAID_SHOTS"
+
+      - name: Stop DSH and collect diagnostics
+        if: always()
+        run: |
+          set +e
+          if [ -f "$AAID_LOGS/dsh.pid" ]; then
+            kill "$(cat "$AAID_LOGS/dsh.pid")" 2>/dev/null || true
+          fi
+          echo "=== aaid-host.log (tail) ==="
+          tail -200 "$AAID_LOG_FILE" 2>/dev/null || true
+          echo "=== dsh.log (tail) ==="
+          tail -100 "$AAID_LOGS/dsh.log" 2>/dev/null || true
+
+      - name: Upload E2E screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-embedded-evidence
+          path: |
+            ${{ env.AAID_SHOTS }}
+            ${{ env.AAID_LOGS }}
+          if-no-files-found: warn

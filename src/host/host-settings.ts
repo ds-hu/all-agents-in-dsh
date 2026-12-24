@@ -14,6 +14,7 @@ export interface HostSettingsDeps {
   readonly settings: SettingsStore
   readonly log: DiagnosticLog
   readonly catalog: PaseoCatalog
+  readonly applyRuntimeConfig?: (providerOverrides: AaidSettingsView['providerOverrides']) => Promise<void>
   readonly view: () => AaidSettingsView
 }
 
@@ -21,11 +22,22 @@ export interface HostSettingsDeps {
 export class HostSettingsController {
   constructor(private readonly deps: HostSettingsDeps) {}
 
-  /** Apply, persist when changed, and reconcile the catalog when needed. */
+  /** Apply, persist when changed, and reconcile runtime/catalog when needed. */
   async apply(patch: Partial<AaidSettingsView>): Promise<AaidSettingsView> {
+    const previousOverrides = { ...this.deps.settings.state.providerOverrides }
     const effects = this.deps.settings.apply(patch)
     if (!effects.changed) return this.deps.view()
-    if (effects.catalog) this.deps.catalog.reconcile()
+    if (effects.runtime && this.deps.applyRuntimeConfig !== undefined) {
+      try {
+        await this.deps.applyRuntimeConfig(this.deps.settings.state.providerOverrides)
+      } catch (error: unknown) {
+        this.deps.settings.state.providerOverrides = previousOverrides
+        const message = errorMessage(error)
+        this.deps.log.add('warn', `aaid: failed to apply provider overrides: ${message}`)
+        throw new Error(`Could not apply provider configuration: ${message}`, { cause: error })
+      }
+    }
+    if (effects.catalog || effects.runtime) this.deps.catalog.reconcile()
     try {
       await saveSettings(this.deps.settings.persisted())
     } catch (error: unknown) {

@@ -20,6 +20,8 @@ import type {
   EmbeddedEngineLogger,
   EmbeddedPaseoEngine,
   EmbeddedPaseoEngineModule,
+  EmbeddedProviderOverride,
+  EmbeddedQueueErrorEvent,
 } from './engine-contract.js'
 import { providerEntriesOf, type PaseoProviderEntry } from './model.js'
 
@@ -55,6 +57,12 @@ export interface EmbeddedEngineRuntimeOptions {
   readonly logger?: EmbeddedEngineLogger
   /** Override background refresh cadence (ms); `0` disables polling. */
   readonly backgroundRefreshIntervalMs?: number
+  /** Lazy reader for initial provider overrides (read when the engine boots). */
+  readonly getProviderOverrides?: () => Readonly<Record<string, EmbeddedProviderOverride>> | undefined
+  /** Whether to start Paseo's loopback OpenCode bridge (default `true`). */
+  readonly openCodeBridge?: boolean
+  /** Decide whether project-scoped resources in `cwd` are approved for an agent. */
+  readonly resolveWorkspaceApproval?: (cwd: string) => Promise<boolean>
   /** Test seam: supply a prebuilt engine or custom loader instead of `lib/paseo-engine.mjs`. */
   readonly loadEngine?: (dataDir: string) => Promise<EmbeddedPaseoEngine>
 }
@@ -81,8 +89,12 @@ export class EmbeddedEngineRuntime {
   private builtinPluginProviders: readonly string[] | undefined
   private catalog: { readonly at: number; readonly entries: PaseoProviderEntry[] } | undefined
   private unsubscribeProviders: (() => void) | undefined
+  private unsubscribeQueue: (() => void) | undefined
+  private unsubscribeQueueErrors: (() => void) | undefined
   private readonly listeners = new Set<(status: EmbeddedEngineStatus) => void>()
   private readonly providerListeners = new Set<() => void>()
+  private readonly queueListeners = new Set<(agentId: string) => void>()
+  private readonly queueErrorListeners = new Set<(event: EmbeddedQueueErrorEvent) => void>()
   private disposed = false
 
   constructor(private readonly options: EmbeddedEngineRuntimeOptions = {}) {}
@@ -141,11 +153,40 @@ export class EmbeddedEngineRuntime {
     return () => { this.providerListeners.delete(listener) }
   }
 
+  /** Observe live queue updates by Paseo agent id. */
+  onQueueChange(listener: (agentId: string) => void): () => void {
+    this.queueListeners.add(listener)
+    return () => { this.queueListeners.delete(listener) }
+  }
+
+  /** Observe failures from asynchronous queued message dispatches. */
+  onQueueError(listener: (event: EmbeddedQueueErrorEvent) => void): () => void {
+    this.queueErrorListeners.add(listener)
+    return () => { this.queueErrorListeners.delete(listener) }
+  }
+
+  /** Hot-replace provider overrides on the running engine (no-op before boot). */
+  async applyRuntimeConfig(providerOverrides?: Readonly<Record<string, EmbeddedProviderOverride>>): Promise<void> {
+    if (this.engine === undefined) return
+    await this.engine.applyRuntimeConfig({ providerOverrides: providerOverrides ?? {} })
+    this.catalog = undefined
+  }
+
+  /** Collect Paseo's diagnostic report for one provider id. */
+  async providerDiagnostic(providerId: string): Promise<string> {
+    const engine = await this.ensureReady()
+    return await engine.providerDiagnostic(providerId)
+  }
+
   /** Close the embedded engine and clear listeners. Idempotent. */
   async close(): Promise<void> {
     this.disposed = true
     this.unsubscribeProviders?.()
     this.unsubscribeProviders = undefined
+    this.unsubscribeQueue?.()
+    this.unsubscribeQueue = undefined
+    this.unsubscribeQueueErrors?.()
+    this.unsubscribeQueueErrors = undefined
     const pending = this.opening
     if (pending !== undefined) {
       await pending.catch(() => undefined)
@@ -165,6 +206,8 @@ export class EmbeddedEngineRuntime {
     }
     this.listeners.clear()
     this.providerListeners.clear()
+    this.queueListeners.clear()
+    this.queueErrorListeners.clear()
   }
 
   private async start(): Promise<EmbeddedPaseoEngine> {
@@ -194,6 +237,18 @@ export class EmbeddedEngineRuntime {
           try { listener() } catch (error) { this.log('warn', `aaid: provider listener failed: ${errorMessage(error)}`) }
         }
       })
+      this.unsubscribeQueue?.()
+      this.unsubscribeQueue = engine.onQueueChange((agentId) => {
+        for (const listener of [...this.queueListeners]) {
+          try { listener(agentId) } catch (error) { this.log('warn', `aaid: queue listener failed: ${errorMessage(error)}`) }
+        }
+      })
+      this.unsubscribeQueueErrors?.()
+      this.unsubscribeQueueErrors = engine.onQueueError((event) => {
+        for (const listener of [...this.queueErrorListeners]) {
+          try { listener(event) } catch (error) { this.log('warn', `aaid: queue error listener failed: ${errorMessage(error)}`) }
+        }
+      })
       this.drive('connect-succeeded')
       this.log('info', `aaid: embedded Paseo engine ${engine.version} ready (${dir}, plugins: ${engine.builtinPluginProviders.length})`)
       return engine
@@ -210,12 +265,18 @@ export class EmbeddedEngineRuntime {
 
   private async loadDefaultEngine(dataDir: string): Promise<EmbeddedPaseoEngine> {
     const mod = await import(ENGINE_BUNDLE_URL.href) as EmbeddedPaseoEngineModule
+    const overrides = this.options.getProviderOverrides?.()
     return await mod.createEmbeddedPaseoEngine({
       dataDir,
       ...(this.options.logger === undefined ? {} : { logger: this.options.logger }),
       ...(this.options.backgroundRefreshIntervalMs === undefined
         ? {}
         : { backgroundRefreshIntervalMs: this.options.backgroundRefreshIntervalMs }),
+      ...(overrides === undefined || Object.keys(overrides).length === 0 ? {} : { providerOverrides: overrides }),
+      ...(this.options.openCodeBridge === undefined ? {} : { openCodeBridge: this.options.openCodeBridge }),
+      ...(this.options.resolveWorkspaceApproval === undefined
+        ? {}
+        : { resolveWorkspaceApproval: this.options.resolveWorkspaceApproval }),
     })
   }
 

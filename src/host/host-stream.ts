@@ -4,7 +4,7 @@
  * @module all-agents-in-dsh/host/host-stream
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { AaidSessionView, AaidStatusView, AaidStreamFrame } from '../shared/protocol.js'
+import type { AaidQueueRowView, AaidSessionView, AaidStatusView, AaidStreamFrame } from '../shared/protocol.js'
 import type { DiagnosticLog } from './log.js'
 import type { PaseoCatalogSnapshot } from './paseo/catalog.js'
 import type { EmbeddedEngineStatus } from './paseo/embedded-engine.js'
@@ -66,6 +66,16 @@ export class HostStream {
   /** Publish one partial Session patch. */
   publishSessionPatch(sessionId: string, patch: Partial<AaidSessionView>): void {
     this.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch })
+  }
+
+  /** Publish a live queue snapshot for one Session. */
+  publishQueue(sessionId: string, queue: readonly AaidQueueRowView[], held: boolean): void {
+    this.broadcast({ type: 'queue', seq: this.nextSeq(), sessionId, queue, held })
+  }
+
+  /** Publish a user-facing banner frame. */
+  publishBanner(level: 'info' | 'warning' | 'error', message: string): void {
+    this.broadcast({ type: 'banner', seq: this.nextSeq(), level, message })
   }
 
   /** Publish an embedded-engine state change, deduped by coarse status facts. */

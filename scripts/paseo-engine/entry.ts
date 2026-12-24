@@ -15,12 +15,14 @@
  * running `npm run build`.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, extname, join, resolve } from 'node:path'
 
 import { AgentManager } from '@paseo-internal/agent/agent-manager.js'
 import { AgentStorage } from '@paseo-internal/agent/agent-storage.js'
 import { ProviderSnapshotManager } from '@paseo-internal/agent/provider-snapshot-manager.js'
+import { createAgentProviderRuntime } from '@paseo-internal/agent/provider-runtime.js'
 import { createStoredAgentTimeline, timelineSchema } from '@paseo-internal/agent/timeline/index.js'
 import {
   agentMessageQueueSchema,
@@ -45,6 +47,12 @@ import {
 import { foldFeatureValues } from '@paseo-internal/agent/option-controls.js'
 import { openDaemonDatabase } from '@paseo-internal/database/index.js'
 import { attachAgentStoragePersistence } from '@paseo-internal/persistence-hooks.js'
+import {
+  createManagedProcessRegistry,
+  createSystemManagedProcessTable,
+} from '@paseo-internal/managed-processes/managed-processes.js'
+import { terminateWithTreeKill } from '@paseo-utils/tree-kill.js'
+import { featuresFromControls } from '@getpaseo/protocol/option-controls'
 import { PASEO_ENGINE_VERSION } from 'virtual:paseo-daemon-version'
 import { BUILTIN_PROVIDER_PLUGIN_IDS, loadBuiltinProviderRegistrations } from 'virtual:paseo-builtin-providers'
 import { setEmbeddedPaseoHome } from 'virtual:paseo-home-override'
@@ -59,6 +67,8 @@ import type {
   EmbeddedImportableSession,
   EmbeddedPaseoEngine,
   EmbeddedPaseoEngineOptions,
+  EmbeddedProviderOverride,
+  EmbeddedQueueErrorEvent,
   EmbeddedSendOptions,
   EmbeddedSendReceipt,
   EmbeddedSwitchProviderInput,
@@ -124,8 +134,14 @@ function safeExt(name: string): string {
   return /^\.[a-z0-9]{1,12}$/.test(ext) ? ext : ''
 }
 
-function formatProviderModel(agentKind: string, model: string | undefined): string {
-  return model && model.length > 0 && !agentKind.includes('/') ? `${agentKind}/${model}` : agentKind
+function expandTilde(input: string): string {
+  if (input === '~') return homedir()
+  if (input.startsWith('~/')) return join(homedir(), input.slice(2))
+  return input
+}
+
+function normalizeCwd(input: string): string {
+  return resolve(expandTilde(input))
 }
 
 function splitProviderAndModel(provider: string, explicitModel?: string | null): { provider: string; model?: string } {
@@ -135,6 +151,44 @@ function splitProviderAndModel(provider: string, explicitModel?: string | null):
     return { provider: provider.slice(0, slash), model: provider.slice(slash + 1) }
   }
   return { provider }
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms: ${label}`)), timeoutMs)
+    timer.unref?.()
+  })
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
+}
+
+/** Check whether an existing global OpenCode managed bridge conflicts with our bundled `state.mjs`. */
+async function inspectOpenCodeManagedBridgeWarning(env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  const configDir = env['OPENCODE_CONFIG_DIR']
+    ?? join(env['XDG_CONFIG_HOME'] ?? join(homedir(), '.config'), 'opencode')
+  const bridgeDir = join(configDir, 'plugins', 'paseo-managed-bridge')
+  const installedStatePath = join(bridgeDir, 'state.mjs')
+  let installedState: Buffer
+  try {
+    installedState = await readFile(installedStatePath)
+  } catch {
+    return undefined
+  }
+  let bundledState: Buffer
+  try {
+    bundledState = await readFile(new URL('./opencode-bridge/v2/state.mjs', import.meta.url))
+  } catch {
+    return undefined
+  }
+  if (installedState.equals(bundledState)) return undefined
+  return [
+    '  OpenCode managed bridge: OUTDATED state.mjs detected',
+    `    Path: ${bridgeDir}`,
+    '    Reason: an older Paseo version installed a different state.mjs; OpenCode v2 will refuse to update it automatically.',
+    `    Fix: back up or remove "${bridgeDir}" and retry.`,
+  ].join('\n')
 }
 
 /** Reject any malformed uploaded attachment shape before entering Paseo. */
@@ -180,11 +234,46 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
   await agentStorage.initialize()
 
   const refreshIntervalMs = options.backgroundRefreshIntervalMs ?? DEFAULT_BACKGROUND_REFRESH_MS
-  const providerSnapshotManager = new ProviderSnapshotManager({
-    logger: logger.child({ module: 'provider-snapshot-manager' }),
-    catalogCachePath: join(dataDir, 'cache', 'provider-catalogs.json'),
-    ...(refreshIntervalMs > 0 ? { backgroundRefresh: { intervalMs: refreshIntervalMs } } : {}),
+  const managedProcesses = createManagedProcessRegistry({
+    paseoHome: dataDir,
+    processTable: createSystemManagedProcessTable(),
+    terminateProcess: terminateWithTreeKill,
+    logger,
   })
+  const reapResult = await managedProcesses.reapStale().catch((error: unknown) => {
+    logger.warn({ err: error }, 'failed to reap stale managed helper processes')
+    return undefined
+  })
+  if (reapResult && (reapResult.checked > 0 || reapResult.errors.length > 0)) {
+    logger.info(reapResult, 'managed helper process ledger reconciled')
+  }
+
+  const snapshotManagerOptions = {
+    ...(options.runtimeSettings === undefined ? {} : { runtimeSettings: options.runtimeSettings as Record<string, unknown> }),
+    ...(options.providerOverrides === undefined ? {} : { providerOverrides: options.providerOverrides as Record<string, unknown> }),
+    managedProcesses,
+    ...(refreshIntervalMs > 0 ? { backgroundRefresh: { intervalMs: refreshIntervalMs } } : {}),
+  }
+
+  const providerRuntime = options.openCodeBridge === false
+    ? undefined
+    : await createAgentProviderRuntime({
+        paseoHome: dataDir,
+        logger,
+        snapshotManager: snapshotManagerOptions as Parameters<typeof createAgentProviderRuntime>[0]['snapshotManager'],
+      })
+  if (providerRuntime) {
+    // Zero-injection guarantee: keep OpenCode bridge loopback + descendant adoption active
+    // while advertising zero Paseo tools.
+    providerRuntime.setPaseoToolCatalogFactory(() => null)
+  }
+  const providerSnapshotManager = providerRuntime
+    ? providerRuntime.snapshotManager
+    : new ProviderSnapshotManager({
+        logger: logger.child({ module: 'provider-snapshot-manager' }),
+        catalogCachePath: join(dataDir, 'cache', 'provider-catalogs.json'),
+        ...(snapshotManagerOptions as Omit<ConstructorParameters<typeof ProviderSnapshotManager>[0], 'logger' | 'catalogCachePath'>),
+      })
 
   const pluginRegistrations = loadBuiltinProviderRegistrations(logger)
   const initialState = providerSnapshotManager.getAgentManagerProviderState()
@@ -214,8 +303,25 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       providerSnapshotManager.replacePluginProviders(pluginRegistrations),
     )
   }
+  providerSnapshotManager.settlePluginProviders()
 
   const detachPersistence = attachAgentStoragePersistence(logger, agentManager, agentStorage)
+
+  const queueListeners = new Set<(agentId: string) => void>()
+  const queueErrorListeners = new Set<(event: EmbeddedQueueErrorEvent) => void>()
+  const emitQueueError = (agentId: string, messageIds: readonly string[], error: unknown): void => {
+    const message = error instanceof Error ? error.message : String(error)
+    for (const listener of [...queueErrorListeners]) {
+      try { listener({ agentId, messageIds, error: message }) } catch { /* isolate listener */ }
+    }
+  }
+  const watchReceipt = (agentId: string, messageId: string, receipt: { readonly dispatched: Promise<unknown> }): void => {
+    void receipt.dispatched.catch((error: unknown) => {
+      if (error instanceof Error && error.name === 'AbortError') return
+      logger.error({ err: error, agentId, messageIds: [messageId] }, 'queued agent message dispatch failed')
+      emitQueueError(agentId, [messageId], error)
+    })
+  }
 
   const agentMessages = createAgentMessageDelivery({
     store: queueStore,
@@ -288,7 +394,13 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
     awaitStart: (agentId, started) => waitForAgentRunStartWithTimeout(agentManager, agentId, started),
     onError: (err, batch) => {
       logger.error({ err, agentId: batch.recipientId, messageIds: batch.messageIds }, 'agent message delivery failed')
+      emitQueueError(batch.recipientId, batch.messageIds, err)
     },
+  })
+  const unsubscribeQueueChange = agentMessages.onChange((recipientId) => {
+    for (const listener of [...queueListeners]) {
+      try { listener(recipientId) } catch { /* isolate listener */ }
+    }
   })
   agentManager.setQueuedFollowUpHook({
     hasReadyFollowUp: (agentId) => agentMessages.hasReadyFollowUp(agentId),
@@ -366,6 +478,22 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         if (live) {
           try {
             const commands = await agentManager.listDraftCommands(live.config)
+            return { commands }
+          } catch (error) {
+            return { commands: [], error: error instanceof Error ? error.message : String(error) }
+          }
+        }
+        const stored = await agentStorage.get(agentId)
+        if (stored && !stored.archivedAt && providerSnapshotManager.hasProvider(stored.provider)) {
+          try {
+            const commands = await agentManager.listDraftCommands({
+              provider: stored.provider,
+              cwd: stored.cwd,
+              ...(stored.config?.model ? { model: stored.config.model } : {}),
+              ...(stored.config?.modeId ? { modeId: stored.config.modeId } : {}),
+              ...(stored.config?.thinkingOptionId ? { thinkingOptionId: stored.config.thinkingOptionId } : {}),
+              ...(stored.config?.providerOptions ? { providerOptions: stored.config.providerOptions } : {}),
+            })
             return { commands }
           } catch (error) {
             return { commands: [], error: error instanceof Error ? error.message : String(error) }
@@ -456,48 +584,79 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
     },
     async models(kind) {
       assertOpen()
-      return await providerSnapshotManager.listModels({ provider: kind, wait: false })
+      return await providerSnapshotManager.listModels({ provider: kind, wait: true })
     },
     async modes(kind) {
       assertOpen()
-      return await providerSnapshotManager.listModes({ provider: kind, wait: false })
+      return await providerSnapshotManager.listModes({ provider: kind, wait: true })
     },
     async controls(kind: string, draft: EmbeddedControlsDraft): Promise<EmbeddedControlsResult> {
       assertOpen()
-      const resolved = await agentManager.listDraftControls({
+      const folded = foldFeatureValues({
         provider: kind,
-        cwd: draft.cwd,
+        cwd: normalizeCwd(draft.cwd),
         ...(draft.model === undefined ? {} : { model: draft.model }),
         ...(draft.modeId === undefined ? {} : { modeId: draft.modeId }),
         ...(draft.thinkingOptionId === undefined ? {} : { thinkingOptionId: draft.thinkingOptionId }),
         ...(draft.providerOptions === undefined ? {} : { providerOptions: draft.providerOptions }),
-      } as Parameters<AgentManager['listDraftControls']>[0])
+        ...(draft.featureValues === undefined ? {} : { featureValues: draft.featureValues }),
+      })
+      const resolved = await agentManager.listDraftControls(
+        folded as Parameters<AgentManager['listDraftControls']>[0],
+      )
+      const controls = resolved.controls ?? []
+      const resolvedOptions = resolved.options ?? {}
       return {
-        controls: resolved.controls ?? [],
-        features: [],
-        options: resolved.options ?? {},
+        controls,
+        features: featuresFromControls({ controls, options: resolvedOptions }),
+        options: resolvedOptions,
       }
     },
     async createAgent(input: EmbeddedCreateAgentInput): Promise<EmbeddedAgentHandle> {
       assertOpen()
-      const parsed = splitProviderAndModel(formatProviderModel(input.agentKind, input.model), input.model)
+      const parsed = splitProviderAndModel(input.agentKind, input.model)
+      const cwd = normalizeCwd(input.cwd)
       const config = foldFeatureValues({
         provider: parsed.provider,
-        cwd: input.cwd,
+        cwd,
         ...(parsed.model === undefined ? {} : { model: parsed.model }),
         ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
         ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
         ...(input.options === undefined ? {} : { providerOptions: input.options }),
         ...(input.featureValues === undefined ? {} : { featureValues: input.featureValues }),
       })
-      const resolvedCreateConfig = await providerSnapshotManager.resolveCreateConfig({
-        cwd: config.cwd,
-        provider: config.provider,
-        requestedMode: config.modeId,
-        providerOptions: config.providerOptions,
-        parent: null,
-        unattended: false,
-      })
+      let requestedMode = config.modeId
+      let resolvedCreateConfig: Awaited<ReturnType<ProviderSnapshotManager['resolveCreateConfig']>>
+      try {
+        resolvedCreateConfig = await providerSnapshotManager.resolveCreateConfig({
+          cwd: config.cwd,
+          provider: config.provider,
+          requestedMode,
+          providerOptions: config.providerOptions,
+          parent: null,
+          unattended: false,
+        })
+      } catch (error) {
+        // Recover from stale pre-0.10.0 `lastPicked` / binding mode ids cleanly instead of
+        // permanently blocking session creation.
+        if (requestedMode !== undefined && error instanceof Error && /Invalid mode '/.test(error.message)) {
+          logger.warn({ provider: config.provider, requestedMode }, 'dropping invalid stored modeId; falling back to provider default')
+          requestedMode = undefined
+          resolvedCreateConfig = await providerSnapshotManager.resolveCreateConfig({
+            cwd: config.cwd,
+            provider: config.provider,
+            requestedMode: undefined,
+            providerOptions: config.providerOptions,
+            parent: null,
+            unattended: false,
+          })
+        } else {
+          throw error
+        }
+      }
+      const approveProjectResources = options.resolveWorkspaceApproval
+        ? await options.resolveWorkspaceApproval(cwd).catch(() => false)
+        : true
       const agent = await agentManager.createAgent(
         {
           ...config,
@@ -509,7 +668,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         },
         undefined,
         {
-          approveProjectResources: true,
+          approveProjectResources,
           labels: {},
           metadata: { 'all-agents-in-dsh': true },
           initialTitle: input.title ?? null,
@@ -528,7 +687,15 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
     },
     async agentSnapshot(agentId: string): Promise<unknown | undefined> {
       assertOpen()
-      return snapshotOf(agentManager, agentId)
+      const live = snapshotOf(agentManager, agentId)
+      if (live !== undefined) return live
+      const stored = await agentStorage.get(agentId)
+      if (!stored || stored.archivedAt) return undefined
+      return buildStoredAgentPayload(
+        stored,
+        providerSnapshotManager.listRegisteredProviderIds(),
+        (provider, own) => agentManager.effectiveOptionsFor(provider, own),
+      )
     },
     async send(agentId: string, text: string, opts: EmbeddedSendOptions = {}): Promise<EmbeddedSendReceipt> {
       assertOpen()
@@ -541,30 +708,50 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         logger: logger.child({ module: 'prompt' }),
       })
       const messageId = opts.messageId ?? randomUUID()
-      // `sendPromptToAgent` maps every non-'steer' behavior to 'interrupt'.
-      // Use `idleOnly: true` atomically and enqueue on `AgentTurnBusyError` so
-      // a turn starting between check and dispatch can never be interrupted.
+      // Match real Paseo queue semantics:
+      //   - Idle queue sends go through `agentMessages.sendDirect` so any previously
+      //     `held` queue rows automatically reopen once the new turn starts.
+      //   - Busy queue sends enqueue into `agentMessages` with `receipt.dispatched`
+      //     monitored so failures surface instead of silently stalling.
       if (opts.activeTurnBehavior === 'queue') {
-        if (!agentManager.hasInFlightRun(agentId)) {
-          try {
-            const dispatched = await sendPreparedPromptToAgent({
+        try {
+          const direct = await agentMessages.sendDirect(
+            {
+              recipientId: agentId,
+              prompt: resolved.prompt,
+              text,
+              attachments: resolved.attachments,
+              uploadedImages: resolved.uploadedImages,
+              messageId,
+              sessionMode: opts.sessionMode,
+              activeTurnBehavior: 'queue',
+              clearPendingPermissions: opts.clearPendingPermissions,
+              unarchive: true,
+            },
+            (joined) => sendPreparedPromptToAgent({
               agentManager,
               agentStorage,
               agentId,
-              prompt: resolved.prompt,
-              uploadedImages: resolved.uploadedImages,
+              prompt: joined.prompt,
+              uploadedImages: joined.uploadedImages,
               idleOnly: true,
-              sessionMode: opts.sessionMode,
+              activeTurnBehavior: 'queue',
+              sessionMode: joined.sessionMode,
               clearPendingPermissions: opts.clearPendingPermissions,
-              runOptions: { clientMessageId: messageId },
+              unarchive: joined.unarchive,
+              runOptions: { clientMessageId: joined.messageId ?? messageId },
               logger: logger.child({ module: 'send' }),
-            })
-            return { messageId, deliveryStatus: dispatched.disposition }
-          } catch (error) {
-            if (!(error instanceof AgentTurnBusyError)) throw error
+            }),
+          )
+          if (direct.disposition === 'queued') {
+            watchReceipt(agentId, messageId, direct.receipt)
+            return { messageId, deliveryStatus: 'queued' }
           }
+          return { messageId, deliveryStatus: direct.disposition }
+        } catch (error) {
+          if (!(error instanceof AgentTurnBusyError)) throw error
         }
-        await agentMessages.enqueue({
+        const receipt = await agentMessages.enqueue({
           recipientId: agentId,
           messageId,
           text,
@@ -572,6 +759,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
           ...(opts.sessionMode === undefined ? {} : { sessionMode: opts.sessionMode }),
           ...(opts.clearPendingPermissions === undefined ? {} : { clearPendingPermissions: opts.clearPendingPermissions }),
         })
+        watchReceipt(agentId, messageId, receipt)
         return { messageId, deliveryStatus: 'queued' }
       }
       const result = await sendPromptToAgent({
@@ -590,6 +778,10 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         runOptions: { clientMessageId: messageId },
         logger: logger.child({ module: 'send' }),
       })
+      if (result.disposition === 'queued') {
+        watchReceipt(agentId, messageId, result.receipt)
+        return { messageId, deliveryStatus: 'queued' }
+      }
       return {
         messageId,
         deliveryStatus: result.disposition,
@@ -605,12 +797,26 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       if (hasApplyAgentConfig(agentManager)) {
         return (await agentManager.applyAgentConfig(agentId, patch as Record<string, unknown>, opts)) as Awaited<ReturnType<EmbeddedPaseoEngine['applyConfig']>>
       }
-      // Compatibility with @getpaseo/server@0.22.3 (individual setters).
+      // Compatibility with @getpaseo/server@0.22.3 (individual setters) with explicit partial-failure context.
+      const applied: string[] = []
       let lastNotice: unknown = null
-      if (patch.modelId !== undefined) await agentManager.setAgentModel(agentId, patch.modelId, opts)
-      if (patch.modeId !== undefined && patch.modeId !== null) lastNotice = await agentManager.setAgentMode(agentId, patch.modeId, opts)
-      if (patch.thinkingOptionId !== undefined) lastNotice = await agentManager.setAgentThinkingOption(agentId, patch.thinkingOptionId, opts)
-      if (patch.options !== undefined) await agentManager.setAgentOptions(agentId, patch.options, opts)
+      const runStep = async (field: string, action: () => Promise<unknown>): Promise<void> => {
+        try {
+          const notice = await action()
+          if (notice !== undefined && notice !== null) lastNotice = notice
+          applied.push(field)
+        } catch (error) {
+          if (applied.length > 0) {
+            const detail = error instanceof Error ? error.message : String(error)
+            throw new Error(`Failed setting ${field} after applying [${applied.join(', ')}]: ${detail}`, { cause: error })
+          }
+          throw error
+        }
+      }
+      if (patch.modelId !== undefined) await runStep('modelId', () => agentManager.setAgentModel(agentId, patch.modelId!, opts))
+      if (patch.modeId !== undefined && patch.modeId !== null) await runStep('modeId', () => agentManager.setAgentMode(agentId, patch.modeId!, opts))
+      if (patch.thinkingOptionId !== undefined) await runStep('thinkingOptionId', () => agentManager.setAgentThinkingOption(agentId, patch.thinkingOptionId!, opts))
+      if (patch.options !== undefined) await runStep('options', () => agentManager.setAgentOptions(agentId, patch.options!, opts))
       return (lastNotice ?? null) as Awaited<ReturnType<EmbeddedPaseoEngine['applyConfig']>>
     },
     async respondToPermission(agentId, requestId, response) {
@@ -625,6 +831,14 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       assertOpen()
       return await makeHandle(agentId).queue.list()
     },
+    onQueueChange(listener) {
+      queueListeners.add(listener)
+      return () => { queueListeners.delete(listener) }
+    },
+    onQueueError(listener) {
+      queueErrorListeners.add(listener)
+      return () => { queueErrorListeners.delete(listener) }
+    },
     async withdrawQueued(agentId, messageId) {
       assertOpen()
       await makeHandle(agentId).queue.withdraw(messageId)
@@ -632,6 +846,22 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
     async promoteQueued(agentId, messageId, behavior) {
       assertOpen()
       await makeHandle(agentId).queue.promote(messageId, behavior)
+    },
+    async applyRuntimeConfig(input: { readonly providerOverrides?: Readonly<Record<string, EmbeddedProviderOverride>> }) {
+      assertOpen()
+      const state = providerSnapshotManager.applyMutableProviderConfig(
+        (input.providerOverrides ?? {}) as Parameters<ProviderSnapshotManager['applyMutableProviderConfig']>[0],
+        { replace: true },
+      )
+      agentManager.updateProviderRegistry(state)
+      handleProviderChange()
+    },
+    async providerDiagnostic(providerId: string): Promise<string> {
+      assertOpen()
+      const result = await providerSnapshotManager.getProviderDiagnostic(providerId)
+      if (providerId !== 'opencode') return result.diagnostic
+      const warning = await inspectOpenCodeManagedBridgeWarning(process.env)
+      return warning ? `${result.diagnostic}\n${warning}` : result.diagnostic
     },
     async background(agentId) {
       assertOpen()
@@ -702,37 +932,49 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
         ...(input.providerOptions === undefined ? {} : { providerOptions: input.providerOptions }),
       }
-      if (input.activeTurnBehavior === 'queue' && agentManager.hasInFlightRun(agentId)) {
-        await agentMessages.enqueue({
-          recipientId: agentId,
-          messageId,
-          text: input.text,
-          attachments: resolved.attachments,
-          providerSwitch,
-        })
-        return { agentId, messageId, deliveryStatus: 'queued' }
-      }
       try {
-        const result = await startProviderSwitchTurn({
-          agentManager,
-          logger: logger.child({ module: 'switch-send' }),
-          agentId,
-          providerSwitch,
-          prompt: resolved.prompt,
-          uploadedImages: resolved.uploadedImages,
-          messageId,
-          interruptRunning: false,
-        })
-        return { agentId: result.agent.id, messageId }
+        const result = await agentMessages.sendDirect(
+          {
+            recipientId: agentId,
+            prompt: resolved.prompt,
+            text: input.text,
+            attachments: resolved.attachments,
+            uploadedImages: resolved.uploadedImages,
+            messageId,
+            providerSwitch,
+            activeTurnBehavior: input.activeTurnBehavior === 'queue' ? 'queue' : 'interrupt',
+            unarchive: true,
+          },
+          () => startProviderSwitchTurn({
+            agentManager,
+            logger: logger.child({ module: 'switch-send' }),
+            agentId,
+            providerSwitch,
+            prompt: resolved.prompt,
+            uploadedImages: resolved.uploadedImages,
+            messageId,
+            interruptRunning: false,
+          }).then((started) => ({
+            ...started,
+            _agentId: started.agent.id,
+          })),
+        )
+        if (result.disposition === 'queued') {
+          watchReceipt(agentId, messageId, result.receipt)
+          return { agentId, messageId, deliveryStatus: 'queued' }
+        }
+        const switchedAgentId = (result as { _agentId?: string })._agentId ?? agentId
+        return { agentId: switchedAgentId, messageId }
       } catch (error) {
         if (error instanceof AgentTurnBusyError && input.activeTurnBehavior === 'queue') {
-          await agentMessages.enqueue({
+          const receipt = await agentMessages.enqueue({
             recipientId: agentId,
             messageId,
             text: input.text,
             attachments: resolved.attachments,
             providerSwitch,
           })
+          watchReceipt(agentId, messageId, receipt)
           return { agentId, messageId, deliveryStatus: 'queued' }
         }
         throw error
@@ -763,7 +1005,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       const imported = await agentManager.importProviderSession({
         provider: providerId,
         providerHandleId: providerSessionId,
-        cwd: cwd ?? process.cwd(),
+        cwd: cwd ? normalizeCwd(cwd) : process.cwd(),
         workspaceId: DEFAULT_WORKSPACE_ID,
       })
       return imported.id
@@ -773,12 +1015,13 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       if (input.bytes.byteLength > MAX_UPLOAD_BYTES) {
         throw new Error(`Uploaded file exceeds ${MAX_UPLOAD_BYTES} bytes`)
       }
-      const id = randomUUID()
+      // Match Paseo's FileUploadStore layout (`uploads/upload_<uuid>/<sanitized>`).
+      const id = `upload_${randomUUID()}`
       const fileName = sanitizeFileName(input.fileName)
-      const storedName = `${id}${safeExt(fileName)}`
-      const uploadsDir = join(dataDir, 'uploads')
-      await mkdir(uploadsDir, { recursive: true })
-      const filePath = join(uploadsDir, storedName)
+      const storedName = fileName.includes('.') ? fileName : `${fileName}${safeExt(input.fileName)}`
+      const uploadDir = join(dataDir, 'uploads', id)
+      await mkdir(uploadDir, { recursive: true })
+      const filePath = join(uploadDir, storedName)
       await writeFile(filePath, input.bytes)
       return {
         id,
@@ -801,27 +1044,45 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       disposed = true
       disposePromise = (async () => {
         providerSnapshotManager.off('change', handleProviderChange)
-        detachPersistence()
+        unsubscribeQueueChange()
         agentManager.setQueuedFollowUpHook(null)
-        await agentMessages.close().catch(() => undefined)
+        await withTimeout(agentMessages.close(), AGENT_CLOSE_TIMEOUT_MS, 'close agent message delivery')
+          .catch((error: unknown) => { logger.warn({ err: error }, 'agent message delivery did not close before timeout') })
         agentManager.prepareForShutdown()
         const openAgents = agentManager.listAgents()
         await Promise.allSettled(
           openAgents.map((agent) =>
-            Promise.race([
-              agentManager.closeAgent(agent.id),
-              new Promise<void>((resolve) => {
-                const timer = setTimeout(resolve, AGENT_CLOSE_TIMEOUT_MS)
-                timer.unref?.()
-              }),
-            ]),
+            withTimeout(agentManager.closeAgent(agent.id), AGENT_CLOSE_TIMEOUT_MS, `close agent ${agent.id}`)
+              .catch((error: unknown) => { logger.warn({ err: error, agentId: agent.id }, 'agent close timed out during shutdown') }),
           ),
         )
-        await agentManager.flushForShutdown().catch(() => undefined)
-        await providerSnapshotManager.shutdown().catch(() => undefined)
+        let shutdownFlushTimedOut = false
+        await withTimeout(agentManager.flushForShutdown(), AGENT_CLOSE_TIMEOUT_MS, 'flush agent shutdown tasks')
+          .catch((error: unknown) => {
+            shutdownFlushTimedOut = true
+            logger.warn({ err: error }, 'agent shutdown tasks did not finish before provider shutdown')
+          })
+        detachPersistence()
+        await agentStorage.flush().catch(() => undefined)
+        if (providerRuntime) {
+          await providerRuntime.shutdown().catch((error: unknown) => {
+            logger.warn({ err: error }, 'provider runtime shutdown failed')
+          })
+        } else {
+          await providerSnapshotManager.shutdown().catch((error: unknown) => {
+            logger.warn({ err: error }, 'provider snapshot manager shutdown failed')
+          })
+        }
+        if (shutdownFlushTimedOut) {
+          await withTimeout(agentManager.flushForShutdown(), AGENT_CLOSE_TIMEOUT_MS, 'flush agent shutdown tasks after provider shutdown')
+            .catch(() => undefined)
+          await agentStorage.flush().catch(() => undefined)
+        }
         await timeline.close().catch(() => undefined)
         database.close()
         providerListeners.clear()
+        queueListeners.clear()
+        queueErrorListeners.clear()
       })()
       return disposePromise
     },

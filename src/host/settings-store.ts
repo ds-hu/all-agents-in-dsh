@@ -10,7 +10,8 @@
 
 import type { Config } from './config.js'
 import { liveValue } from './config.js'
-import type { AaidSettingsView } from '../shared/protocol.js'
+import type { AaidProviderOverrideView, AaidSettingsView } from '../shared/protocol.js'
+import { normalizeProviderOverrides } from './paseo/provider-config.js'
 
 /** Plain, validated settings state shared by the service and the settings page. */
 export interface AaidSettingsState {
@@ -21,12 +22,15 @@ export interface AaidSettingsState {
   turnIdleTimeoutMs: number
   defaultModes: Record<string, string>
   defaultAgent?: string
+  providerOverrides: Record<string, AaidProviderOverrideView>
 }
 
 /** What a changed save requires the service to reconcile. */
 export interface AaidSettingsEffects {
   /** The offered provider set changed. */
   readonly catalog: boolean
+  /** Provider launch overrides or derived custom providers changed. */
+  readonly runtime: boolean
   /** Anything at all changed (false -> no write, no effects). */
   readonly changed: boolean
 }
@@ -34,7 +38,7 @@ export interface AaidSettingsEffects {
 /** Fields a save writes to the settings document, in schema order. */
 const PERSISTED_FIELDS = [
   'enabledAgents', 'enabledAgentsMode', 'defaultAgent', 'defaultModes', 'activeTurnBehavior',
-  'allowMidChatProviderSwitch', 'turnIdleTimeoutMs',
+  'allowMidChatProviderSwitch', 'turnIdleTimeoutMs', 'providerOverrides',
 ] as const
 
 function booleanOr(value: unknown, fallback: boolean): boolean {
@@ -71,6 +75,7 @@ export function settingsFromConfig(config: Config): AaidSettingsState {
     turnIdleTimeoutMs: numberOr(liveValue(config.turnIdleTimeoutMs), 15 * 60 * 1_000, 1_000),
     defaultModes: recordOf(liveValue(config.defaultModes)),
     ...(defaultAgentOf(config) === undefined ? {} : { defaultAgent: defaultAgentOf(config) }),
+    providerOverrides: {},
   }
 }
 
@@ -95,6 +100,7 @@ export class SettingsStore {
   apply(patch: Partial<AaidSettingsView>): AaidSettingsEffects {
     const before = this.fingerprint()
     const beforeCatalog = this.catalogFingerprint()
+    const beforeRuntime = this.runtimeFingerprint()
     const s = this.state
     if (Array.isArray(patch.enabledAgents)) {
       s.enabledAgents = patch.enabledAgents.filter((agent): agent is string => typeof agent === 'string' && agent.length > 0)
@@ -115,9 +121,13 @@ export class SettingsStore {
     if ('defaultAgent' in patch) {
       s.defaultAgent = typeof patch.defaultAgent === 'string' && patch.defaultAgent.length > 0 ? patch.defaultAgent : undefined
     }
+    if ('providerOverrides' in patch && patch.providerOverrides !== undefined) {
+      s.providerOverrides = normalizeProviderOverrides(patch.providerOverrides)
+    }
     return {
       changed: before !== this.fingerprint(),
       catalog: beforeCatalog !== this.catalogFingerprint(),
+      runtime: beforeRuntime !== this.runtimeFingerprint(),
     }
   }
 
@@ -133,6 +143,7 @@ export class SettingsStore {
       turnIdleTimeoutMs: s.turnIdleTimeoutMs,
     }
     if (s.defaultAgent !== undefined) values['defaultAgent'] = s.defaultAgent
+    if (Object.keys(s.providerOverrides).length > 0) values['providerOverrides'] = { ...s.providerOverrides }
     return values
   }
 
@@ -147,6 +158,7 @@ export class SettingsStore {
       activeTurnBehavior: s.activeTurnBehavior,
       allowMidChatProviderSwitch: s.allowMidChatProviderSwitch,
       turnIdleTimeoutMs: s.turnIdleTimeoutMs,
+      ...(Object.keys(s.providerOverrides).length === 0 ? {} : { providerOverrides: { ...s.providerOverrides } }),
     }
   }
 
@@ -154,13 +166,17 @@ export class SettingsStore {
     const s = this.state
     return JSON.stringify([
       s.enabledAgents, s.enabledAgentsMode, s.activeTurnBehavior, s.allowMidChatProviderSwitch,
-      s.turnIdleTimeoutMs, s.defaultModes, s.defaultAgent ?? '',
+      s.turnIdleTimeoutMs, s.defaultModes, s.defaultAgent ?? '', s.providerOverrides,
     ])
   }
 
   private catalogFingerprint(): string {
     const s = this.state
     return JSON.stringify([s.enabledAgents, s.enabledAgentsMode, s.defaultModes])
+  }
+
+  private runtimeFingerprint(): string {
+    return JSON.stringify(this.state.providerOverrides)
   }
 }
 

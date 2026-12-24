@@ -468,6 +468,14 @@ export class PaseoClientAdapter {
     })
   }
 
+  /** Collect Paseo's diagnostic report for one provider id. */
+  async providerDiagnostic(providerId: string): Promise<string> {
+    return this.run('providerDiagnostic', undefined, async () => {
+      const engine = await this.enginePort.ensureReady()
+      return await engine.providerDiagnostic(providerId)
+    })
+  }
+
   /** Switch provider with handoff context. */
   async switchProvider(agentId: string, input: PaseoSwitchProviderInput): Promise<PaseoSwitchProviderResult> {
     return this.run('switchProvider', agentId, async () => {

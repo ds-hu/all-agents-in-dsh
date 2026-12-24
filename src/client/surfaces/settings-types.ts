@@ -12,7 +12,7 @@
 
 import type { AaidGlobalStore } from '../store/global.js'
 import type { AaidKey } from '../ui/locales.js'
-import type { AaidSettingsView } from '../../shared/protocol.js'
+import type { AaidLegacyImportView, AaidSettingsView } from '../../shared/protocol.js'
 
 /**
  * Translate function of the `aaid` namespace: a dictionary key plus optional
@@ -38,6 +38,10 @@ export interface SettingsPageProps {
   readonly settings: AaidSettingsView | undefined
   /** Persist the patched fields; rejects on failure (shown inline). */
   readonly onSave: (patch: Partial<AaidSettingsView>) => Promise<void>
+  /** Collect Paseo's diagnostic report for one provider. */
+  readonly onDiagnostic?: (providerId: string) => Promise<string>
+  /** Opt-in read-only import of provider overrides from `~/.paseo/config.json`. */
+  readonly onImportLegacy?: () => Promise<AaidLegacyImportView>
   /** Namespace translator. */
   readonly t: AaidT
 }

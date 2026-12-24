@@ -38,8 +38,10 @@ function sampleRequest(action) {
     'status.get': {},
     'catalog.get': {},
     'catalog.refresh': {},
+    'provider.diagnostic': { providerId: 'opencode' },
     'settings.get': {},
     'settings.set': { settings: { activeTurnBehavior: 'queue' } },
+    'settings.importLegacy': {},
     'session.get': { sessionId: SESSION },
     'session.draftPicks': { sessionId: SESSION, picks: { providerId: 'claude', modelId: 'claude-sonnet' } },
     'session.setModel': { sessionId: SESSION, modelId: 'claude-opus' },
@@ -69,7 +71,7 @@ function sampleRequest(action) {
 }
 
 test('action names are unique, stable, and match their keys', () => {
-  assert.equal(AAID_ACTION_LIST.length, 29)
+  assert.equal(AAID_ACTION_LIST.length, 31)
   assert.equal(new Set(AAID_ACTION_LIST).size, AAID_ACTION_LIST.length)
   for (const [key, name] of Object.entries(AAID_ACTIONS)) {
     assert.match(name, /^[a-z]+\.[a-zA-Z]+$/, `${key} -> ${name}`)

@@ -26,6 +26,36 @@ export interface EmbeddedEngineLogger {
   add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
 }
 
+/** Runtime launch settings for one built-in provider (mirrors Paseo `ProviderRuntimeSettings`). */
+export interface EmbeddedProviderRuntimeSettings {
+  readonly command?:
+    | { readonly mode: 'replace'; readonly argv: readonly string[] }
+    | { readonly mode: 'append'; readonly args: readonly string[] }
+  readonly env?: Readonly<Record<string, string>>
+  readonly disallowedTools?: readonly string[]
+}
+
+/** Per-provider override or derived custom provider definition (mirrors Paseo `ProviderOverride`). */
+export interface EmbeddedProviderOverride {
+  readonly extends?: string
+  readonly label?: string
+  readonly description?: string
+  readonly enabled?: boolean
+  readonly command?: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
+  readonly disallowedTools?: readonly string[]
+  readonly models?: readonly unknown[]
+  readonly additionalModels?: readonly unknown[]
+  readonly options?: Readonly<Record<string, unknown>>
+}
+
+/** Failed queued dispatch emitted after admission. */
+export interface EmbeddedQueueErrorEvent {
+  readonly agentId: string
+  readonly messageIds: readonly string[]
+  readonly error: string
+}
+
 /** Options to create one embedded Paseo agent engine instance. */
 export interface EmbeddedPaseoEngineOptions {
   /** Private plugin data directory (e.g. `$DSH_HOME/all-agents-in-dsh/engine`). */
@@ -34,6 +64,14 @@ export interface EmbeddedPaseoEngineOptions {
   readonly logger?: EmbeddedEngineLogger
   /** Override background provider-catalog refresh interval (ms); `0` disables polling. */
   readonly backgroundRefreshIntervalMs?: number
+  /** Per-provider command/env runtime settings. */
+  readonly runtimeSettings?: Readonly<Record<string, EmbeddedProviderRuntimeSettings>>
+  /** Per-provider overrides and custom derived providers (including `extends: 'acp'`). */
+  readonly providerOverrides?: Readonly<Record<string, EmbeddedProviderOverride>>
+  /** Whether to start Paseo's loopback OpenCode bridge (default `true`, zero tool injection). */
+  readonly openCodeBridge?: boolean
+  /** Decide whether project-scoped resources in `cwd` are trusted for an agent session. */
+  readonly resolveWorkspaceApproval?: (cwd: string) => Promise<boolean>
 }
 
 /** One normalized timeline frame pushed to a live subscriber. */
@@ -223,10 +261,18 @@ export interface EmbeddedPaseoEngine {
   respondToPermission(agentId: string, requestId: string, response: AgentPermissionResponse): Promise<void>
   /** List commands/skills published by the agent itself. */
   commands(agentId: string): Promise<{ readonly commands: readonly unknown[]; readonly error?: string }>
-  /** Queue inspection and mutations. */
+  /** Queue inspection, subscriptions and mutations. */
   queue(agentId: string): Promise<unknown>
+  onQueueChange(listener: (agentId: string) => void): () => void
+  onQueueError(listener: (event: EmbeddedQueueErrorEvent) => void): () => void
   withdrawQueued(agentId: string, messageId: string): Promise<void>
   promoteQueued(agentId: string, messageId: string, behavior: 'interrupt' | 'steer'): Promise<void>
+  /** Replace active provider overrides without restarting the engine. */
+  applyRuntimeConfig(input: {
+    readonly providerOverrides?: Readonly<Record<string, EmbeddedProviderOverride>>
+  }): Promise<void>
+  /** Collect Paseo's diagnostic report for one provider id. */
+  providerDiagnostic(providerId: string): Promise<string>
   /** Background tasks reported by the agent. */
   background(agentId: string): Promise<readonly unknown[]>
   stopBackground(agentId: string, item: unknown): Promise<void>

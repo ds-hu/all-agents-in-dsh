@@ -10,7 +10,7 @@ import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import {
   AAID_ACTIONS, AAID_ERROR_CODES, AAID_ERROR_CODE_LIST, rpcErr,
-  type AaidDraftPicks, type AaidErrorCode, type AaidRpcRequest, type AaidSessionView,
+  type AaidDraftPicks, type AaidErrorCode, type AaidLegacyImportView, type AaidRpcRequest, type AaidSessionView,
   type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
 import type { DiagnosticLog } from './log.js'
@@ -57,7 +57,9 @@ export interface AaidRpcHost {
   isDriving(sessionId: string): boolean
   interrupt(sessionId: string): Promise<void>
   refreshCatalog(): Promise<PaseoCatalogSnapshot>
+  providerDiagnostic(providerId: string): Promise<string>
   applySettings(settings: Partial<AaidSettingsView>): Promise<AaidSettingsView>
+  importLegacySettings(paseoHome?: string): Promise<AaidLegacyImportView>
   onBindingChange(sessionId: string | null): void
 }
 
@@ -71,8 +73,10 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.StatusGet: return this.host.statusView()
         case AAID_ACTIONS.CatalogGet: return catalogPayloadOf(this.host.paseoCatalog.snapshot())
         case AAID_ACTIONS.CatalogRefresh: return catalogPayloadOf(await this.host.refreshCatalog())
+        case AAID_ACTIONS.ProviderDiagnostic: return { providerId: request.providerId, diagnostic: await this.host.providerDiagnostic(request.providerId) }
         case AAID_ACTIONS.SettingsGet: return this.host.settingsView()
         case AAID_ACTIONS.SettingsSet: return await this.host.applySettings(request.settings)
+        case AAID_ACTIONS.SettingsImportLegacy: return await this.host.importLegacySettings(request.paseoHome)
         case AAID_ACTIONS.SessionGet: return { session: this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         case AAID_ACTIONS.SessionDraftPicks: return { session: await this.applyDraftPicks(request.sessionId, request.picks) }
         case AAID_ACTIONS.SessionSetModel: {
@@ -118,7 +122,14 @@ export class AaidRpcRouter {
         }
         case AAID_ACTIONS.QueuePromote: {
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
-          await this.host.paseo.promoteQueued(agentId, request.queueItemId, 'steer')
+          let behavior: 'steer' | 'interrupt' = request.behavior ?? 'steer'
+          if (behavior === 'steer') {
+            const snapshot = await this.host.paseo.agentControl?.(agentId).catch(() => undefined)
+            if (snapshot !== undefined && snapshot.capabilities.supportsActiveTurnSteering !== true) {
+              behavior = 'interrupt'
+            }
+          }
+          await this.host.paseo.promoteQueued(agentId, request.queueItemId, behavior)
           return await queuePayload(this.host.readDeps, request.sessionId)
         }
         case AAID_ACTIONS.BackgroundGet: return { background: await backgroundPayload(this.host.readDeps, request.sessionId) }

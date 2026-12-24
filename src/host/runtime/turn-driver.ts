@@ -201,7 +201,8 @@ export class TurnDriver {
         await this.subscribe(switchedCtx, handle, aborted)
         release = switchedCtx.release
         await this.replayTodos(switchedCtx)
-        await this.switchProviderAndSend(switchedCtx, pending, extracted, aborted)
+        const switchDelivery = await this.switchProviderAndSend(switchedCtx, pending, extracted, aborted)
+        if (switchDelivery === 'queued') return 'driven'
         this.driving.add(sessionId)
         return await this.runTurn(switchedCtx)
       }
@@ -211,7 +212,8 @@ export class TurnDriver {
       await this.subscribe(ctx, opened.handle, aborted)
       release = ctx.release
       await this.replayTodos(ctx)
-      await this.sendPrompt(ctx, extracted, aborted)
+      const delivery = await this.sendPrompt(ctx, extracted, aborted)
+      if (delivery === 'queued') return 'driven'
       // Only now is there a live Paseo turn to steer/queue into: routing
       // earlier could overtake the prompt that opened this drive.
       this.driving.add(sessionId)
@@ -279,7 +281,10 @@ export class TurnDriver {
       await this.deps.bindings.patch(sessionId, { paseoAgentId: handle.id, agentKind: binding.agentKind, modelId: binding.modelId, modeId, thinkingOptionId: binding.thinkingOptionId, options })
       this.deps.logger.add('info', `aaid: opened Paseo agent ${handle.id} (${binding.agentKind}) for ${sessionId}`)
       return { agentId: handle.id, handle }
-    } catch (error: unknown) { throw harnessError(`Could not open a Paseo agent for ${sessionId}: ${errorMessage(error)}`, 'AAID_AGENT_OPEN_FAILED', error) }
+    } catch (error: unknown) {
+      const detail = errorMessage(error)
+      throw harnessError(`Could not open a Paseo agent for ${sessionId}: ${detail}`, 'AAID_AGENT_OPEN_FAILED', error)
+    }
   }
   /** Subscribe to the live handle and await readiness (or abort). */
   private async subscribe(ctx: DriveContext, handle: EmbeddedAgentHandle, aborted: Promise<void>): Promise<void> {
@@ -305,7 +310,7 @@ export class TurnDriver {
    * old provider's subagent mirrors and rewind boundaries, both of which
    * identify messages the new provider cannot resolve.
    */
-  private async switchProviderAndSend(ctx: DriveContext, pending: NonNullable<PersistedSessionBinding['pendingSwitch']>, extracted: ExtractedInput, aborted: Promise<void>): Promise<void> {
+  private async switchProviderAndSend(ctx: DriveContext, pending: NonNullable<PersistedSessionBinding['pendingSwitch']>, extracted: ExtractedInput, aborted: Promise<void>): Promise<'started' | 'queued'> {
     const options: PaseoSendOptions = { ...extracted.firstMessageId === undefined ? {} : { messageId: extracted.firstMessageId }, ...extracted.images.length === 0 ? {} : { images: extracted.images }, ...extracted.attachments.length === 0 ? {} : { attachments: extracted.attachments } }
     const send = this.deps.adapter.switchProvider(ctx.agentId, {
       provider: pending.providerId,
@@ -358,7 +363,7 @@ export class TurnDriver {
     if (outcome.receipt.deliveryStatus === 'queued') {
       ctx.sentMessageId = outcome.receipt.messageId ?? extracted.firstMessageId
       this.deps.logger.add('info', `aaid: queued provider switch for ${ctx.sessionId} to ${pending.providerId}`)
-      return
+      return 'queued'
     }
     const binding = ctx.binding
     const next: PersistedSessionBinding = {
@@ -382,9 +387,10 @@ export class TurnDriver {
     await this.deps.bindings.rememberPicked({ agentKind: next.agentKind, modelId: next.modelId, modeId: next.modeId, thinkingOptionId: next.thinkingOptionId })
     ctx.sentMessageId = outcome.receipt.messageId ?? extracted.firstMessageId
     this.deps.logger.add('info', `aaid: switched ${ctx.sessionId} to ${pending.providerId} and sent the queued prompt`)
+    return 'started'
   }
   /** Send the one Paseo message for this claimed batch. */
-  private async sendPrompt(ctx: DriveContext, extracted: ExtractedInput, aborted: Promise<void>): Promise<void> {
+  private async sendPrompt(ctx: DriveContext, extracted: ExtractedInput, aborted: Promise<void>): Promise<'started' | 'queued'> {
     const options: PaseoSendOptions = { activeTurnBehavior: 'queue', ...extracted.firstMessageId === undefined ? {} : { messageId: extracted.firstMessageId }, ...extracted.images.length === 0 ? {} : { images: extracted.images }, ...extracted.attachments.length === 0 ? {} : { attachments: extracted.attachments } }
     // A native fork carries the provider-side history as a seed paragraph; it
     // is prepended exactly once so the new agent sees the inherited context.
@@ -399,7 +405,12 @@ export class TurnDriver {
     }
     ctx.sentMessageId = outcome.receipt.messageId
     if (seed !== null && seed.length > 0) await this.deps.bindings.patch(ctx.sessionId, { seedPrompt: null })
+    if (outcome.receipt.deliveryStatus === 'queued') {
+      this.deps.logger.add('info', `aaid: queued ${extracted.claimed} claimed message(s) on ${ctx.agentId} for ${ctx.sessionId} (another turn is still running)`)
+      return 'queued'
+    }
     this.deps.logger.add('info', `aaid: sent ${extracted.claimed} claimed message(s) to ${ctx.agentId} for ${ctx.sessionId}`)
+    return 'started'
   }
   /** Push the latest provider usage to the browser projection (no-op before the first frame). */
   /**

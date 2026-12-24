@@ -4,14 +4,17 @@
  *
  * @module all-agents-in-dsh/host/aaid-service
  */
+import { isAbsolute, relative, resolve } from 'node:path'
+import { realpath } from 'node:fs/promises'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent/types'
 import type { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-session'
 import {
   AAID_ERROR_CODES,
-  type AaidSessionView, type AaidSettingsView, type AaidStatusView,
+  type AaidLegacyImportView, type AaidSessionView, type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
+import { importLegacyPaseoConfig } from './paseo/provider-config.js'
 import type { Config } from './config.js'
 import { sessionViewOf } from './rpc-views.js'
 import type { ReadDeps } from './rpc-reads.js'
@@ -76,7 +79,11 @@ export class AaidHostService extends Service {
     })
     this.settings = new SettingsStore(config)
     const state = this.settings.state
-    const engine = options.engine ?? new EmbeddedEngineRuntime({ logger: this.log })
+    const engine = options.engine ?? new EmbeddedEngineRuntime({
+      logger: this.log,
+      getProviderOverrides: () => state.providerOverrides,
+      resolveWorkspaceApproval: async (cwd) => this.isTrustedWorkspaceCwd(cwd),
+    })
     this.paseo = new PaseoClientAdapter({ engine, logger: this.log })
     this.paseoCatalog = new PaseoCatalog({
       pool: engine,
@@ -96,6 +103,7 @@ export class AaidHostService extends Service {
       settings: this.settings,
       log: this.log,
       catalog: this.paseoCatalog,
+      applyRuntimeConfig: (overrides) => engine.applyRuntimeConfig(overrides),
       view: () => this.settingsView(),
     })
     this.lifecycle = new HostLifecycle({
@@ -118,6 +126,7 @@ export class AaidHostService extends Service {
   status(): AaidStatusView { return this.statusView() }
   async ensureReady(): Promise<void> { await this.connections.ensureReady() }
   async refreshCatalog(): Promise<PaseoCatalogSnapshot> { return await this.connections.refreshCatalog() }
+  async providerDiagnostic(providerId: string): Promise<string> { return await this.paseo.providerDiagnostic(providerId) }
 
   // -- Session binding --------------------------------------------------------
   private get readDeps(): ReadDeps {
@@ -281,6 +290,26 @@ export class AaidHostService extends Service {
   private onBindingChange(sessionId: string | null): void { this.lifecycle.onBindingChange(sessionId) }
   private async applySettings(settings: Partial<AaidSettingsView>): Promise<AaidSettingsView> {
     return this.settingsController.apply(settings)
+  }
+  private async importLegacySettings(paseoHome?: string): Promise<AaidLegacyImportView> {
+    const imported = await importLegacyPaseoConfig(paseoHome)
+    const merged = { ...this.settings.state.providerOverrides, ...imported.providerOverrides }
+    const settings = await this.settingsController.apply({ providerOverrides: merged })
+    return { sourcePath: imported.sourcePath, importedProviders: imported.importedProviders, skippedProviders: imported.skippedProviders, settings }
+  }
+  private async isTrustedWorkspaceCwd(cwd: string): Promise<boolean> {
+    const wd = this.ctx.get('workingDirectory') as unknown as { get?(session: unknown): string } | undefined
+    const target = await realpath(cwd).catch(() => resolve(cwd))
+    for (const sessionId of Object.keys(this.bindings.list())) {
+      const agent = this.ctx.agents.get(sessionId as never) as Agent | undefined
+      if (agent === undefined) continue
+      const raw = wd?.get?.(agent.session) ?? agent.session.header?.cwd
+      if (typeof raw !== 'string' || raw.length === 0) continue
+      const root = await realpath(raw).catch(() => resolve(raw))
+      const rel = relative(root, target)
+      if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) return true
+    }
+    return false
   }
 }
 

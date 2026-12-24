@@ -67,9 +67,20 @@ export function SettingsBundlePage({ store, transport, t }: SettingsEntryProps):
     if (!response.ok) throw new Error(response.error)
     setSettings(response.value)
   }
+  const onDiagnostic = async (providerId: string): Promise<string> => {
+    const response = await transport.call('provider.diagnostic', { providerId } as unknown as AaidRpcValue<'provider.diagnostic'>)
+    if (!response.ok) throw new Error(response.error)
+    return response.value.diagnostic
+  }
+  const onImportLegacy = async () => {
+    const response = await transport.call('settings.importLegacy', {} as unknown as AaidRpcValue<'settings.importLegacy'>)
+    if (!response.ok) throw new Error(response.error)
+    setSettings(response.value.settings)
+    return response.value
+  }
   return (
     <div data-aaid-settings-bundle-page>
-      <SettingsPage store={store} settings={settings} onSave={onSave} t={t} />
+      <SettingsPage store={store} settings={settings} onSave={onSave} onDiagnostic={onDiagnostic} onImportLegacy={onImportLegacy} t={t} />
     </div>
   )
 }

@@ -24,7 +24,7 @@ import type { PaseoCatalog } from './paseo/catalog.js'
 import type { PaseoClientAdapter } from './paseo/client-adapter.js'
 import type { EmbeddedEngineRuntime } from './paseo/embedded-engine.js'
 import type { SettingsStore } from './settings-store.js'
-import { todoRowsOf } from './rpc-views.js'
+import { queueRowOf, todoRowsOf } from './rpc-views.js'
 import { InteractionBridge } from './runtime/interaction-bridge.js'
 import { TurnDriver } from './runtime/turn-driver.js'
 import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
@@ -88,6 +88,12 @@ export class HostLifecycle {
     const storedSettings = await loadSettings()
     if (storedSettings !== undefined) this.deps.settings.apply(storedSettings)
     this.unsubscribers.push(this.deps.bindings.onChange((change) => this.onBindingChange(change.sessionId)))
+    this.unsubscribers.push(this.deps.engine.onQueueChange((agentId) => { void this.publishQueueForAgent(agentId) }))
+    this.unsubscribers.push(this.deps.engine.onQueueError((event) => {
+      this.deps.log.add('warn', `aaid: queued message dispatch failed on ${event.agentId}: ${event.error}`)
+      this.deps.stream.publishBanner('error', event.error)
+      void this.publishQueueForAgent(event.agentId)
+    }))
     this.deps.paseoCatalog.open()
     this.deps.connections.subscribe()
     this.unsubscribers.push(this.deps.paseoCatalog.onChange(() => this.deps.connections.emitCatalog()))
@@ -182,6 +188,21 @@ export class HostLifecycle {
     if (sessionId === null) return
     const binding = this.deps.bindings.get(sessionId)
     this.deps.stream.publishSessionPatch(sessionId, sessionPatchOf(binding, binding === undefined ? undefined : this.deps.paseoCatalog.agent(binding.agentKind)))
+  }
+
+  private async publishQueueForAgent(agentId: string): Promise<void> {
+    const entries = Object.entries(this.deps.bindings.list())
+    const sessionIds = entries.filter(([, binding]) => binding.paseoAgentId === agentId).map(([sessionId]) => sessionId)
+    if (sessionIds.length === 0) return
+    try {
+      const snapshot = await this.deps.paseo.queue(agentId)
+      const rows = snapshot.items.map(queueRowOf)
+      for (const sessionId of sessionIds) {
+        this.deps.stream.publishQueue(sessionId, rows, snapshot.held)
+      }
+    } catch (error: unknown) {
+      this.deps.log.add('debug', `aaid: queue push refresh failed for ${agentId}: ${errorMessage(error)}`)
+    }
   }
 
   /** Register the invisible silent `aaid` adapter. */
