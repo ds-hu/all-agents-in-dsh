@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.10.4 — Live background-work updates and composer `+`/`/` command menu fix
+
+Fixes live background-work synchronization and projection for Paseo providers
+that emit `background_work` (`claude`, `codex`, `opencode`, `omp`), and restores
+the composer bottom-left `+` button, `/` commands & skills menu, `@` mention
+sources, and draft-session command listing by wrapping DSH's live `/` trigger
+sources in place.
+
+### Fixes & improvements
+
+- **Live background-work push (`entry.ts`, `engine-contract.ts`, `embedded-engine.ts`, `host-stream.ts`, `host-lifecycle.ts`, `rpc-router.ts`):**
+  Subscribed to Paseo `agentManager`'s `background_work` events and broadcast
+  SSE `type: 'background'` frames in real time while turns are running.
+  Hydrated active background items in `session.get` for bound sessions.
+- **Background-work projection & secret hygiene (`protocol.ts`, `normalizer.ts`, `model.ts`, `rpc-reads.ts`, `panel-activities-logic.ts`):**
+  Stopped overloading `status` with `kind` (defaults to `'running'` for live
+  items while keeping `kind`, `command`, `startedAt`, and `canStop`),
+  deduplicated `backgroundListOf` via re-export from `normalizer.ts`, explicitly
+  stripped `wire`/`stopToken` before returning RPC or SSE payloads, passed valid
+  `startedAt` timestamps into DSH's native `ActivitySection` timer, honored
+  `canStop: false`, and kept localized running status text in hover details.
+- **In-place `/` trigger isolation (`src/client/isolation/slash.ts`, `src/client/index.tsx`):**
+  Replaced the destructive `live.sources = [aaidSource]` swap with per-call
+  in-place wrapping of live `trigger === '/'` sources (cross-instance symbol
+  marker for safe reloads). The native `command` source stays intact so DSH's
+  bottom-left `+` button (`toggleSource('command')`) and `/` both surface the
+  agent's commands and skills (with DSH's `skill` source silenced, `@` mention
+  sources preserved, `matchEnter`/`matchSpace` passed through to the agent,
+  name normalization/dedupe, prefix + subsequence ranking, inline hint
+  filtering, and 15 s client TTL + in-flight dedupe).
+- **Unbound draft command listing (`entry.ts`, `engine-contract.ts`, `client-adapter.ts`, `host-views.ts`, `rpc-reads.ts`, `aaid-service.ts`):**
+  Added `draftCommands` with a 30 s per-adapter TTL + in-flight dedupe cache so
+  sessions with a drafted provider/model can list commands/skills before the
+  first prompt. `src/host/aaid-service.ts` remains at 325/350 lines.
+
+### Notes
+
+- Paseo's `antigravity-provider` and generic ACP providers do not currently emit
+  `background_work` events; background-task panel streaming applies to Paseo
+  providers that expose them (`claude`, `codex`, `opencode`, `omp`).
+
+### Tests
+
+- Updated `test/normalizer.test.mjs`, `test/panel-activities.test.mjs`,
+  `test/embedded-engine.test.mjs`, `test/rpc-router.test.mjs`,
+  `test/slash-isolation.test.mjs`, and `test/seat-claim.test.mjs`.
+- Added real-DSH Web UI E2E Scenario 8 in `scripts/e2e/embedded-scenarios.mjs`
+  (`08-plus-command-menu.png`) verifying the `+` button, `/rev` filtering and
+  picking, absence of leaked native DSH commands, and preserved `@` trigger
+  menu; updated `scripts/e2e/screenshots.mjs` selector to `[data-source="command"]`.
+
 ## 0.10.3 — Remember model & thinking effort and show thinking selector immediately
 
 Remembers the last selected provider, model, mode, and per-model thinking effort
