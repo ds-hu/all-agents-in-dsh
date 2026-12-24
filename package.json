@@ -1,6 +1,6 @@
 {
   "name": "all-agents-in-dsh",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "description": "All agents in DSH: chat with Codex, Claude Code, Antigravity, Cursor and other coding agents inside the DeepSeek Harness native Web UI. Runs Paseo's pure Agent core in-process with zero manual daemon setup and zero default tool/prompt/skill injection, reusing DSH native UI components, tool cards, permissions and session panels.",
   "type": "module",
   "main": "lib/index.js",

@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.10.3 — Remember model & thinking effort and show thinking selector immediately
+
+Remembers the last selected provider, model, mode, and per-model thinking effort
+across new sessions, reloads, model switches, and provider switches, and displays
+the thinking effort selector immediately on blank sessions without requiring a
+prior model click.
+
+### Fixes & improvements
+
+- **Shared selection resolver (`src/shared/model-selection.ts`):** Added pure
+  `defaultModelOf`, `resolveModelForProvider`, `resolveThinkingForModel`,
+  `resolveModeForProvider`, and `resolveDraftDefaults` helpers shared between
+  Host and Client. Forwarded `isDefault` from Paseo model definitions in
+  `src/host/paseo/catalog.ts`.
+- **Per-provider & per-model memory (`src/host/store/bindings.ts`):** Kept
+  `BINDINGS_VERSION = 2` (backward-compatible) and added optional
+  `lastPickedByProvider` with `thinkingByModel` so switching providers never
+  overwrites another provider's remembered model, mode, or thinking effort.
+- **Immediate thinking selector on blank sessions (`rpc-views.ts`,
+  `host-views.ts`, `rpc-router.ts`, `aaid-service.ts`, `composer-controls.tsx`):**
+  Populated `initialUnboundView` read-only from remembered picks or provider
+  defaults without writing disk, resolved `thinkingOptions` from the effective
+  model even when `binding.modelId === null`, prevented cross-provider leakage
+  in `applyDraftPicks`, and restored remembered per-model thinking effort on
+  `switchProvider` / `pickProvider` / `pickModel` (falling back to
+  `model.defaultThinkingOptionId ?? null`).
+
+### Tests
+
+- Added `test/model-selection.test.mjs` and expanded `test/bindings.test.mjs`,
+  `test/rpc-views.test.mjs`, and `test/rpc-router.test.mjs`.
+- Configured `acp-echo` models in `.github/workflows/e2e-embedded.yml` and added
+  E2E assertions in `scripts/e2e/embedded-scenarios.mjs` verifying immediate
+  `思考强度` visibility before clicking any model (Scenario 2) and memory
+  inheritance on a brand-new blank session (Scenario 7).
+
 ## 0.10.2 — Fix `paseo_tool null` and tool-card parity across all agents
 
 Eliminates `paseo_tool null`, missing tool names, and bogus `null` payloads on
