@@ -547,6 +547,8 @@ async function main() {
     const followUpDrainedInFlow = await waitForTextInFlow(page, 'echo: follow-up-queued', 15_000)
       .then(() => true)
       .catch(() => false)
+    assert.equal(queueDockVisible, true, 'expected AAID queue dock while mid-turn follow-up is queued')
+    assert.equal(followUpDrainedInFlow, true, 'queued follow-up reply must appear in chat flow after draining')
     await waitTurnIdle(page, 30_000)
     await sendMessage(page, 'after-queue-check')
     await waitForTextInFlow(page, 'echo: after-queue-check', 30_000)

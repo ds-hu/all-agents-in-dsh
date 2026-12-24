@@ -503,8 +503,11 @@ export class TurnDriver {
           this.deps.logger.add('debug', `aaid: ignored duplicate turn_completed ${event.turnId} for ${ctx.sessionId}`)
           return true
         }
-        // No live Paseo turn remains to steer/queue into from here on.
-        this.driving.delete(ctx.sessionId)
+        // Keep `driving` and the timeline subscription alive when Paseo has
+        // already claimed a queued follow-up or replacement turn; otherwise
+        // that chained turn runs invisibly without reaching DSH's chat flow.
+        const nextTurnPending = event.nextTurnPending === true
+        if (!nextTurnPending) this.driving.delete(ctx.sessionId)
         ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage
         ctx.latestMetrics = event.metrics?.map(metric => ({ label: metric.label, value: metric.value, ...(metric.tone === undefined ? {} : { tone: metric.tone }) }))
         this.publishUsage(ctx)
@@ -515,7 +518,18 @@ export class TurnDriver {
           if (ctx.assistantMessages === 0) this.appendVisibleMessage(ctx.emitter, ctx.session, ctx.turn, NO_OUTPUT_TEXT, usage ?? ZERO_USAGE)
           else if (usage !== undefined) this.deps.logger.add('info', `aaid: native usage dropped for ${ctx.sessionId}: the final step was a tool call (risk R3)`)
         }
-        await this.denyPermissions(ctx, 'The turn ended before the request was answered.', false); await this.recordBoundary(ctx, event.turnId); return true
+        await this.denyPermissions(ctx, 'The turn ended before the request was answered.', false); await this.recordBoundary(ctx, event.turnId)
+        if (nextTurnPending) {
+          ctx.latestUsage = undefined
+          ctx.latestMetrics = undefined
+          ctx.assistantMessages = 0
+          ctx.lastTurnId = undefined
+          ctx.lastPaseoMessageId = undefined
+          ctx.sentMessageId = undefined
+          this.deps.logger.add('debug', `aaid: keeping subscription open for chained next turn on ${ctx.sessionId}`)
+          return false
+        }
+        return true
       }
       case 'turn_failed': {
         const message = event.error.length > 0 ? event.error : 'the Paseo turn failed'
@@ -525,6 +539,20 @@ export class TurnDriver {
       }
       case 'turn_canceled': {
         const reason = event.reason.length > 0 ? event.reason : 'the Paseo turn was canceled'
+        if (event.nextTurnPending === true) {
+          await this.settleInterrupted(ctx, reason, false, false)
+          // Restore `driving` so subsequent steer/queue stays routed while the
+          // promoted replacement turn streams on this subscription.
+          this.driving.add(ctx.sessionId)
+          ctx.latestUsage = undefined
+          ctx.latestMetrics = undefined
+          ctx.assistantMessages = 0
+          ctx.lastTurnId = undefined
+          ctx.lastPaseoMessageId = undefined
+          ctx.sentMessageId = undefined
+          this.deps.logger.add('debug', `aaid: keeping subscription open for replacement turn after cancel on ${ctx.sessionId}`)
+          return false
+        }
         await this.settleInterrupted(ctx, reason, false, true)
         this.deps.onTurnState?.(ctx.sessionId, 'aborted')
         throw new DOMException(reason, 'AbortError')
