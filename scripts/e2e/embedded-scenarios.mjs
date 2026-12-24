@@ -511,7 +511,7 @@ async function main() {
     if (await allowBtn.isVisible().catch(() => false)) {
       await allowBtn.click()
     } else {
-      const allowRow = card.locator(P1.questionOption).filter({ hasText: labelContains(TEXT.allow) }).first()
+      const allowRow = card.locator('[data-option-row]').filter({ hasText: labelContains(TEXT.allow) }).first()
       await allowRow.click()
       const submit = card.getByRole('button', { name: exact(TEXT.submit) }).first()
       if (await submit.isVisible().catch(() => false)) await submit.click()
@@ -525,7 +525,7 @@ async function main() {
     if (await rejectBtn.isVisible().catch(() => false)) {
       await rejectBtn.click()
     } else {
-      const rejectRow = card.locator(P1.questionOption).filter({ hasText: labelContains(TEXT.reject) }).first()
+      const rejectRow = card.locator('[data-option-row]').filter({ hasText: labelContains(TEXT.reject) }).first()
       await rejectRow.click()
       const submit = card.getByRole('button', { name: exact(TEXT.submit) }).first()
       if (await submit.isVisible().catch(() => false)) await submit.click()
