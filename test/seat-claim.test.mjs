@@ -214,8 +214,8 @@ test('the seat gate dispose releases both seats and is idempotent', () => {
 
 /** A fake InputTriggerService: `live.sources` is the private array. */
 function fakeTriggers() {
-  const hostCommand = { trigger: '/', name: 'command', candidates: async () => [] }
-  const hostSkill = { trigger: '/', name: 'skill', candidates: async () => [] }
+  const hostCommand = { trigger: '/', name: 'command', candidates: async () => [{ name: 'native-cmd' }] }
+  const hostSkill = { trigger: '/', name: 'skill', candidates: async () => [{ name: 'native-skill' }] }
   const live = { sources: [hostCommand, hostSkill] }
   const registered = []
   return {
@@ -234,7 +234,6 @@ function fakeTriggers() {
   }
 }
 
-const aaidSource = { trigger: '/', name: 'aaid', candidates: async () => [] }
 const AAID_VERDICT = { sessionId: 's-aaid', isAaid: true }
 
 function fakeSlash(overrides = {}) {
@@ -242,85 +241,109 @@ function fakeSlash(overrides = {}) {
   const logs = []
   const isolation = installSlashIsolation({
     triggers,
-    aaidSource,
+    isAaid: (sessionId) => sessionId === 's-aaid',
+    candidates: async () => [{ name: 'agent-cmd' }],
     logger: (line) => logs.push(line),
     ...overrides,
   })
   return { triggers, logs, isolation }
 }
 
-test('slash wrapper hides non-AAID sources while staged AAID', () => {
+test('slash wrapper wraps live / sources in place without replacing the array', async () => {
   const { triggers, isolation } = fakeSlash()
   const original = triggers.live.sources
+  const origCmd = triggers.hostCommand.candidates
+  const origSkill = triggers.hostSkill.candidates
   isolation.sync(AAID_VERDICT)
-  assert.notEqual(triggers.live.sources, original)
-  assert.deepEqual([...triggers.live.sources], [aaidSource])
-  assert.ok(triggers.registered.includes(aaidSource))
+  assert.equal(triggers.live.sources, original)
+  assert.equal(triggers.registered.length, 0)
+  assert.notEqual(triggers.hostCommand.candidates, origCmd)
+  assert.notEqual(triggers.hostSkill.candidates, origSkill)
+  assert.deepEqual(await triggers.hostCommand.candidates({ sessionId: 's-aaid' }, { query: '' }), [{ name: 'agent-cmd' }])
+  assert.deepEqual(await triggers.hostSkill.candidates({ sessionId: 's-aaid' }, { query: '' }), [])
+  assert.deepEqual(await triggers.hostCommand.candidates({ sessionId: 's-native' }, { query: '' }), [{ name: 'native-cmd' }])
+  assert.deepEqual(await triggers.hostSkill.candidates({ sessionId: 's-native' }, { query: '' }), [{ name: 'native-skill' }])
 })
 
-test('stand-down restores the exact original array object', () => {
+test('stand-down keeps the exact array object and native sessions still pass through', async () => {
   const { triggers, isolation } = fakeSlash()
   const original = triggers.live.sources
   isolation.sync(AAID_VERDICT)
   isolation.sync({ sessionId: 's-native', isAaid: false })
   assert.equal(triggers.live.sources, original)
   assert.deepEqual([...original], [triggers.hostCommand, triggers.hostSkill])
+  assert.deepEqual(await triggers.hostCommand.candidates({ sessionId: 's-native' }, { query: '' }), [{ name: 'native-cmd' }])
 })
 
 test('nested sync while active is a no-op (no double wrap)', () => {
   const { triggers, isolation } = fakeSlash()
-  const original = triggers.live.sources
   isolation.sync(AAID_VERDICT)
-  const wrapped = triggers.live.sources
+  const wrappedCmd = triggers.hostCommand.candidates
+  const wrappedSkill = triggers.hostSkill.candidates
   isolation.sync(AAID_VERDICT)
   isolation.sync(AAID_VERDICT)
-  assert.equal(triggers.live.sources, wrapped)
-  assert.equal(triggers.registered.length, 1)
-  isolation.sync({ sessionId: 's-native', isAaid: false })
-  assert.equal(triggers.live.sources, original)
+  assert.equal(triggers.hostCommand.candidates, wrappedCmd)
+  assert.equal(triggers.hostSkill.candidates, wrappedSkill)
+  assert.equal(triggers.registered.length, 0)
 })
 
-test('re-activation after stand-down wraps again cleanly', () => {
+test('re-activation after dispose wraps again cleanly and restores originals', async () => {
   const { triggers, isolation } = fakeSlash()
-  const original = triggers.live.sources
+  const origCmd = triggers.hostCommand.candidates
   isolation.sync(AAID_VERDICT)
-  isolation.sync(undefined)
-  assert.equal(triggers.live.sources, original)
-  isolation.sync(AAID_VERDICT)
-  assert.deepEqual([...triggers.live.sources], [aaidSource])
-  isolation.sync(undefined)
-  assert.equal(triggers.live.sources, original)
-  assert.deepEqual([...original], [triggers.hostCommand, triggers.hostSkill])
+  isolation.dispose()
+  assert.equal(triggers.hostCommand.candidates, origCmd)
+  assert.deepEqual(await triggers.hostCommand.candidates({ sessionId: 's-aaid' }, { query: '' }), [{ name: 'native-cmd' }])
+
+  const next = installSlashIsolation({
+    triggers,
+    isAaid: (sessionId) => sessionId === 's-aaid',
+    candidates: async () => [{ name: 'reloaded-cmd' }],
+  })
+  next.sync(AAID_VERDICT)
+  assert.deepEqual(await triggers.hostCommand.candidates({ sessionId: 's-aaid' }, { query: '' }), [{ name: 'reloaded-cmd' }])
+  next.dispose()
+  assert.equal(triggers.hostCommand.candidates, origCmd)
 })
 
 test('dispose is idempotent and restores exactly once', () => {
   const { triggers, isolation } = fakeSlash()
   const original = triggers.live.sources
+  const origCmd = triggers.hostCommand.candidates
   isolation.sync(AAID_VERDICT)
   isolation.dispose()
   assert.equal(triggers.live.sources, original)
+  assert.equal(triggers.hostCommand.candidates, origCmd)
   isolation.dispose()
-  assert.equal(triggers.live.sources, original)
   isolation.sync(AAID_VERDICT)
-  assert.equal(triggers.live.sources, original)
+  assert.equal(triggers.hostCommand.candidates, origCmd)
 })
 
-test('a native verdict never touches the live array', () => {
+test('a native session passes straight through even while sources are wrapped', async () => {
   const { triggers, isolation } = fakeSlash()
   const original = triggers.live.sources
   isolation.sync({ sessionId: 's-native', isAaid: false })
   isolation.sync(undefined)
   assert.equal(triggers.live.sources, original)
   assert.equal(triggers.registered.length, 0)
+  assert.deepEqual(await triggers.hostCommand.candidates({ sessionId: 's-native' }, { query: '' }), [{ name: 'native-cmd' }])
 })
 
-test('the staged verdict is authoritative; no second host read can stand it down', () => {
+test('a second instance unwinds the prior instance wrappers via the symbol marker', async () => {
   const { triggers, isolation } = fakeSlash()
-  const original = triggers.live.sources
-  isolation.sync({ sessionId: 'someone-else', isAaid: true })
-  assert.deepEqual([...triggers.live.sources], [aaidSource])
-  isolation.sync(undefined)
-  assert.equal(triggers.live.sources, original)
+  const origCmd = triggers.hostCommand.candidates
+  isolation.sync(AAID_VERDICT)
+  const replacement = installSlashIsolation({
+    triggers,
+    isAaid: (sessionId) => sessionId === 's-aaid',
+    candidates: async () => [{ name: 'v2-cmd' }],
+  })
+  replacement.sync(AAID_VERDICT)
+  assert.deepEqual(await triggers.hostCommand.candidates({ sessionId: 's-aaid' }, { query: '' }), [{ name: 'v2-cmd' }])
+  isolation.dispose()
+  assert.deepEqual(await triggers.hostCommand.candidates({ sessionId: 's-aaid' }, { query: '' }), [{ name: 'v2-cmd' }])
+  replacement.dispose()
+  assert.equal(triggers.hostCommand.candidates, origCmd)
 })
 
 test('an absent live.sources logs once and passes through', () => {
@@ -328,7 +351,8 @@ test('an absent live.sources logs once and passes through', () => {
   const triggers = { live: {}, registerSource: () => () => {} }
   const isolation = installSlashIsolation({
     triggers,
-    aaidSource,
+    isAaid: () => true,
+    candidates: async () => [],
     logger: (line) => logs.push(line),
   })
   isolation.sync(AAID_VERDICT)
@@ -339,7 +363,7 @@ test('an absent live.sources logs once and passes through', () => {
   isolation.dispose()
 })
 
-test('a frozen live object passes through and logs once', () => {
+test('a source without candidates is skipped and logged', () => {
   const logs = []
   const triggers = {
     live: Object.freeze({ sources: [{ trigger: '/', name: 'command' }] }),
@@ -347,7 +371,8 @@ test('a frozen live object passes through and logs once', () => {
   }
   const isolation = installSlashIsolation({
     triggers,
-    aaidSource,
+    isAaid: () => true,
+    candidates: async () => [],
     logger: (line) => logs.push(line),
   })
   isolation.sync(AAID_VERDICT)
