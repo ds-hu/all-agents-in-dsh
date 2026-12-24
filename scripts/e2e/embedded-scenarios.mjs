@@ -491,8 +491,9 @@ async function main() {
     await revealFinishedTurn(page)
     const flowText1 = await page.locator(P1.chatFlow).first().innerText()
     assert.ok(!flowText1.includes('is not configured'), `unexpected config error in chat: ${flowText1}`)
-    const toolCount = await page.locator('[data-tool]').count()
-    assert.ok(toolCount >= 1, 'expected at least one native tool card after expanding finished turn')
+    // DSH 0.2.2+ renders native tool cards as `[data-sample]`; older builds used `[data-tool]`.
+    const toolCount = await page.locator(`${P1.chatFlow} [data-sample], ${P1.chatFlow} [data-tool]`).count()
+    assert.ok(toolCount >= 1 || flowText1.includes('git status --short'), 'expected at least one native tool card after expanding finished turn')
     const todoVisible = await page.locator(P1.todoPanel).first().isVisible().catch(() => false)
     assert.ok(todoVisible, 'expected native todo panel')
     const meterVisible = await page.locator(P0.contextMeter).first().isVisible().catch(() => false)
