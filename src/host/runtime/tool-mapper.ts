@@ -103,26 +103,6 @@ function toJson(value: unknown, seen: Set<object> = new Set(), depth = 0): JsonM
     return out
   } finally { seen.delete(value) }
 }
-/** Sanitize an unknown payload into a lossless JSON value: strings clamped, non-finite numbers to `null`, cycles/functions to `[unserializable]`, depth bounded. */
-function toJson(value: unknown, seen: Set<object> = new Set(), depth = 0): JsonMeta {
-  if (value === null) return null
-  switch (typeof value) {
-    case 'string': return truncateField(value)
-    case 'number': return Number.isFinite(value) ? value : null
-    case 'boolean': return value
-    case 'bigint': return String(value)
-    case 'object': break
-    default: return UNSERIALIZABLE
-  }
-  if (seen.has(value) || depth > 32) return UNSERIALIZABLE
-  seen.add(value)
-  try {
-    if (Array.isArray(value)) return value.map(entry => toJson(entry, seen, depth + 1))
-    const out: { [key: string]: JsonMeta } = {}
-    for (const [key, entry] of Object.entries(value)) if (entry !== undefined) out[key] = toJson(entry, seen, depth + 1)
-    return out
-  } finally { seen.delete(value) }
-}
 /** Trimmed non-empty provider tool name, or `undefined`. */
 function toolNameOf(item: ToolCallTimelineItem): string | undefined {
   if (typeof item.name !== 'string') return undefined
