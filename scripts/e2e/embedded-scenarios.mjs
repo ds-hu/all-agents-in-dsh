@@ -398,6 +398,26 @@ async function collectFailureDiagnostics(page) {
   }
 }
 
+async function revealFinishedTurn(page) {
+  const turn = page.locator(`${P1.turnProcess}[aria-expanded="false"]`).last()
+  if (await turn.isVisible().catch(() => false)) {
+    await turn.click({ timeout: 5_000 }).catch(() => undefined)
+    await sleep(page, 200)
+  }
+  for (let round = 0; round < 4; round += 1) {
+    const groups = page.locator(`${P1.stepProcess}[aria-expanded="false"]`)
+    const count = await groups.count().catch(() => 0)
+    if (count === 0) break
+    for (let i = 0; i < count; i += 1) {
+      const group = groups.nth(i)
+      if (await group.isVisible().catch(() => false)) {
+        await group.click({ timeout: 3_000 }).catch(() => undefined)
+      }
+    }
+    await sleep(page, 150)
+  }
+}
+
 async function waitTurnIdle(page, timeoutMs = 45_000) {
   const stopBtn = page.getByRole('button', { name: exact(TEXT.stop) }).first()
   await sleep(page, 400)
@@ -468,10 +488,11 @@ async function main() {
     await sendMessage(page, 'echo shell todo usage')
     await waitForTextInFlow(page, 'echo: echo shell todo usage', 45_000)
     await waitTurnIdle(page, 45_000)
+    await revealFinishedTurn(page)
     const flowText1 = await page.locator(P1.chatFlow).first().innerText()
     assert.ok(!flowText1.includes('is not configured'), `unexpected config error in chat: ${flowText1}`)
     const toolCount = await page.locator('[data-tool]').count()
-    assert.ok(toolCount >= 1, 'expected at least one native tool card')
+    assert.ok(toolCount >= 1, 'expected at least one native tool card after expanding finished turn')
     const todoVisible = await page.locator(P1.todoPanel).first().isVisible().catch(() => false)
     assert.ok(todoVisible, 'expected native todo panel')
     const meterVisible = await page.locator(P0.contextMeter).first().isVisible().catch(() => false)
@@ -518,16 +539,21 @@ async function main() {
     await waitForTextInFlow(page, 'echo: slow initial-turn', 30_000)
     await sendMessage(page, 'follow-up-queued', { allowQueued: true })
     await sleep(page, 800)
+    const queueDockVisible = await page.locator(P0.queue).first().isVisible().catch(() => false)
     await shot(page, args.out, '04-queue-dock.png')
     await waitTurnIdle(page, 45_000)
     await sleep(page, 1_500)
+    const followUpDrainedInFlow = await waitForTextInFlow(page, 'echo: follow-up-queued', 15_000)
+      .then(() => true)
+      .catch(() => false)
+    await waitTurnIdle(page, 30_000)
     await sendMessage(page, 'after-queue-check')
     await waitForTextInFlow(page, 'echo: after-queue-check', 30_000)
     await waitTurnIdle(page, 30_000)
     const flowAfterQueue = await page.locator(P1.chatFlow).first().innerText()
     assert.ok(!flowAfterQueue.includes('is not configured'), 'post-queue prompt hit provider config error')
     await shot(page, args.out, '05-after-queue.png')
-    report.scenarios.queueAndRecovery = true
+    report.scenarios.queueAndRecovery = { ok: true, queueDockVisible, followUpDrainedInFlow }
 
     // Scenario 6: Page reload persistence.
     console.log('[e2e] scenario 6: reload persistence')
