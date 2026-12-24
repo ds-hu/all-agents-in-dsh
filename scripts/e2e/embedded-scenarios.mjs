@@ -184,18 +184,51 @@ async function pickWorkspace(page, workspace) {
   await waitForCondition(() => confirm.isEnabled().catch(() => false), 20_000, 'open directory button enabled')
   await confirm.click()
   await dialog.waitFor({ state: 'detached', timeout: 20_000 }).catch(() => undefined)
+  await sleep(page, 500)
+  console.log(`[e2e] workspace selected: ${workspace}`)
 }
 
 async function selectAaidPreset(page) {
   const chip = page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]:visible`).first()
+  const controls = page.locator(P0.composerControls).first()
+  await waitForCondition(
+    async () => (await chip.isVisible().catch(() => false)) || (await controls.isVisible().catch(() => false)),
+    20_000,
+    'hero preset chip or AAID composer controls',
+  )
   if (!(await chip.isVisible().catch(() => false))) return
-  await chip.click({ timeout: 10_000 })
-  const menu = page.locator(`${P2.menuSurface}:visible`).first()
-  const option = menu.locator('[role="menuitem"], [role="menuitemradio"], [role="option"]')
-    .filter({ hasText: PRESET_NAME }).first()
-  await option.waitFor({ state: 'visible', timeout: 10_000 })
-  await option.click()
-  await sleep(page, 800)
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const current = collapseText(await chip.innerText({ timeout: 2_000 }).catch(() => ''))
+    if (current.includes(PRESET_NAME)) {
+      console.log(`[e2e] preset already selected: ${current}`)
+      return
+    }
+    await chip.click({ timeout: 10_000 })
+    const menu = page.locator(`${P2.menuSurface}:visible`).first()
+    await menu.waitFor({ state: 'visible', timeout: 10_000 })
+    const option = menu.locator('[role="menuitem"], [role="menuitemradio"], [role="option"]')
+      .filter({ hasText: PRESET_NAME }).first()
+    await option.waitFor({ state: 'visible', timeout: 10_000 })
+    await option.click()
+    await menu.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => undefined)
+    const settled = await waitForCondition(
+      async () => {
+        if (await controls.isVisible().catch(() => false)) return true
+        const text = collapseText(await chip.innerText({ timeout: 1_000 }).catch(() => ''))
+        return text.includes(PRESET_NAME)
+      },
+      10_000,
+      `preset chip to commit ${PRESET_NAME}`,
+    ).then(() => true).catch(() => false)
+    if (settled) {
+      const after = collapseText(await chip.innerText({ timeout: 1_000 }).catch(() => ''))
+      console.log(`[e2e] selected preset: ${after || PRESET_NAME} (attempt ${attempt})`)
+      await sleep(page, 400)
+      return
+    }
+  }
+  const finalLabel = collapseText(await chip.innerText({ timeout: 1_000 }).catch(() => ''))
+  throw new Error(`Failed to select preset ${PRESET_NAME}; chip reads ${JSON.stringify(finalLabel)}`)
 }
 
 async function selectProvider(page, providerId) {
