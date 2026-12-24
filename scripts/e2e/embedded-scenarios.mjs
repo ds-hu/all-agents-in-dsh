@@ -643,7 +643,8 @@ async function main() {
     const newSessionBtn = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
     await newSessionBtn.waitFor({ state: 'visible', timeout: 15_000 })
     await newSessionBtn.click()
-    await waitAppReady(page)
+    // Wait for the new blank session's hero preset chip so we don't race against the previous live session still mounted.
+    await page.locator(`${P1.heroPreset} button[aria-haspopup="menu"]:visible`).first().waitFor({ state: 'visible', timeout: 20_000 })
     await selectAaidPreset(page)
     const freshControls = page.locator(P0.composerControls).first()
     await freshControls.waitFor({ state: 'visible', timeout: 30_000 })

@@ -72,7 +72,7 @@ test('an unbound provider pick writes directly and clears any handoff', async ()
 test('a bound provider pick stages a handoff instead of switching a hidden turn', async () => {
   const current = binding()
   const { router, patches } = hostWith(current, {
-    providers: { claude: { id: 'claude', enabled: true, status: 'ready', models: [{ id: 'sonnet', defaultThinkingOptionId: 'high' }], modes: [{ id: 'plan' }], defaultModeId: 'plan' } },
+    providers: { claude: { id: 'claude', enabled: true, status: 'ready', models: [{ id: 'sonnet', thinkingOptions: [{ id: 'high', name: 'High' }], defaultThinkingOptionId: 'high' }], modes: [{ id: 'plan' }], defaultModeId: 'plan' } },
   })
   await router.dispatch({ action: 'session.switchProvider', sessionId: 's', providerId: 'claude', modelId: 'sonnet' })
   assert.deepEqual(patches.at(-1)[1], {
