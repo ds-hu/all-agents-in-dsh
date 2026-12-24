@@ -332,6 +332,19 @@ export class PaseoClientAdapter {
     })
   }
 
+  /** Slash commands/skills for a draft provider config before an agent is started. */
+  async draftCommands(
+    agentKind: string,
+    draft: { readonly cwd: string; readonly model?: string; readonly modeId?: string; readonly thinkingOptionId?: string; readonly options?: Record<string, unknown> },
+  ): Promise<{ commands: PaseoAgentCommand[]; error?: string }> {
+    return this.run('draftCommands', undefined, async () => {
+      const engine = await this.enginePort.ensureReady()
+      const result = await engine.draftCommands(agentKind, draft)
+      const error = stringField(result, 'error')
+      return { commands: commandListOf(result), ...(error === undefined || error.length === 0 ? {} : { error }) }
+    })
+  }
+
   /** Queued prompts and held flag. */
   async queue(agentId: string): Promise<PaseoQueueSnapshot> {
     return this.run('queue', agentId, async () => queueSnapshotOf(await (await this.resolveHandle(agentId, 'queue')).queue.list()))

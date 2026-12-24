@@ -263,10 +263,14 @@ test('background list keeps the wire item and derives a readable title', () => {
   const list = backgroundListOf({ items: [wire, { kind: 'monitor' }, { id: 'bg2', kind: 'task', description: 'Build' }, 'junk'] })
   assert.equal(list.length, 2)
   assert.equal(list[0].title, 'sleep 5') // null description falls through to command
-  assert.equal(list[0].status, 'shell')
+  assert.equal(list[0].status, 'running')
+  assert.equal(list[0].kind, 'shell')
+  assert.equal(list[0].startedAt, '2024-01-01T00:00:00.000Z')
   assert.equal(list[0].canStop, true)
   assert.equal(list[0].wire.stopToken, 'tok')
   assert.equal(list[1].title, 'Build')
+  assert.equal(list[1].status, 'running')
+  assert.equal(list[1].kind, 'task')
   assert.deepEqual(backgroundListOf(null), [])
 })
 

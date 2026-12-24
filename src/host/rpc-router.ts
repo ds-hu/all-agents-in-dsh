@@ -78,7 +78,13 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.SettingsGet: return this.host.settingsView()
         case AAID_ACTIONS.SettingsSet: return await this.host.applySettings(request.settings)
         case AAID_ACTIONS.SettingsImportLegacy: return await this.host.importLegacySettings(request.paseoHome)
-        case AAID_ACTIONS.SessionGet: return { session: this.host.getSession(request.sessionId) ?? this.initialUnboundView(request.sessionId) }
+        case AAID_ACTIONS.SessionGet: {
+          const existing = this.host.getSession(request.sessionId)
+          if (existing === undefined) return { session: this.initialUnboundView(request.sessionId) }
+          if (existing.bindingState !== 'bound') return { session: existing }
+          const background = await backgroundPayload(this.host.readDeps, request.sessionId).catch(() => existing.background)
+          return { session: background.length === 0 ? existing : { ...existing, background } }
+        }
         case AAID_ACTIONS.SessionDraftPicks: return { session: await this.applyDraftPicks(request.sessionId, request.picks) }
         case AAID_ACTIONS.SessionSetModel: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {

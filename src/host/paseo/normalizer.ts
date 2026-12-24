@@ -282,7 +282,10 @@ export function backgroundListOf(payload: unknown): PaseoBackgroundItem[] {
     const id = stringField(value, 'id'); if (id === undefined) return []
     const description = stringField(value, 'description'); const command = stringField(value, 'command'); const kind = stringField(value, 'kind') ?? 'task'
     const title = description !== undefined && description.length > 0 ? description : command !== undefined && command.length > 0 ? command : kind
-    return [{ id, title, ...(description === undefined ? {} : { description }), status: kind, kind, ...pickFields(value, ['command', 'startedAt'], [], []), ...(booleanField(value, 'canStop') === undefined ? {} : { canStop: booleanField(value, 'canStop') }), wire: value as unknown as PaseoBackgroundWorkWire } satisfies PaseoBackgroundItem]
+    const rawStatus = stringField(value, 'status')
+    const status = rawStatus !== undefined && rawStatus.length > 0 ? rawStatus : 'running'
+    const canStop = booleanField(value, 'canStop')
+    return [{ id, title, ...(description === undefined ? {} : { description }), status, kind, ...pickFields(value, ['command', 'startedAt'], [], []), ...(canStop === undefined ? {} : { canStop }), wire: value as unknown as PaseoBackgroundWorkWire } satisfies PaseoBackgroundItem]
   })
 }
 /** ISO timestamp to epoch ms, or 0 when unparseable. */

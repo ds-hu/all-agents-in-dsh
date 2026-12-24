@@ -39,24 +39,30 @@ test('normalizeActivityStatus maps provider statuses onto DSH activity vocabular
   assert.equal(normalizeActivityStatus(undefined, 'inactive'), 'inactive')
 })
 
-test('backgroundActivityItems attaches onStop only to active items and leaves time undefined', () => {
+test('backgroundActivityItems uses startedAt, respects canStop, and keeps localized status text', () => {
   const handlers = new Map()
   const stopHandler = (id) => {
     if (!handlers.has(id)) handlers.set(id, async () => true)
     return handlers.get(id)
   }
+  const startedAt = '2026-12-24T12:00:00.000Z'
   const items = backgroundActivityItems([
-    { id: 'bg-1', title: 'npm run dev', status: 'running', description: 'port 3000' },
-    { id: 'bg-2', title: 'build', status: 'completed' },
-  ], { stopHandler, statusFallback: 'Running' })
+    { id: 'bg-1', title: 'npm run dev', status: 'running', kind: 'shell', command: 'npm run dev', startedAt, canStop: true, description: 'port 3000' },
+    { id: 'bg-2', title: 'build', status: 'completed', startedAt: 'not-a-date' },
+    { id: 'bg-3', title: 'sleep 30', status: 'running', kind: 'shell', command: 'sleep 30', canStop: false },
+  ], { stopHandler, statusFallback: 'Running…' })
 
-  assert.equal(items.length, 2)
+  assert.equal(items.length, 3)
   assert.equal(items[0].status, 'running')
-  assert.equal(items[0].time, undefined)
+  assert.equal(items[0].time, Date.parse(startedAt))
   assert.equal(items[0].onStop, handlers.get('bg-1'))
-  assert.deepEqual(items[0].details, { title: 'npm run dev', statusText: 'running', description: ['port 3000'] })
+  assert.deepEqual(items[0].details, { title: 'npm run dev', statusText: 'Running…', description: ['port 3000', 'shell'] })
   assert.equal(items[1].status, 'done')
+  assert.equal(items[1].time, undefined)
   assert.equal(items[1].onStop, undefined)
+  assert.equal(items[2].status, 'running')
+  assert.equal(items[2].onStop, undefined)
+  assert.deepEqual(items[2].details, { title: 'sleep 30', statusText: 'Running…', description: ['shell'] })
 })
 
 test('readNativeCatalogIds and catalogKeyOf read and stabilize child ids', () => {

@@ -34,7 +34,7 @@ import { HostConnection } from './host-connection.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { HostSettingsController } from './host-settings.js'
 import { HostStream } from './host-stream.js'
-import { statusViewOf } from './host-views.js'
+import { draftCommandTargetOf, statusViewOf } from './host-views.js'
 import type {
   AaidChildHandle, AaidDiagnostic, InteractionPort, PermissionDecision, PermissionRequestInput,
   SubagentDescriptorInput, SubagentPort, TurnDriveInput, TurnRuntimePort,
@@ -131,7 +131,7 @@ export class AaidHostService extends Service {
 
   // -- Session binding --------------------------------------------------------
   private get readDeps(): ReadDeps {
-    return { paseo: this.paseo, bindings: this.bindings, log: this.log, ...(this.subagentMirror === undefined ? {} : { mirror: this.subagentMirror }) }
+    return { paseo: this.paseo, bindings: this.bindings, log: this.log, draftCommandTarget: (sessionId) => draftCommandTargetOf(this.ctx, this.bindings.get(sessionId), this.paseoCatalog, sessionId), ...(this.subagentMirror === undefined ? {} : { mirror: this.subagentMirror }) }
   }
   getSession(sessionId: string): AaidSessionView | undefined {
     const binding = this.bindings.get(sessionId)

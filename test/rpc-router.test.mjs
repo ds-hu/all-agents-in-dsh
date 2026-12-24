@@ -19,6 +19,11 @@ function binding(overrides = {}) {
   }
 }
 
+/** Default fake Paseo port for router tests. */
+function hostPaseo(extras) {
+  return extras.paseo ?? {}
+}
+
 /** A host double exposing exactly the router's port. */
 function hostWith(current, extras = {}) {
   const patches = []
@@ -46,7 +51,8 @@ function hostWith(current, extras = {}) {
         offeredKinds: extras.offeredKinds ?? providerList.map((p) => p.kind ?? p.id),
       }),
     },
-    paseo: {},
+    readDeps: extras.readDeps ?? { paseo: hostPaseo(extras), bindings, log: { add: () => undefined } },
+    paseo: hostPaseo(extras),
     settings: { state: { allowMidChatProviderSwitch: true, defaultAgent: extras.defaultAgent, defaultModes: extras.defaultModes } },
     log: { add: () => undefined, entriesList: () => [] },
     ctx: { get: (name) => extras.ports?.[name] },
@@ -185,4 +191,79 @@ test('switchProvider restores target provider remembered model and thinking when
   assert.deepEqual(patches.at(-1)[1], {
     pendingSwitch: { providerId: 'claude', modelId: 'opus-4', modeId: 'plan', thinkingOptionId: 'high' },
   })
+})
+
+test('background.get and background.stop strip wire/stopToken, and session.get hydrates active background items', async () => {
+  const current = binding()
+  const wireItem = {
+    id: 'bg-1',
+    title: 'sleep 30',
+    kind: 'shell',
+    status: 'running',
+    command: 'sleep 30',
+    startedAt: '2026-12-24T12:00:00.000Z',
+    canStop: true,
+    wire: { id: 'bg-1', stopToken: 'secret-tok' },
+  }
+  const stopped = []
+  let active = [wireItem]
+  const paseo = {
+    background: async () => active,
+    stopBackground: async (_agentId, item) => { stopped.push(item); active = [] },
+  }
+  const { router } = hostWith(current, { paseo })
+
+  const sessionReply = await router.dispatch({ action: 'session.get', sessionId: 's' })
+  assert.equal(sessionReply.session.background.length, 1)
+  assert.equal('wire' in sessionReply.session.background[0], false)
+  assert.equal(sessionReply.session.background[0].startedAt, '2026-12-24T12:00:00.000Z')
+  assert.equal(sessionReply.session.background[0].canStop, true)
+
+  const getReply = await router.dispatch({ action: 'background.get', sessionId: 's' })
+  assert.deepEqual(getReply.background, [{
+    id: 'bg-1',
+    title: 'sleep 30',
+    status: 'running',
+    kind: 'shell',
+    command: 'sleep 30',
+    startedAt: '2026-12-24T12:00:00.000Z',
+    canStop: true,
+  }])
+
+  const stopReply = await router.dispatch({ action: 'background.stop', sessionId: 's', backgroundItemId: 'bg-1' })
+  assert.equal(stopped.length, 1)
+  assert.equal(stopped[0].wire.stopToken, 'secret-tok')
+  assert.deepEqual(stopReply.background, [])
+})
+
+test('commands.get serves cached draftCommands for unbound sessions and preserves kind', async () => {
+  const current = binding({ paseoAgentId: null, agentKind: 'codex', modelId: 'gpt-5', modeId: 'default' })
+  let calls = 0
+  const paseo = {
+    draftCommands: async () => {
+      calls += 1
+      return {
+        commands: [
+          { name: 'review', description: 'Review diff', argumentHint: '<path>', kind: 'command' },
+          { name: 'skill:release-notes', description: 'Notes', argumentHint: '', kind: 'skill' },
+        ],
+      }
+    },
+  }
+  const readDeps = {
+    paseo,
+    bindings: { get: (id) => (id === 's' ? current : undefined) },
+    log: { add: () => undefined },
+    draftCommandTarget: () => ({ provider: 'codex', cwd: '/workspace', model: 'gpt-5', modeId: 'default' }),
+  }
+  const { router } = hostWith(current, { paseo, readDeps })
+  const first = await router.dispatch({ action: 'commands.get', sessionId: 's' })
+  const second = await router.dispatch({ action: 'commands.get', sessionId: 's' })
+  assert.equal(calls, 1, 'second draft lookup should hit the 30s TTL cache')
+  assert.equal(first.status, 'ready')
+  assert.deepEqual(first.commands, second.commands)
+  assert.deepEqual(first.commands.map((c) => [c.name, c.kind]), [
+    ['review', 'command'],
+    ['skill:release-notes', 'skill'],
+  ])
 })

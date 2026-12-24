@@ -14,6 +14,7 @@ import { PaseoClientAdapter, PaseoRpcError } from '../lib/host/paseo/client-adap
 
 function fakeEngine(overrides = {}) {
   let providerListener
+  let backgroundListener
   let disposed = 0
   const calls = []
   const handle = {
@@ -66,6 +67,7 @@ function fakeEngine(overrides = {}) {
     applyConfig: async (id, patch, expected) => { calls.push(['applyConfig', id, patch, expected]); return null },
     respondToPermission: async () => {},
     commands: async () => ({ commands: [] }),
+    draftCommands: async () => ({ commands: [] }),
     queue: async () => ({ held: false, items: [] }),
     onQueueChange: () => () => {},
     onQueueError: () => () => {},
@@ -74,6 +76,10 @@ function fakeEngine(overrides = {}) {
     applyRuntimeConfig: async () => {},
     providerDiagnostic: async (providerId) => `Diagnostic for ${providerId}`,
     background: async () => [],
+    onBackgroundChange: (listener) => {
+      backgroundListener = listener
+      return () => { backgroundListener = undefined }
+    },
     stopBackground: async () => {},
     subagents: async (id, opts) => { calls.push(['subagents', id, opts]); return [] },
     archiveProviderSubagents: async () => {},
@@ -96,6 +102,7 @@ function fakeEngine(overrides = {}) {
     handle,
     calls,
     emitProviders: (entries) => { providerListener?.(entries) },
+    emitBackground: (agentId) => { backgroundListener?.(agentId) },
     disposedCount: () => disposed,
   }
 }
@@ -139,8 +146,15 @@ test('EmbeddedEngineRuntime shares one boot across concurrent callers, caches ca
   assert.equal(statuses.length, statusCountBeforePush, 'provider push must not emit status change')
   assert.equal((await runtime.providers(false))[0].provider, 'codex')
 
+  const backgroundUpdates = []
+  runtime.onBackgroundChange((agentId) => backgroundUpdates.push(agentId))
+  fixture.emitBackground('agent-1')
+  assert.deepEqual(backgroundUpdates, ['agent-1'])
+
   // Close is idempotent and subsequent ensureReady fails with DISPOSED.
   await runtime.close()
+  fixture.emitBackground('agent-1')
+  assert.deepEqual(backgroundUpdates, ['agent-1'])
   await runtime.close()
   assert.equal(fixture.disposedCount(), 1)
   assert.equal(runtime.status().connected, false)

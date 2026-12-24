@@ -91,10 +91,12 @@ export class EmbeddedEngineRuntime {
   private unsubscribeProviders: (() => void) | undefined
   private unsubscribeQueue: (() => void) | undefined
   private unsubscribeQueueErrors: (() => void) | undefined
+  private unsubscribeBackground: (() => void) | undefined
   private readonly listeners = new Set<(status: EmbeddedEngineStatus) => void>()
   private readonly providerListeners = new Set<() => void>()
   private readonly queueListeners = new Set<(agentId: string) => void>()
   private readonly queueErrorListeners = new Set<(event: EmbeddedQueueErrorEvent) => void>()
+  private readonly backgroundListeners = new Set<(agentId: string) => void>()
   private disposed = false
 
   constructor(private readonly options: EmbeddedEngineRuntimeOptions = {}) {}
@@ -165,6 +167,12 @@ export class EmbeddedEngineRuntime {
     return () => { this.queueErrorListeners.delete(listener) }
   }
 
+  /** Observe live background-work inventory updates by Paseo agent id. */
+  onBackgroundChange(listener: (agentId: string) => void): () => void {
+    this.backgroundListeners.add(listener)
+    return () => { this.backgroundListeners.delete(listener) }
+  }
+
   /** Hot-replace provider overrides on the running engine (no-op before boot). */
   async applyRuntimeConfig(providerOverrides?: Readonly<Record<string, EmbeddedProviderOverride>>): Promise<void> {
     if (this.engine === undefined) return
@@ -187,6 +195,8 @@ export class EmbeddedEngineRuntime {
     this.unsubscribeQueue = undefined
     this.unsubscribeQueueErrors?.()
     this.unsubscribeQueueErrors = undefined
+    this.unsubscribeBackground?.()
+    this.unsubscribeBackground = undefined
     const pending = this.opening
     if (pending !== undefined) {
       await pending.catch(() => undefined)
@@ -208,6 +218,7 @@ export class EmbeddedEngineRuntime {
     this.providerListeners.clear()
     this.queueListeners.clear()
     this.queueErrorListeners.clear()
+    this.backgroundListeners.clear()
   }
 
   private async start(): Promise<EmbeddedPaseoEngine> {
@@ -247,6 +258,12 @@ export class EmbeddedEngineRuntime {
       this.unsubscribeQueueErrors = engine.onQueueError((event) => {
         for (const listener of [...this.queueErrorListeners]) {
           try { listener(event) } catch (error) { this.log('warn', `aaid: queue error listener failed: ${errorMessage(error)}`) }
+        }
+      })
+      this.unsubscribeBackground?.()
+      this.unsubscribeBackground = engine.onBackgroundChange((agentId) => {
+        for (const listener of [...this.backgroundListeners]) {
+          try { listener(agentId) } catch (error) { this.log('warn', `aaid: background listener failed: ${errorMessage(error)}`) }
         }
       })
       this.drive('connect-succeeded')

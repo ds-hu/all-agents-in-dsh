@@ -17,6 +17,10 @@
  *   5. Queue mid-turn follow-up during `"slow"` turn + follow-up recovery check
  *      (proves no stuck `held` rows and no `Provider X/Y is not configured`).
  *   6. Page reload persistence: transcript and `acp-echo` binding survive reload.
+ *   7. New blank session remembers provider, model, and thinking effort.
+ *   8. Composer `+` button and `/` menu show agent commands & skills via
+ *      in-place wrapped `command` source (no native DSH commands leaked),
+ *      filtering/picking inserts `/review `, and `@` source remains intact.
  */
 
 import assert from 'node:assert/strict'
@@ -637,6 +641,62 @@ async function main() {
     await waitForTextInFlow(page, 'after-queue-check', 30_000)
     await shot(page, args.out, '06-reloaded-session.png')
     report.scenarios.reloadPersistence = true
+
+    // Scenario 8 (on the live session): `+` button & `/` trigger show agent commands/skills without native DSH leaks.
+    console.log('[e2e] scenario 8: composer + button and / command menu')
+    await sendMessage(page, 'commands')
+    await waitForTextInFlow(page, 'commands: 3 advertised', 30_000)
+    await waitTurnIdle(page, 30_000)
+    const slashMenu = page.locator('[data-trigger-menu]').first()
+    const plusBtn = page.locator(`${P2.composerCard} button[aria-haspopup="listbox"]`).first()
+    await plusBtn.waitFor({ state: 'visible', timeout: 10_000 })
+    await plusBtn.click()
+    await slashMenu.waitFor({ state: 'visible', timeout: 15_000 })
+    await slashMenu.locator('[data-source="command"]').first().waitFor({ state: 'visible', timeout: 10_000 })
+    const plusRows = slashMenu.locator('[role="option"]')
+    await waitForCondition(async () => (await plusRows.count().catch(() => 0)) >= 3, 15_000, '3 command/skill rows from + button')
+    const plusLabels = (await plusRows.allInnerTexts()).map((t) => collapseText(t)).filter(Boolean)
+    const slashState = await page.locator('html').getAttribute('data-aaid-slash')
+    assert.equal(slashState, 'active', 'expected data-aaid-slash="active"')
+    for (const expected of ['review', 'test', 'release-notes']) {
+      assert.ok(plusLabels.some((label) => label.includes(expected)), `expected + menu to include "${expected}", got: ${plusLabels.join(' | ')}`)
+    }
+    for (const forbidden of ['export', 'goal']) {
+      assert.ok(!plusLabels.some((label) => label.toLowerCase().includes(forbidden)), `native command "${forbidden}" leaked into AAID + menu: ${plusLabels.join(' | ')}`)
+    }
+    await shot(page, args.out, '08-plus-command-menu.png')
+    await page.keyboard.press('Escape').catch(() => undefined)
+    await sleep(page, 200)
+
+    const cmdEditor = page.locator(P2.editor).first()
+    await cmdEditor.click()
+    await page.keyboard.press('ControlOrMeta+A').catch(() => undefined)
+    await page.keyboard.press('Backspace').catch(() => undefined)
+    await cmdEditor.pressSequentially('/rev')
+    await slashMenu.waitFor({ state: 'visible', timeout: 15_000 })
+    await waitForCondition(
+      async () => {
+        const text = collapseText(await slashMenu.innerText().catch(() => ''))
+        return text.includes('review') && !text.includes('release-notes')
+      },
+      10_000,
+      '/rev filtering to review',
+    )
+    await slashMenu.locator('[role="option"]').filter({ hasText: 'review' }).first().click()
+    const pickedDraft = await waitForDraft(page, cmdEditor, '/review', 5_000)
+    assert.ok(pickedDraft.ok || pickedDraft.draft.includes('/review'), `expected picking review to insert "/review", got: ${pickedDraft.draft}`)
+    await page.keyboard.press('ControlOrMeta+A').catch(() => undefined)
+    await page.keyboard.press('Backspace').catch(() => undefined)
+    await cmdEditor.pressSequentially('@')
+    await sleep(page, 400)
+    const mentionVisible = await slashMenu.isVisible().catch(() => false)
+    const mentionHasNonCommand = mentionVisible
+      ? (await slashMenu.locator('[data-source="command"]').count().catch(() => 0)) === 0
+      : null
+    await page.keyboard.press('Escape').catch(() => undefined)
+    await page.keyboard.press('ControlOrMeta+A').catch(() => undefined)
+    await page.keyboard.press('Backspace').catch(() => undefined)
+    report.scenarios.plusAndSlashMenu = { ok: true, plusLabels, mentionVisible, mentionHasNonCommand }
 
     // Scenario 7: Brand-new blank session inherits last-used provider, model, and thinking effort.
     console.log('[e2e] scenario 7: new blank session remembers model & thinking')

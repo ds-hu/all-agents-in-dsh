@@ -35,7 +35,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { stagedVerdictSource } from './gate.js'
 import { installSeatGate, type SeatSlots } from './isolation/model-seat.js'
-import { installSlashIsolation, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
+import { filterAndRankCommands, installSlashIsolation, type SlashCommandEntry, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
+import { isAaidPresetRow, type SessionsListLikeSnapshot } from './surfaces/panel-activities-logic.js'
 import { slotsOf, type SlotComponent, type SlotRegisterOptions } from './slots.js'
 import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
 import { AaidSessionStoreHub } from './store/hub.js'
@@ -207,42 +208,71 @@ export function apply(ctx: Context): void {
     onDiag: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
   })
 
-  // Slash isolation is fail-open and never blocks the rest. The trigger
-  // service may compose after this plugin, so install through a reactive
-  // `ctx.inject` scope instead of probing once at apply time; a missing
-  // service simply means DSH's own sources stay in charge.
+  // Slash isolation wraps live `/` sources in place so both `/` and the
+  // composer `+` button (`toggleSource('command')`) show the agent's commands
+  // and skills on AAID sessions while leaving `@` and native sessions intact.
+  const COMMANDS_CACHE_TTL_MS = 15_000
+  const commandCache = new Map<string, { readonly at: number; readonly key: string; readonly commands: readonly SlashCommandEntry[] }>()
+  const commandInFlight = new Map<string, { readonly key: string; readonly promise: Promise<readonly SlashCommandEntry[]> }>()
+  const isAaidSession = (sessionId: string): boolean => {
+    const staged = verdictOf()
+    if (staged?.sessionId === sessionId) return staged.isAaid === true
+    try {
+      const sessions = ctx.get('sessions') as { list?: { getSnapshot?: () => SessionsListLikeSnapshot | undefined } } | undefined
+      return isAaidPresetRow(sessions?.list?.getSnapshot?.()?.byId?.[sessionId])
+    } catch {
+      return false
+    }
+  }
+  const commandCacheKeyFor = (sessionId: string): string => {
+    try {
+      const view = hub.get(sessionId).getSnapshot().view
+      const binding = view?.binding
+      const draft = view?.draft
+      return [
+        binding?.paseoAgentId ?? '',
+        binding?.providerId ?? draft?.providerId ?? '',
+        binding?.modelId ?? draft?.modelId ?? view?.currentModel ?? '',
+      ].join('\0')
+    } catch {
+      return ''
+    }
+  }
+  const loadAgentCommands = async (sessionId: string): Promise<readonly SlashCommandEntry[]> => {
+    const key = commandCacheKeyFor(sessionId)
+    const cached = commandCache.get(sessionId)
+    if (cached !== undefined && cached.key === key && cached.commands.length > 0 && Date.now() - cached.at < COMMANDS_CACHE_TTL_MS) {
+      return cached.commands
+    }
+    const existing = commandInFlight.get(sessionId)
+    if (existing !== undefined && existing.key === key) return await existing.promise
+    const promise = (async (): Promise<readonly SlashCommandEntry[]> => {
+      try {
+        const response = await transport.call('commands.get', { sessionId } as unknown as AaidRpcValue<'commands.get'>)
+        if (!response.ok || response.value.status !== 'ready') return []
+        const commands = response.value.commands
+        if (commands.length > 0 && response.value.error === undefined) {
+          commandCache.set(sessionId, { at: Date.now(), key, commands })
+        }
+        return commands
+      } catch {
+        return []
+      } finally {
+        if (commandInFlight.get(sessionId)?.promise === promise) commandInFlight.delete(sessionId)
+      }
+    })()
+    commandInFlight.set(sessionId, { key, promise })
+    return await promise
+  }
+
   let slash: SlashIsolation | undefined
   ctx.inject(['inputTriggers'], (scope) => {
     const triggers = slashTriggersOf(scope)
     if (triggers === undefined) return
     const isolation = installSlashIsolation({
       triggers,
-      aaidSource: {
-        trigger: '/',
-        name: 'aaid',
-        candidates: async (session: { readonly sessionId: string }) => {
-          try {
-            const response = await transport.call('commands.get', { sessionId: session.sessionId } as unknown as AaidRpcValue<'commands.get'>)
-            if (!response.ok || response.value.status !== 'ready') return []
-            const seen = new Set<string>()
-            const rows: Array<{ readonly name: string; readonly description?: string; readonly hint?: string }> = []
-            for (const command of response.value.commands) {
-              const name = command.name.trim()
-              if (name === '' || seen.has(name)) continue
-              seen.add(name)
-              rows.push({
-                name,
-                ...(command.description !== '' ? { description: command.description } : {}),
-                ...(command.argumentHint !== '' ? { hint: command.argumentHint } : {}),
-              })
-            }
-            return rows
-          } catch {
-            return []
-          }
-        },
-        onPick: (pick: { readonly candidate: { readonly name: string } }) => ({ text: '/' + pick.candidate.name }),
-      },
+      isAaid: isAaidSession,
+      candidates: async (sessionId, req) => filterAndRankCommands(await loadAgentCommands(sessionId), req?.query ?? '', req?.position),
       logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
     })
     slash = isolation

@@ -4,7 +4,7 @@
  * @module all-agents-in-dsh/host/host-stream
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { AaidQueueRowView, AaidSessionView, AaidStatusView, AaidStreamFrame } from '../shared/protocol.js'
+import type { AaidBackgroundItemView, AaidQueueRowView, AaidSessionView, AaidStatusView, AaidStreamFrame } from '../shared/protocol.js'
 import type { DiagnosticLog } from './log.js'
 import type { PaseoCatalogSnapshot } from './paseo/catalog.js'
 import type { EmbeddedEngineStatus } from './paseo/embedded-engine.js'
@@ -71,6 +71,11 @@ export class HostStream {
   /** Publish a live queue snapshot for one Session. */
   publishQueue(sessionId: string, queue: readonly AaidQueueRowView[], held: boolean): void {
     this.broadcast({ type: 'queue', seq: this.nextSeq(), sessionId, queue, held })
+  }
+
+  /** Publish a live background-work snapshot for one Session. */
+  publishBackground(sessionId: string, background: readonly AaidBackgroundItemView[]): void {
+    this.broadcast({ type: 'background', seq: this.nextSeq(), sessionId, background })
   }
 
   /** Publish a user-facing banner frame. */

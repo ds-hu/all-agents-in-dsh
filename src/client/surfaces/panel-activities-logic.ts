@@ -140,10 +140,19 @@ export function catalogKeyOf(ids: ReadonlySet<string>): string {
   return [...ids].sort().join('\0')
 }
 
+/** Parse an ISO timestamp string to finite epoch milliseconds, else `undefined`. */
+function parseStartedAtMs(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.length === 0) return undefined
+  const parsed = Date.parse(raw)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
 /**
  * Project Paseo background work items into `sessionPanelActivities` rows.
- * Leaving `time: undefined` lets DSH's `SessionPanelActivityHub` stamp a
- * stable fallback status-change timestamp for elapsed/relative timing.
+ * Uses Paseo's `startedAt` when valid (leaving `time: undefined` otherwise so
+ * DSH's `SessionPanelActivityHub` stamps a stable fallback timestamp), hides
+ * stop controls when `canStop === false`, and avoids leaking raw `kind` values
+ * as the hover card's lifecycle status text.
  */
 export function backgroundActivityItems(
   items: readonly AaidBackgroundItemView[],
@@ -154,18 +163,32 @@ export function backgroundActivityItems(
 ): PanelActivityItem[] {
   return items.map((item): PanelActivityItem => {
     const status = normalizeActivityStatus(item.status, 'running')
-    const stoppable = status === 'running' || status === 'attention' || status === 'waiting'
-    const description = item.description !== undefined && item.description !== '' ? [item.description] : undefined
-    const statusText = item.status !== undefined && item.status !== '' ? item.status : options.statusFallback
+    const stoppable = (status === 'running' || status === 'attention' || status === 'waiting') && item.canStop !== false
+    const time = parseStartedAtMs(item.startedAt)
+    const descriptionLines: string[] = []
+    if (item.description !== undefined && item.description !== '') {
+      descriptionLines.push(item.description)
+    } else if (item.command !== undefined && item.command !== '' && item.command !== item.title) {
+      descriptionLines.push(item.command)
+    }
+    if (item.kind !== undefined && item.kind !== '' && item.kind !== item.title) {
+      descriptionLines.push(item.kind)
+    }
+    const rawStatus = item.status?.trim()
+    const isGenericRunning = status === 'running' && (rawStatus === undefined || rawStatus === '' || rawStatus.toLowerCase() === 'running')
+    const statusText = isGenericRunning
+      ? (options.statusFallback ?? rawStatus)
+      : (rawStatus !== undefined && rawStatus !== '' ? rawStatus : options.statusFallback)
     return {
       id: item.id,
       status,
       text: item.title,
+      ...(time === undefined ? {} : { time }),
       ...(stoppable ? { onStop: options.stopHandler(item.id) } : {}),
       details: {
         title: item.title,
         ...(statusText === undefined ? {} : { statusText }),
-        ...(description === undefined ? {} : { description }),
+        ...(descriptionLines.length === 0 ? {} : { description: descriptionLines }),
       },
     }
   })

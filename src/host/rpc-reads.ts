@@ -6,16 +6,30 @@
  *
  * @module all-agents-in-dsh/host/rpc-reads
  */
-import type { AaidQueueRowView, AaidSubagentRowView } from '../shared/protocol.js'
-import type { PaseoQueueItem, PaseoSubagentDescriptor } from './paseo/normalizer.js'
+import type { AaidBackgroundItemView, AaidCommandView, AaidQueueRowView, AaidSubagentRowView } from '../shared/protocol.js'
+import type { PaseoBackgroundItem, PaseoQueueItem, PaseoSubagentDescriptor } from './paseo/normalizer.js'
 import type { BindingStore } from './store/bindings.js'
 import { queueRowOf } from './rpc-views.js'
+
+/** Draft command lookup target for an unbound session. */
+export interface DraftCommandTarget {
+  readonly provider: string
+  readonly cwd: string
+  readonly model: string
+  readonly modeId?: string
+  readonly thinkingOptionId?: string
+  readonly options?: Record<string, unknown>
+}
 
 /** Structural adapter slice needed by the read payloads. */
 export interface ReadAdapter {
   queue(agentId: string): Promise<{ items: readonly PaseoQueueItem[]; held: boolean }>
-  background(agentId: string): Promise<readonly { id: string; title: string; description?: string; status?: string }[]>
-  commands(agentId: string): Promise<{ commands: readonly { name: string; description: string; argumentHint: string }[]; error?: string }>
+  background(agentId: string): Promise<readonly PaseoBackgroundItem[]>
+  commands(agentId: string): Promise<{ commands: readonly AaidCommandView[]; error?: string }>
+  draftCommands?(
+    agentKind: string,
+    draft: { readonly cwd: string; readonly model?: string; readonly modeId?: string; readonly thinkingOptionId?: string; readonly options?: Record<string, unknown> },
+  ): Promise<{ commands: readonly AaidCommandView[]; error?: string }>
   subagents(agentId: string): Promise<readonly (PaseoSubagentDescriptor & { readonly archivedAt?: string | null })[]>
 }
 /** Logger slice: diagnostics only. */
@@ -29,6 +43,53 @@ export interface ReadDeps {
   readonly bindings: BindingStore
   readonly log: ReadLogger
   readonly mirror?: ReadMirror | undefined
+  readonly draftCommandTarget?: (sessionId: string) => DraftCommandTarget | undefined
+}
+
+const DRAFT_COMMANDS_TTL_MS = 30_000
+const DRAFT_COMMANDS_CACHE_LIMIT = 64
+
+interface CachedDraftCommands {
+  readonly at: number
+  readonly value: { commands: readonly AaidCommandView[]; status: 'ready'; error?: string }
+}
+
+const draftCacheByAdapter = new WeakMap<object, Map<string, CachedDraftCommands>>()
+const draftInFlightByAdapter = new WeakMap<object, Map<string, Promise<{ commands: readonly AaidCommandView[]; status: 'idle' | 'ready' | 'error'; error?: string }>>>()
+
+function draftCacheFor(adapter: object): Map<string, CachedDraftCommands> {
+  let cache = draftCacheByAdapter.get(adapter)
+  if (cache === undefined) {
+    cache = new Map()
+    draftCacheByAdapter.set(adapter, cache)
+  }
+  return cache
+}
+
+function draftInFlightFor(adapter: object): Map<string, Promise<{ commands: readonly AaidCommandView[]; status: 'idle' | 'ready' | 'error'; error?: string }>> {
+  let inFlight = draftInFlightByAdapter.get(adapter)
+  if (inFlight === undefined) {
+    inFlight = new Map()
+    draftInFlightByAdapter.set(adapter, inFlight)
+  }
+  return inFlight
+}
+
+/**
+ * Project one normalized Paseo background item onto the browser view,
+ * explicitly stripping `wire` (and its stop token).
+ */
+export function backgroundViewOf(item: PaseoBackgroundItem): AaidBackgroundItemView {
+  return {
+    id: item.id,
+    title: item.title,
+    ...(item.description === undefined ? {} : { description: item.description }),
+    ...(item.status === undefined ? {} : { status: item.status }),
+    ...(item.kind === undefined ? {} : { kind: item.kind }),
+    ...(item.command === undefined ? {} : { command: item.command }),
+    ...(item.startedAt === undefined ? {} : { startedAt: item.startedAt }),
+    ...(item.canStop === undefined ? {} : { canStop: item.canStop }),
+  }
 }
 
 /** Daemon queue plus whether it is held. */
@@ -39,17 +100,19 @@ export async function queuePayload(deps: ReadDeps, sessionId: string): Promise<{
   return { queue: snapshot.items.map(queueRowOf), held: snapshot.held }
 }
 
-/** Background jobs of this agent, in adapter order. */
-export async function backgroundPayload(deps: ReadDeps, sessionId: string): Promise<readonly { id: string; title: string; description?: string; status?: string }[]> {
+/** Background jobs of this agent, projected without `wire`/`stopToken`. */
+export async function backgroundPayload(deps: ReadDeps, sessionId: string): Promise<readonly AaidBackgroundItemView[]> {
   const agentId = deps.bindings.get(sessionId)?.paseoAgentId
   if (agentId === null || agentId === undefined) return []
-  return await deps.paseo.background(agentId)
+  return (await deps.paseo.background(agentId)).map(backgroundViewOf)
 }
 
 /** Provider commands/skills, with the loading/error state the client renders. */
-export async function commandsPayload(deps: ReadDeps, sessionId: string): Promise<{ commands: readonly { name: string; description: string; argumentHint: string }[]; status: 'idle' | 'ready' | 'error'; error?: string }> {
+export async function commandsPayload(deps: ReadDeps, sessionId: string): Promise<{ commands: readonly AaidCommandView[]; status: 'idle' | 'ready' | 'error'; error?: string }> {
   const agentId = deps.bindings.get(sessionId)?.paseoAgentId
-  if (agentId === null || agentId === undefined) return { commands: [], status: 'idle' }
+  if (agentId === null || agentId === undefined) {
+    return await draftCommandsPayload(deps, sessionId)
+  }
   try {
     const result = await deps.paseo.commands(agentId)
     return { commands: result.commands, status: 'ready', ...(result.error === undefined ? {} : { error: result.error }) }
@@ -58,6 +121,52 @@ export async function commandsPayload(deps: ReadDeps, sessionId: string): Promis
     deps.log.add('warn', `aaid: commands for ${sessionId} failed: ${message}`)
     return { commands: [], status: 'error', error: message }
   }
+}
+
+async function draftCommandsPayload(
+  deps: ReadDeps,
+  sessionId: string,
+): Promise<{ commands: readonly AaidCommandView[]; status: 'idle' | 'ready' | 'error'; error?: string }> {
+  if (deps.paseo.draftCommands === undefined || deps.draftCommandTarget === undefined) {
+    return { commands: [], status: 'idle' }
+  }
+  const target = deps.draftCommandTarget(sessionId)
+  if (target === undefined || target.provider.length === 0 || target.cwd.length === 0 || target.model.length === 0) {
+    return { commands: [], status: 'idle' }
+  }
+  const key = JSON.stringify([target.provider, target.cwd, target.model, target.modeId ?? '', target.thinkingOptionId ?? '', target.options ?? null])
+  const cache = draftCacheFor(deps.paseo)
+  const hit = cache.get(key)
+  if (hit !== undefined && Date.now() - hit.at < DRAFT_COMMANDS_TTL_MS) return hit.value
+  const inFlight = draftInFlightFor(deps.paseo)
+  const existing = inFlight.get(key)
+  if (existing !== undefined) return await existing
+  const draft = {
+    cwd: target.cwd,
+    model: target.model,
+    ...(target.modeId === undefined ? {} : { modeId: target.modeId }),
+    ...(target.thinkingOptionId === undefined ? {} : { thinkingOptionId: target.thinkingOptionId }),
+    ...(target.options === undefined ? {} : { options: target.options }),
+  }
+  const task = deps.paseo.draftCommands(target.provider, draft).then((result) => {
+    const value = { commands: result.commands, status: 'ready' as const, ...(result.error === undefined ? {} : { error: result.error }) }
+    if (result.error === undefined || result.commands.length > 0) {
+      if (cache.size >= DRAFT_COMMANDS_CACHE_LIMIT) {
+        const oldest = cache.keys().next().value
+        if (oldest !== undefined) cache.delete(oldest)
+      }
+      cache.set(key, { at: Date.now(), value })
+    }
+    return value
+  }).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error)
+    deps.log.add('warn', `aaid: draft commands for ${sessionId} failed: ${message}`)
+    return { commands: [] as readonly AaidCommandView[], status: 'error' as const, error: message }
+  }).finally(() => {
+    if (inFlight.get(key) === task) inFlight.delete(key)
+  })
+  inFlight.set(key, task)
+  return await task
 }
 
 /** Provider subagent rows, joined with the mirrored child Session ids. */

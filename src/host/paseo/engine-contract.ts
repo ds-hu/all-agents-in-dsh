@@ -206,6 +206,15 @@ export interface EmbeddedSwitchProviderResult {
   readonly deliveryStatus?: 'queued'
 }
 
+/** Draft command-list query input for an unbound session. */
+export interface EmbeddedDraftCommandsInput {
+  readonly cwd: string
+  readonly model?: string
+  readonly modeId?: string
+  readonly thinkingOptionId?: string
+  readonly options?: Record<string, unknown>
+}
+
 /** Importable provider session entry. */
 export interface EmbeddedImportableSession {
   readonly providerId: string
@@ -261,6 +270,8 @@ export interface EmbeddedPaseoEngine {
   respondToPermission(agentId: string, requestId: string, response: AgentPermissionResponse): Promise<void>
   /** List commands/skills published by the agent itself. */
   commands(agentId: string): Promise<{ readonly commands: readonly unknown[]; readonly error?: string }>
+  /** List commands/skills for a draft provider config before an agent is started. */
+  draftCommands(provider: string, draft: EmbeddedDraftCommandsInput): Promise<{ readonly commands: readonly unknown[]; readonly error?: string }>
   /** Queue inspection, subscriptions and mutations. */
   queue(agentId: string): Promise<unknown>
   onQueueChange(listener: (agentId: string) => void): () => void
@@ -275,6 +286,7 @@ export interface EmbeddedPaseoEngine {
   providerDiagnostic(providerId: string): Promise<string>
   /** Background tasks reported by the agent. */
   background(agentId: string): Promise<readonly unknown[]>
+  onBackgroundChange(listener: (agentId: string) => void): () => void
   stopBackground(agentId: string, item: unknown): Promise<void>
   /** Provider-native subagents. */
   subagents(agentId: string, options?: { readonly includeArchived?: boolean }): Promise<readonly unknown[]>

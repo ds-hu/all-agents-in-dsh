@@ -34,8 +34,10 @@ import type {
   ToolCallTimelineItem,
 } from '@getpaseo/protocol/agent-types'
 import type { EmbeddedSendOptions } from './engine-contract.js'
-import { capabilitiesOf, controlListOf } from './normalizer.js'
-import type { PaseoCapabilities } from './normalizer.js'
+import { backgroundListOf, capabilitiesOf, controlListOf } from './normalizer.js'
+import type { PaseoBackgroundItem, PaseoCapabilities } from './normalizer.js'
+export { backgroundListOf }
+export type { PaseoBackgroundItem }
 
 export type {
   AgentFeature,
@@ -156,16 +158,6 @@ export interface PaseoQueueItem {
 export interface PaseoQueueSnapshot {
   readonly held: boolean
   readonly items: readonly PaseoQueueItem[]
-}
-
-/** One background task the agent reports. */
-export interface PaseoBackgroundItem {
-  readonly id: string
-  readonly title: string
-  readonly description?: string
-  readonly status?: string
-  /** Opaque engine item retained for the stop call (carries the stop token). */
-  readonly wire: unknown
 }
 
 /** One provider-native sub-agent. */
@@ -388,41 +380,6 @@ export function queueSnapshotOf(payload: unknown): PaseoQueueSnapshot {
     return row === undefined ? [] : [row]
   })
   return { held, items: rows.sort((left, right) => left.seq - right.seq) }
-}
-
-/**
- * Read the background-task list.
- *
- * Paseo's item carries `kind`, an optional `command` and a `stopToken`; the view
- * keeps one readable title and the raw item for the stop call.
- *
- * @param payload - `listAgentBackgroundWork` result.
- * @returns readable rows, skipping entries without an id.
- */
-export function backgroundListOf(payload: unknown): PaseoBackgroundItem[] {
-  const items = Array.isArray(payload)
-    ? payload
-    : arrayField(payload, 'items') ?? []
-  return items.flatMap((value) => {
-    if (!isRecord(value)) return []
-    const id = stringField(value, 'id')
-    if (id === undefined) return []
-    const description = stringField(value, 'description')
-    const command = stringField(value, 'command')
-    const kind = stringField(value, 'kind') ?? 'task'
-    const title = description !== undefined && description.length > 0
-      ? description
-      : command !== undefined && command.length > 0
-        ? command
-        : kind
-    return [{
-      id,
-      title,
-      ...(description === undefined ? {} : { description }),
-      ...(kind === undefined ? {} : { status: kind }),
-      wire: value,
-    } satisfies PaseoBackgroundItem]
-  })
 }
 
 /** Convert one ISO timestamp to epoch milliseconds, or 0 when unparseable. */

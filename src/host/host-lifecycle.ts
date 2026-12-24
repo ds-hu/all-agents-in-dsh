@@ -25,6 +25,7 @@ import type { PaseoClientAdapter } from './paseo/client-adapter.js'
 import type { EmbeddedEngineRuntime } from './paseo/embedded-engine.js'
 import type { SettingsStore } from './settings-store.js'
 import { queueRowOf, todoRowsOf } from './rpc-views.js'
+import { backgroundViewOf } from './rpc-reads.js'
 import { InteractionBridge } from './runtime/interaction-bridge.js'
 import { TurnDriver } from './runtime/turn-driver.js'
 import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
@@ -89,6 +90,7 @@ export class HostLifecycle {
     if (storedSettings !== undefined) this.deps.settings.apply(storedSettings)
     this.unsubscribers.push(this.deps.bindings.onChange((change) => this.onBindingChange(change.sessionId)))
     this.unsubscribers.push(this.deps.engine.onQueueChange((agentId) => { void this.publishQueueForAgent(agentId) }))
+    this.unsubscribers.push(this.deps.engine.onBackgroundChange((agentId) => { void this.publishBackgroundForAgent(agentId) }))
     this.unsubscribers.push(this.deps.engine.onQueueError((event) => {
       this.deps.log.add('warn', `aaid: queued message dispatch failed on ${event.agentId}: ${event.error}`)
       this.deps.stream.publishBanner('error', event.error)
@@ -202,6 +204,20 @@ export class HostLifecycle {
       }
     } catch (error: unknown) {
       this.deps.log.add('debug', `aaid: queue push refresh failed for ${agentId}: ${errorMessage(error)}`)
+    }
+  }
+
+  private async publishBackgroundForAgent(agentId: string): Promise<void> {
+    const entries = Object.entries(this.deps.bindings.list())
+    const sessionIds = entries.filter(([, binding]) => binding.paseoAgentId === agentId).map(([sessionId]) => sessionId)
+    if (sessionIds.length === 0) return
+    try {
+      const items = (await this.deps.paseo.background(agentId)).map(backgroundViewOf)
+      for (const sessionId of sessionIds) {
+        this.deps.stream.publishBackground(sessionId, items)
+      }
+    } catch (error: unknown) {
+      this.deps.log.add('debug', `aaid: background push refresh failed for ${agentId}: ${errorMessage(error)}`)
     }
   }
 

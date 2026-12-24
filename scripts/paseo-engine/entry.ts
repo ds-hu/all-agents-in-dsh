@@ -309,6 +309,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
 
   const queueListeners = new Set<(agentId: string) => void>()
   const queueErrorListeners = new Set<(event: EmbeddedQueueErrorEvent) => void>()
+  const backgroundListeners = new Set<(agentId: string) => void>()
   const emitQueueError = (agentId: string, messageIds: readonly string[], error: unknown): void => {
     const message = error instanceof Error ? error.message : String(error)
     for (const listener of [...queueErrorListeners]) {
@@ -402,6 +403,12 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       try { listener(recipientId) } catch { /* isolate listener */ }
     }
   })
+  const unsubscribeBackgroundChange = agentManager.subscribe((event) => {
+    if (event.type !== 'background_work') return
+    for (const listener of [...backgroundListeners]) {
+      try { listener(event.agentId) } catch { /* isolate listener */ }
+    }
+  }, { replayState: false })
   agentManager.setQueuedFollowUpHook({
     hasReadyFollowUp: (agentId) => agentMessages.hasReadyFollowUp(agentId),
     onForegroundTurnFinalized: (agentId) => agentMessages.notifyTurnEnded(agentId),
@@ -827,6 +834,24 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       assertOpen()
       return await makeHandle(agentId).commands()
     },
+    async draftCommands(provider, draft) {
+      assertOpen()
+      if (!provider || !draft.cwd || !draft.model) return { commands: [] }
+      if (!providerSnapshotManager.hasProvider(provider)) return { commands: [] }
+      try {
+        const commands = await agentManager.listDraftCommands({
+          provider,
+          cwd: draft.cwd,
+          model: draft.model,
+          ...(draft.modeId ? { modeId: draft.modeId } : {}),
+          ...(draft.thinkingOptionId ? { thinkingOptionId: draft.thinkingOptionId } : {}),
+          ...(draft.options ? { providerOptions: draft.options } : {}),
+        })
+        return { commands }
+      } catch (error) {
+        return { commands: [], error: error instanceof Error ? error.message : String(error) }
+      }
+    },
     async queue(agentId) {
       assertOpen()
       return await makeHandle(agentId).queue.list()
@@ -866,6 +891,10 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
     async background(agentId) {
       assertOpen()
       return await makeHandle(agentId).backgroundWork.list()
+    },
+    onBackgroundChange(listener) {
+      backgroundListeners.add(listener)
+      return () => { backgroundListeners.delete(listener) }
     },
     async stopBackground(agentId, item) {
       assertOpen()
@@ -1045,6 +1074,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       disposePromise = (async () => {
         providerSnapshotManager.off('change', handleProviderChange)
         unsubscribeQueueChange()
+        unsubscribeBackgroundChange()
         agentManager.setQueuedFollowUpHook(null)
         await withTimeout(agentMessages.close(), AGENT_CLOSE_TIMEOUT_MS, 'close agent message delivery')
           .catch((error: unknown) => { logger.warn({ err: error }, 'agent message delivery did not close before timeout') })
@@ -1083,6 +1113,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         providerListeners.clear()
         queueListeners.clear()
         queueErrorListeners.clear()
+        backgroundListeners.clear()
       })()
       return disposePromise
     },

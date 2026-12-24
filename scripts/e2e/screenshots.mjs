@@ -2129,8 +2129,8 @@ async function captureAgentModeSeat(ctx) {
  * `agent.commands`: the agent's ACP command list projected into DSH's own `/`
  * input-trigger menu.
  *
- * The AAID source is named `aaid`, so its group title carries
- * `[data-source="aaid"]`; the native MenuView owns the surface
+ * The AAID isolation wraps the native `command` source in place, so its group
+ * title carries `[data-source="command"]`; the native MenuView owns the surface
  * (`[data-trigger-menu]`) and every row is `[role="option"]`. The fixture
  * advertises `review`, `test`, and `skill:release-notes` after a prompt that
  * contains "commands". This replaced the old, never-mounted
@@ -2158,7 +2158,7 @@ async function captureAgentCommands(ctx) {
   let labels = []
   if (opened) {
     await menu.locator('[role="listbox"]').first().waitFor({ state: 'visible', timeout: 10_000 })
-    const group = menu.locator('[data-source="aaid"]').first()
+    const group = menu.locator('[data-source="command"]').first()
     groupVisible = await group.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)
     const rows = menu.locator('[role="option"]')
     const deadline = Date.now() + 20_000
@@ -2168,7 +2168,7 @@ async function captureAgentCommands(ctx) {
   }
   const slashState = await page.locator('html').getAttribute('data-aaid-slash').catch(() => null)
   assertions.push(assertion('status', 'the AAID slash roster is active for this Session', String(slashState), slashState === 'active'))
-  assertions.push(assertion('selector', `${NATIVE_SLASH_MENU} [data-source="aaid"]`, String(groupVisible), groupVisible))
+  assertions.push(assertion('selector', `${NATIVE_SLASH_MENU} [data-source="command"]`, String(groupVisible), groupVisible))
   assertions.push(assertion('assert.aaid-command-count', 'the AAID group lists at least three rows',
     labels.join(' | ').slice(0, 240), labels.length >= 3))
   for (const expected of ['review', 'test', 'release-notes']) {
@@ -2185,7 +2185,7 @@ async function captureAgentCommands(ctx) {
       commandMenu: {
         surface: NATIVE_SLASH_MENU,
         listbox: `${NATIVE_SLASH_MENU} [role="listbox"]`,
-        group: `${NATIVE_SLASH_MENU} [data-source="aaid"]`,
+        group: `${NATIVE_SLASH_MENU} [data-source="command"]`,
         row: `${NATIVE_SLASH_MENU} [role="option"]`,
         expected: ['review', 'test', 'release-notes'],
         observed: labels,

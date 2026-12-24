@@ -253,6 +253,10 @@ export interface AaidBackgroundItemView {
   readonly title: string
   readonly description?: string
   readonly status?: string
+  readonly kind?: string
+  readonly command?: string
+  readonly startedAt?: string
+  readonly canStop?: boolean
 }
 
 /** One sub-agent row (provider-native or managed, mirrored). */
