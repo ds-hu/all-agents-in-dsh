@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.10.2 — Fix `paseo_tool null` and tool-card parity across all agents
+
+Eliminates `paseo_tool null`, missing tool names, and bogus `null` payloads on
+generic, `plain_text`, `unknown`, MCP, and failed tool cards across all Paseo
+providers without patching `@getpaseo/server`.
+
+### Fixes
+
+- **Preserve real tool names across all providers (`tool-mapper.ts`):** Added
+  `toolNameOf` (preferring `metadata.title` when ACP reports generic name
+  `"other"`), forwarding `name` on both `unknown` and `plain_text` call
+  arguments and settled `meta`, and preserving non-null non-object `input`
+  values (e.g., Claude/Muse string inputs).
+- **Suppress literal `"null"` outputs and errors (`tool-mapper.ts`,
+  `interaction-bridge.ts`):** Treated `null` identically to `undefined` in
+  `stringifyUnknown`, omitted `null`/`undefined` `input`/`output` keys from
+  `unknown` and `mcp` meta and permission previews, and guarded `error: null`
+  against emitting `{ reason: "null" }`.
+- **Clean generic & MCP cards (`paseo-tool.tsx`, `paseo-mcp.tsx`):** Stopped
+  falling back to internal wire name `paseo_tool` (uses `meta.label →
+  args.label → meta.name → args.name → tool.generic`), retroactively cleans up
+  old persisted `paseo_tool null` entries, surfaces `args.label`/`args.text`
+  while `plain_text` calls are still running, avoids duplicate `Args` + `Input`
+  sections and empty `{}`/`null` summaries, and prevents `paseo-mcp` from
+  showing `Input: null` or repeating `server tool` in the summary.
+
+### Tests
+
+- Expanded `test/tool-mapper.test.mjs` for `unknown` (`output: null`, string
+  `input`, both-null), `plain_text` without `label`, ACP `name: "other"` +
+  `metadata.title`, `mcp` null input/output, and `failed` with `error: null`.
+- Added deterministic `unknown-tool` trigger to `test/fixtures/acp-echo/agent.mjs`
+  and asserted in `scripts/e2e/embedded-scenarios.mjs` that the card renders
+  `probe_custom_tool` without leaking `paseo_tool` or `null`.
+
 ## 0.10.1 — Paseo daemon internalization & queue continuity fixes
 
 Fixes v0.10.0 regressions introduced when removing the external Paseo daemon,
