@@ -246,7 +246,8 @@ export function apply(ctx: Context): void {
     }
     const existing = commandInFlight.get(sessionId)
     if (existing !== undefined && existing.key === key) return await existing.promise
-    const promise = (async (): Promise<readonly SlashCommandEntry[]> => {
+    let promise!: Promise<readonly SlashCommandEntry[]>
+    promise = (async (): Promise<readonly SlashCommandEntry[]> => {
       try {
         const response = await transport.call('commands.get', { sessionId } as unknown as AaidRpcValue<'commands.get'>)
         if (!response.ok || response.value.status !== 'ready') return []
@@ -257,10 +258,10 @@ export function apply(ctx: Context): void {
         return commands
       } catch {
         return []
-      } finally {
-        if (commandInFlight.get(sessionId)?.promise === promise) commandInFlight.delete(sessionId)
       }
-    })()
+    })().finally(() => {
+      if (commandInFlight.get(sessionId)?.promise === promise) commandInFlight.delete(sessionId)
+    })
     commandInFlight.set(sessionId, { key, promise })
     return await promise
   }
