@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.10.1 — Paseo daemon internalization & queue continuity fixes
+
+Fixes v0.10.0 regressions introduced when removing the external Paseo daemon,
+restoring runtime parity across providers, queue delivery, shutdown, and
+diagnostics.
+
+### Fixes & runtime parity
+
+- **Provider/model resolution:** Stopped concatenating `provider/model` in
+  `scripts/paseo-engine/entry.ts` when an explicit model is provided, fixing
+  `Provider antigravity/gemini-helium is not configured` and preserving
+  slash-containing model IDs (e.g., OpenCode models).
+- **Queue lifecycle & chained-turn rendering:** Routed idle queue sends and
+  provider switches through `agentMessages.sendDirect` so previously `held`
+  queue rows reopen automatically; surfaced async dispatch errors via
+  `onQueueError` and live updates via `onQueueChange` SSE frames; kept
+  `TurnDriver` subscribed (and `driving` active) across
+  `turn_completed` / `turn_canceled` events with `nextTurnPending: true` so
+  queued follow-up and promoted replacement replies render inside DSH's chat
+  flow instead of draining invisibly.
+- **OpenCode bridge & lifecycle parity:** Wired `createManagedProcessRegistry`
+  (`reapStale`) and `createAgentProviderRuntime` with
+  `setPaseoToolCatalogFactory(() => null)` for loopback-only `127.0.0.1:0`
+  OpenCode bridge support with zero tool injection; aligned `dispose()`
+  shutdown ordering with timeout guards; added offline `agentSnapshot` and
+  `commands()` fallbacks for non-archived stored agents; folded
+  `draft.featureValues` and computed `features` in `controls()`.
+- **Validation, storage & guards:** Added `expandTilde`/`normalizeCwd`, stale
+  `modeId` fallback to provider defaults, `uploads/upload_<uuid>/<name>`
+  layout, workspace approval containment checks, a `5 MB` `ImageTooLargeError`
+  guard when native resizing is excluded, ACP fallback client version
+  patching, and partial-failure context in `applyConfig`.
+- **Settings & diagnostics:** Added per-provider `provider.diagnostic` UI
+  (detecting outdated OpenCode `paseo-managed-bridge/state.mjs` conflicts
+  without overwriting user files), collapsible `providerOverrides` JSON
+  configuration with live `applyRuntimeConfig` reload, and an explicit
+  read-only `settings.importLegacy` button for `~/.paseo/config.json` (strips
+  daemon/relay secrets; never writes to `~/.paseo`).
+
+### Tests & CI
+
+- Expanded `test/paseo-engine.test.mjs` against `test/fixtures/acp-echo` to
+  cover slash-containing models, tools, todos, permissions (`selectedActionId`),
+  queue/withdraw/`held`/idle reopen, >5 MB image rejection, loopback-only
+  OpenCode bridge auth & teardown, stale `state.mjs` diagnostics, hot
+  `applyRuntimeConfig`, and reopened offline snapshots.
+- Added hermetic real-DSH Web UI E2E workflow
+  (`.github/workflows/e2e-embedded.yml` +
+  `scripts/e2e/embedded-scenarios.mjs`) verifying settings/diagnostics,
+  session setup, streaming/tool cards/todo/context meter, permission
+  allow/deny, mid-turn queue + follow-up rendering, and reload persistence.
+
 ## 0.10.0 — Embedded pure Paseo Agent engine (zero-setup, zero-injection)
 
 Replaces the external Paseo daemon dependency, CLI controller, multi-host pool,
