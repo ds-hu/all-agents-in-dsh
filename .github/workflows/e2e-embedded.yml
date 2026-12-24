@@ -86,7 +86,7 @@ jobs:
                   label: 'ACP Echo',
                   command: [process.execPath, fixturePath],
                   env: {
-                    AAID_ECHO_SLOW_MS: '6000',
+                    AAID_ECHO_SLOW_MS: '10000',
                     AAID_ECHO_TODO_HOLD_MS: '300',
                   },
                 },

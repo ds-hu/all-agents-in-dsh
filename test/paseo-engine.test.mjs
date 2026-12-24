@@ -222,9 +222,9 @@ test('embedded engine executes real ACP echo scenarios (model split, tools, perm
       'first turn completion',
     )
     const turn1 = events.slice(startCount)
-    assert.ok(turn1.some((e) => e.type === 'timeline' && e.item?.kind === 'assistant_message' && e.item.text.includes('echo:')))
-    assert.ok(turn1.some((e) => e.type === 'timeline' && e.item?.kind === 'tool_call'))
-    assert.ok(turn1.some((e) => e.type === 'timeline' && e.item?.kind === 'todo'))
+    assert.ok(turn1.some((e) => e.type === 'timeline' && e.item?.type === 'assistant_message' && e.item.text.includes('echo:')))
+    assert.ok(turn1.some((e) => e.type === 'timeline' && e.item?.type === 'tool_call'))
+    assert.ok(turn1.some((e) => e.type === 'timeline' && e.item?.type === 'todo'))
 
     // Permission allow path.
     const permStart = events.length
@@ -234,13 +234,13 @@ test('embedded engine executes real ACP echo scenarios (model split, tools, perm
       10_000,
       'permission request',
     )
-    await engine.respondToPermission(agentId, permReq.request.id, { behavior: 'allow', selectedOptionId: 'allow-once' })
+    await engine.respondToPermission(agentId, permReq.request.id, { behavior: 'allow', selectedActionId: 'allow-once' })
     await waitFor(
       () => events.slice(permStart).some((e) => e.type === 'turn_completed'),
       10_000,
       'permission turn completed',
     )
-    assert.ok(events.slice(permStart).some((e) => e.type === 'timeline' && e.item?.kind === 'assistant_message' && e.item.text.includes('permission: granted')))
+    assert.ok(events.slice(permStart).some((e) => e.type === 'timeline' && e.item?.type === 'assistant_message' && e.item.text.includes('permission: granted')))
 
     // R11: applyConfig switches mode on the running ACP session.
     await engine.applyConfig(agentId, { modeId: 'read-only' }, 'acp-echo')
@@ -292,7 +292,7 @@ test('embedded engine executes real ACP echo scenarios (model split, tools, perm
     assert.equal(reopenReceipt.deliveryStatus, 'turn_started')
     await waitFor(async () => (await engine.queue(agentId)).items.length === 0, 15_000, 'held queue reopened and drained')
     await waitFor(
-      () => events.slice(reopenStart).some((e) => e.type === 'timeline' && e.item?.kind === 'assistant_message' && e.item.text.includes('queued-keep-me')),
+      () => events.slice(reopenStart).some((e) => e.type === 'timeline' && e.item?.type === 'assistant_message' && e.item.text.includes('queued-keep-me')),
       15_000,
       'drained held follow-up reply',
     )

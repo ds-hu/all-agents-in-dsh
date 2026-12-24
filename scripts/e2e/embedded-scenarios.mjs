@@ -232,34 +232,137 @@ async function selectMode(page, modeId) {
     15_000,
     `mode ${modeId}`,
   )
+  await page.keyboard.press('Escape').catch(() => undefined)
+  await sleep(page, 200)
 }
 
-async function sendMessage(page, text) {
+function collapseText(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim()
+}
+
+async function readDraft(editor) {
+  return collapseText(await editor.innerText({ timeout: 1_000 }).catch(() => ''))
+}
+
+async function waitForDraft(page, editor, text, timeoutMs = 5_000) {
+  const expected = collapseText(text)
+  const deadline = Date.now() + timeoutMs
+  let draft = await readDraft(editor)
+  while (Date.now() < deadline && draft !== expected) {
+    await sleep(page, 100)
+    draft = await readDraft(editor)
+  }
+  return { ok: draft === expected, draft }
+}
+
+async function userRowSeen(page, text) {
+  const head = collapseText(text).slice(0, 48)
+  const rows = page.locator(`${P1.chatFlow} ${P1.userNode}`)
+  const count = await rows.count().catch(() => 0)
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const row = rows.nth(i)
+    if (!(await row.isVisible().catch(() => false))) continue
+    const rowText = collapseText(await row.innerText({ timeout: 1_000 }).catch(() => ''))
+    if (rowText.includes(head)) return true
+  }
+  return false
+}
+
+async function queueRowSeen(page, text) {
+  const head = collapseText(text).slice(0, 48)
+  const queueText = collapseText(await page.locator(P0.queue).first().innerText({ timeout: 500 }).catch(() => ''))
+  return queueText.includes(head)
+}
+
+async function submitComposer(page, composer, editor) {
+  const controls = composer.locator(P2.composerControl)
+  const count = await controls.count().catch(() => 0)
+  for (let i = 0; i < count; i += 1) {
+    const control = controls.nth(i)
+    const label = await control.getAttribute('aria-label').catch(() => null)
+    if (label === null || !TEXT.send.some((word) => label.trim() === word)) continue
+    if (!(await control.isVisible().catch(() => false))) continue
+    if (!(await control.isEnabled().catch(() => false))) {
+      const ready = Date.now() + 5_000
+      while (Date.now() < ready && !(await control.isEnabled().catch(() => false))) await sleep(page, 100)
+    }
+    if (await control.isEnabled().catch(() => false)) {
+      await control.click()
+      return 'click'
+    }
+  }
+  await editor.press('Enter')
+  return 'enter'
+}
+
+async function sendMessage(page, text, { allowQueued = false } = {}) {
+  await clearOverlays(page, `send ${text}`)
   const composer = page.locator(P2.composerCard).first()
   const editor = composer.locator(P2.editorChild).first()
   await editor.waitFor({ state: 'visible', timeout: 20_000 })
-  await editor.click()
-  await page.keyboard.press('Control+a').catch(() => undefined)
-  await page.keyboard.press('Backspace').catch(() => undefined)
-  await page.keyboard.insertText(text)
-  await sleep(page, 150)
-  const sendButton = composer.getByRole('button', { name: exact(TEXT.send) }).first()
-  if (await sendButton.isVisible().catch(() => false) && await sendButton.isEnabled().catch(() => false)) {
-    await sendButton.click()
-  } else {
-    await editor.press('Enter')
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    await editor.click()
+    let draft = await readDraft(editor)
+    if (draft !== collapseText(text)) {
+      await page.keyboard.press('ControlOrMeta+A').catch(() => undefined)
+      await page.keyboard.press('Backspace').catch(() => undefined)
+      // Lexical commits from real key events; fall back to insertText only if draft stays empty.
+      await editor.pressSequentially(text)
+      let typed = await waitForDraft(page, editor, text, 5_000)
+      if (!typed.ok && typed.draft === '') {
+        await editor.focus().catch(() => undefined)
+        await page.keyboard.insertText(text)
+        typed = await waitForDraft(page, editor, text, 5_000)
+      }
+      if (!typed.ok) {
+        throw new Error(`Prompt text never reached Lexical composer (draft=${JSON.stringify(typed.draft.slice(0, 120))})`)
+      }
+    }
+    const via = await submitComposer(page, composer, editor)
+    console.log(`[e2e] submitted ${JSON.stringify(text)} via ${via} (attempt ${attempt})`)
+    const deadline = Date.now() + 20_000
+    while (Date.now() < deadline) {
+      if (await userRowSeen(page, text)) return
+      if (allowQueued && (await queueRowSeen(page, text))) return
+      await sleep(page, POLL_MS)
+    }
   }
+  throw new Error(`Prompt ${JSON.stringify(text)} never appeared in chat flow${allowQueued ? ' or queue dock' : ''}`)
 }
 
 async function waitForTextInFlow(page, substring, timeoutMs = 45_000) {
   await waitForCondition(
     async () => {
-      const text = await page.locator(P1.chatFlow).first().innerText().catch(() => '')
+      const flow = page.locator(P1.chatFlow).first()
+      if ((await flow.count().catch(() => 0)) === 0) return false
+      const text = await flow.innerText({ timeout: 1_000 }).catch(() => '')
       return text.includes(substring)
     },
     timeoutMs,
     `chat flow text containing ${JSON.stringify(substring)}`,
   )
+}
+
+async function collectFailureDiagnostics(page) {
+  const flow = page.locator(P1.chatFlow).first()
+  const flowExists = (await flow.count().catch(() => 0)) > 0
+  const badge = page.locator(P0.sessionBadge).first()
+  const controls = page.locator(P0.composerControls).first()
+  const composer = page.locator(P2.composerCard).first()
+  return {
+    url: page.url(),
+    chatFlowExists: flowExists,
+    chatFlowText: flowExists ? (await flow.innerText({ timeout: 1_000 }).catch(() => '')).slice(0, 1500) : '',
+    draftText: await composer.locator(P2.editorChild).first().innerText({ timeout: 1_000 }).catch(() => ''),
+    turnState: await badge.getAttribute('data-aaid-turn-state', { timeout: 1_000 }).catch(() => null),
+    badgeError: await badge.getAttribute('data-aaid-error', { timeout: 1_000 }).catch(() => null),
+    provider: await controls.getAttribute('data-aaid-provider', { timeout: 1_000 }).catch(() => null),
+    mode: await page.locator(P0.modeControls).first().getAttribute('data-aaid-mode', { timeout: 1_000 }).catch(() => null),
+    queueText: await page.locator(P0.queue).first().innerText({ timeout: 500 }).catch(() => ''),
+    approvalVisible: await page.locator(P1.approvalCard).first().isVisible().catch(() => false),
+    questionVisible: await page.locator(P1.questionCard).first().isVisible().catch(() => false),
+    bodySnippet: (await page.locator('body').innerText({ timeout: 1_000 }).catch(() => '')).replace(/\s+/g, ' ').slice(0, 800),
+  }
 }
 
 async function waitTurnIdle(page, timeoutMs = 45_000) {
@@ -380,7 +483,7 @@ async function main() {
     console.log('[e2e] scenario 5: queue mid-turn follow-up & recovery')
     await sendMessage(page, 'slow initial-turn')
     await waitForTextInFlow(page, 'echo: slow initial-turn', 30_000)
-    await sendMessage(page, 'follow-up-queued')
+    await sendMessage(page, 'follow-up-queued', { allowQueued: true })
     await sleep(page, 800)
     await shot(page, args.out, '04-queue-dock.png')
     await waitTurnIdle(page, 45_000)
@@ -408,6 +511,11 @@ async function main() {
     report.scenarios.reloadPersistence = true
 
     report.ok = true
+  } catch (error) {
+    report.error = error instanceof Error ? error.message : String(error)
+    report.diagnostics = await collectFailureDiagnostics(page).catch(() => null)
+    await shot(page, args.out, '99-failure.png').catch(() => undefined)
+    throw error
   } finally {
     await writeFile(join(args.out, 'result.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8')
     console.log(`AAID_EMBEDDED_E2E_RESULT ${JSON.stringify(report)}`)
