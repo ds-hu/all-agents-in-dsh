@@ -103,11 +103,14 @@ function toJson(value: unknown, seen: Set<object> = new Set(), depth = 0): JsonM
     return out
   } finally { seen.delete(value) }
 }
-/** Trimmed non-empty provider tool name, or `undefined`. */
+/** Trimmed non-empty provider tool name; prefers `metadata.title` when ACP reports generic `"other"`. */
 function toolNameOf(item: ToolCallTimelineItem): string | undefined {
-  if (typeof item.name !== 'string') return undefined
-  const trimmed = item.name.trim()
-  return trimmed === '' ? undefined : truncateField(trimmed)
+  const rawName = typeof item.name === 'string' ? item.name.trim() : ''
+  const metaTitle = isRecord(item.metadata) ? stringField(item.metadata, 'title')?.trim() : undefined
+  if ((rawName === '' || rawName === 'other') && metaTitle !== undefined && metaTitle !== '') {
+    return truncateField(metaTitle)
+  }
+  return rawName === '' ? undefined : truncateField(rawName)
 }
 /** JSON-stringify an unknown payload for display text; unserializable → `[unserializable]`, absent/null → empty. */
 function stringifyUnknown(value: unknown): string {

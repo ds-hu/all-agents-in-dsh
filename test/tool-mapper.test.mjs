@@ -155,6 +155,14 @@ test('unknown/plain_text/mcp/failed null handling prevents "paseo_tool null" acr
   assert.equal('input' in mcp.meta, false)
   assert.equal('output' in mcp.meta, false)
 
+  // ACP reports generic name "other" with the real title in metadata.title.
+  const acpOther = item({ kind: 'unknown', input: { probe: true }, output: null }, { name: 'other', metadata: { kind: 'other', title: 'probe_custom_tool' } })
+  assert.deepEqual(toolCallArguments(acpOther), { name: 'probe_custom_tool', input: { probe: true } })
+  const acpOtherRes = toolResultFor(acpOther)
+  assert.equal(acpOtherRes.text, '')
+  assert.equal(acpOtherRes.meta.name, 'probe_custom_tool')
+  assert.equal('output' in acpOtherRes.meta, false)
+
   // Failed tool call with error: null omits bogus reason: "null".
   const failedNull = toolResultFor(shell({ status: 'failed', error: null }))
   assert.deepEqual(failedNull.error, { name: 'ToolError', code: 'tool_failed' })
