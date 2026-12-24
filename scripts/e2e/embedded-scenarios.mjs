@@ -269,6 +269,61 @@ async function selectMode(page, modeId) {
   await sleep(page, 200)
 }
 
+async function openComposerMenu(page) {
+  await page.locator(P0.composerTrigger).first().click({ timeout: 10_000 })
+  await page.locator(P0.menuSection('root')).first().waitFor({ state: 'attached', timeout: 10_000 })
+}
+
+async function verifyImmediateThinkingAndPick(page, outDir) {
+  const controls = page.locator(P0.composerControls).first()
+  await openComposerMenu(page)
+  const thinkingRow = page.locator(`${P2.menuSurface}:visible ${P0.menuValueRow}`).filter({ hasText: /思考强度|Thinking/ })
+  await thinkingRow.first().waitFor({ state: 'visible', timeout: 10_000 })
+  assert.equal(await controls.getAttribute('data-aaid-model'), 'echo-fast', 'expected default model echo-fast before manual pick')
+  assert.equal(await controls.getAttribute('data-aaid-thinking'), 'low', 'expected default thinking low before manual pick')
+  await page.keyboard.press('Escape').catch(() => undefined)
+  await sleep(page, 200)
+
+  // Pick non-default model echo-pro -> should switch thinking effort to echo-pro's default (medium).
+  await openComposerMenu(page)
+  const modelRow = page.locator(`${P2.menuSurface}:visible ${P0.menuValueRow}`).filter({ hasText: /模型|Model/ }).first()
+  await modelRow.waitFor({ state: 'visible', timeout: 10_000 })
+  await modelRow.click()
+  const proOpt = page.locator(`${P0.modelOption('echo-pro')} button`).first()
+  await proOpt.waitFor({ state: 'visible', timeout: 10_000 })
+  await proOpt.click()
+  await waitForCondition(
+    async () => (await controls.getAttribute('data-aaid-model').catch(() => null)) === 'echo-pro',
+    15_000,
+    'model echo-pro',
+  )
+  await waitForCondition(
+    async () => (await controls.getAttribute('data-aaid-thinking').catch(() => null)) === 'medium',
+    15_000,
+    'default thinking medium for echo-pro',
+  )
+
+  // Pick thinking effort max for echo-pro.
+  await openComposerMenu(page)
+  await thinkingRow.first().waitFor({ state: 'visible', timeout: 10_000 })
+  await thinkingRow.first().click()
+  const maxOpt = page.locator(`${P0.thinkingOption('max')} button`).first()
+  await maxOpt.waitFor({ state: 'visible', timeout: 10_000 })
+  await maxOpt.click()
+  await waitForCondition(
+    async () => (await controls.getAttribute('data-aaid-thinking').catch(() => null)) === 'max',
+    15_000,
+    'thinking max for echo-pro',
+  )
+
+  // Capture screenshot showing root menu with Echo Pro + Max immediately visible.
+  await openComposerMenu(page)
+  await thinkingRow.first().waitFor({ state: 'visible', timeout: 10_000 })
+  await shot(page, outDir, '01b-model-thinking-picker.png')
+  await page.keyboard.press('Escape').catch(() => undefined)
+  await sleep(page, 200)
+}
+
 function collapseText(value) {
   return String(value ?? '').replace(/\s+/g, ' ').trim()
 }
@@ -478,11 +533,12 @@ async function main() {
     report.scenarios.settingsDiagnostic = true
     await closeSettingsIfOpen(page)
 
-    // Scenario 2: New AAID session, workspace, preset, provider & mode selection.
+    // Scenario 2: New AAID session, workspace, preset, provider, immediate thinking row & mode selection.
     console.log('[e2e] scenario 2: stage AAID session with acp-echo')
     await pickWorkspace(page, args.workspace)
     await selectAaidPreset(page)
     await selectProvider(page, 'acp-echo')
+    await verifyImmediateThinkingAndPick(page, args.out)
     await selectMode(page, 'read-only')
     await selectMode(page, 'default')
     report.scenarios.sessionSetup = true
@@ -581,6 +637,35 @@ async function main() {
     await waitForTextInFlow(page, 'after-queue-check', 30_000)
     await shot(page, args.out, '06-reloaded-session.png')
     report.scenarios.reloadPersistence = true
+
+    // Scenario 7: Brand-new blank session inherits last-used provider, model, and thinking effort.
+    console.log('[e2e] scenario 7: new blank session remembers model & thinking')
+    const newSessionBtn = page.getByRole('button', { name: exact(TEXT.newSession) }).first()
+    await newSessionBtn.waitFor({ state: 'visible', timeout: 15_000 })
+    await newSessionBtn.click()
+    await waitAppReady(page)
+    await selectAaidPreset(page)
+    const freshControls = page.locator(P0.composerControls).first()
+    await freshControls.waitFor({ state: 'visible', timeout: 30_000 })
+    await waitForCondition(
+      async () => (await freshControls.getAttribute('data-aaid-provider').catch(() => null)) === 'acp-echo',
+      15_000,
+      'remembered provider acp-echo on new session',
+    )
+    await waitForCondition(
+      async () => (await freshControls.getAttribute('data-aaid-model').catch(() => null)) === 'echo-pro',
+      15_000,
+      'remembered model echo-pro on new session',
+    )
+    await waitForCondition(
+      async () => (await freshControls.getAttribute('data-aaid-thinking').catch(() => null)) === 'max',
+      15_000,
+      'remembered thinking max on new session',
+    )
+    await openComposerMenu(page)
+    await shot(page, args.out, '07-new-session-remembered.png')
+    await page.keyboard.press('Escape').catch(() => undefined)
+    report.scenarios.newSessionMemory = true
 
     report.ok = true
   } catch (error) {

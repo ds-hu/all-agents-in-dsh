@@ -14,6 +14,7 @@ import {
   AAID_ERROR_CODES,
   type AaidLegacyImportView, type AaidSessionView, type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
+import { resolveDraftDefaults } from '../shared/model-selection.js'
 import { importLegacyPaseoConfig } from './paseo/provider-config.js'
 import type { Config } from './config.js'
 import { sessionViewOf } from './rpc-views.js'
@@ -134,7 +135,7 @@ export class AaidHostService extends Service {
   }
   getSession(sessionId: string): AaidSessionView | undefined {
     const binding = this.bindings.get(sessionId)
-    return binding === undefined ? undefined : sessionViewOf(sessionId, binding, this.paseoCatalog.agent(binding.agentKind), this.settings.state.allowMidChatProviderSwitch)
+    return binding === undefined ? undefined : sessionViewOf(sessionId, binding, this.paseoCatalog.agent(binding.agentKind), this.settings.state.allowMidChatProviderSwitch, this.bindings.lastPickedMap())
   }
   async attach(sessionId: string, paseoAgentId?: string): Promise<PersistedSessionBinding> {
     const existing = this.bindings.get(sessionId)
@@ -181,19 +182,25 @@ export class AaidHostService extends Service {
     if (snapshot.offeredKinds.length === 0 && snapshot.providers.some((entry) => entry.status === 'loading')) {
       snapshot = await this.waitForReadyCatalog(5_000)
     }
+    const lastPicked = this.bindings.lastPicked()
     const preferred = this.settings.state.defaultAgent
-    const kind = preferred !== undefined && snapshot.offeredKinds.includes(preferred)
-      ? preferred
-      : snapshot.offeredKinds[0]
+    const kind =
+      (lastPicked !== null && snapshot.offeredKinds.includes(lastPicked.agentKind) ? lastPicked.agentKind : undefined)
+      ?? (preferred !== undefined && snapshot.offeredKinds.includes(preferred) ? preferred : undefined)
+      ?? snapshot.offeredKinds[0]
     if (kind === undefined) return false
     const provider = snapshot.providers.find((entry) => entry.kind === kind && entry.ready && entry.enabled)
     if (provider === undefined) return false
-    const model = provider.models[0]
-    const modeId = provider.defaultModeId ?? provider.modes[0]?.id
+    const defaults = resolveDraftDefaults({
+      provider,
+      remembered: this.bindings.lastPickedFor(kind),
+      fallbackModeId: this.settings.state.defaultModes?.[kind] ?? null,
+    })
     await this.router.applyDraftPicks(sessionId, {
       providerId: kind,
-      ...(model === undefined ? {} : { modelId: model.id }),
-      ...(modeId === undefined || modeId === null ? {} : { modeId }),
+      ...(defaults.modelId === null ? {} : { modelId: defaults.modelId }),
+      modeId: defaults.modeId,
+      thinkingOptionId: defaults.thinkingOptionId,
     })
     return true
   }

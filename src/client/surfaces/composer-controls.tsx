@@ -24,6 +24,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { AaidModelView, AaidProviderView } from '../../shared/protocol.js'
+import { resolveDraftDefaults, resolveModelForProvider, resolveThinkingForModel } from '../../shared/model-selection.js'
 import { isTurnActive } from '../../shared/state-machines.js'
 import type { AaidCatalogView } from '../store/global.js'
 import type { AaidSessionStore } from '../store/session.js'
@@ -71,16 +72,6 @@ function messageOf(error: unknown): string {
 }
 
 /**
- * First model a provider pick commits (skipping legacy rows when possible).
- *
- * @param provider - catalog provider row.
- * @returns the first usable model, or undefined when the provider has none.
- */
-function firstModel(provider: AaidProviderView): AaidModelView | undefined {
-  return provider.models.find((model) => !model.legacy) ?? provider.models[0]
-}
-
-/**
  * Render the composer agent/model/thinking trigger for the composer.
  *
  * @param props - Session store, catalog and translator.
@@ -105,17 +96,35 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   // reshuffle can never show another provider's brand on this Session.
   const triggerProvider = boundProvider ?? selectedProvider
   const started = view?.started ?? false
-  const currentModelId = view?.currentModel || view?.binding?.modelId || view?.draft?.modelId || ''
-  const currentModel = selectedProvider?.models.find((model) => model.id === currentModelId)
+  const explicitModelId = view?.currentModel || view?.binding?.modelId || view?.draft?.modelId || ''
+  const rememberedForSelected = selectedProvider !== undefined ? view?.rememberedByProvider?.[selectedProvider.id] : undefined
+  const currentModel = resolveModelForProvider(
+    selectedProvider,
+    explicitModelId.length > 0 ? explicitModelId : rememberedForSelected?.modelId,
+  )
+  const currentModelId = currentModel?.id ?? explicitModelId
   const agentLabel = selectedProvider?.label ?? boundProviderId ?? t('composer.agent')
   const modelLabel = currentModel?.name ?? (currentModelId.length > 0 ? currentModelId : t('composer.model'))
   const thinkingOptions =
-    view !== undefined && view.thinkingOptions.length > 0
-      ? view.thinkingOptions
-      : currentModel?.thinkingOptions ?? []
+    currentModel?.thinkingOptions !== undefined && currentModel.thinkingOptions.length > 0
+      ? currentModel.thinkingOptions
+      : view?.thinkingOptions ?? []
   const hasThinking = thinkingOptions.length > 0
-  const currentThinkingId =
-    view?.currentThinkingOptionId ?? view?.binding?.thinkingOptionId ?? view?.draft?.thinkingOptionId ?? null
+  const explicitThinking =
+    view?.currentThinkingOptionId !== undefined
+      ? view.currentThinkingOptionId
+      : view?.binding?.thinkingOptionId !== undefined
+        ? view.binding.thinkingOptionId
+        : view?.draft?.thinkingOptionId !== undefined
+          ? view.draft.thinkingOptionId
+          : undefined
+  const rememberedThinking =
+    currentModel !== undefined && rememberedForSelected?.thinkingByModel !== undefined && Object.hasOwn(rememberedForSelected.thinkingByModel, currentModel.id)
+      ? rememberedForSelected.thinkingByModel[currentModel.id]
+      : undefined
+  const currentThinkingId = currentModel !== undefined
+    ? resolveThinkingForModel(currentModel, explicitThinking !== undefined ? explicitThinking : rememberedThinking)
+    : explicitThinking ?? null
   const currentThinkingName =
     thinkingOptions.find((option) => option.id === currentThinkingId)?.name ??
     (currentThinkingId === null || currentThinkingId === undefined ? t('composer.thinkingDefault') : currentThinkingId)
@@ -170,15 +179,19 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
     ).finally(() => { setBusy(false) })
   }
 
-  /** Pick one provider (draft picks pre-start; started = bound provider only). */
+  /** Pick one provider, restoring its last-used model/mode/thinking when still valid. */
 
   const pickProvider = (provider: AaidProviderView): void => {
-    const model = firstModel(provider)
-    if (model === undefined || view === undefined) return
+    if (view === undefined) return
+    const resolved = resolveDraftDefaults({
+      provider,
+      remembered: view.rememberedByProvider?.[provider.id] ?? null,
+    })
+    if (resolved.modelId === null) return
     if (started) {
       if (provider.id !== selectedProvider?.id) return
       runWrite(
-        () => store.setModel(model.id, model.defaultThinkingOptionId),
+        () => store.setModel(resolved.modelId!, resolved.thinkingOptionId),
         (message) => t('composer.modelFailed', { message }),
       )
       return
@@ -186,20 +199,27 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
     runWrite(
       () => store.setDraftPicks({
         providerId: provider.id,
-        modelId: model.id,
-        thinkingOptionId: model.defaultThinkingOptionId ?? null,
+        modelId: resolved.modelId!,
+        modeId: resolved.modeId,
+        thinkingOptionId: resolved.thinkingOptionId,
       }),
       (message) => t('composer.agentFailed', { message }),
     )
   }
 
-  /** Pick one model of the selected provider (with its catalog default thinking). */
+  /** Pick one model of the selected provider, restoring its remembered thinking effort if any. */
 
   const pickModel = (model: AaidModelView): void => {
     if (view === undefined || selectedProvider === undefined) return
+    const remembered = view.rememberedByProvider?.[selectedProvider.id]
+    const preferredThinking =
+      remembered?.thinkingByModel !== undefined && Object.hasOwn(remembered.thinkingByModel, model.id)
+        ? remembered.thinkingByModel[model.id]
+        : undefined
+    const thinkingOptionId = resolveThinkingForModel(model, preferredThinking)
     if (started) {
       runWrite(
-        () => store.setModel(model.id, model.defaultThinkingOptionId),
+        () => store.setModel(model.id, thinkingOptionId),
         (message) => t('composer.modelFailed', { message }),
       )
       return
@@ -208,7 +228,7 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
       () => store.setDraftPicks({
         providerId: selectedProvider.id,
         modelId: model.id,
-        thinkingOptionId: model.defaultThinkingOptionId ?? null,
+        thinkingOptionId,
       }),
       (message) => t('composer.modelFailed', { message }),
     )

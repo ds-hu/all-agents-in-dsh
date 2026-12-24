@@ -42,3 +42,21 @@ test('an in-progress todo settles as pending for the native checklist', () => {
     { content: 'two', status: 'completed' },
   ])
 })
+
+test('sessionViewOf resolves thinkingOptions from the default model when binding.modelId is null', () => {
+  const provider = {
+    kind: 'codex',
+    capabilities: { supportsRewindConversation: false, supportsRewindFiles: false, supportsRewindBoth: false },
+    models: [
+      { id: 'gpt-5', name: 'GPT-5', isDefault: true, thinkingOptions: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], defaultThinkingOptionId: 'low' },
+    ],
+    modes: [],
+    controls: [],
+  }
+  const view = sessionViewOf('s', binding({ modelId: null }), provider, false, {
+    codex: { modelId: 'gpt-5', modeId: null, thinkingOptionId: 'high', thinkingByModel: { 'gpt-5': 'high' } },
+  })
+  assert.equal(view.currentModel, 'gpt-5')
+  assert.deepEqual(view.thinkingOptions, [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }])
+  assert.equal(view.rememberedByProvider.codex.thinkingOptionId, 'high')
+})

@@ -13,6 +13,7 @@ import {
   type AaidDraftPicks, type AaidErrorCode, type AaidLegacyImportView, type AaidRpcRequest, type AaidSessionView,
   type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
+import { resolveDraftDefaults, resolveModelForProvider, resolveThinkingForModel } from '../shared/model-selection.js'
 import type { DiagnosticLog } from './log.js'
 import type { SettingsStore } from './settings-store.js'
 import { PaseoRpcError, type PaseoClientAdapter } from './paseo/client-adapter.js'
@@ -77,7 +78,7 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.SettingsGet: return this.host.settingsView()
         case AAID_ACTIONS.SettingsSet: return await this.host.applySettings(request.settings)
         case AAID_ACTIONS.SettingsImportLegacy: return await this.host.importLegacySettings(request.paseoHome)
-        case AAID_ACTIONS.SessionGet: return { session: this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
+        case AAID_ACTIONS.SessionGet: return { session: this.host.getSession(request.sessionId) ?? this.initialUnboundView(request.sessionId) }
         case AAID_ACTIONS.SessionDraftPicks: return { session: await this.applyDraftPicks(request.sessionId, request.picks) }
         case AAID_ACTIONS.SessionSetModel: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
@@ -247,10 +248,22 @@ export class AaidRpcRouter {
       throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} is not available (${provider.status})`)
     }
     if (this.host.isDriving(sessionId)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'finish or cancel the running turn before switching providers')
-    const modelId = request.modelId ?? provider.models[0]?.id ?? null
+    const remembered = this.host.bindings.lastPickedFor(request.providerId)
+    const defaults = resolveDraftDefaults({
+      provider,
+      remembered,
+      fallbackModeId: this.host.settings.state.defaultModes?.[request.providerId] ?? null,
+    })
+    const modelId = request.modelId ?? defaults.modelId
     const model = provider.models.find((candidate) => candidate.id === modelId)
-    const modeId = request.modeId ?? provider.defaultModeId ?? provider.modes[0]?.id ?? null
-    const thinkingOptionId = model?.defaultThinkingOptionId ?? model?.thinkingOptions?.[0]?.id ?? null
+    const modeId = request.modeId !== undefined ? request.modeId : defaults.modeId
+    const rememberedThinking =
+      model !== undefined && remembered?.thinkingByModel !== undefined && Object.hasOwn(remembered.thinkingByModel, model.id)
+        ? remembered.thinkingByModel[model.id]
+        : remembered?.modelId === modelId
+          ? remembered.thinkingOptionId
+          : undefined
+    const thinkingOptionId = resolveThinkingForModel(model, rememberedThinking)
     if (binding.paseoAgentId === null) {
       await this.host.bindings.patch(sessionId, {
         agentKind: request.providerId,
@@ -344,19 +357,87 @@ export class AaidRpcRouter {
     return child
   }
 
+  private initialUnboundView(sessionId: string): AaidSessionView {
+    const snapshot = this.host.paseoCatalog.snapshot()
+    const offered = snapshot.offeredKinds
+    const rememberedByProvider = this.host.bindings.lastPickedMap()
+    const globalPicked = this.host.bindings.lastPicked()
+    const defaultAgent = this.host.settings.state.defaultAgent
+    const providerId =
+      (globalPicked !== null && offered.includes(globalPicked.agentKind) ? globalPicked.agentKind : undefined)
+      ?? (defaultAgent !== undefined && offered.includes(defaultAgent) ? defaultAgent : undefined)
+      ?? offered[0]
+    const provider = providerId === undefined ? undefined : snapshot.providers.find((entry) => entry.kind === providerId)
+    if (providerId === undefined || provider === undefined) {
+      return unboundSessionView(sessionId, { rememberedByProvider })
+    }
+    const defaults = resolveDraftDefaults({
+      provider,
+      remembered: rememberedByProvider[providerId] ?? null,
+      fallbackModeId: this.host.settings.state.defaultModes?.[providerId] ?? null,
+    })
+    const model = resolveModelForProvider(provider, defaults.modelId)
+    return unboundSessionView(sessionId, {
+      draft: {
+        providerId,
+        ...(defaults.modelId === null ? {} : { modelId: defaults.modelId }),
+        modeId: defaults.modeId,
+        thinkingOptionId: defaults.thinkingOptionId,
+      },
+      currentModel: defaults.modelId ?? '',
+      currentModeId: defaults.modeId,
+      currentThinkingOptionId: defaults.thinkingOptionId,
+      thinkingOptions: model?.thinkingOptions ?? [],
+      rememberedByProvider,
+    })
+  }
+
   async applyDraftPicks(sessionId: string, picks: AaidDraftPicks): Promise<AaidSessionView> {
-    const existing = this.host.bindings.get(sessionId); const picked = this.host.bindings.lastPicked()
+    const existing = this.host.bindings.get(sessionId)
+    const globalPicked = this.host.bindings.lastPicked()
+    const agentKind = picks.providerId.length > 0 ? picks.providerId : existing?.agentKind ?? globalPicked?.agentKind ?? ''
+    const sameExisting = existing !== undefined && existing.agentKind === agentKind
+    const provider = agentKind.length > 0 ? this.host.paseoCatalog.agent(agentKind) : undefined
+    const remembered = agentKind.length > 0 ? this.host.bindings.lastPickedFor(agentKind) : null
+    const defaults = resolveDraftDefaults({
+      provider,
+      remembered,
+      fallbackModeId: agentKind.length > 0 ? this.host.settings.state.defaultModes?.[agentKind] ?? null : null,
+    })
+    const modelId = picks.modelId !== undefined
+      ? picks.modelId
+      : sameExisting
+        ? existing.modelId ?? defaults.modelId
+        : defaults.modelId
+    const modeId = picks.modeId !== undefined
+      ? picks.modeId
+      : sameExisting
+        ? existing.modeId ?? defaults.modeId
+        : defaults.modeId
+    const resolvedModel = resolveModelForProvider(provider, modelId)
+    const rawThinking = picks.thinkingOptionId !== undefined
+      ? picks.thinkingOptionId
+      : sameExisting
+        ? existing.thinkingOptionId !== undefined
+          ? existing.thinkingOptionId
+          : defaults.thinkingOptionId
+        : defaults.thinkingOptionId
+    const thinkingOptionId = resolvedModel !== undefined && (resolvedModel.thinkingOptions?.length ?? 0) > 0
+      ? resolveThinkingForModel(resolvedModel, rawThinking)
+      : rawThinking
     const binding: PersistedSessionBinding = {
       hostId: existing?.hostId ?? DEFAULT_HOST_ID, paseoAgentId: existing?.paseoAgentId ?? null,
-      agentKind: picks.providerId.length > 0 ? picks.providerId : existing?.agentKind ?? picked?.agentKind ?? '',
-      modelId: picks.modelId !== undefined ? picks.modelId : existing?.modelId ?? picked?.modelId ?? null,
-      modeId: picks.modeId !== undefined ? picks.modeId : existing?.modeId ?? picked?.modeId ?? null,
-      thinkingOptionId: picks.thinkingOptionId !== undefined ? picks.thinkingOptionId : existing?.thinkingOptionId ?? picked?.thinkingOptionId ?? null,
-      options: picks.options === undefined ? existing?.options ?? {} : { ...(existing?.options ?? {}), ...picks.options },
+      agentKind,
+      modelId,
+      modeId,
+      thinkingOptionId,
+      options: picks.options === undefined ? (sameExisting ? existing.options : {}) : { ...(sameExisting ? existing.options : {}), ...picks.options },
       locked: existing?.locked ?? false, subagents: existing?.subagents ?? {}, turnBoundaries: existing?.turnBoundaries ?? [], lastTodos: existing?.lastTodos ?? null, updatedAt: Date.now(),
     }
     await this.host.bindings.upsert(sessionId, binding)
-    await this.host.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId })
+    if (binding.agentKind.length > 0) {
+      await this.host.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId })
+    }
     return this.host.getSession(sessionId) ?? unboundSessionView(sessionId)
   }
 }

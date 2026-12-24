@@ -7,8 +7,9 @@
  * @module all-agents-in-dsh/host/rpc-views
  */
 import type {
-  AaidControlView, AaidProviderView, AaidQueueRowView, AaidSessionView, AaidTodoRowView,
+  AaidControlView, AaidProviderView, AaidQueueRowView, AaidRememberedPickView, AaidSessionView, AaidTodoRowView,
 } from '../shared/protocol.js'
+import { resolveModelForProvider } from '../shared/model-selection.js'
 import type { PaseoCatalogProviderView, PaseoCatalogSnapshot } from './paseo/catalog.js'
 import type { PaseoQueueItem } from './paseo/normalizer.js'
 import type { PersistedSessionBinding } from './store/bindings.js'
@@ -73,9 +74,29 @@ export function optionValue(value: unknown): boolean | string | null | undefined
   return typeof value === 'boolean' || typeof value === 'string' || value === null ? value : undefined
 }
 
+/** Optional defaults hydrated into an unbound blank Session view (read-only). */
+export interface UnboundSessionDefaults {
+  readonly draft?: AaidSessionView['draft']
+  readonly currentModel?: string
+  readonly currentModeId?: string | null
+  readonly currentThinkingOptionId?: string | null
+  readonly thinkingOptions?: AaidSessionView['thinkingOptions']
+  readonly rememberedByProvider?: Readonly<Record<string, AaidRememberedPickView>>
+}
+
 /** The canonical empty view for a Session that has no binding yet. */
-export function unboundSessionView(sessionId: string): AaidSessionView {
-  return { sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false, currentModel: '', controls: [], thinkingOptions: [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, todos: [], turnBoundaries: [], canRewind: false, canFork: false, canSwitchProvider: false }
+export function unboundSessionView(sessionId: string, defaults?: UnboundSessionDefaults): AaidSessionView {
+  return {
+    sessionId, preset: 'aaid', bindingState: 'unbound', turnState: 'idle', started: false,
+    currentModel: defaults?.currentModel ?? '',
+    ...(defaults?.draft === undefined ? {} : { draft: defaults.draft }),
+    ...(defaults?.currentModeId === undefined ? {} : { currentModeId: defaults.currentModeId }),
+    ...(defaults?.currentThinkingOptionId === undefined ? {} : { currentThinkingOptionId: defaults.currentThinkingOptionId }),
+    ...(defaults?.rememberedByProvider === undefined || Object.keys(defaults.rememberedByProvider).length === 0
+      ? {}
+      : { rememberedByProvider: defaults.rememberedByProvider }),
+    controls: [], thinkingOptions: defaults?.thinkingOptions ?? [], queue: [], queueHeld: false, subagents: [], background: [], pending: null, todos: [], turnBoundaries: [], canRewind: false, canFork: false, canSwitchProvider: false,
+  }
 }
 
 /** Full wire view of a bound Session, from its durable binding and catalog row. */
@@ -84,8 +105,10 @@ export function sessionViewOf(
   binding: PersistedSessionBinding,
   provider: PaseoCatalogProviderView | undefined,
   allowMidChatProviderSwitch: boolean,
+  rememberedByProvider?: Readonly<Record<string, AaidRememberedPickView>>,
 ): AaidSessionView {
   const caps = provider?.capabilities
+  const effectiveModel = resolveModelForProvider(provider, binding.modelId)
   const controls: readonly AaidControlView[] = (provider?.controls ?? []).map((c) => ({
     id: c.key, kind: c.type, label: c.label,
     ...(c.description === undefined ? {} : { description: c.description }),
@@ -97,9 +120,10 @@ export function sessionViewOf(
   return {
     sessionId, preset: 'aaid', bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound',
     binding: { providerId: binding.agentKind, modelId: binding.modelId ?? '', modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId, ...(binding.paseoAgentId === null ? {} : { paseoAgentId: binding.paseoAgentId }) },
-    turnState: 'idle', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? '',
+    ...(rememberedByProvider === undefined || Object.keys(rememberedByProvider).length === 0 ? {} : { rememberedByProvider }),
+    turnState: 'idle', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? effectiveModel?.id ?? '',
     currentThinkingOptionId: binding.thinkingOptionId, currentModeId: binding.modeId,
-    controls, thinkingOptions: provider?.models.find((m) => m.id === binding.modelId)?.thinkingOptions ?? [],
+    controls, thinkingOptions: effectiveModel?.thinkingOptions ?? [],
     queue: [], queueHeld: false, subagents: [], background: [], pending: null,
     todos: todoRowsOf(binding.lastTodos),
     turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),

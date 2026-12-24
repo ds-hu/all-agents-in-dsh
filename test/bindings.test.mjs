@@ -217,10 +217,43 @@ test('lastPicked round-trips and survives a restart', async () => {
     const { store } = await openStore(dir)
     await store.rememberPicked({ agentKind: 'claude', modelId: 'opus-4', modeId: null, thinkingOptionId: 'high' })
     assert.deepEqual(store.lastPicked(), { agentKind: 'claude', modelId: 'opus-4', modeId: null, thinkingOptionId: 'high' })
+    await store.rememberPicked({ agentKind: 'codex', modelId: 'gpt-5', modeId: 'auto', thinkingOptionId: 'xhigh' })
+    assert.deepEqual(store.lastPicked(), { agentKind: 'codex', modelId: 'gpt-5', modeId: 'auto', thinkingOptionId: 'xhigh' })
+    assert.deepEqual(store.lastPickedFor('claude'), {
+      modelId: 'opus-4', modeId: null, thinkingOptionId: 'high', thinkingByModel: { 'opus-4': 'high' },
+    })
+    assert.deepEqual(store.lastPickedFor('codex'), {
+      modelId: 'gpt-5', modeId: 'auto', thinkingOptionId: 'xhigh', thinkingByModel: { 'gpt-5': 'xhigh' },
+    })
+    await store.rememberPicked({ agentKind: 'claude', modelId: 'sonnet-4', modeId: 'plan', thinkingOptionId: 'low' })
+    await store.flush()
     await store.close()
     const { store: again } = await openStore(dir)
-    assert.deepEqual(again.lastPicked(), { agentKind: 'claude', modelId: 'opus-4', modeId: null, thinkingOptionId: 'high' })
+    assert.deepEqual(again.lastPicked(), { agentKind: 'claude', modelId: 'sonnet-4', modeId: 'plan', thinkingOptionId: 'low' })
+    assert.deepEqual(again.lastPickedFor('claude'), {
+      modelId: 'sonnet-4', modeId: 'plan', thinkingOptionId: 'low', thinkingByModel: { 'opus-4': 'high', 'sonnet-4': 'low' },
+    })
+    assert.deepEqual(again.lastPickedFor('codex'), {
+      modelId: 'gpt-5', modeId: 'auto', thinkingOptionId: 'xhigh', thinkingByModel: { 'gpt-5': 'xhigh' },
+    })
     await again.close()
+  })
+})
+
+test('legacy v2 bindings without lastPickedByProvider load cleanly with zero warnings', async () => {
+  await withTempDir(async (dir) => {
+    const file = join(dir, 'all-agents-in-dsh', 'bindings.v2.json')
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, JSON.stringify({
+      version: 2,
+      bindings: {},
+      lastPicked: { agentKind: 'claude', modelId: 'opus-4', modeId: null, thinkingOptionId: 'high' },
+    }))
+    const { store, logger } = await openStore(dir)
+    assert.deepEqual(logger.warnings, [])
+    assert.deepEqual(store.lastPicked(), { agentKind: 'claude', modelId: 'opus-4', modeId: null, thinkingOptionId: 'high' })
+    assert.deepEqual(store.lastPickedMap(), {})
+    await store.close()
   })
 })
 

@@ -4,6 +4,7 @@
  * @module all-agents-in-dsh/host/host-views
  */
 import type { AaidSessionView, AaidStatusView } from '../shared/protocol.js'
+import { resolveModelForProvider } from '../shared/model-selection.js'
 import type { DiagnosticLog } from './log.js'
 import type { PaseoCatalogProviderView, PaseoCatalogSnapshot } from './paseo/catalog.js'
 import type { EmbeddedEngineStatus } from './paseo/embedded-engine.js'
@@ -28,10 +29,12 @@ export function statusViewOf(log: DiagnosticLog, engine: EmbeddedEngineStatus, c
 
 /** Incremental session patch after a binding commit (or removal). */
 export function sessionPatchOf(binding: PersistedSessionBinding | undefined, provider: PaseoCatalogProviderView | undefined): Partial<AaidSessionView> {
-  if (binding === undefined) return { bindingState: 'unbound', started: false, currentModel: '' }
+  if (binding === undefined) return { bindingState: 'unbound', started: false, currentModel: '', thinkingOptions: [] }
+  const effectiveModel = resolveModelForProvider(provider, binding.modelId)
   return {
-    bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? '',
+    bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? effectiveModel?.id ?? '',
     currentModeId: binding.modeId, currentThinkingOptionId: binding.thinkingOptionId,
+    thinkingOptions: effectiveModel?.thinkingOptions ?? [],
     ...(binding.paseoAgentId === null && binding.modelId === null ? {} : { binding: { providerId: binding.agentKind, modelId: binding.modelId ?? '', modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId, ...(binding.paseoAgentId === null ? {} : { paseoAgentId: binding.paseoAgentId }) } }),
     turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
     ...(binding.rewoundToTurn === null || binding.rewoundToTurn === undefined ? {} : { rewoundToTurn: binding.rewoundToTurn }),

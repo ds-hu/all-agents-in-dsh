@@ -23,30 +23,38 @@ function binding(overrides = {}) {
 function hostWith(current, extras = {}) {
   const patches = []
   const upserts = []
+  const remembered = []
+  const byProvider = { ...(extras.lastPickedByProvider ?? {}) }
   const views = { s: { sessionId: 's', bindingState: 'bound' } }
   const bindings = {
     get: (id) => (id === 's' ? current : undefined),
     patch: async (id, patch) => { patches.push([id, patch]); Object.assign(current, patch) },
     upsert: async (id, value) => { upserts.push([id, value]) },
-    rememberPicked: async () => undefined,
+    rememberPicked: async (value) => { remembered.push(value) },
     removeSubagent: async () => undefined,
-    lastPicked: () => null,
+    lastPicked: () => extras.lastPicked ?? null,
+    lastPickedFor: (id) => byProvider[id] ?? null,
+    lastPickedMap: () => ({ ...byProvider }),
   }
+  const providerList = Object.values(extras.providers ?? {})
   const host = {
     bindings,
     paseoCatalog: {
       agent: (id) => extras.providers?.[id],
-      snapshot: () => ({ providers: [] }),
+      snapshot: () => ({
+        providers: providerList,
+        offeredKinds: extras.offeredKinds ?? providerList.map((p) => p.kind ?? p.id),
+      }),
     },
     paseo: {},
-    settings: { state: { allowMidChatProviderSwitch: true } },
+    settings: { state: { allowMidChatProviderSwitch: true, defaultAgent: extras.defaultAgent, defaultModes: extras.defaultModes } },
     log: { add: () => undefined, entriesList: () => [] },
     ctx: { get: (name) => extras.ports?.[name] },
     isDriving: () => false,
     getSession: (id) => views[id],
     onBindingChange: () => undefined,
   }
-  return { router: new AaidRpcRouter(host), host, patches, upserts }
+  return { router: new AaidRpcRouter(host), host, patches, upserts, remembered }
 }
 
 test('an unbound provider pick writes directly and clears any handoff', async () => {
@@ -98,4 +106,83 @@ test('fork composes a native child at the boundary and seeds the next prompt', a
   assert.equal(upserts.at(-1)[1].paseoAgentId, null)
   assert.equal(upserts.at(-1)[1].pendingSwitch, null)
   assert.deepEqual(upserts.at(-1)[1].turnBoundaries, [])
+})
+
+test('unbound session.get inherits remembered provider/model/thinking read-only without persisting', async () => {
+  const codexProvider = {
+    kind: 'codex',
+    id: 'codex',
+    enabled: true,
+    status: 'ready',
+    models: [
+      { id: 'gpt-5', name: 'GPT-5', isDefault: true, thinkingOptions: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], defaultThinkingOptionId: 'low' },
+    ],
+    modes: [{ id: 'default', label: 'Default' }],
+    defaultModeId: 'default',
+  }
+  const { router, upserts } = hostWith(undefined, {
+    providers: { codex: codexProvider },
+    lastPicked: { agentKind: 'codex', modelId: 'gpt-5', modeId: 'default', thinkingOptionId: 'high' },
+    lastPickedByProvider: {
+      codex: { modelId: 'gpt-5', modeId: 'default', thinkingOptionId: 'high', thinkingByModel: { 'gpt-5': 'high' } },
+    },
+  })
+  const reply = await router.dispatch({ action: 'session.get', sessionId: 'blank' })
+  assert.equal(upserts.length, 0)
+  assert.equal(reply.session.draft.providerId, 'codex')
+  assert.equal(reply.session.currentModel, 'gpt-5')
+  assert.equal(reply.session.currentThinkingOptionId, 'high')
+  assert.deepEqual(reply.session.thinkingOptions, [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }])
+})
+
+test('applyDraftPicks does not leak model or thinking across providers and restores target memory', async () => {
+  const current = binding({ paseoAgentId: null, agentKind: 'claude', modelId: 'opus-4', modeId: 'plan', thinkingOptionId: 'max' })
+  const codexProvider = {
+    kind: 'codex',
+    id: 'codex',
+    enabled: true,
+    status: 'ready',
+    models: [
+      { id: 'gpt-5', name: 'GPT-5', isDefault: true, thinkingOptions: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], defaultThinkingOptionId: 'low' },
+    ],
+    modes: [{ id: 'auto', label: 'Auto' }],
+    defaultModeId: 'auto',
+  }
+  const { router, upserts } = hostWith(current, {
+    providers: { codex: codexProvider },
+    lastPickedByProvider: {
+      codex: { modelId: 'gpt-5', modeId: 'auto', thinkingOptionId: 'high', thinkingByModel: { 'gpt-5': 'high' } },
+    },
+  })
+  await router.dispatch({ action: 'session.draftPicks', sessionId: 's', picks: { providerId: 'codex' } })
+  assert.equal(upserts.at(-1)[1].agentKind, 'codex')
+  assert.equal(upserts.at(-1)[1].modelId, 'gpt-5')
+  assert.equal(upserts.at(-1)[1].modeId, 'auto')
+  assert.equal(upserts.at(-1)[1].thinkingOptionId, 'high')
+})
+
+test('switchProvider restores target provider remembered model and thinking when omitted', async () => {
+  const current = binding()
+  const claudeProvider = {
+    kind: 'claude',
+    id: 'claude',
+    enabled: true,
+    status: 'ready',
+    models: [
+      { id: 'haiku', name: 'Haiku' },
+      { id: 'opus-4', name: 'Opus 4', thinkingOptions: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], defaultThinkingOptionId: 'low' },
+    ],
+    modes: [{ id: 'plan', label: 'Plan' }],
+    defaultModeId: 'plan',
+  }
+  const { router, patches } = hostWith(current, {
+    providers: { claude: claudeProvider },
+    lastPickedByProvider: {
+      claude: { modelId: 'opus-4', modeId: 'plan', thinkingOptionId: 'high', thinkingByModel: { 'opus-4': 'high' } },
+    },
+  })
+  await router.dispatch({ action: 'session.switchProvider', sessionId: 's', providerId: 'claude' })
+  assert.deepEqual(patches.at(-1)[1], {
+    pendingSwitch: { providerId: 'claude', modelId: 'opus-4', modeId: 'plan', thinkingOptionId: 'high' },
+  })
 })

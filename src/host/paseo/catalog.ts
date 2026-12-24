@@ -525,6 +525,7 @@ function modelViewOf(model: PaseoProviderEntry['models'] extends readonly (infer
     id: model.id,
     name: model.label,
     ...(model.description === undefined ? {} : { description: model.description }),
+    ...(model.isDefault === true ? { isDefault: true } : {}),
     ...(model.legacy === true ? { legacy: true } : {}),
     ...(model.contextWindowMaxTokens === undefined ? {} : { contextWindowMaxTokens: model.contextWindowMaxTokens }),
     ...(model.thinkingOptions === undefined

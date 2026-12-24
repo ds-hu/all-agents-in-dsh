@@ -86,10 +86,19 @@ export interface AaidModelView {
   readonly id: string
   readonly name: string
   readonly description?: string
+  readonly isDefault?: boolean
   readonly legacy?: boolean
   readonly contextWindowMaxTokens?: number
   readonly thinkingOptions?: readonly AaidThinkingOptionView[]
   readonly defaultThinkingOptionId?: string
+}
+
+/** Per-provider last-picked model/mode/thinking snapshot exposed to clients. */
+export interface AaidRememberedPickView {
+  readonly modelId: string | null
+  readonly modeId: string | null
+  readonly thinkingOptionId: string | null
+  readonly thinkingByModel?: Readonly<Record<string, string | null>>
 }
 
 /** One selectable thinking level of a model. */
@@ -324,6 +333,8 @@ export interface AaidSessionView {
     readonly cwd?: string
   }
   readonly draft?: AaidDraftPicks
+  /** Per-provider remembered model/mode/thinking picks from `BindingStore`. */
+  readonly rememberedByProvider?: Readonly<Record<string, AaidRememberedPickView>>
   readonly turnState: TurnState
   readonly started: boolean
   readonly currentModel: string

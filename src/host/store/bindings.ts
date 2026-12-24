@@ -102,6 +102,14 @@ export interface LastPicked {
   thinkingOptionId: string | null
 }
 
+/** Per-provider last-picked state (persisted optionally inside v2). */
+export interface ProviderLastPicked {
+  modelId: string | null
+  modeId: string | null
+  thinkingOptionId: string | null
+  thinkingByModel?: Record<string, string | null>
+}
+
 /** The version-2 on-disk document. No catalog snapshot is ever stored here. */
 export interface BindingsDocument {
   /** Schema version; always {@link BINDINGS_VERSION}. */
@@ -110,6 +118,8 @@ export interface BindingsDocument {
   bindings: Record<string, PersistedSessionBinding>
   /** Last user pick inherited by new blank Sessions; `null` until the first pick. */
   lastPicked: LastPicked | null
+  /** Optional per-provider last picks so switching agents does not overwrite other providers. */
+  lastPickedByProvider?: Record<string, ProviderLastPicked>
 }
 
 /** Minimal diagnostics sink; the Host adapts its log to this shape. Must not throw. */
@@ -207,6 +217,29 @@ function sanitizeLastPicked(value: unknown): LastPicked | null {
   return { agentKind: value['agentKind'], modelId: stringOrNull(value['modelId']), modeId: stringOrNull(value['modeId']), thinkingOptionId: stringOrNull(value['thinkingOptionId']) }
 }
 
+/** Validate optional `lastPickedByProvider`; missing/corrupt entries are ignored silently. */
+function sanitizeLastPickedByProvider(value: unknown): Record<string, ProviderLastPicked> {
+  if (!isRecord(value)) return {}
+  const out: Record<string, ProviderLastPicked> = {}
+  for (const [providerId, raw] of Object.entries(value)) {
+    if (providerId.length === 0 || !isRecord(raw)) continue
+    const thinkingByModel: Record<string, string | null> = {}
+    if (isRecord(raw['thinkingByModel'])) {
+      for (const [modelId, effort] of Object.entries(raw['thinkingByModel'])) {
+        if (modelId.length === 0) continue
+        if (effort === null || typeof effort === 'string') thinkingByModel[modelId] = effort
+      }
+    }
+    out[providerId] = {
+      modelId: stringOrNull(raw['modelId']),
+      modeId: stringOrNull(raw['modeId']),
+      thinkingOptionId: stringOrNull(raw['thinkingOptionId']),
+      ...(Object.keys(thinkingByModel).length === 0 ? {} : { thinkingByModel }),
+    }
+  }
+  return out
+}
+
 /**
  * Convert one v1 binding (old `state.ts` shape: `provider` route, `agentKind`, `model`, optional
  * `paseoAgentId`/`cwd`/`modeId`/`thinkingOptionId`/`updatedAt`) to v2. `cwd` is dropped: the
@@ -287,6 +320,17 @@ export class BindingStore {
     return this.doc.lastPicked === null ? null : cloneJson(this.doc.lastPicked)
   }
 
+  /** @returns an independent copy of the last pick recorded for one provider, or `null`. */
+  lastPickedFor(agentKind: string): ProviderLastPicked | null {
+    const entry = this.doc.lastPickedByProvider?.[agentKind]
+    return entry === undefined ? null : cloneJson(entry)
+  }
+
+  /** @returns an independent copy of every provider's last pick map. */
+  lastPickedMap(): Record<string, ProviderLastPicked> {
+    return this.doc.lastPickedByProvider === undefined ? {} : cloneJson(this.doc.lastPickedByProvider)
+  }
+
   /** Replace one binding wholesale (cloned). @param sessionId - DSH Session id. @param value - complete binding. */
   upsert(sessionId: string, value: PersistedSessionBinding): Promise<void> {
     return this.enqueue(sessionId, () => {
@@ -319,9 +363,26 @@ export class BindingStore {
     return removed
   }
 
-  /** Remember the latest user pick for blank-Session inheritance. */
+  /** Remember the latest user pick globally and per provider (plus per-model thinking effort). */
   rememberPicked(value: LastPicked): Promise<void> {
-    return this.enqueue(null, () => { this.doc.lastPicked = cloneJson(value); return true })
+    return this.enqueue(null, () => {
+      if (value.agentKind.trim().length === 0) return false
+      const copy = cloneJson(value)
+      this.doc.lastPicked = copy
+      const byProvider = this.doc.lastPickedByProvider ?? (this.doc.lastPickedByProvider = {})
+      const prev = byProvider[copy.agentKind]
+      const thinkingByModel = prev?.thinkingByModel === undefined ? {} : { ...prev.thinkingByModel }
+      if (typeof copy.modelId === 'string' && copy.modelId.length > 0) {
+        thinkingByModel[copy.modelId] = copy.thinkingOptionId
+      }
+      byProvider[copy.agentKind] = {
+        modelId: copy.modelId,
+        modeId: copy.modeId,
+        thinkingOptionId: copy.thinkingOptionId,
+        ...(Object.keys(thinkingByModel).length === 0 ? {} : { thinkingByModel }),
+      }
+      return true
+    })
   }
 
   /** Record a mirrored subagent (paseo id → child Session id). No-op when the parent is unbound. */
@@ -486,7 +547,13 @@ export class BindingStore {
         if (binding !== undefined) bindings[id] = binding
       }
     }
-    return { version: 2, bindings, lastPicked: sanitizeLastPicked(parsed['lastPicked']) }
+    const lastPickedByProvider = sanitizeLastPickedByProvider(parsed['lastPickedByProvider'])
+    return {
+      version: 2,
+      bindings,
+      lastPicked: sanitizeLastPicked(parsed['lastPicked']),
+      ...(Object.keys(lastPickedByProvider).length === 0 ? {} : { lastPickedByProvider }),
+    }
   }
 
   /** Migrate v1 `state.json` when v2 was absent; sets `migratedPending` so `open()` persists v2. */
