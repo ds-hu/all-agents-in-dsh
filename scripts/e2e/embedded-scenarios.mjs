@@ -448,7 +448,11 @@ async function main() {
     console.log('[e2e] opening DSH Web UI...')
     await page.goto(args.url, { waitUntil: 'load', timeout: 60_000 })
     await dismissFirstRun(page)
-    await clearOverlays(page, 'initial load')
+    await clearOverlays(page, 'initial load').catch(async () => {
+      await sleep(page, 500)
+      await dismissFirstRun(page)
+      await clearOverlays(page, 'initial load retry')
+    })
     await waitAppReady(page)
     await dismissFirstRun(page)
 
@@ -483,10 +487,10 @@ async function main() {
     await selectMode(page, 'default')
     report.scenarios.sessionSetup = true
 
-    // Scenario 3: Streaming + tool card + todo dock + context meter.
-    console.log('[e2e] scenario 3: streaming + shell tool + todo + usage')
-    await sendMessage(page, 'echo shell todo usage')
-    await waitForTextInFlow(page, 'echo: echo shell todo usage', 45_000)
+    // Scenario 3: Streaming + tool card + unknown tool card (no paseo_tool null) + todo dock + context meter.
+    console.log('[e2e] scenario 3: streaming + shell tool + unknown tool + todo + usage')
+    await sendMessage(page, 'echo shell todo usage unknown-tool')
+    await waitForTextInFlow(page, 'echo: echo shell todo usage unknown-tool', 45_000)
     await waitTurnIdle(page, 45_000)
     await revealFinishedTurn(page)
     const flowText1 = await page.locator(P1.chatFlow).first().innerText()
@@ -494,6 +498,12 @@ async function main() {
     // DSH 0.2.2+ renders native tool cards as `[data-sample]`; older builds used `[data-tool]`.
     const toolCount = await page.locator(`${P1.chatFlow} [data-sample], ${P1.chatFlow} [data-tool]`).count()
     assert.ok(toolCount >= 1 || flowText1.includes('git status --short'), 'expected at least one native tool card after expanding finished turn')
+    const genericCard = page.locator(P0.paseoToolKind('paseo_tool')).first()
+    await genericCard.waitFor({ state: 'visible', timeout: 10_000 })
+    const genericText = collapseText(await genericCard.innerText())
+    assert.ok(genericText.includes('probe_custom_tool'), `expected generic card to show real tool name "probe_custom_tool", got: ${genericText}`)
+    assert.ok(!genericText.includes('paseo_tool'), `generic card leaked internal wire name "paseo_tool": ${genericText}`)
+    assert.ok(!/\bnull\b/.test(genericText), `generic card leaked literal "null": ${genericText}`)
     const todoVisible = await page.locator(P1.todoPanel).first().isVisible().catch(() => false)
     assert.ok(todoVisible, 'expected native todo panel')
     const meterVisible = await page.locator(P0.contextMeter).first().isVisible().catch(() => false)

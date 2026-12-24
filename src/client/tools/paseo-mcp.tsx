@@ -86,19 +86,27 @@ export function PaseoMcpView(props: PaseoToolViewProps): ReactNode {
     ? `${server ?? ''}: ${tool ?? ''}`.replace(/^:\s*|:\s*$/g, '') || t('tool.mcp')
     : t('tool.mcp')
 
-  const input = meta?.['input'] !== undefined
+  const rawInput = meta?.['input'] !== undefined && meta['input'] !== null
     ? meta['input']
     : args === undefined
       ? undefined
-      : Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'server' && key !== 'tool'))
-  const output = meta?.['output'] !== undefined && meta['output'] !== null ? meta['output'] : resultText
+      : Object.fromEntries(Object.entries(args).filter(([key, value]) => key !== 'server' && key !== 'tool' && value !== undefined && value !== null))
+  const input = rawInput !== undefined && typeof rawInput === 'object' && !Array.isArray(rawInput) && Object.keys(rawInput).length === 0
+    ? undefined
+    : rawInput
+  const output = meta?.['output'] !== undefined && meta['output'] !== null
+    ? meta['output']
+    : resultText !== undefined && !(resultText.trim() === 'null' && meta?.['output'] === null)
+      ? resultText
+      : undefined
 
   const failed = state === 'failed' || state === 'canceled'
+  const inputSummary = input === undefined ? undefined : summarizeJsonLine(input)
   const summary = failed
     ? error?.reason ?? firstLineOf(resultText) ?? t('tool.failed')
-    : summarizeJsonLine({ ...(server === undefined ? {} : { server }), ...(tool === undefined ? {} : { tool }) }) !== ''
-      ? `${server ?? ''} ${tool ?? ''}`.trim() || undefined
-      : state === 'running' ? t('tool.running') : undefined
+    : firstLineOf(resultText !== undefined && !(resultText.trim() === 'null' && meta?.['output'] === null) ? resultText : undefined)
+      ?? (inputSummary !== undefined && inputSummary !== '' && inputSummary !== '{}' && inputSummary !== 'null' ? inputSummary : undefined)
+      ?? (state === 'running' ? t('tool.running') : undefined)
 
   const expandable = input !== undefined || output !== undefined || error !== undefined
 

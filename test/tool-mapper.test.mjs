@@ -120,11 +120,44 @@ test('toolCallArguments: grep/glob pattern, web_search queries array, web_fetch 
 
 test('toolCallArguments: degraded native and other variants keep the raw detail', () => {
   assert.deepEqual(toolCallArguments(item({ kind: 'shell', command: '' })), { name: 'raw_name', input: { kind: 'shell', command: '' } })
-  assert.deepEqual(toolCallArguments(item({ kind: 'unknown', input: { a: 1 }, output: 2 })), { input: { a: 1 } })
-  assert.deepEqual(toolCallArguments(item({ kind: 'unknown', input: 'str', output: 2 })), {}) // non-object input dropped
+  assert.deepEqual(toolCallArguments(item({ kind: 'unknown', input: { a: 1 }, output: 2 })), { name: 'raw_name', input: { a: 1 } })
+  assert.deepEqual(toolCallArguments(item({ kind: 'unknown', input: 'str', output: 2 })), { name: 'raw_name', input: 'str' }) // Claude/Muse string input preserved
+  assert.deepEqual(toolCallArguments(item({ kind: 'unknown', input: null, output: null })), { name: 'raw_name' }) // null input omitted, name preserved
+  assert.deepEqual(toolCallArguments(item({ kind: 'plain_text', text: 'details' }, { name: 'request_user_input' })), { name: 'request_user_input', text: 'details' })
   assert.deepEqual(toolCallArguments(item({ kind: 'plan', text: 'steps' })), { text: 'steps' })
   const sub = toolCallArguments(item({ kind: 'sub_agent', subAgentType: 'explore', description: 'look', childSessionId: 'c1' }))
   assert.deepEqual(sub, { subAgentType: 'explore', description: 'look', childSessionId: 'c1' })
+})
+
+test('unknown/plain_text/mcp/failed null handling prevents "paseo_tool null" across providers', () => {
+  // Antigravity / ACP / Claude / Codex / OpenCode unknown tool with null output.
+  const u = toolResultFor(item({ kind: 'unknown', input: { task: 'x' }, output: null }, { name: 'manage_task' }))
+  assert.equal(u.text, '')
+  assert.equal(u.meta.name, 'manage_task')
+  assert.deepEqual(u.meta.input, { task: 'x' })
+  assert.equal('output' in u.meta, false)
+
+  // ACP / Codex unknown tool with both input and output null.
+  const bothNull = toolResultFor(item({ kind: 'unknown', input: null, output: null }, { name: 'custom_probe' }))
+  assert.equal(bothNull.text, '')
+  assert.equal(bothNull.meta.name, 'custom_probe')
+  assert.equal('input' in bothNull.meta, false)
+  assert.equal('output' in bothNull.meta, false)
+
+  // Codex request_user_input / custom-message plain_text without label keeps item.name.
+  const pt = toolResultFor(item({ kind: 'plain_text', text: 'answer' }, { name: 'request_user_input' }))
+  assert.equal(pt.text, 'answer')
+  assert.equal(pt.meta.name, 'request_user_input')
+
+  // MCP call with null input and output omits null keys and avoids literal "null".
+  const mcp = toolResultFor(item({ kind: 'unknown', input: null, output: null }, { name: 'acme.ping', mcp: { server: 'acme', tool: 'ping' } }))
+  assert.equal(mcp.text, '')
+  assert.equal('input' in mcp.meta, false)
+  assert.equal('output' in mcp.meta, false)
+
+  // Failed tool call with error: null omits bogus reason: "null".
+  const failedNull = toolResultFor(shell({ status: 'failed', error: null }))
+  assert.deepEqual(failedNull.error, { name: 'ToolError', code: 'tool_failed' })
 })
 
 test('toolCallArguments: mcp identity, unknown input ride-along', () => {

@@ -103,12 +103,36 @@ function toJson(value: unknown, seen: Set<object> = new Set(), depth = 0): JsonM
     return out
   } finally { seen.delete(value) }
 }
-/** Sanitize an optional payload for meta: absent reads as `null`, never `undefined`. */
-const jsonOrNull = (value: unknown): JsonMeta => value === undefined ? null : toJson(value)
-/** JSON-stringify an unknown payload for display text; unserializable → `[unserializable]`, absent → empty. */
+/** Sanitize an unknown payload into a lossless JSON value: strings clamped, non-finite numbers to `null`, cycles/functions to `[unserializable]`, depth bounded. */
+function toJson(value: unknown, seen: Set<object> = new Set(), depth = 0): JsonMeta {
+  if (value === null) return null
+  switch (typeof value) {
+    case 'string': return truncateField(value)
+    case 'number': return Number.isFinite(value) ? value : null
+    case 'boolean': return value
+    case 'bigint': return String(value)
+    case 'object': break
+    default: return UNSERIALIZABLE
+  }
+  if (seen.has(value) || depth > 32) return UNSERIALIZABLE
+  seen.add(value)
+  try {
+    if (Array.isArray(value)) return value.map(entry => toJson(entry, seen, depth + 1))
+    const out: { [key: string]: JsonMeta } = {}
+    for (const [key, entry] of Object.entries(value)) if (entry !== undefined) out[key] = toJson(entry, seen, depth + 1)
+    return out
+  } finally { seen.delete(value) }
+}
+/** Trimmed non-empty provider tool name, or `undefined`. */
+function toolNameOf(item: ToolCallTimelineItem): string | undefined {
+  if (typeof item.name !== 'string') return undefined
+  const trimmed = item.name.trim()
+  return trimmed === '' ? undefined : truncateField(trimmed)
+}
+/** JSON-stringify an unknown payload for display text; unserializable → `[unserializable]`, absent/null → empty. */
 function stringifyUnknown(value: unknown): string {
   if (typeof value === 'string') return value
-  if (value === undefined) return ''
+  if (value === undefined || value === null) return ''
   try { return JSON.stringify(value) ?? UNSERIALIZABLE } catch { return UNSERIALIZABLE }
 }
 /** Shrink a sanitized meta value to per-string/array caps (one budget pass). */
@@ -247,14 +271,23 @@ export function toolCallArguments(item: ToolCallTimelineItem): Record<string, un
     case 'plan': return { text: truncateField(textOf(rec, 'text')) }
     case 'plain_text': {
       const args: Record<string, unknown> = {}
-      for (const key of ['label', 'text']) { const v = stringField(rec, key); if (v !== undefined) args[key] = truncateField(v) }
+      const name = toolNameOf(item)
+      if (name !== undefined) args['name'] = name
+      for (const key of ['label', 'text']) {
+        const v = stringField(rec, key)
+        if (v !== undefined && v.trim() !== '') args[key] = truncateField(v)
+      }
       return args
     }
     case 'unknown': {
+      const args: Record<string, unknown> = {}
+      const name = toolNameOf(item)
+      if (name !== undefined) args['name'] = name
       const input = rec?.['input']
-      return input !== undefined && typeof input === 'object' && input !== null ? { input: toJson(input) } : {}
+      if (input !== undefined && input !== null) args['input'] = toJson(input)
+      return args
     }
-    default: return { name: typeof item.name === 'string' ? item.name : '', input: rec === undefined ? {} : toJson(rec) }
+    default: return { name: toolNameOf(item) ?? '', input: rec === undefined ? {} : toJson(rec) }
   }
 }
 /**
@@ -379,23 +412,53 @@ function subAgentResult(rec: Record<string, unknown> | undefined): Built {
 }
 /** Plan result: the plan text as both body and meta. */
 function planResult(rec: Record<string, unknown> | undefined): Built { const text = truncateField(textOf(rec, 'text')); return { text, meta: { text } } }
-/** Plain-text result: text (else label), plus the labeled detail record. */
-function plainTextResult(rec: Record<string, unknown> | undefined): Built {
+/** Plain-text result: text (else label), plus tool name and labeled detail record. */
+function plainTextResult(item: ToolCallTimelineItem, rec: Record<string, unknown> | undefined): Built {
+  const name = toolNameOf(item)
   const label = stringField(rec, 'label'); const text = stringField(rec, 'text')
-  return { text: truncateField(text ?? label ?? ''), meta: { ...(label === undefined ? {} : { label: truncateField(label) }), ...(text === undefined ? {} : { text: truncateField(text) }), detail: { type: 'plain_text' } } }
+  return {
+    text: truncateField(text ?? label ?? ''),
+    meta: {
+      ...(name === undefined ? {} : { name }),
+      ...(label === undefined ? {} : { label: truncateField(label) }),
+      ...(text === undefined ? {} : { text: truncateField(text) }),
+      detail: { type: 'plain_text' },
+    },
+  }
 }
-/** Unknown-detail result: stringified output plus the sanitized raw payload for the inspect view. */
-function unknownResult(rec: Record<string, unknown> | undefined): Built {
-  return { text: truncateField(stringifyUnknown(rec?.['output'])), meta: { detail: rec === undefined ? {} : toJson(rec), input: jsonOrNull(rec?.['input']), output: jsonOrNull(rec?.['output']) } }
+/** Unknown-detail result: stringified non-null output plus tool name and non-null structured payload. */
+function unknownResult(item: ToolCallTimelineItem, rec: Record<string, unknown> | undefined): Built {
+  const name = toolNameOf(item)
+  const hasInput = rec !== undefined && rec['input'] !== undefined && rec['input'] !== null
+  const hasOutput = rec !== undefined && rec['output'] !== undefined && rec['output'] !== null
+  return {
+    text: truncateField(stringifyUnknown(rec?.['output'])),
+    meta: {
+      ...(name === undefined ? {} : { name }),
+      detail: rec === undefined ? {} : toJson(rec),
+      ...(hasInput ? { input: toJson(rec['input']) } : {}),
+      ...(hasOutput ? { output: toJson(rec['output']) } : {}),
+    },
+  }
 }
-/** MCP result: stringified output (unknown detail) or whole detail, plus MCP identity and payload. */
+/** MCP result: stringified non-null output (unknown detail) or whole detail, plus MCP identity and non-null payload. */
 function mcpResult(item: ToolCallTimelineItem, rec: Record<string, unknown> | undefined, kind: string | undefined): Built {
-  const mcp = mcpOf(item); const output = rec?.['output']
-  return { text: truncateField(stringifyUnknown(kind === 'unknown' ? output : rec)), meta: { mcp: { server: truncateField(mcp?.server ?? ''), tool: truncateField(mcp?.tool ?? '') }, input: jsonOrNull(rec?.['input']), output: jsonOrNull(output) } }
+  const mcp = mcpOf(item)
+  const rawOutput = kind === 'unknown' ? rec?.['output'] : rec
+  const hasInput = rec !== undefined && rec['input'] !== undefined && rec['input'] !== null
+  const hasOutput = rawOutput !== undefined && rawOutput !== null
+  return {
+    text: truncateField(stringifyUnknown(rawOutput)),
+    meta: {
+      mcp: { server: truncateField(mcp?.server ?? ''), tool: truncateField(mcp?.tool ?? '') },
+      ...(hasInput ? { input: toJson(rec['input']) } : {}),
+      ...(hasOutput ? { output: toJson(rawOutput) } : {}),
+    },
+  }
 }
 /** Degraded result no native/Paseo row claimed: one summary line plus the sanitized raw detail. */
 function fallbackResult(item: ToolCallTimelineItem, rec: Record<string, unknown> | undefined): Built {
-  const name = typeof item.name === 'string' ? item.name : ''
+  const name = toolNameOf(item) ?? ''
   return { text: truncateField(firstLine(stringifyUnknown(rec)) || name), meta: { name, detail: rec === undefined ? {} : toJson(rec) } }
 }
 /** Text plus meta for the item's mapped wire name (status-independent). */
@@ -419,8 +482,8 @@ function buildResult(item: ToolCallTimelineItem): Built {
     case 'worktree_setup': return worktreeResult(rec)
     case 'sub_agent': return subAgentResult(rec)
     case 'plan': return planResult(rec)
-    case 'plain_text': return plainTextResult(rec)
-    case 'unknown': return unknownResult(rec)
+    case 'plain_text': return plainTextResult(item, rec)
+    case 'unknown': return unknownResult(item, rec)
     default: return fallbackResult(item, rec)
   }
 }
@@ -434,7 +497,7 @@ export function toolResultFor(item: ToolCallTimelineItem): MappedToolResult {
   if (item.status === 'running') throw new Error(`tool-mapper: refusing to settle running tool call ${item.callId}`)
   const { text, meta } = withMeta(buildResult(item)); const metaPart = meta === undefined ? {} : { meta }
   if (item.status === 'failed') {
-    const reason = item.error === undefined ? '' : stringifyUnknown(item.error)
+    const reason = item.error === undefined || item.error === null ? '' : stringifyUnknown(item.error)
     return { text, ...metaPart, isError: true, error: { name: 'ToolError', code: 'tool_failed', ...(reason === '' ? {} : { reason: truncateField(reason) }) } }
   }
   if (item.status === 'canceled') return { text, ...metaPart, isError: true, error: { name: 'AbortError', code: 'interrupted', reason: 'tool call canceled by provider' } }

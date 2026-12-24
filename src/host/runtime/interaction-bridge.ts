@@ -416,7 +416,12 @@ function detailBody(detail: PaseoToolCallDetail): string {
     case 'worktree_setup': return `Worktree \`${detail.worktreePath}\`${detail.branchName.length === 0 ? '' : ` on ${detail.branchName}`}`
     case 'plain_text': return clip(detail.text ?? detail.label ?? '')
     case 'plan': return clip(detail.text)
-    default: return clip(safeJson({ input: detail.input, output: detail.output }))
+    default: {
+      const payload: Record<string, unknown> = {}
+      if (detail.input !== undefined && detail.input !== null) payload['input'] = detail.input
+      if (detail.output !== undefined && detail.output !== null) payload['output'] = detail.output
+      return Object.keys(payload).length === 0 ? '' : clip(safeJson(payload))
+    }
   }
 }
 /**

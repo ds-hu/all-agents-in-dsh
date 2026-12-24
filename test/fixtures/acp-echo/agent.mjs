@@ -305,6 +305,25 @@ function emitShellCall(sessionId, command) {
   })
 }
 
+/** Emit one generic ACP tool call with no content/output (exercises `unknown` + `output: null`). */
+function emitUnknownTool(sessionId) {
+  messageSequence += 1
+  const toolCallId = `unknown-${sessionId}-${messageSequence}`
+  update(sessionId, {
+    sessionUpdate: 'tool_call',
+    toolCallId,
+    title: 'probe_custom_tool',
+    kind: 'other',
+    status: 'in_progress',
+    rawInput: { probe: true },
+  })
+  update(sessionId, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId,
+    status: 'completed',
+  })
+}
+
 /**
  * Ask the client for permission to write a file, and report what it decided.
  *
@@ -554,6 +573,7 @@ async function handlePrompt(id, params) {
   if (lowered.includes('todo')) await emitTodoProgress(sessionId)
   else if (lowered.includes('plan')) emitPlan(sessionId)
   if (lowered.includes('shell')) emitShellCall(sessionId, 'git status --short')
+  if (lowered.includes('unknown-tool')) emitUnknownTool(sessionId)
   if (lowered.includes('usage')) emitUsage(sessionId)
   if (lowered.includes('mode-switch') || lowered.includes('switch mode')) {
     const decision = await askInteraction(sessionId, 'mode')
