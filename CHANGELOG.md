@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.10.5 — V4 session lifecycle compliance fix
+
+Fixes `SessionFormatError: step/end leaves unresolved tool call ...` when
+reopening historical AAID sessions after a DSH restart, plus two sibling V4
+session-log lifecycle bugs from the same outdated pre-V4 assumption in
+`docs/refactor/PHASE0.md`.
+
+### Fixes
+
+- **Deferred `step/end` and concurrent pure tool steps (`src/host/runtime/stream-emitter.ts`, `src/host/runtime/turn-driver.ts`):**
+  - Added `TurnStreamEmitter.emitToolCall()` to append complete tool-call-only
+    `assistant/message` rows (with matching embedded `stream`) without emitting
+    transient `agent/assistant-stream` frames, preventing
+    `ClientAssistantStream`'s `retainedAttempt` collision (`rebaseline`) on
+    concurrent tool calls.
+  - Kept the pure tool step open across concurrent calls (observed up to 6 in
+    real logs) until every `tool/result` lands, only then writing `step/end`.
+  - Buffered interleaved `assistant_message` text and `reasoning` while a pure
+    tool step is open and flushed them into the next step after `step/end`, so
+    visible text/reasoning is never dropped or overwritten.
+  - Settled dangling `running` tool calls before `step/end` / `turn/end` on
+    `turn_completed`, `settleInterrupted`, chained `nextTurnPending` resets, and
+    unexpected `runTurn` errors.
+- **Compaction bracket (`src/host/runtime/turn-driver.ts`):** Stopped writing
+  invalid `compaction/start` + `compaction/end` events without
+  `compaction/summary` or `error` (which fail V4 validation on reload); external
+  Paseo compaction events are now logged diagnostically instead.
+- **Mirrored subagent lifecycle (`src/host/runtime/subagent-mirror.ts`):**
+  Wrapped mirrored child-session projections in valid `turn/start` →
+  `step/start` → `assistant/message` / `tool/call` / `tool/result` → `step/end`
+  → `turn/end` boundaries (with cold-log cursor seeding and `close()`
+  finalization), and updated `streamOf()` to emit complete
+  `block-start`/`block-end`/`finish` chunks matching `message.content`.
+- **Docs (`docs/refactor/PHASE0.md`):** Corrected S11 and compaction notes for
+  `DSH 0.3.0-rc.4`'s strict `dsh-session-format-v3-to-v4` validation.
+
+### Tests & CI
+
+- Added `emitToolCall` unit tests in `test/stream-emitter.test.mjs`.
+- Added `test/turn-driver.test.mjs` enforcing V4 turn/step/tool/compaction
+  lifecycle invariants and embedded-stream consistency across sequential calls,
+  6 concurrent calls with interleaved reasoning/text/todos, dangling calls on
+  `turn_completed`, abort/failure/chained cancels, compaction events, and
+  `SubagentMirror` multi-poll projections.
+- Added a real DSH restart-and-reopen cold-load regression step in
+  `.github/workflows/e2e-embedded.yml` and `--mode reopen` in
+  `scripts/e2e/embedded-scenarios.mjs`.
+
 ## 0.10.4 — Live background-work updates and composer `+`/`/` command menu fix
 
 Fixes live background-work synchronization and projection for Paseo providers
