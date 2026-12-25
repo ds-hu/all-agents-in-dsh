@@ -843,12 +843,26 @@ export class AaidSessionStore {
     if (patch.turnState !== undefined && merged.turnState === 'idle') this.refreshSlices(this.generation)
   }
 
-  /** Refetch the live slices the view does not push as frames (queue, background, subagents). */
+  /** Refetch the live slices a legacy view does not bundle, discarding replies overtaken by newer revisions. */
   private refreshSlices(generation: number): void {
-    if (this.sessionId === undefined || generation !== this.generation) return
-    void this.refreshQueue().catch(() => undefined)
-    void this.refreshBackground().catch(() => undefined)
-    void this.refreshSubagents().catch(() => undefined)
+    const sessionId = this.sessionId
+    if (sessionId === undefined || generation !== this.generation) return
+    const baseEpoch = this.currentEpoch
+    const baseRevision = this.currentRevision
+    const isFresh = (): boolean =>
+      generation === this.generation
+      && this.sessionId === sessionId
+      && this.currentEpoch === baseEpoch
+      && this.currentRevision === baseRevision
+    void this.rpc('queue.get', { sessionId }).then((res) => {
+      if (isFresh() && res.ok) this.applyQueueSlice(res.value.queue, res.value.held)
+    }).catch(() => undefined)
+    void this.rpc('background.get', { sessionId }).then((res) => {
+      if (isFresh() && res.ok) this.applyBackgroundSlice(res.value.background)
+    }).catch(() => undefined)
+    void this.rpc('subagents.get', { sessionId }).then((res) => {
+      if (isFresh() && res.ok) this.applySubagentsSlice(res.value.subagents)
+    }).catch(() => undefined)
   }
 
   /** Replace the queue slice (deduped by id) and its copy on the view, when present. */
