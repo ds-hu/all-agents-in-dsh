@@ -167,6 +167,48 @@ jobs:
             --workspace "$AAID_WORKSPACE" \
             --out "$AAID_SHOTS"
 
+      - name: Restart DSH and reopen persisted AAID session (V4 cold-load regression)
+        run: |
+          set -euo pipefail
+          if [ -f "$AAID_LOGS/dsh.pid" ]; then
+            OLD_PID=$(cat "$AAID_LOGS/dsh.pid")
+            kill "$OLD_PID" 2>/dev/null || true
+            for _ in $(seq 1 30); do
+              kill -0 "$OLD_PID" 2>/dev/null || break
+              sleep 1
+            done
+          fi
+          nohup dsh --profile web --no-open --host 127.0.0.1 --port 0 > "$AAID_LOGS/dsh-restart.log" 2>&1 &
+          echo $! > "$AAID_LOGS/dsh.pid"
+          url=""
+          for _ in $(seq 1 120); do
+            url=$(grep -oE 'dsh web: http://127\.0\.0\.1:[0-9]+/\?token=[A-Za-z0-9._~-]+' "$AAID_LOGS/dsh-restart.log" | head -1 | sed 's/^dsh web: //' || true)
+            [ -n "$url" ] && break
+            if ! kill -0 "$(cat "$AAID_LOGS/dsh.pid")" 2>/dev/null; then
+              echo "::error::restarted dsh exited early"
+              tail -200 "$AAID_LOGS/dsh-restart.log" || true
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ -z "$url" ]; then
+            echo "::error::restarted dsh did not publish URL within 120s"
+            tail -200 "$AAID_LOGS/dsh-restart.log" || true
+            exit 1
+          fi
+          TOKEN="${url##*token=}"
+          echo "::add-mask::$TOKEN"
+          node "$GITHUB_WORKSPACE/scripts/e2e/embedded-scenarios.mjs" \
+            --url "$url" \
+            --workspace "$AAID_WORKSPACE" \
+            --out "$AAID_SHOTS" \
+            --mode reopen
+          if grep -qE 'SessionFormatError|leaves unresolved tool call|stored log is corrupt' "$AAID_LOGS/dsh-restart.log"; then
+            echo "::error::restarted dsh reported a session format error"
+            tail -200 "$AAID_LOGS/dsh-restart.log"
+            exit 1
+          fi
+
       - name: Stop DSH and collect diagnostics
         if: always()
         run: |

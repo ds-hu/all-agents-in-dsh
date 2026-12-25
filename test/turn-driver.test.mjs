@@ -1,0 +1,439 @@
+/**
+ * V4 lifecycle-relationship regression tests for `TurnDriver` and `SubagentMirror`.
+ *
+ * Mirrors the mandatory checks from `@deepseek-ai/dsh-session-format-v3-to-v4`
+ * (`assertV4LifecycleRelationships`) plus `assertCurrentAssistantStreams` from
+ * `dsh-session-persistence-jsonl` using `BlockAssembler` and
+ * `expandAssistantStream` from `@deepseek-ai/dsh-llm`, so every event sequence
+ * produced here would survive a cold DSH restart from `session.v4.jsonl.zstd`.
+ *
+ * @module all-agents-in-dsh/test/turn-driver
+ */
+
+import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
+import test from 'node:test'
+import { BlockAssembler, expandAssistantStream } from '@deepseek-ai/dsh-llm'
+import { TurnDriver } from '../lib/host/runtime/turn-driver.js'
+import { SubagentMirror } from '../lib/host/runtime/subagent-mirror.js'
+
+/**
+ * Validate V4 turn/step nesting, tool-call ownership, compaction pairing, and
+ * embedded `assistant/message.stream` consistency across one session event log.
+ */
+function assertV4SessionLog(events) {
+  let turn = null
+  let step = null
+  let nextTurn = 1
+  let nextStep = 1
+  let compaction = null
+  const tools = new Map()
+
+  for (const [index, event] of events.entries()) {
+    const data = event.data ?? {}
+    if (event.type === 'turn/start') {
+      assert.equal(turn, null, `seq ${index}: turn/start overlaps open turn ${turn}`)
+      assert.equal(compaction, null, `seq ${index}: turn/start crosses open compaction`)
+      assert.equal(data.turn, nextTurn, `seq ${index}: expected turn ${nextTurn}, got ${data.turn}`)
+      turn = nextTurn
+      nextStep = 1
+      tools.clear()
+      continue
+    }
+    if (event.type === 'turn/end') {
+      assert.equal(compaction, null, `seq ${index}: turn/end crosses open compaction`)
+      assert.equal(data.turn, turn, `seq ${index}: turn/end mismatch`)
+      assert.equal(step, null, `seq ${index}: turn/end leaves open step ${step}`)
+      assert.equal(tools.size, 0, `seq ${index}: turn/end leaves unresolved tool call ${tools.keys().next().value}`)
+      turn = null
+      nextTurn += 1
+      continue
+    }
+    if (event.type === 'step/start') {
+      assert.equal(data.turn, turn, `seq ${index}: step/start turn mismatch`)
+      assert.equal(step, null, `seq ${index}: step/start overlaps open step ${step}`)
+      assert.equal(data.step, nextStep, `seq ${index}: expected step ${nextStep}, got ${data.step}`)
+      step = nextStep
+      continue
+    }
+    if (event.type === 'step/end') {
+      assert.equal(data.turn, turn, `seq ${index}: step/end turn mismatch`)
+      assert.equal(data.step, step, `seq ${index}: step/end step mismatch`)
+      assert.equal(tools.size, 0, `seq ${index}: step/end leaves unresolved tool call ${tools.keys().next().value}`)
+      step = null
+      nextStep += 1
+      continue
+    }
+    if (event.type === 'compaction/start') {
+      assert.equal(compaction, null, `seq ${index}: compaction/start overlaps open compaction`)
+      assert.equal(data.turn, turn, `seq ${index}: compaction/start turn mismatch`)
+      compaction = { id: data.compactionId, turn: data.turn, summarized: false }
+      continue
+    }
+    if (event.type === 'compaction/summary') {
+      assert.ok(compaction !== null && compaction.id === data.compactionId, `seq ${index}: orphan compaction/summary`)
+      assert.equal(compaction.summarized, false, `seq ${index}: duplicate compaction/summary`)
+      compaction.summarized = true
+      continue
+    }
+    if (event.type === 'compaction/end') {
+      assert.ok(compaction !== null && compaction.id === data.compactionId, `seq ${index}: orphan compaction/end`)
+      assert.ok(data.error !== undefined || compaction.summarized, `seq ${index}: successful compaction/end requires one summary`)
+      compaction = null
+      continue
+    }
+    if (event.type === 'assistant/message') {
+      assert.equal(data.turn, turn, `seq ${index}: assistant/message turn mismatch (${data.turn} vs ${turn})`)
+      assert.equal(data.step, step, `seq ${index}: assistant/message step mismatch (${data.step} vs ${step})`)
+      for (const block of data.message.content) {
+        if (block.type !== 'tool-call') continue
+        assert.equal(tools.has(block.id), false, `seq ${index}: repeats advertised tool call ${block.id}`)
+        tools.set(block.id, { name: block.name, arguments: block.arguments, started: false })
+      }
+      if (Array.isArray(data.stream) && data.stream.length > 0) {
+        const assembler = new BlockAssembler()
+        for (const member of expandAssistantStream(data.stream)) assembler.push(member.chunk)
+        const expected = data.interrupted === true ? assembler.interruptedBlocks() : assembler.blocks()
+        assert.ok(isDeepStrictEqual(data.message.content, expected), `seq ${index}: message.content disagrees with embedded stream`)
+        assert.ok(isDeepStrictEqual(data.usage, assembler.usage), `seq ${index}: message.usage disagrees with embedded stream`)
+      }
+      continue
+    }
+    if (event.type === 'tool/call') {
+      assert.equal(data.turn, turn, `seq ${index}: tool/call turn mismatch`)
+      assert.equal(data.step, step, `seq ${index}: tool/call step mismatch`)
+      const pending = tools.get(data.callId)
+      assert.ok(pending !== undefined, `seq ${index}: tool/call ${data.callId} has no advertised tool lifecycle`)
+      assert.equal(pending.started, false, `seq ${index}: tool/call ${data.callId} started twice`)
+      assert.equal(pending.name, data.name, `seq ${index}: tool/call ${data.callId} name mismatch`)
+      assert.equal(pending.arguments, data.arguments, `seq ${index}: tool/call ${data.callId} arguments mismatch`)
+      pending.started = true
+      continue
+    }
+    if (event.type === 'tool/result') {
+      assert.equal(data.turn, turn, `seq ${index}: tool/result turn mismatch (${data.turn} vs ${turn})`)
+      assert.equal(data.step, step, `seq ${index}: tool/result step mismatch (${data.step} vs ${step})`)
+      const id = data.message.toolCallId
+      const pending = tools.get(id)
+      assert.ok(pending !== undefined, `seq ${index}: tool/result ${id} has no advertised tool lifecycle`)
+      assert.equal(pending.started, true, `seq ${index}: tool/result ${id} arrived before tool/call`)
+      tools.delete(id)
+    }
+  }
+}
+
+/** Build a fake `Session` that records every appended event in order. */
+function makeSession(id = 'sess-1') {
+  const events = []
+  return {
+    id,
+    header: { cwd: '/workspace', agentPreset: 'aaid', createdAt: 1 },
+    get seq() { return events.length },
+    events,
+    snapshotEvents: () => events,
+    append(type, data, options) {
+      const entry = { seq: events.length, type, data, ...(options === undefined ? {} : { surfaceOp: options.surfaceOp }) }
+      events.push(entry)
+      return entry
+    },
+  }
+}
+
+/** Drive one AAID turn against a scripted list of Paseo stream events. */
+async function runScriptedTurn(streamEvents, { abortAfter = undefined, closeAfter = undefined, failAfter = undefined, turn = 1 } = {}) {
+  const session = makeSession()
+  const frames = []
+  const logs = []
+  const binding = {
+    paseoAgentId: 'agent-1',
+    agentKind: 'codex',
+    modelId: null,
+    modeId: null,
+    thinkingOptionId: null,
+    options: {},
+    subagents: {},
+    turnBoundaries: [],
+    lastTodos: null,
+    lastSettledTurnId: null,
+    seedPrompt: null,
+    pendingSwitch: null,
+    updatedAt: 1,
+  }
+  const bindings = {
+    get: () => binding,
+    patch: async (_id, patch) => Object.assign(binding, patch),
+    setLastTodos: async (_id, todos) => { binding.lastTodos = todos },
+    setLastSettledTurn: async (_id, turnId) => { binding.lastSettledTurnId = turnId },
+    appendTurnBoundary: async (_id, entry) => { binding.turnBoundaries.push(entry) },
+    rememberPicked: async () => {},
+  }
+  let pushEvent = null
+  const handle = {
+    id: 'agent-1',
+    timeline: {
+      subscribe(handler) {
+        pushEvent = (event) => handler({ agentId: 'agent-1', event })
+        return { ready: Promise.resolve(), release: async () => {} }
+      },
+    },
+  }
+  const controller = new AbortController()
+  const adapter = {
+    ensureHandle: async () => handle,
+    send: async () => {
+      void (async () => {
+        for (const [index, event] of streamEvents.entries()) {
+          if (failAfter === index) {
+            pushEvent?.({ type: 'error', error: 'stream boom' })
+            return
+          }
+          pushEvent?.(event)
+          await new Promise(resolve => setImmediate(resolve))
+          if (abortAfter === index) { controller.abort(); return }
+          if (closeAfter === index) return
+        }
+      })()
+      return { deliveryStatus: 'started', messageId: 'msg-user-1' }
+    },
+    cancel: async () => {},
+    respondToPermission: async () => {},
+    agentControl: async () => undefined,
+  }
+  const ctx = {
+    events: {
+      dispatch() {
+        return [(_carrier, _name, payload) => frames.push(payload.frame)]
+      },
+    },
+    logger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
+  }
+  const agent = { id: session.id, session }
+  const driver = new TurnDriver({
+    ctx,
+    adapter,
+    bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'nope', interrupt: true }), cancel() {} },
+    logger: { add: (level, message) => logs.push({ level, message }) },
+    config: {},
+  })
+
+  session.append('turn/start', { turn })
+  let thrown = null
+  try {
+    await driver.drive({
+      agent,
+      session,
+      messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] }],
+      turn,
+      step: 1,
+      signal: controller.signal,
+    })
+  } catch (error) {
+    thrown = error
+  }
+  session.append('turn/end', { turn, reason: thrown === null ? { kind: 'completed' } : { kind: 'aborted', reason: { kind: 'legacy' } } })
+  return { session, frames, logs, thrown }
+}
+
+const shellCall = (callId, status, command = `echo ${callId}`, output = 'ok') => ({
+  type: 'timeline',
+  item: {
+    type: 'tool_call',
+    callId,
+    name: 'shell',
+    status,
+    detail: { type: 'shell', command, ...(status === 'running' ? {} : { output, exitCode: 0 }) },
+  },
+})
+
+test('sequential tool call closes step/end only after tool/result and passes V4 validation', async () => {
+  const { session, frames, thrown } = await runScriptedTurn([
+    shellCall('c1', 'running'),
+    shellCall('c1', 'completed'),
+    { type: 'timeline', item: { type: 'assistant_message', text: 'all done', messageId: 'm1' } },
+    { type: 'turn_completed', turnId: 't1' },
+  ])
+  assert.equal(thrown, null)
+  assertV4SessionLog(session.events)
+  const seqTypes = session.events.map(e => e.type)
+  assert.ok(seqTypes.indexOf('tool/result') < seqTypes.indexOf('step/end'))
+  // Tool call announcement emitted no transient live frames.
+  assert.ok(frames.every(frame => frame.type !== 'chunk' || frame.chunk.type !== 'block-start' || frame.chunk.blockType !== 'tool-call'))
+})
+
+test('6 concurrent tool calls with interleaved reasoning and todo/write stay V4-valid and preserve reasoning', async () => {
+  const ids = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']
+  const { session, frames, thrown } = await runScriptedTurn([
+    { type: 'timeline', item: { type: 'assistant_message', text: 'starting', messageId: 'm0' } },
+    ...ids.map(id => shellCall(id, 'running')),
+    { type: 'timeline', item: { type: 'reasoning', text: 'checking results' } },
+    { type: 'timeline', item: { type: 'todo', items: [{ text: 'Step 1', status: 'in_progress' }] } },
+    shellCall('c4', 'completed'),
+    shellCall('c2', 'completed'),
+    { type: 'timeline', item: { type: 'assistant_message', text: 'almost there', messageId: 'm1' } },
+    shellCall('c6', 'completed'),
+    shellCall('c1', 'completed'),
+    shellCall('c5', 'completed'),
+    shellCall('c3', 'completed'),
+    { type: 'timeline', item: { type: 'assistant_message', text: ' done', messageId: 'm2' } },
+    { type: 'turn_completed', turnId: 't1' },
+  ])
+  assert.equal(thrown, null)
+  assertV4SessionLog(session.events)
+  // Every tool call and result shares the same single pure tool step.
+  const toolCalls = session.events.filter(e => e.type === 'tool/call')
+  const toolResults = session.events.filter(e => e.type === 'tool/result')
+  assert.equal(toolCalls.length, 6)
+  assert.equal(toolResults.length, 6)
+  assert.equal(new Set(toolCalls.map(e => e.data.step)).size, 1)
+  assert.equal(new Set(toolResults.map(e => e.data.step)).size, 1)
+  // Interleaved reasoning and text were flushed after the tool step closed, never dropped or overwritten.
+  const visibleTexts = session.events
+    .filter(e => e.type === 'assistant/message')
+    .flatMap(e => e.data.message.content.filter(b => b.type === 'text' || b.type === 'reasoning').map(b => `${b.type}:${b.text}`))
+  assert.deepEqual(visibleTexts, ['text:starting', 'reasoning:checking results', 'text:almost there done'])
+  // No overlapping live `start` frames inside the tool step.
+  const startCount = frames.filter(f => f.type === 'start').length
+  assert.equal(startCount, 2) // opening text + post-tool reasoning/text only
+})
+
+test('completed tool call without prior running frame and duplicate frames are handled cleanly', async () => {
+  const { session, thrown } = await runScriptedTurn([
+    shellCall('c1', 'completed'),
+    shellCall('c1', 'completed'),
+    shellCall('c2', 'running'),
+    shellCall('c2', 'running'),
+    shellCall('c2', 'completed'),
+    { type: 'turn_completed', turnId: 't1' },
+  ])
+  assert.equal(thrown, null)
+  assertV4SessionLog(session.events)
+  assert.equal(session.events.filter(e => e.type === 'tool/call').length, 2)
+  assert.equal(session.events.filter(e => e.type === 'tool/result').length, 2)
+})
+
+test('turn_completed with a dangling running tool settles it before step/end and turn/end', async () => {
+  const { session, thrown } = await runScriptedTurn([
+    shellCall('dangling-1', 'running'),
+    { type: 'timeline', item: { type: 'assistant_message', text: 'finishing anyway', messageId: 'm1' } },
+    { type: 'turn_completed', turnId: 't1' },
+  ])
+  assert.equal(thrown, null)
+  assertV4SessionLog(session.events)
+  const result = session.events.find(e => e.type === 'tool/result')
+  assert.equal(result.data.message.toolCallId, 'dangling-1')
+  assert.equal(result.data.message.isError, true)
+  assert.equal(result.data.error.code, 'interrupted')
+})
+
+test('abort, turn_failed, and turn_canceled with nextTurnPending close open tools and flush deferred text', async () => {
+  const aborted = await runScriptedTurn([
+    shellCall('c1', 'running'),
+    { type: 'timeline', item: { type: 'reasoning', text: 'mid thought' } },
+  ], { abortAfter: 1 })
+  assert.ok(aborted.thrown !== null)
+  assertV4SessionLog(aborted.session.events)
+  assert.equal(aborted.session.events.filter(e => e.type === 'tool/result').length, 1)
+  assert.ok(aborted.session.events.some(e => e.type === 'assistant/message' && e.data.interrupted === true))
+
+  const failed = await runScriptedTurn([
+    shellCall('c1', 'running'),
+    { type: 'timeline', item: { type: 'assistant_message', text: 'partial' } },
+    { type: 'turn_failed', error: 'boom' },
+  ])
+  assert.ok(failed.thrown !== null)
+  assertV4SessionLog(failed.session.events)
+
+  const chained = await runScriptedTurn([
+    shellCall('c1', 'running'),
+    { type: 'turn_canceled', reason: 'replaced', nextTurnPending: true },
+    shellCall('c2', 'running'),
+    shellCall('c2', 'completed'),
+    { type: 'turn_completed', turnId: 't2' },
+  ])
+  assert.equal(chained.thrown, null)
+  assertV4SessionLog(chained.session.events)
+  assert.equal(chained.session.events.filter(e => e.type === 'tool/result').length, 2)
+})
+
+test('compaction loading/completed emits no invalid compaction/* events', async () => {
+  const { session, logs, thrown } = await runScriptedTurn([
+    { type: 'timeline', item: { type: 'compaction', status: 'loading' } },
+    { type: 'timeline', item: { type: 'compaction', status: 'loading' } },
+    { type: 'timeline', item: { type: 'compaction', status: 'completed' } },
+    { type: 'timeline', item: { type: 'assistant_message', text: 'ok' } },
+    { type: 'turn_completed', turnId: 't1' },
+  ])
+  assert.equal(thrown, null)
+  assertV4SessionLog(session.events)
+  assert.equal(session.events.some(e => e.type.startsWith('compaction/')), false)
+  assert.ok(logs.some(entry => entry.message.includes('compaction loading')))
+  assert.ok(logs.some(entry => entry.message.includes('compaction completed')))
+})
+
+test('SubagentMirror writes valid V4 turn/step boundaries and matching streams across polls and close', async () => {
+  const parentSession = makeSession('parent-1')
+  const childSession = makeSession('child-1')
+  const parentAgent = { id: 'parent-1', session: parentSession, status: 'idle' }
+  const childAgent = { id: 'child-1', session: childSession, status: 'idle' }
+  const binding = {
+    paseoAgentId: 'paseo-parent',
+    agentKind: 'claude',
+    modelId: null,
+    modeId: null,
+    thinkingOptionId: null,
+    options: {},
+    subagents: {},
+    turnBoundaries: [],
+    lastTodos: null,
+    lastSettledTurnId: null,
+    seedPrompt: null,
+    pendingSwitch: null,
+    updatedAt: 1,
+  }
+  const bindings = {
+    get: () => binding,
+    setSubagent: async (_parent, paseoId, childId) => { binding.subagents[paseoId] = childId },
+    removeSubagent: async (_parent, paseoId) => { delete binding.subagents[paseoId] },
+  }
+  const ctx = {
+    get(name) {
+      if (name === 'agents') {
+        return {
+          create: async () => ({ agent: childAgent, dispose: async () => {} }),
+          get: (id) => (id === 'child-1' ? childAgent : id === 'parent-1' ? parentAgent : undefined),
+        }
+      }
+      if (name === 'sessionPersistence') return {}
+      return undefined
+    },
+  }
+  const polls = [
+    [
+      { seq: 1, item: { type: 'reasoning', text: 'plan first' } },
+      { seq: 2, item: { type: 'tool_call', callId: 'sub-c1', name: 'shell', status: 'running', detail: { type: 'shell', command: 'ls' } } },
+      { seq: 3, item: { type: 'assistant_message', text: 'waiting on ls', messageId: 'sm1' } },
+    ],
+    [
+      { seq: 2, item: { type: 'tool_call', callId: 'sub-c1', name: 'shell', status: 'completed', detail: { type: 'shell', command: 'ls', output: 'a.txt', exitCode: 0 } } },
+      { seq: 4, item: { type: 'tool_call', callId: 'sub-c2', name: 'shell', status: 'running', detail: { type: 'shell', command: 'sleep 1' } } },
+    ],
+  ]
+  let pollIndex = 0
+  const adapter = {
+    subagents: async () => [{ id: 'p-sub-1', title: 'Helper', status: 'running', createdAt: 1, updatedAt: 2 }],
+    fetchProviderSubagentTimeline: async () => polls[Math.min(pollIndex++, polls.length - 1)],
+  }
+  const mirror = new SubagentMirror({ ctx, adapter, bindings, logger: { add() {} }, pollIntervalMs: 60_000 })
+  await mirror.sync(parentAgent, binding)
+  await mirror.sync(parentAgent, binding)
+  await mirror.close('parent-1')
+  assertV4SessionLog(childSession.events)
+  assert.equal(childSession.events.filter(e => e.type === 'tool/call').length, 2)
+  assert.equal(childSession.events.filter(e => e.type === 'tool/result').length, 2)
+  assert.equal(childSession.events.filter(e => e.type === 'turn/end').length, 1)
+  const deferredText = childSession.events
+    .filter(e => e.type === 'assistant/message')
+    .flatMap(e => e.data.message.content.filter(b => b.type === 'text').map(b => b.text))
+  assert.deepEqual(deferredText, ['waiting on ls'])
+})

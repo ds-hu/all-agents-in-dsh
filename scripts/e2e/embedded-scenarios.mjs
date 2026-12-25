@@ -33,16 +33,17 @@ import { describeBlockingOverlay, dismissBlockingOverlays } from './overlays.mjs
 const POLL_MS = 250
 
 function parseArgs(argv) {
-  const args = { url: '', workspace: '', out: 'e2e-screenshots' }
+  const args = { url: '', workspace: '', out: 'e2e-screenshots', mode: 'full' }
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i]
     const value = argv[i + 1]
     if (key === '--url') { args.url = value; i += 1 }
     else if (key === '--workspace') { args.workspace = value; i += 1 }
     else if (key === '--out') { args.out = value; i += 1 }
+    else if (key === '--mode') { args.mode = value; i += 1 }
   }
   if (!args.url || !args.workspace) {
-    throw new Error('Usage: node scripts/e2e/embedded-scenarios.mjs --url <dsh-url> --workspace <dir> [--out <dir>]')
+    throw new Error('Usage: node scripts/e2e/embedded-scenarios.mjs --url <dsh-url> --workspace <dir> [--out <dir>] [--mode full|reopen]')
   }
   return args
 }
@@ -515,6 +516,33 @@ async function main() {
     await waitAppReady(page)
     await dismissFirstRun(page)
 
+    if (args.mode === 'reopen') {
+      // Cold-restart regression check: reload the persisted tool-calling AAID session from disk.
+      console.log('[e2e] reopen mode: opening historical AAID sessions after DSH restart')
+      const rows = page.locator(P1.sessionRow)
+      await waitForCondition(async () => (await rows.count().catch(() => 0)) >= 1, 30_000, 'persisted session row after restart')
+      const rowCount = await rows.count()
+      let foundToolSession = false
+      for (let i = 0; i < rowCount; i += 1) {
+        await rows.nth(i).click()
+        await sleep(page, 1_000)
+        const bodyText = await page.locator('body').innerText({ timeout: 5_000 }).catch(() => '')
+        assert.ok(
+          !/SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/.test(bodyText),
+          `session row ${i} failed cold load after restart: ${bodyText.slice(0, 600)}`,
+        )
+        if (bodyText.includes('echo shell todo usage unknown-tool') || bodyText.includes('after-queue-check')) {
+          foundToolSession = true
+          await shot(page, args.out, '09-reopened-after-restart.png')
+          break
+        }
+      }
+      assert.equal(foundToolSession, true, `expected to reopen the persisted AAID tool session after DSH restart (checked ${rowCount} row(s))`)
+      report.scenarios.reopenAfterRestart = { ok: true, checkedRows: rowCount }
+      report.ok = true
+      return
+    }
+
     // Scenario 1: Settings page + embedded engine + per-provider diagnostic + overrides disclosure.
     console.log('[e2e] scenario 1: settings & provider diagnostic')
     const settingsPage = await openSettingsBundlePage(page)
@@ -735,7 +763,8 @@ async function main() {
     await shot(page, args.out, '99-failure.png').catch(() => undefined)
     throw error
   } finally {
-    await writeFile(join(args.out, 'result.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8')
+    const resultFile = args.mode === 'reopen' ? 'result-reopen.json' : 'result.json'
+    await writeFile(join(args.out, resultFile), `${JSON.stringify(report, null, 2)}\n`, 'utf8')
     console.log(`AAID_EMBEDDED_E2E_RESULT ${JSON.stringify(report)}`)
     await browser.close()
   }

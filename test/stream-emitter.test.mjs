@@ -274,6 +274,38 @@ test('toDshTokenUsage: missing buckets -> undefined; cacheWrite never invented; 
   assert.equal(junk, undefined) // non-safe-integer counts are ignored wholesale
 })
 
+test('emitToolCall: appends tool-only message with matching stream, keeps step open, emits no live frames', () => {
+  const r = rig()
+  const first = r.emitter.emitToolCall(r.toolBlock('call-a'), { usage: ZERO_USAGE })
+  const second = r.emitter.emitToolCall(r.toolBlock('call-b'), { usage: ZERO_USAGE })
+  assert.equal(first.step, 1)
+  assert.equal(second.step, 1)
+  assert.equal(r.emitter.stepOpen, true)
+  assert.equal(r.emitter.attemptOpen, false)
+  assert.equal(r.frames.length, 0) // avoids ClientAssistantStream retainedAttempt rebaseline
+  assert.deepEqual(types(r), ['step/start', 'assistant/message', 'assistant/message'])
+  assert.equal(r.appends[1].data.message.content[0].id, 'call-a')
+  assert.equal(r.appends[2].data.message.content[0].id, 'call-b')
+  assert.deepEqual(r.appends[1].data.usage, ZERO_USAGE)
+  assert.ok(r.appends[1].data.stream.length > 0)
+  assert.throws(() => r.emitter.pushText('late'), /tool-only step/)
+  assert.deepEqual(r.emitter.closeStep(), { kind: 'closed', step: 1 })
+  // Next step can stream text/reasoning normally again.
+  r.emitter.pushText('after')
+  assert.equal(r.emitter.commit().kind, 'committed')
+  assert.deepEqual(r.emitter.closeStep(), { kind: 'closed', step: 2 })
+  assert.deepEqual(types(r), ['step/start', 'assistant/message', 'assistant/message', 'step/end', 'step/start', 'assistant/message', 'step/end'])
+})
+
+test('emitToolCall: rejects a step that already owns an assistant attempt', () => {
+  const r = rig()
+  r.emitter.pushText('streaming')
+  assert.throws(() => r.emitter.emitToolCall(r.toolBlock('call-a')), /already owns an assistant attempt/)
+  r.emitter.commit()
+  assert.throws(() => r.emitter.emitToolCall(r.toolBlock('call-a')), /already owns an assistant attempt/)
+  r.emitter.closeStep()
+})
+
 test('ZERO_USAGE is the documented non-final placeholder sample', () => {
   assert.deepEqual(ZERO_USAGE, { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0 })
 })

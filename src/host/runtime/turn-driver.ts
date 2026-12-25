@@ -1,6 +1,6 @@
 /**
  * The AAID turn driver: one `agent/pre-step` invocation becomes one complete Paseo turn, with
- * every DSH step, assistant message, tool call/result, todo snapshot and compaction bracket written
+ * every DSH step, assistant message, tool call/result and todo snapshot written
  * here. The DSH loop's own step never runs (the preset returns `{ kind: 'enter', messages: [] }`).
  *
  * It appends the claimed `user/message` rows itself (the native model step that
@@ -35,16 +35,6 @@ import { isRecord, permissionRequestOf, stringField, timelineItemOf, usageOf, ty
 import type { AaidMetricView } from '../../shared/protocol.js'
 import type { PaseoPermissionResponse, PaseoSendOptions, PaseoStreamEvent, PaseoTaskItem, PaseoUsage } from '../paseo/model.js'
 import { todoWritePayload, type TodoItem } from '../native-events.js'
-/**
- * `@deepseek-ai/dsh-compaction` is intentionally not a dependency; these are copies of its
- * event shapes, like `native-events.ts` does for `todo/write`.
- */
-declare module '@deepseek-ai/dsh-session/types' {
-  interface SessionEventMap {
-    'compaction/start': { compactionId: string; turn: number | null }
-    'compaction/end': { compactionId: string; turn: number | null; error?: string }
-  }
-}
 /** Diagnostics sink (`DiagnosticLog` satisfies it). */
 export interface TurnDriverLogger { add(level: 'debug' | 'info' | 'warn' | 'error', message: string): void }
 /** Deployment knobs read by the driver; the Host `Config` satisfies this structurally. */
@@ -95,10 +85,11 @@ interface DriveContext {
   readonly turn: number; readonly signal: AbortSignal; binding: PersistedSessionBinding
   readonly queue: TurnQueue; readonly emitter: TurnStreamEmitter
   readonly openToolCalls: Map<string, OpenToolCall>; readonly settledCalls: Set<string>
-  readonly permissions: Map<string, PendingPermission>; readonly permissionTasks: Set<Promise<void>>; readonly openCompactions: string[]
+  readonly permissions: Map<string, PendingPermission>; readonly permissionTasks: Set<Promise<void>>
+  readonly pendingSegments: Array<{ kind: 'text' | 'reasoning'; text: string }>
   latestUsage: PaseoUsage | undefined; latestMetrics?: readonly AaidMetricView[]; lastTurnId: string | undefined
   assistantMessages: number; sentMessageId: string | undefined
-  lastPaseoMessageId: string | undefined; compactionSeq: number; release: (() => void) | undefined
+  lastPaseoMessageId: string | undefined; release: (() => void) | undefined
 }
 /** One-consumer live queue. Each `next()` arms a fresh idle timer; `close()` settles a waiter. */
 class TurnQueue {
@@ -186,9 +177,9 @@ export class TurnDriver {
       const makeContext = (active: PersistedSessionBinding, agentId: string): DriveContext => ({
         agent: input.agent, session: input.session, sessionId, agentId, turn: input.turn,
         signal, binding: active, queue, emitter, openToolCalls: new Map(), settledCalls: new Set(),
-        permissions: new Map(), permissionTasks: new Set(), openCompactions: [],
+        permissions: new Map(), permissionTasks: new Set(), pendingSegments: [],
         latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined, lastTurnId: undefined,
-        compactionSeq: 0, release: undefined,
+        release: undefined,
       })
       // A queued mid-chat handoff sends the user's prompt through Paseo's
       // switch call, so it must keep the existing agent id and subscription
@@ -449,34 +440,39 @@ export class TurnDriver {
 
   /** Consume live events until terminal, timeout or abort. */
   private async runTurn(ctx: DriveContext): Promise<TurnDriveOutcome> {
-    for (;;) {
-      const awaitingHuman = [...ctx.permissions.values()].some((entry) => !entry.responded)
-      const outcome = await ctx.queue.next(awaitingHuman ? undefined : this.idleTimeoutMs)
-      switch (outcome.kind) {
-        case 'event': if (await this.handleEvent(ctx, outcome.event)) { this.deps.onTurnState?.(ctx.sessionId, 'completed'); return 'driven' }; continue
-        case 'aborted':
-          await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true)
-          this.deps.onTurnState?.(ctx.sessionId, 'aborted')
-          throw abortError()
-        case 'timeout': {
-          const message = `No Paseo event arrived within ${this.idleTimeoutMs} ms; the turn was canceled.`
-          await this.settleInterrupted(ctx, 'The Paseo turn timed out.', true, true)
-          this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
-          throw harnessError(message, 'AAID_TURN_TIMEOUT')
-        }
-        case 'failed': {
-          const message = `The Paseo stream failed: ${outcome.message}`
-          await this.settleInterrupted(ctx, outcome.message, true, true)
-          this.deps.onTurnState?.(ctx.sessionId, 'failed', outcome.message)
-          throw harnessError(message, 'AAID_STREAM_FAILED')
-        }
-        case 'closed': {
-          const message = 'The Paseo stream closed before the turn settled.'
-          await this.settleInterrupted(ctx, 'The Paseo stream closed.', false, true)
-          this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
-          throw harnessError(message, 'AAID_STREAM_CLOSED')
+    try {
+      for (;;) {
+        const awaitingHuman = [...ctx.permissions.values()].some((entry) => !entry.responded)
+        const outcome = await ctx.queue.next(awaitingHuman ? undefined : this.idleTimeoutMs)
+        switch (outcome.kind) {
+          case 'event': if (await this.handleEvent(ctx, outcome.event)) { this.deps.onTurnState?.(ctx.sessionId, 'completed'); return 'driven' }; continue
+          case 'aborted':
+            await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true)
+            this.deps.onTurnState?.(ctx.sessionId, 'aborted')
+            throw abortError()
+          case 'timeout': {
+            const message = `No Paseo event arrived within ${this.idleTimeoutMs} ms; the turn was canceled.`
+            await this.settleInterrupted(ctx, 'The Paseo turn timed out.', true, true)
+            this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+            throw harnessError(message, 'AAID_TURN_TIMEOUT')
+          }
+          case 'failed': {
+            const message = `The Paseo stream failed: ${outcome.message}`
+            await this.settleInterrupted(ctx, outcome.message, true, true)
+            this.deps.onTurnState?.(ctx.sessionId, 'failed', outcome.message)
+            throw harnessError(message, 'AAID_STREAM_FAILED')
+          }
+          case 'closed': {
+            const message = 'The Paseo stream closed before the turn settled.'
+            await this.settleInterrupted(ctx, 'The Paseo stream closed.', false, true)
+            this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+            throw harnessError(message, 'AAID_STREAM_CLOSED')
+          }
         }
       }
+    } catch (error: unknown) {
+      this.settleUnexpectedExit(ctx)
+      throw error
     }
   }
   /** Handle one event; returns true when the turn completed normally. */
@@ -513,6 +509,8 @@ export class TurnDriver {
         this.publishUsage(ctx)
         await this.publishUsageFromSnapshot(ctx)
         const usage = toDshTokenUsage(ctx.latestUsage, ctx.binding.agentKind)
+        this.settleOpenToolCalls(ctx)
+        this.flushPendingSegments(ctx)
         const settlement = this.commitSegment(ctx, usage, { kind: 'stop' })
         if (settlement !== 'committed') {
           if (ctx.assistantMessages === 0) this.appendVisibleMessage(ctx.emitter, ctx.session, ctx.turn, NO_OUTPUT_TEXT, usage ?? ZERO_USAGE)
@@ -526,6 +524,7 @@ export class TurnDriver {
           ctx.lastTurnId = undefined
           ctx.lastPaseoMessageId = undefined
           ctx.sentMessageId = undefined
+          ctx.pendingSegments.length = 0
           this.deps.logger.add('debug', `aaid: keeping subscription open for chained next turn on ${ctx.sessionId}`)
           return false
         }
@@ -550,6 +549,7 @@ export class TurnDriver {
           ctx.lastTurnId = undefined
           ctx.lastPaseoMessageId = undefined
           ctx.sentMessageId = undefined
+          ctx.pendingSegments.length = 0
           this.deps.logger.add('debug', `aaid: keeping subscription open for replacement turn after cancel on ${ctx.sessionId}`)
           return false
         }
@@ -566,10 +566,18 @@ export class TurnDriver {
   private async handleTimeline(ctx: DriveContext, item: NonNullable<ReturnType<typeof timelineItemOf>>, raw: unknown): Promise<void> {
     switch (item.kind) {
       case 'assistant_message':
-        if (item.text.length > 0) ctx.emitter.pushText(item.text)
+        if (item.text.length > 0) {
+          if (ctx.openToolCalls.size > 0) this.bufferSegment(ctx, 'text', item.text)
+          else ctx.emitter.pushText(item.text)
+        }
         if (item.messageId !== undefined && item.messageId.length > 0) ctx.lastPaseoMessageId = item.messageId
         return
-      case 'reasoning': if (item.text.length > 0) ctx.emitter.pushReasoning(item.text); return
+      case 'reasoning':
+        if (item.text.length > 0) {
+          if (ctx.openToolCalls.size > 0) this.bufferSegment(ctx, 'reasoning', item.text)
+          else ctx.emitter.pushReasoning(item.text)
+        }
+        return
       case 'tool_call': {
         this.deps.logger.add('debug', `aaid: tool_call ${item.callId} ${item.name} status=${item.status} detail=${item.detail.kind}`)
         const call: ToolCallTimelineItem = item.status === 'failed' && isRecord(raw) && raw['error'] !== undefined ? { ...item, error: raw['error'] } : item
@@ -592,7 +600,7 @@ export class TurnDriver {
       case 'plugin': case 'user_message': return
     }
   }
-  /** Announce and settle one tool call at its own step. */
+  /** Announce and settle one tool call; keep the tool step open until all open calls settle. */
   private handleToolCall(ctx: DriveContext, item: ToolCallTimelineItem): void {
     if (ctx.settledCalls.has(item.callId)) return
     if (item.status === 'running') { if (!ctx.openToolCalls.has(item.callId)) this.announceToolCall(ctx, item); return }
@@ -601,23 +609,30 @@ export class TurnDriver {
     if (open === undefined) return
     open.item = item
     const event = createToolResultEvent(open.item, ctx.turn, open.step)
-    ctx.session.append('tool/result', event.data, event.options); ctx.settledCalls.add(item.callId); ctx.openToolCalls.delete(item.callId)
+    ctx.session.append('tool/result', event.data, event.options)
+    ctx.settledCalls.add(item.callId)
+    ctx.openToolCalls.delete(item.callId)
+    if (ctx.openToolCalls.size === 0) {
+      if (ctx.emitter.stepOpen && !ctx.emitter.attemptOpen) ctx.emitter.closeStep()
+      this.flushPendingSegments(ctx)
+    }
   }
-  /** Commit open text, then a fresh step holding exactly one tool-call block, then `tool/call`. */
+  /** Commit open text, then open or reuse a pure tool step holding tool-call blocks and `tool/call`. */
   private announceToolCall(ctx: DriveContext, item: ToolCallTimelineItem): void {
-    if (ctx.emitter.attemptOpen) this.commitSegment(ctx, ZERO_USAGE, { kind: 'tool-calls' })
-    if (ctx.emitter.stepOpen) ctx.emitter.closeStep()
-    ctx.emitter.openStep()
+    // Keep text/reasoning in its own closed step so a pure tool step never
+    // overwrites a visible `assistant-step` node, and keep the tool step open
+    // while concurrent calls remain unresolved so `step/end` follows every `tool/result`.
+    if (ctx.openToolCalls.size === 0) {
+      if (ctx.emitter.attemptOpen) this.commitSegment(ctx, ZERO_USAGE, { kind: 'tool-calls' })
+      else if (ctx.emitter.stepOpen) ctx.emitter.closeStep()
+    }
     const [block] = toolCallContent(item)
     if (block === undefined) throw harnessError('tool-mapper produced no tool-call block', 'AAID_TOOL_BLOCK_MISSING')
-    ctx.emitter.pushToolCall(block)
-    const commit = ctx.emitter.commit({ usage: ZERO_USAGE, finish: { kind: 'tool-calls' } })
-    const step = commit.kind === 'noop' ? ctx.emitter.step : commit.step
-    if (step === undefined) throw harnessError('tool-call step was not opened', 'AAID_TOOL_STEP_MISSING')
-    if (commit.kind === 'committed') ctx.assistantMessages += 1
+    const { step } = ctx.emitter.emitToolCall(block, { usage: ZERO_USAGE })
+    ctx.assistantMessages += 1
     this.deps.logger.add('debug', `aaid: tool/call ${block.id} name=${block.name} step=${String(step)}`)
     ctx.session.append('tool/call', { turn: ctx.turn, step, callId: block.id, name: block.name, arguments: block.arguments })
-    ctx.emitter.closeStep(); ctx.openToolCalls.set(item.callId, { item, step })
+    ctx.openToolCalls.set(item.callId, { item, step })
   }
   /** Commit an open segment with usage/finish and close its step. */
   private commitSegment(ctx: DriveContext, usage: TokenUsage | undefined, finish: { kind: 'stop' | 'tool-calls' }): 'committed' | 'attempt' | 'noop' {
@@ -670,13 +685,36 @@ export class TurnDriver {
     ctx.permissions.clear(); this.deps.interaction.cancel(ctx.sessionId, reason)
     if (ctx.permissionTasks.size > 0) await Promise.allSettled([...ctx.permissionTasks])
   }
-  /** Abort the emitter, settle dangling calls, close the step and deny interactions. */
+  /** Settle dangling calls in the open tool step, flush deferred text/reasoning, abort emitter, and close step. */
   private async settleInterrupted(ctx: DriveContext, reason: string, cancelAgent: boolean, interrupt: boolean): Promise<void> {
     this.driving.delete(ctx.sessionId)
     await this.denyPermissions(ctx, reason, interrupt)
     if (cancelAgent) { try { await this.deps.adapter.cancel(ctx.agentId) } catch (error: unknown) { this.deps.logger.add('debug', `aaid: cancel ${ctx.agentId} failed: ${errorMessage(error)}`) } }
+    if (ctx.openToolCalls.size > 0) {
+      this.settleOpenToolCalls(ctx)
+      this.flushPendingSegments(ctx)
+    }
     const aborted = ctx.emitter.abort()
     if (aborted.kind === 'interrupted') ctx.assistantMessages += 1
+    try { ctx.emitter.closeStep() } catch (error: unknown) { this.deps.logger.add('debug', `aaid: closeStep after interrupt failed: ${errorMessage(error)}`) }
+  }
+  /** Buffer text/reasoning arriving while a pure tool step is open so it never overwrites or shares that step. */
+  private bufferSegment(ctx: DriveContext, kind: 'text' | 'reasoning', text: string): void {
+    const last = ctx.pendingSegments.at(-1)
+    if (last !== undefined && last.kind === kind) { last.text += text; return }
+    ctx.pendingSegments.push({ kind, text })
+  }
+  /** Replay buffered text/reasoning into a fresh step once the open tool step has closed. */
+  private flushPendingSegments(ctx: DriveContext): void {
+    if (ctx.openToolCalls.size > 0 || ctx.pendingSegments.length === 0) return
+    const segments = ctx.pendingSegments.splice(0)
+    for (const segment of segments) {
+      if (segment.kind === 'text') ctx.emitter.pushText(segment.text)
+      else ctx.emitter.pushReasoning(segment.text)
+    }
+  }
+  /** Settle every open tool call inside its open step, then close that pure tool step. */
+  private settleOpenToolCalls(ctx: DriveContext): void {
     for (const [callId, open] of [...ctx.openToolCalls]) {
       try {
         // A still-running item maps through `mapToolResult(item, 'aborted')` inside this factory.
@@ -685,17 +723,23 @@ export class TurnDriver {
       } catch (error: unknown) { this.deps.logger.add('warn', `aaid: could not settle tool ${callId}: ${errorMessage(error)}`) }
       ctx.openToolCalls.delete(callId)
     }
-    try { ctx.emitter.closeStep() } catch (error: unknown) { this.deps.logger.add('debug', `aaid: closeStep after interrupt failed: ${errorMessage(error)}`) }
-  }
-  /** Append the compaction progress bracket; Paseo reports loading/completed. */
-  private handleCompaction(ctx: DriveContext, status: 'loading' | 'completed'): void {
-    if (status === 'loading') {
-      ctx.compactionSeq += 1
-      const id = `aaid-compact:${ctx.sessionId}:${ctx.turn}:${ctx.compactionSeq}`
-      ctx.openCompactions.push(id); ctx.session.append('compaction/start', { compactionId: id, turn: ctx.turn }); return
+    if (ctx.emitter.stepOpen && !ctx.emitter.attemptOpen) {
+      try { ctx.emitter.closeStep() } catch (error: unknown) { this.deps.logger.add('debug', `aaid: closeStep after settling tools failed: ${errorMessage(error)}`) }
     }
-    const id = ctx.openCompactions.pop()
-    if (id !== undefined) ctx.session.append('compaction/end', { compactionId: id, turn: ctx.turn })
+  }
+  /** Best-effort cleanup when `runTurn` throws unexpectedly so no open step or tool call leaks to `turn/end`. */
+  private settleUnexpectedExit(ctx: DriveContext): void {
+    if (ctx.openToolCalls.size === 0 && !ctx.emitter.stepOpen && ctx.pendingSegments.length === 0) return
+    ctx.pendingSegments.length = 0
+    this.settleOpenToolCalls(ctx)
+    if (ctx.emitter.attemptOpen) ctx.emitter.abort()
+    if (ctx.emitter.stepOpen) {
+      try { ctx.emitter.closeStep() } catch (error: unknown) { this.deps.logger.add('debug', `aaid: closeStep after unexpected exit failed: ${errorMessage(error)}`) }
+    }
+  }
+  /** External compaction does not shadow DSH's surface, so log it without writing invalid compaction/* events. */
+  private handleCompaction(ctx: DriveContext, status: 'loading' | 'completed'): void {
+    this.deps.logger.add('info', `aaid: Paseo compaction ${status} for ${ctx.sessionId}`)
   }
   /** Replay an unfinished persisted todo list once at the start of this turn. */
   private async replayTodos(ctx: DriveContext): Promise<void> {

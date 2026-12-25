@@ -248,23 +248,36 @@ token accounting when known, but may be omitted when unknown.
 `createToolResultMessage({ callId, content, isError })` (`dsh-llm/src/message.ts:288-307`).
 
 `compaction/start` must enclose an open turn only if `turn` is non-null; the coalesced summary
-replacement itself is a separate surface event. Do not write `compaction/summary` unless you also
-write the contractually adjacent replacement `user/message` (see `dsh-compaction/src/types.ts`).
-For AAID's purpose, emitting `compaction/start` + `compaction/end` purely for the native progress
-card is sufficient; **do not** emit `compaction/summary`/`compaction/prune`.
+replacement itself is a separate surface event.
 
-### S11 — `validateStoredEvents` on reload: VERIFIED
+> **Correction (`DSH 0.3.0-rc.4`):** `dsh-session-format-v3-to-v4/src/relationships.ts` rejects
+> a `compaction/end` without `error` unless a matching `compaction/summary` (with exact
+> `shadowedRange`/`shadowedSeqs` on DSH's surface) was written, and rejects overlapping
+> `compaction/start` or `turn/end` crossing an open compaction. External Paseo compaction does
+> not shadow DSH's surface, so AAID must **not** append `compaction/start` / `compaction/end`
+> into the native Session log — log it diagnostically instead.
 
-`dsh-session-persistence/src/storage-contract.ts:69-97`:
+### S11 — `validateStoredEvents` on reload: VERIFIED (corrected for DSH 0.3.0-rc.4)
+
+`dsh-session-persistence/src/storage-contract.ts:69-97` and
+`dsh-session-format-v3-to-v4/src/relationships.ts`:
 
 - unknown event type **and** `ignorable !== true` → `SessionFormatUnsupportedError`;
 - every event is re-adopted, which re-runs `validateSessionEventData`,
   `validateSurfaceMetadata`, and message-shape checks (`dsh-session/src/index.ts:172-185`);
-- `request/header` with legacy `reason: 'fallback'` is rejected.
-
-No `step/start`/`step/end` pairing is validated on load; no `turn/start` ownership is re-derived.
-The risk is **event-local** shape and JSON losslessness: `meta`, `usage`, `arguments`, ids, and
-timestamps must be plain JSON (no `undefined`, `Map`, class instances, negative zero).
+- `request/header` with legacy `reason: 'fallback'` is rejected;
+- **strict V4 lifecycle relationships ARE validated on disk load** (`assertReleasedV4Relationships`):
+  - `turn/start`/`turn/end` and `step/start`/`step/end` must nest strictly and count monotonically;
+  - every tool call's `assistant/message(tool-call)` → `tool/call` → `tool/result` must complete
+    inside the same open step before `step/end` (or `turn/end`);
+  - concurrent tool calls must therefore share a pure tool-only step (emitting tool-call-only
+    `assistant/message` rows without transient `agent/assistant-stream` frames to avoid
+    `ClientAssistantStream`'s `retainedAttempt` `rebaseline` before `step/end`), and interleaved
+    text/reasoning must wait until that tool step closes;
+  - embedded `assistant/message.stream` chunks must match `message.content` and `usage`
+    (`assertCurrentAssistantStreams`).
+- `meta`, `usage`, `arguments`, ids, and timestamps must remain plain JSON (no `undefined`,
+  `Map`, class instances, negative zero).
 
 ### S12 — `subagent/descriptor` v3: VERIFIED
 

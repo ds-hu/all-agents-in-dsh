@@ -98,8 +98,20 @@ export type MirrorDescriptorEvent = OneShotDescriptorEvent | ContinuableDescript
 export type OneShotCatalogEvent = Extract<SubagentCatalogEvent, { readonly version: 1; readonly mode: 'one-shot' }>
 export type ContinuableCatalogEvent = Extract<SubagentCatalogEvent, { readonly version: 3; readonly mode: 'continuable' }>
 export type MirrorCatalogEvent = OneShotCatalogEvent | ContinuableCatalogEvent
-/** Per-child dedupe sets and the next synthetic step. */
-interface ProjectionState { readonly messages: Set<string>; readonly reasoning: Set<string>; readonly tools: Map<string, { readonly step: number; resultAppended: boolean }>; nextStep: number }
+/** Per-child dedupe sets and V4 turn/step projection cursors. */
+interface ProjectionState {
+  readonly messages: Set<string>
+  readonly reasoning: Set<string>
+  readonly tools: Map<string, { readonly step: number; item: Extract<PaseoTimelineEntry, { kind: 'tool_call' }>; resultAppended: boolean }>
+  readonly openTools: Set<string>
+  readonly deferred: Array<{ readonly kind: 'text' | 'reasoning'; readonly text: string }>
+  seededFromLog: boolean
+  turnOpen: boolean
+  currentTurn: number
+  nextTurn: number
+  toolStep: number | null
+  nextStep: number
+}
 
 /** One child owned by this Host. */
 interface ChildState { readonly paseoId: string; readonly childSessionId: SessionId; readonly projection: ProjectionState; agent: Agent | undefined; handle: AgentHandle | undefined }
@@ -172,6 +184,7 @@ export class SubagentMirror {
     const children = [...state.children.values()]
     state.children.clear()
     for (const child of children) {
+      this.finalizeChild(child)
       const handle = child.handle
       child.handle = undefined
       child.agent = undefined
@@ -311,44 +324,65 @@ export class SubagentMirror {
         this.log('debug', `aaid: malformed timeline item for subagent ${child.paseoId}: ${describe(error)}`)
       }
     }
+    try { this.finishPass(child) } catch (error) {
+      this.log('debug', `aaid: failed to close turn for subagent ${child.paseoId}: ${describe(error)}`)
+    }
   }
 
-  /** Append one normalized provider item to the child log, deduplicated by message/call id. */
+  /** Append one normalized provider item to the child log inside valid V4 turn/step boundaries. */
   private projectItem(child: ChildState, row: MirrorTimelineRow): void {
     const agent = child.agent
     if (agent === undefined) return
     const session = agent.session
+    const proj = child.projection
+    this.seedFromLog(session, proj)
     const item = row.item
     switch (item.kind) {
       case 'assistant_message': {
         if (item.text.length === 0) return
         const key = item.messageId ?? seqKey('a', row.seq) ?? `a:text:${item.text}`
-        if (!mark(child.projection.messages, key)) return
-        this.appendAssistant(session, contentOf(item.text), child.projection.nextStep++)
+        if (!mark(proj.messages, key)) return
+        if (proj.openTools.size > 0) proj.deferred.push({ kind: 'text', text: item.text })
+        else this.appendSingleStep(session, proj, contentOf(item.text))
         return
       }
       case 'reasoning': {
         if (item.text.length === 0) return
         const key = seqKey('r', row.seq) ?? `r:text:${item.text}`
-        if (!mark(child.projection.reasoning, key)) return
-        this.appendAssistant(session, [{ type: 'reasoning', text: item.text }], child.projection.nextStep++)
+        if (!mark(proj.reasoning, key)) return
+        if (proj.openTools.size > 0) proj.deferred.push({ kind: 'reasoning', text: item.text })
+        else this.appendSingleStep(session, proj, [{ type: 'reasoning', text: item.text }])
         return
       }
       case 'tool_call': {
-        const existing = child.projection.tools.get(item.callId)
+        const existing = proj.tools.get(item.callId)
         if (existing === undefined) {
-          const step = child.projection.nextStep++
-          this.appendAssistant(session, toolCallContent(item), step)
+          this.ensureTurn(session, proj)
+          if (proj.toolStep === null) {
+            proj.toolStep = proj.nextStep++
+            session.append('step/start', { turn: proj.currentTurn, step: proj.toolStep })
+          }
+          const step = proj.toolStep
+          this.appendAssistant(session, toolCallContent(item), proj.currentTurn, step)
           const wire = toolCallWire(item)
-          session.append('tool/call', { turn: 1, step, callId: ToolCallId(item.callId), name: wire.name, arguments: wire.arguments })
-          const entry = { step, resultAppended: item.status !== 'running' }
-          child.projection.tools.set(item.callId, entry)
-          if (item.status !== 'running') this.appendToolResult(session, item, step)
+          session.append('tool/call', { turn: proj.currentTurn, step, callId: ToolCallId(item.callId), name: wire.name, arguments: wire.arguments })
+          const entry = { step, item, resultAppended: false }
+          proj.tools.set(item.callId, entry)
+          proj.openTools.add(item.callId)
+          if (item.status !== 'running') {
+            entry.resultAppended = true
+            this.appendToolResult(session, item, proj.currentTurn, step)
+            proj.openTools.delete(item.callId)
+            this.closeToolStepIfSettled(session, proj)
+          }
           return
         }
         if (existing.resultAppended || item.status === 'running') return
+        existing.item = item
         existing.resultAppended = true
-        this.appendToolResult(session, item, existing.step)
+        this.appendToolResult(session, item, proj.currentTurn, existing.step)
+        proj.openTools.delete(item.callId)
+        this.closeToolStepIfSettled(session, proj)
         return
       }
       default:
@@ -358,10 +392,134 @@ export class SubagentMirror {
     }
   }
 
-  /** Append one assistant message with a durable stream for text/reasoning content. */
-  private appendAssistant(session: Session, content: readonly ContentBlock[], step: number): void {
+  /** Close the open turn after one poll pass once all mirrored tool calls have settled. */
+  private finishPass(child: ChildState): void {
+    const session = child.agent?.session
+    const proj = child.projection
+    if (session === undefined || !proj.turnOpen || proj.openTools.size > 0) return
+    if (proj.toolStep !== null) {
+      session.append('step/end', { turn: proj.currentTurn, step: proj.toolStep })
+      proj.toolStep = null
+    }
+    this.flushDeferred(session, proj)
+    session.append('turn/end', { turn: proj.currentTurn, reason: { kind: 'completed' } })
+    proj.turnOpen = false
+  }
+
+  /** Best-effort settlement when disposing a child whose last poll left a tool call open. */
+  private finalizeChild(child: ChildState): void {
+    const session = child.agent?.session
+    const proj = child.projection
+    if (session === undefined || (!proj.turnOpen && proj.openTools.size === 0)) return
+    try {
+      for (const callId of [...proj.openTools]) {
+        const entry = proj.tools.get(callId)
+        if (entry !== undefined && !entry.resultAppended) {
+          entry.resultAppended = true
+          this.appendToolResult(session, entry.item, proj.currentTurn, entry.step)
+        }
+        proj.openTools.delete(callId)
+      }
+      if (proj.toolStep !== null) {
+        session.append('step/end', { turn: proj.currentTurn, step: proj.toolStep })
+        proj.toolStep = null
+      }
+      this.flushDeferred(session, proj)
+      if (proj.turnOpen) {
+        session.append('turn/end', { turn: proj.currentTurn, reason: { kind: 'aborted', reason: { kind: 'legacy' } } })
+        proj.turnOpen = false
+      }
+    } catch (error) {
+      this.log('debug', `aaid: failed to finalize mirrored child ${child.childSessionId}: ${describe(error)}`)
+    }
+  }
+
+  /** Initialize turn/step cursors from persisted events once when resuming a cold child. */
+  private seedFromLog(session: Session, proj: ProjectionState): void {
+    if (proj.seededFromLog) return
+    proj.seededFromLog = true
+    const snapshot = (session as unknown as { snapshotEvents?: () => readonly { type: string; data: unknown }[] }).snapshotEvents
+    if (typeof snapshot !== 'function') return
+    try {
+      for (const event of snapshot.call(session)) {
+        if (!isRecord(event.data)) continue
+        if (event.type === 'turn/start' && typeof event.data['turn'] === 'number') {
+          proj.turnOpen = true
+          proj.currentTurn = event.data['turn']
+          proj.nextTurn = Math.max(proj.nextTurn, event.data['turn'] + 1)
+          proj.nextStep = 1
+          proj.toolStep = null
+        } else if (event.type === 'turn/end' && typeof event.data['turn'] === 'number') {
+          proj.turnOpen = false
+          proj.nextTurn = Math.max(proj.nextTurn, event.data['turn'] + 1)
+          proj.toolStep = null
+        } else if (event.type === 'step/start' && typeof event.data['step'] === 'number') {
+          proj.toolStep = event.data['step']
+          proj.nextStep = Math.max(proj.nextStep, event.data['step'] + 1)
+        } else if (event.type === 'step/end' && typeof event.data['step'] === 'number') {
+          proj.toolStep = null
+          proj.nextStep = Math.max(proj.nextStep, event.data['step'] + 1)
+        } else if (event.type === 'tool/call' && typeof event.data['callId'] === 'string' && typeof event.data['step'] === 'number') {
+          const callId = event.data['callId']
+          const fallback: Extract<PaseoTimelineEntry, { kind: 'tool_call' }> = {
+            kind: 'tool_call',
+            callId,
+            name: typeof event.data['name'] === 'string' ? event.data['name'] : '',
+            status: 'running',
+            detail: { kind: 'unknown', input: undefined, output: undefined },
+          }
+          proj.tools.set(callId, { step: event.data['step'], item: fallback, resultAppended: false })
+          proj.openTools.add(callId)
+        } else if (event.type === 'tool/result' && isRecord(event.data['message']) && typeof event.data['message']['toolCallId'] === 'string') {
+          const callId = event.data['message']['toolCallId']
+          const existing = proj.tools.get(callId)
+          if (existing !== undefined) existing.resultAppended = true
+          proj.openTools.delete(callId)
+        }
+      }
+    } catch { /* a narrow fake may not expose history; cursors start at turn 1 */ }
+  }
+
+  /** Open the next turn when none is active. */
+  private ensureTurn(session: Session, proj: ProjectionState): void {
+    if (proj.turnOpen) return
+    const turn = proj.nextTurn++
+    session.append('turn/start', { turn })
+    proj.turnOpen = true
+    proj.currentTurn = turn
+    proj.nextStep = 1
+    proj.toolStep = null
+  }
+
+  /** Emit one closed text/reasoning step inside the open turn. */
+  private appendSingleStep(session: Session, proj: ProjectionState, content: readonly ContentBlock[]): void {
+    this.ensureTurn(session, proj)
+    const step = proj.nextStep++
+    session.append('step/start', { turn: proj.currentTurn, step })
+    this.appendAssistant(session, content, proj.currentTurn, step)
+    session.append('step/end', { turn: proj.currentTurn, step })
+  }
+
+  /** Close the open pure tool step once every tool call inside it has settled, then flush deferred text/reasoning. */
+  private closeToolStepIfSettled(session: Session, proj: ProjectionState): void {
+    if (proj.toolStep === null || proj.openTools.size > 0) return
+    session.append('step/end', { turn: proj.currentTurn, step: proj.toolStep })
+    proj.toolStep = null
+    this.flushDeferred(session, proj)
+  }
+
+  /** Flush buffered text/reasoning segments into their own steps after the pure tool step closes. */
+  private flushDeferred(session: Session, proj: ProjectionState): void {
+    if (proj.openTools.size > 0 || proj.deferred.length === 0) return
+    for (const segment of proj.deferred.splice(0)) {
+      this.appendSingleStep(session, proj, [{ type: segment.kind, text: segment.text }])
+    }
+  }
+
+  /** Append one assistant message with a valid embedded stream matching `content`. */
+  private appendAssistant(session: Session, content: readonly ContentBlock[], turn: number, step: number): void {
     session.append('assistant/message', {
-      turn: 1,
+      turn,
       step,
       message: createAssistantMessage({ content, source: SILENT_SOURCE }),
       stream: [...streamOf(content)],
@@ -369,8 +527,8 @@ export class SubagentMirror {
   }
 
   /** Settle one mirrored tool call at the step that opened it. */
-  private appendToolResult(session: Session, item: Extract<PaseoTimelineEntry, { kind: 'tool_call' }>, step: number): void {
-    const result = createToolResultEvent(item, 1, step)
+  private appendToolResult(session: Session, item: Extract<PaseoTimelineEntry, { kind: 'tool_call' }>, turn: number, step: number): void {
+    const result = createToolResultEvent(item, turn, step)
     session.append('tool/result', result.data, result.options)
   }
 
@@ -451,9 +609,21 @@ export class SubagentMirror {
   }
 }
 
-/** A fresh projection: nothing appended yet, first step is 1. */
+/** A fresh projection: nothing appended yet, first turn and step are 1. */
 function freshProjection(): ProjectionState {
-  return { messages: new Set(), reasoning: new Set(), tools: new Map(), nextStep: 1 }
+  return {
+    messages: new Set(),
+    reasoning: new Set(),
+    tools: new Map(),
+    openTools: new Set(),
+    deferred: [],
+    seededFromLog: false,
+    turnOpen: false,
+    currentTurn: 0,
+    nextTurn: 1,
+    toolStep: null,
+    nextStep: 1,
+  }
 }
 /** Insert one dedupe key; `true` only for the first insertion. */
 function mark(set: Set<string>, key: string): boolean {
@@ -469,17 +639,32 @@ function seqKey(prefix: string, seq: number | undefined): string | undefined {
 /** One text content block. */
 const contentOf = (text: string): ContentBlock[] => [{ type: 'text', text }]
 
-/** Build the compact durable stream for text/reasoning blocks; tool-only messages stream nothing. */
+/** Build the compact durable stream matching `content` with block boundaries and terminal finish. */
 function streamOf(content: readonly ContentBlock[]): readonly AssistantStreamRecord[] {
   const accumulator = new AssistantStreamAccumulator()
   const time = Date.now()
+  let hasToolCall = false
   let index = 0
   for (const block of content) {
-    if (block.type === 'text') accumulator.push({ time, chunk: { type: 'text-delta', index, text: block.text } })
-    else if (block.type === 'reasoning') accumulator.push({ time, chunk: { type: 'reasoning-delta', index, text: block.text } })
-    else continue
+    if (block.type === 'text') {
+      accumulator.push({ time, chunk: { type: 'block-start', index, blockType: 'text' } })
+      accumulator.push({ time, chunk: { type: 'text-delta', index, text: block.text } })
+      accumulator.push({ time, chunk: { type: 'block-end', index, block } })
+    } else if (block.type === 'reasoning') {
+      accumulator.push({ time, chunk: { type: 'block-start', index, blockType: 'reasoning' } })
+      accumulator.push({ time, chunk: { type: 'reasoning-delta', index, text: block.text } })
+      accumulator.push({ time, chunk: { type: 'block-end', index, block } })
+    } else if (block.type === 'tool-call') {
+      hasToolCall = true
+      accumulator.push({ time, chunk: { type: 'block-start', index, blockType: 'tool-call' } })
+      accumulator.push({ time, chunk: { type: 'block-end', index, block } })
+    } else {
+      continue
+    }
     index += 1
   }
+  if (index === 0) return []
+  accumulator.push({ time, chunk: { type: 'finish', reason: { kind: hasToolCall ? 'tool-calls' : 'stop' } } })
   return accumulator.snapshot()
 }
 

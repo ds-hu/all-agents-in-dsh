@@ -150,9 +150,10 @@ export function toDshTokenUsage(usage: AgentUsage | undefined, providerKind: str
  * Owns step/attempt lifecycle for one externally driven DSH turn: opens
  * `step/start`, streams `agent/assistant-stream` frames, settles each step
  * with one durable event. Call {@link commit} or {@link abort} before
- * {@link closeStep} (closing with an open attempt throws). A tool call is
- * `pushToolCall` + `commit` + `closeStep`; the driver appends `tool/call`
- * between commit and closeStep.
+ * {@link closeStep} (closing with an open attempt throws). A tool step uses
+ * {@link emitToolCall} (one or more tool-call-only `assistant/message` rows
+ * without transient frames, keeping the step open until every `tool/result`
+ * lands, then {@link closeStep}).
  */
 export class TurnStreamEmitter {
   /** Owning DSH turn number. */
@@ -166,6 +167,7 @@ export class TurnStreamEmitter {
   private currentStepNumber: number | undefined
   private attemptCounter = 0
   private attempt: AttemptState | undefined
+  private toolOnlyStep = false
   private lastRevision = 0
 
   /** @param options - context, agent, turn and append port. @throws {TypeError} on a non-safe-integer turn. */
@@ -328,6 +330,51 @@ export class TurnStreamEmitter {
   }
 
   /**
+   * Append one complete tool-call-only `assistant/message` inside the current
+   * step without emitting transient `agent/assistant-stream` frames.
+   *
+   * Keeping transient frames off tool-only announcements avoids
+   * `ClientAssistantStream`'s `retainedAttempt` collision (which forces a
+   * `rebaseline` whenever a second `start` frame arrives before `step/end` for
+   * concurrent tool calls). The embedded durable `stream` still carries the
+   * full `block-start`/`block-end`/`usage?`/`finish` chunks so it matches
+   * `message.content` and `usage` under `assertCurrentAssistantStreams()`, and
+   * live tool cards still render immediately from the driver's `tool/call`.
+   * Leaves the step open so concurrent calls share it until all results land.
+   * @param block - complete tool-call block.
+   * @param options - optional usage sample stamped on both `stream` and message.
+   * @returns committed `seq` and owning open `step`.
+   * @throws when this step already owns an assistant attempt (commit and close it first).
+   */
+  emitToolCall(block: ToolCallBlock, options: { readonly usage?: TokenUsage } = {}): { readonly seq: SessionSeq; readonly step: number } {
+    if (this.attempt !== undefined) {
+      throw new Error(`TurnStreamEmitter step ${this.requireStep()} already owns an assistant attempt; close it before emitToolCall`)
+    }
+    const step = this.openStep()
+    this.toolOnlyStep = true
+    const accumulator = new AssistantStreamAccumulator()
+    const assembler = new BlockAssembler()
+    const recordLocal = (chunk: StreamChunk): void => {
+      const timed = accumulator.push({ time: Date.now(), chunk })
+      assembler.push(timed.chunk)
+    }
+    recordLocal({ type: 'block-start', index: 0, blockType: 'tool-call' })
+    recordLocal({ type: 'block-end', index: 0, block })
+    if (options.usage !== undefined) recordLocal({ type: 'usage', usage: options.usage })
+    recordLocal({ type: 'finish', reason: { kind: 'tool-calls' } })
+    const blocks = assembler.blocks()
+    const stream = [...accumulator.snapshot()]
+    const { seq } = this.appendPort.append('assistant/message', {
+      turn: this.turn,
+      step,
+      message: createAssistantMessage({ content: blocks, source: this.messageSource }),
+      stream,
+      ...(options.usage === undefined ? {} : { usage: options.usage }),
+    }, { surfaceOp: 'append' })
+    return { seq, step }
+  }
+
+  /**
    * Close the open step (`step/end { turn, step }`); attempt must be settled first.
    * @returns the closed step, or `noop` when no step was open. @throws when an attempt is still open.
    */
@@ -338,6 +385,7 @@ export class TurnStreamEmitter {
     this.appendPort.append('step/end', { turn: this.turn, step })
     this.currentStepNumber = undefined
     this.attempt = undefined
+    this.toolOnlyStep = false
     return { kind: 'closed', step }
   }
 
@@ -363,8 +411,9 @@ export class TurnStreamEmitter {
     this.emitFrame({ type: 'end', attemptId: attempt.attemptId, revision: this.allocateRevision(), index: attempt.chunkIndex, outcome })
   }
 
-  /** Streaming attempt, created (with `start` frame) on first use; settled attempts reject pushes. */
+  /** Streaming attempt, created (with `start` frame) on first use; settled attempts and tool-only steps reject pushes. */
   private ensureAttempt(): AttemptState {
+    if (this.toolOnlyStep) throw new Error(`TurnStreamEmitter step ${this.requireStep()} is a tool-only step; close it before streaming more`)
     if (this.attempt?.settled) throw new Error(`TurnStreamEmitter step ${this.requireStep()} already settled its attempt; close the step before streaming more`)
     if (this.attempt !== undefined) return this.attempt
     const step = this.openStep()
