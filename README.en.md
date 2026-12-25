@@ -12,7 +12,7 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 
 ![External agent calls render as native DSH tool cards](docs/acceptance/images/agent.tools--echo.png)
 
-![Settings: embedded engine, agent selection and diagnostics](docs/acceptance/images/settings.page.png)
+![Settings: embedded engine, agent selection and diagnostics](docs/acceptance/images/settings.page--all.png)
 
 > Chinese is the default README; [English](README.en.md) mirrors it.
 
@@ -22,7 +22,7 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 - **The agent's real controls in its own seats.** An AAID conversation lists *that agent's* models, modes and thinking options in the composer's own controls. DSH's model and permission seats are emptied while an AAID conversation is staged, so native sessions keep their shipped selectors untouched — there is no global seat takeover.
 - **The silent `aaid` route is never selectable.** Internally the session binds a route named `aaid` whose model list is always empty. It never appears in the model picker or `/model`, and it is refused as the process-wide default model. It exists only so DSH's preflights pass; the real turn is driven by the preset, not by a model call.
 - **Embedded Paseo Agent core, zero manual daemon setup.** The plugin runs Paseo's pure Agent core in-process (`lib/paseo-engine.mjs`, bundled straight from the pinned `@getpaseo/server` devDependency). Users never need to install or start `paseo daemon`, and remote-host/multi-host/password plumbing is gone. Engine state is isolated in `$DSH_HOME/all-agents-in-dsh/engine/`, and all 7 built-in `*-provider` plugins are included.
-- **Zero default injection.** Paseo tools, MCP servers, appended system prompts, and bundled orchestration skills are disabled and excluded at bundle time — nothing is written into `~/.{agents,claude,codex,gemini}/skills`, keeping behavior aligned with running each CLI directly.
+- **Zero default injection.** Paseo tools, MCP servers, appended system prompts, and bundled orchestration skills are disabled and excluded at bundle time — nothing is written into `~/.{agents,claude,codex,gemini}/skills`, keeping behavior aligned with running each CLI directly. Workspace project-resource approval fails closed when unresolved. When OpenCode is enabled, Paseo's internal loopback-only bridge (`127.0.0.1:0`) runs with zero Paseo tool injection.
 - **Native tool cards.** Shell, read, edit, write, search and fetch calls from the agent render as DSH's own cards with live status (`running` → `completed` / `failed` / `canceled`). Five Paseo-only kinds (`paseo_mcp`, `paseo_plan`, `paseo_subagent`, `paseo_tool`, `paseo_worktree_setup`) get their own cards. The agent's plan is written as DSH's own `todo/write` event, so the shipped checklist dock renders it and it survives a reload.
 - **Attachments that actually arrive.** Images go to the agent as images and files are uploaded to it, read from the claimed message itself — history is never rescanned.
 - **Approvals on DSH's native question card.** A permission, plan, question or mode-change request from the agent becomes one DSH user question, answered back to the agent by its own action id. There is no timeout that switches cards behind your back: a request settles only when you answer, cancel, or the turn ends.
@@ -31,7 +31,7 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 - **A settings page that tells the truth.** Shows embedded engine status, engine version, isolated data dir, loaded built-in provider plugin count, enabled-agent mode and toggles, default agent/mode, active-turn behavior, idle timeout, a Refresh agents button, and the newest diagnostics.
 - **Original-color agent marks, cleaned up after lock.** The composer trigger and agent picker carry each vendor's original-color mark (vendored Lobe Icons, embedded — no CDN at runtime); once the first turn starts, the agent section leaves the menu entirely and only model and thinking remain. Verified by `agent.agent-picker` ([screenshot](docs/acceptance/images/agent.agent-picker--echo.png)).
 - **Phone width follows DSH's compact chrome.** The agent/model and mode chips collapse to their glyphs, header actions drop their words, and the context reading becomes one thin line. Verified at 390×844 by `layout.narrow` ([screenshot](docs/acceptance/images/layout.narrow--echo.png)).
-- **Provider sub-agents as real child sessions.** Each provider sub-agent becomes a genuine DSH child session you can open from the header footer. Opening one goes through the shell's `aaid:open-session` event — there is no direct navigation API in this bundle.
+- **Provider sub-agents as real child sessions.** Each provider sub-agent becomes a genuine DSH child session you can open from the session activity panel. Navigation prefers `uiWorkspace.openSession`, falling back to `aaid:open-session` only when that service is unavailable.
 
 ## Requirements
 
@@ -105,7 +105,7 @@ Deployment defaults live in the plugin's config row. The settings page writes us
 
 ## Security
 
-- Host ↔ browser traffic rides DSH's authenticated connection channel (`/aaid` RPC plus the `/api/aaid/stream` SSE route) — the embedded engine runs in-process with zero listening TCP ports and no plugin HTTP server.
+- Host ↔ browser traffic rides DSH's authenticated connection channel (`/aaid` RPC plus the `/api/aaid/stream` SSE route) — the embedded engine runs in-process with no external daemon port (OpenCode optionally uses a loopback-only `127.0.0.1:0` bridge with zero injected tools) and no plugin HTTP server.
 - Engine data is isolated under `$DSH_HOME/all-agents-in-dsh/engine/`; `~/.paseo` and `~/.{agents,claude,codex,gemini}/skills` are never touched.
 - Diagnostics log engine lifecycle and protocol facts, never your prompt text or attachment bytes. (Provider notices/errors are logged with their message text.)
 
@@ -123,6 +123,7 @@ Deployment defaults live in the plugin's config row. The settings page writes us
 
 | Document | What it covers |
 | --- | --- |
+| [Capability Ledger](docs/refactor/CAPABILITY-LEDGER.md) | PR 01–18 Actions links, R1–R10 fixes, and honest Echo vs real-provider status |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module map, turn data flow and event ownership |
 | [docs/DETAIL.md](docs/DETAIL.md) · [中文](docs/DETAIL.zh.md) | The plugin detail page |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) · [中文](docs/ACCEPTANCE.zh.md) | How "it works" is proven |

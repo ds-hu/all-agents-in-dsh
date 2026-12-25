@@ -1,5 +1,10 @@
 # 验收规格：DSH 上的 AAID 展示面（重写版）
 
+> **v0.11.0 更新：** `.github/workflows/acceptance.yml` 已改为面向进程内嵌入式
+> Paseo 引擎（移除外部 daemon 安装/启停与 `6867` 端口检查），且仅上传脱敏
+> artifact（不再向分支回写截图）。PR 01–18 的 Actions 证据与 Echo / 真实厂商
+> 覆盖状态见 [docs/refactor/CAPABILITY-LEDGER.md](refactor/CAPABILITY-LEDGER.md)。
+
 [English](ACCEPTANCE.md) · **中文（本文件为基准版）**
 
 本文件是 `all-agents-in-dsh` 在 `refactor/aaid` 分支上的截图验收契约。它取代 v0.2.0 规格——那份规格描述的是已删除的浏览器端和 `data-aad-*` DOM 契约。现在的验收证明的是**新的**客户端树（`src/client/index.tsx`、`src/client/surfaces/*`、`src/client/tools/*`）在真实 Paseo agent 上的表现；如果重写版没有发出某个 hook，本规格把该能力声明为 product-gap，而不是断言一个不存在的 hook。

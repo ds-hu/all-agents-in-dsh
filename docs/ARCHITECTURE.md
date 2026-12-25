@@ -85,9 +85,7 @@ disposes the driver and mirror, tears down transport, catalog, embedded engine, 
   `protocol.ts` guards and reports transport failures as Connection failures
   (`aaid/unknown-action`, `aaid/bad-request`, `aaid/internal`) carrying the
   protocol envelope.
-- Frames carry a monotone `seq` per connection; a gap means “resync via a
-  `*.get` RPC”. There is no replay beyond the retained-frame buffer and no
-  separate resync frame.
+- Frames carry a transport-wide monotone `seq` plus Host activation `epoch` and per-scope `revision` counters (`src/host/host-stream.ts`). Filtered `seq` gaps never trigger false resyncs; when a reconnect cursor falls outside the ring, moves ahead, or changes `epoch`, the server emits `: resync`, which clears the client cursor and triggers a unified snapshot refresh.
 
 ### Paseo embedded engine layer (`src/host/paseo/`, `scripts/paseo-engine/`)
 
@@ -123,17 +121,22 @@ disposes the driver and mirror, tears down transport, catalog, embedded engine, 
 
 `BindingStore` is the single durable writer for session → Paseo-agent bindings
 (`bindings.v2.json` under `$DSH_HOME/all-agents-in-dsh/`, one serial write
-queue, atomic tmp+rename; a v1 `state.json` is migrated once). It stores only
-the binding document: host id, Paseo agent id, agent kind, model/mode/thinking,
-options, lock, subagent map, last todos and completed-turn boundaries. No
-catalog snapshots, no turn events. Loading never throws (missing → empty,
-corrupt → empty + warning).
+queue, atomic tmp+rename; a v1 `state.json` is migrated once). Corrupt,
+unreadable, or future-version files open **read-only** so writes never overwrite
+existing user data; critical write failures reject instead of publishing
+unpersisted state. Beyond core identity and boundaries, optional v2 fields track
+`lastDelivery` (compact, body-free), `importedFrom`, `lastRewind`, and
+`pendingForkContext` (legacy plaintext `seedPrompt` stays decodable for
+migration but is quarantined by `TurnDriver` and never auto-sent).
 
 ### Settings store (`src/host/settings-store.ts`)
 
-`SettingsStore` is the single in-memory owner of the live settings snapshot and
-the patch semantics behind `settings.set`: it validates each field and returns
-the connection/catalog actions the caller must reconcile. User overrides are
+`HostSettingsController` (`src/host/host-settings.ts`) saves settings in strict
+order: validate → try-apply runtime overrides → atomic persist (`settings.v1.json`,
+`0600`) → reconcile and broadcast catalog. Persist failures roll back both
+memory and runtime overrides (reporting inconsistent state if rollback fails).
+`SettingsStore` holds the live settings snapshot and computes the patch
+semantics behind `settings.set`. User overrides are
 written by `src/host/store/settings.ts` to
 `$DSH_HOME/all-agents-in-dsh/settings.v1.json` (atomic temp+rename, `0600`) and
 loaded before the first dial, so a save survives a restart without editing the
@@ -200,9 +203,7 @@ an explicit decision to adopt DSH's interaction and token model.
   The real agent controls render in AAID's own composer/mode surfaces instead.
   The moment the verdict is not AAID the claims are released. There is no global
   seat hijack.
-- **Slash isolation** (`src/client/isolation/slash.ts`): installed through a reactive `ctx.inject(['inputTriggers'])` scope, because the trigger service may compose after this plugin. While staged-AAID,
-  `InputTriggerService.live.sources` (private, probed structurally) is swapped
-  for an AAID-only array and the exact original array is restored on stand-down.
+- **Slash isolation** (`src/client/isolation/slash.ts`): installed through a reactive `ctx.inject(['inputTriggers'])` scope, because the trigger service may compose after this plugin. While staged-AAID, live `trigger === '/'` sources are wrapped in place (preserving the native `command` source identity for both `/` and `+`, while keeping `@` mention sources intact) and restored on stand-down.
   The staged verdict handed to `sync()` is the only authority; the wrapper
   never re-reads the host services, because a transient list snapshot during a
   turn could otherwise restore native sources while AAID controls stay mounted.
@@ -271,7 +272,7 @@ loop appends turn/start {T}
         failed/canceled are errors with stable identities)
       todo               → todo/write snapshot (no step opened), remembered
         in the binding for restart replay when unfinished
-      compaction         → compaction/start … compaction/end bracket
+      compaction         → logged diagnostically (never writes invalid `compaction/*` events without summary)
       permission stream events → interaction bridge (not a session event)
       error / notification / provider_switch → diagnostics log + notice path
       turn_completed     → commit the open segment; the FINAL assistant/message

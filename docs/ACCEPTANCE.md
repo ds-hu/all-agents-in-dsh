@@ -1,5 +1,12 @@
 # Acceptance Specification: the AAID surfaces on DSH (rewrite)
 
+> **v0.11.0 update:** `.github/workflows/acceptance.yml` now runs against the
+> in-process embedded Paseo engine (no external daemon install/start/stop or
+> port `6867` checks) and uploads sanitized screenshots/logs as workflow
+> artifacts instead of committing images back to branches. See
+> [docs/refactor/CAPABILITY-LEDGER.md](refactor/CAPABILITY-LEDGER.md) for
+> current PR 01–18 Actions evidence and Echo vs real-provider coverage.
+
 This document is the contract for the screenshot acceptance lane of
 `all-agents-in-dsh` on branch `refactor/aaid`. It replaces the v0.2.0
 specification, which described the deleted browser half and the `data-aad-*`

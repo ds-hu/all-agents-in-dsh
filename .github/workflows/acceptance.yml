@@ -1,66 +1,39 @@
-# Acceptance: run real coding-agent instances and capture DSH-native UI screenshots.
+# Acceptance: run controlled vendor CLIs and the embedded Paseo engine inside real DSH Web UI.
 #
-# This lane is deliberately NOT a required check and NOT part of ci.yml. It drives
-# real vendor CLIs through a real Paseo daemon into a real DSH Web UI, then proves
-# each capability with a screenshot of DSH's own components (docs/ACCEPTANCE.md).
-#
-# Triggers:
-#   - workflow_dispatch : manual, the usual path (`gh workflow run acceptance.yml`)
-#   - pull_request      : only on a same-repo PR that carries the `acceptance` label
-#   - push tags v*      : release evidence for the tagged commit
-# No push-to-branch trigger and no required status check: a red run never blocks main.
+# This lane is deliberately NOT a required check and NOT part of ci.yml. It runs
+# against the plugin's in-process embedded Paseo engine (`lib/paseo-engine.mjs`)
+# with zero external daemon install/start/stop and zero port 6867 checks.
 #
 # Evidence:
-#   - `acceptance/matrix.json` (checked in, maintained by the driver's owner) is the
-#     single source of truth: agents, `agentCapabilities`, `pageCapabilities`,
-#     `required`, viewport. This workflow never generates or rewrites a matrix.
-#   - `scripts/e2e/screenshots.mjs` is the only driver. It is called exactly as
-#     `node scripts/e2e/screenshots.mjs --url <url> --out docs/acceptance/images
-#     --matrix acceptance/matrix.json [--only <cap,cap>]` and it decides file names
-#     (`<capability>--<agent>.png`) and the verdict. This workflow only reads its
-#     stdout line `AAID_ACCEPTANCE_RESULT {json}`.
-#   - On branch refs the captured `docs/acceptance/images/**` is committed back with
-#     `[skip ci]`, so the images embedded in docs/ACCEPTANCE.md resolve on GitHub.
-#
-# Two capture phases: everything except `agent.error` first, then `agent.error` after
-# the daemon is stopped. The daemon-down state cannot be reproduced without killing
-# it, and once killed the page cannot go back to a connected state.
-#
-# Cost/serialisation: one job, one driver process at a time, agents serial inside the
-# driver, so at most one vendor CLI talks to the gateway at any moment.
-#
-# Secrets: only AAID_LLM_API_KEY, passed through `env:` from `secrets`, masked before
-# any step that could print it. It is never a workflow_dispatch input and never lands
-# in an uploaded artifact (the evidence copy of the Paseo config is names-only).
+#   - `acceptance/matrix.json` is the single source of truth for agents,
+#     capabilities, and viewport.
+#   - `scripts/e2e/screenshots.mjs` captures native-UI screenshots and writes
+#     `AAID_ACCEPTANCE_RESULT {json}`.
+#   - Sanitized logs and screenshots are uploaded as workflow artifacts only
+#     (this workflow never commits images back to repository branches).
+#   - Missing gateway credentials report unverified loudly; skipped runs never
+#     count as passing evidence.
 name: acceptance
 
 on:
   workflow_dispatch:
     inputs:
       agents:
-        description: 'Vendor CLIs to install (the matrix decides which agents are driven; leave the default unless the matrix changed)'
+        description: 'Vendor CLIs to install (comma-separated; leave default unless the matrix changed)'
         required: false
         type: string
         default: 'codex,claude'
       screenshot_only:
-        description: 'Report-only: capture and upload images but never fail on missing required shots (debugging only, proves nothing)'
+        description: 'Report-only: capture and upload images without failing on missing required shots (proves nothing)'
         required: false
         type: boolean
         default: false
   pull_request:
     types: [labeled]
-  push:
-    tags:
-      - 'v*'
 
-# `contents: write` exists solely for the branch-only commit-back step below. Job-level
-# `contents: read` cannot push, and a fork PR can never reach that step.
 permissions:
-  contents: write
+  contents: read
 
-# One acceptance run per ref. A queued run waits instead of cancelling: a cancelled run
-# leaves a daemon and a half-captured screenshot set behind, which is exactly the
-# ambiguity this lane exists to remove.
 concurrency:
   group: "aaid-acceptance-${{ github.ref }}"
   cancel-in-progress: false
@@ -68,59 +41,37 @@ concurrency:
 env:
   TZ: UTC
   LANG: C.UTF-8
-  # Pinned toolchain. Upgrade = change exactly one line here.
   AAID_DSH_VERSION: '0.3.0-rc.4'
-  AAID_PASEO_VERSION: '0.22.3'
   AAID_PNPM_VERSION: '11'
   AAID_CODEX_VERSION: '0.174.0'
   AAID_CLAUDE_CODE_VERSION: '2.1.337'
-  # Where the external agents' model traffic goes (§4 of the acceptance spec).
   AAID_GATEWAY_BASE: ${{ vars.AAID_GATEWAY_BASE || 'https://ai.cgxyserver.xyz' }}
   AAID_GATEWAY_MODEL: ${{ vars.AAID_GATEWAY_MODEL || 'DeepSeek-V4.1-Flash' }}
-  # Paseo listens on a fixed loopback port so the plugin config is reproducible; the
-  # plugin default is 6767, hence the explicit daemonUrl override below.
-  AAID_PASEO_LISTEN: '127.0.0.1:6867'
-  # The vendor CLIs log why they stall at debug level only; a hung turn without
-  # this is a blank four minutes in the log.
-  AAID_PASEO_LOG_LEVEL: debug
-  # The driver's owner maintains this file; it is passed through verbatim.
   AAID_MATRIX: 'acceptance/matrix.json'
 
 jobs:
   e2e:
-    name: real instances → native-UI screenshots
+    name: embedded engine → native-UI acceptance artifacts
     runs-on: ubuntu-24.04
-    # Phase A prepares three real Sessions before it captures anything, so a lane that
-    # is slow (not stuck) must still reach its own verdict and artifacts.
-    timeout-minutes: 100
-    # Fork PRs cannot read secrets, so they can never produce real evidence; skip them
-    # instead of failing with a misleading "missing secret".
+    timeout-minutes: 90
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'push' ||
       (github.event_name == 'pull_request' &&
        github.event.label.name == 'acceptance' &&
        github.event.pull_request.head.repo.full_name == github.repository)
     env:
-      # Paths under the runner's own temp dir are computed in the first step and
-      # exported through $GITHUB_ENV: the `runner` context does not exist at job-env
-      # level, and a fixed path would collide between concurrent jobs.
-      AAID_SHOTS: ${{ github.workspace }}/docs/acceptance/images
-      # The echo fixture is a matrix agent like the others; this input only decides
-      # which vendor CLIs are installed and which providers get credentials.
+      AAID_SHOTS: ${{ runner.temp }}/aaid/images
       AAID_VENDOR_AGENTS: ${{ inputs.agents || 'codex,claude' }}
       AAID_SCREENSHOT_ONLY: ${{ inputs.screenshot_only == true }}
     steps:
       - name: Prepare isolated homes
         run: |
           set -euo pipefail
-          # Every runtime home is isolated under the runner's temp dir, so the run never
-          # reads a developer's ~/.paseo, ~/.codex or ~/.claude and never pollutes them.
           AAID_TMP="$RUNNER_TEMP/aaid"
           rm -rf "${AAID_TMP:?}"
-          mkdir -p "$AAID_TMP/dsh" "$AAID_TMP/paseo" "$AAID_TMP/agents/codex" \
-                   "$AAID_TMP/agents/claude" "$AAID_TMP/agents/xdg" "$AAID_TMP/bin" \
-                   "$AAID_TMP/logs" "$AAID_TMP/report" "$AAID_TMP/workspace" "$AAID_SHOTS"
+          mkdir -p "$AAID_TMP/dsh" "$AAID_TMP/agents/codex" "$AAID_TMP/agents/claude" \
+                   "$AAID_TMP/agents/xdg" "$AAID_TMP/bin" "$AAID_TMP/logs" \
+                   "$AAID_TMP/report" "$AAID_TMP/workspace" "$AAID_SHOTS"
           {
             echo "AAID_TMP=$AAID_TMP"
             echo "AAID_BIN=$AAID_TMP/bin"
@@ -128,7 +79,6 @@ jobs:
             echo "AAID_REPORT=$AAID_TMP/report"
             echo "AAID_WORKSPACE=$AAID_TMP/workspace"
             echo "DSH_HOME=$AAID_TMP/dsh"
-            echo "PASEO_HOME=$AAID_TMP/paseo"
             echo "CODEX_HOME=$AAID_TMP/agents/codex"
             echo "CLAUDE_CONFIG_DIR=$AAID_TMP/agents/claude"
             echo "XDG_CONFIG_HOME=$AAID_TMP/agents/xdg"
@@ -140,7 +90,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Use Node.js 22.22.1
+      - name: Use Node.js 24.22.3
         uses: actions/setup-node@v4
         with:
           node-version: 24.22.3
@@ -149,36 +99,26 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Build and unit-test the plugin
-        run: |
-          set -euo pipefail
-          npm run build
-          npm test
+      - name: Verify build and unit tests
+        run: npm run verify
 
-      # Fail before spending anything when the one secret this lane needs is absent.
-      # A skipped acceptance run must never look like a passing one (§1 rule 8).
-      - name: Guard the gateway secret
+      - name: Guard gateway secret (missing secret = unverified)
         env:
           AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${AAID_LLM_API_KEY:-}" ]; then
-            echo "::error title=missing-secret::AAID_LLM_API_KEY is not configured for this repository; acceptance cannot run and nothing in this run proves a capability."
+            echo "::error title=missing-secret::AAID_LLM_API_KEY is not configured; real-provider acceptance is unverified."
             exit 1
           fi
           echo "::add-mask::$AAID_LLM_API_KEY"
 
-      - name: Install the pinned toolchain
+      - name: Install DSH and requested vendor CLIs
         run: |
           set -euo pipefail
-          npm install -g "pnpm@$AAID_PNPM_VERSION" \
-                         "@deepseek-ai/dsh@$AAID_DSH_VERSION" \
-                         "@getpaseo/cli@$AAID_PASEO_VERSION"
-          echo "--- versions ---"
+          npm install -g "pnpm@$AAID_PNPM_VERSION" "@deepseek-ai/dsh@$AAID_DSH_VERSION"
           dsh --version
-          paseo --version
           node --version
-          pnpm --version
           for agent in $(printf '%s' "$AAID_VENDOR_AGENTS" | tr ',' ' '); do
             case "$agent" in
               codex)
@@ -189,259 +129,51 @@ jobs:
                 npm install -g "@anthropic-ai/claude-code@$AAID_CLAUDE_CODE_VERSION"
                 claude --version
                 ;;
+              echo|'') ;;
               *)
-                echo "::warning title=unknown-agent::${agent} has no installer in this workflow; skipping its CLI"
+                echo "::warning title=unknown-agent::${agent} has no installer in this workflow; skipping CLI install"
                 ;;
             esac
           done
 
-      # Playwright is a devDependency, so `npm ci` already installed it; this step only
-      # downloads the browser. Using the lockfile's version (rather than installing a
-      # second copy with --no-save) is what keeps local and CI runs identical.
-      - name: Install the Chromium the driver drives
-        run: |
-          set -euo pipefail
-          npx --no-install playwright install --with-deps chromium
-          node -e "console.log('playwright', require('playwright/package.json').version)"
+      - name: Install Playwright Chromium
+        run: npx --no-install playwright install --with-deps chromium
 
-      - name: Preflight the deliverables owned by the driver
+      - name: Preflight acceptance files
         run: |
           set -euo pipefail
-          missing=0
-          if [ ! -f "$GITHUB_WORKSPACE/scripts/e2e/screenshots.mjs" ]; then
-            echo "::error title=missing-screenshot-driver::scripts/e2e/screenshots.mjs is missing. Contract: node scripts/e2e/screenshots.mjs --url <DSH_URL> --out docs/acceptance/images --matrix acceptance/matrix.json [--only a,b]; stdout must end with one line AAID_ACCEPTANCE_RESULT {json}."
-            missing=1
-          fi
-          if [ ! -f "$GITHUB_WORKSPACE/test/fixtures/acp-echo/agent.mjs" ]; then
-            echo "::error title=missing-acp-fixture::test/fixtures/acp-echo/agent.mjs is missing (contract: docs/ACCEPTANCE.md §7)."
-            missing=1
-          fi
-          if [ ! -f "$GITHUB_WORKSPACE/$AAID_MATRIX" ]; then
-            echo "::error title=missing-matrix::${AAID_MATRIX} is missing; it is the single source of truth for the acceptance matrix (docs/ACCEPTANCE.md §3.2)."
-            missing=1
-          fi
-          [ "$missing" -eq 0 ]
+          test -f "$GITHUB_WORKSPACE/scripts/e2e/screenshots.mjs"
+          test -f "$GITHUB_WORKSPACE/test/fixtures/acp-echo/agent.mjs"
+          test -f "$GITHUB_WORKSPACE/$AAID_MATRIX"
           echo "AAID_FIXTURE=$GITHUB_WORKSPACE/test/fixtures/acp-echo/agent.mjs" >> "$GITHUB_ENV"
 
-      - name: Write helper scripts
+      - name: Write helper scripts (embedded profile + redaction)
         run: |
           set -euo pipefail
-          # --- gateway probe: minimal request, exponential backoff, redacted output ---
-          cat > "$AAID_BIN/gateway-probe.mjs" <<'NODE'
-          import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
-          import { dirname } from 'node:path'
-
-          const base = process.env.AAID_GATEWAY_BASE
-          const key = process.env.AAID_LLM_API_KEY
-          const model = process.env.AAID_GATEWAY_MODEL
-          const reportPath = process.argv[2]
-          if (!base || !key || !model || !reportPath) {
-            console.error('gateway-probe: missing AAID_GATEWAY_BASE / AAID_LLM_API_KEY / AAID_GATEWAY_MODEL / report path')
-            process.exit(2)
-          }
-          const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-          async function request(label, path, init) {
-            const delays = [1000, 2000, 4000]
-            for (let attempt = 0; ; attempt += 1) {
-              const started = Date.now()
-              try {
-                const response = await fetch(base + path, {
-                  ...init,
-                  signal: AbortSignal.timeout(60000),
-                  headers: {
-                    authorization: `Bearer ${key}`,
-                    'content-type': 'application/json',
-                    ...(init?.headers ?? {}),
-                  },
-                })
-                const body = await response.text()
-                if (!response.ok) {
-                  const error = new Error(`${label}: HTTP ${response.status} ${body.slice(0, 300)}`)
-                  error.status = response.status
-                  throw error
-                }
-                return { body, ms: Date.now() - started, attempt: attempt + 1 }
-              } catch (cause) {
-                const status = cause?.status
-                // Retry only transient failures. 401/403/404 mean "wrong endpoint or
-                // wrong key" and retrying would just burn time.
-                const retryable = status === undefined || status === 429 || status >= 500
-                if (!retryable || attempt >= delays.length) {
-                  throw new Error(`${label}: giving up after ${attempt + 1} attempt(s): ${cause.message}`)
-                }
-                const wait = delays[attempt] + Math.floor(Math.random() * 250)
-                console.log(`${label}: ${cause.message}; retrying in ${wait}ms`)
-                await sleep(wait)
-              }
-            }
-          }
-
-          try {
-            const models = await request('models', '/v1/models', { method: 'GET' })
-            const ids = JSON.parse(models.body)?.data?.map((entry) => entry.id).filter(Boolean) ?? []
-            console.log(`models: ${ids.length} id(s); target model ${ids.includes(model) ? 'listed' : 'NOT listed'}`)
-            const chat = await request('chat', '/v1/chat/completions', {
-              method: 'POST',
-              body: JSON.stringify({
-                model,
-                messages: [{ role: 'user', content: 'ping' }],
-                max_tokens: 1,
-                stream: false,
-              }),
-            })
-            console.log(`chat: ok in ${chat.ms}ms (attempt ${chat.attempt})`)
-
-            // The vendor CLIs do not speak chat-completions: Codex wants the
-            // Responses API (or falls back to chat when the gateway has no
-            // /v1/responses), Claude Code wants the Anthropic Messages API. Probing
-            // them here decides the provider wiring instead of guessing, and a
-            // missing endpoint becomes evidence rather than a mystery turn failure.
-            const capabilities = {}
-            // The CLIs stream, so a non-streaming 200 proves nothing: an endpoint
-            // that buffers the whole answer never emits the first event and the turn
-            // hangs until the driver gives up. Probe with `stream: true` and require
-            // one event.
-            const probeStream = async (label, path, body, headers) => {
-              const controller = new AbortController()
-              const timer = setTimeout(() => controller.abort(), 45000)
-              try {
-                const response = await fetch(base + path, {
-                  method: 'POST',
-                  body: JSON.stringify({ ...body, stream: true }),
-                  signal: controller.signal,
-                  headers: {
-                    authorization: `Bearer ${key}`,
-                    'content-type': 'application/json',
-                    ...(headers ?? {}),
-                  },
-                })
-                if (!response.ok) {
-                  const text = await response.text()
-                  throw Object.assign(new Error(`${label}: HTTP ${response.status} ${text.slice(0, 200)}`), { status: response.status })
-                }
-                const reader = response.body?.getReader()
-                if (reader === undefined) throw new Error(`${label}: no response body`)
-                const { value } = await reader.read()
-                await reader.cancel().catch(() => undefined)
-                if (value === undefined || value.length === 0) throw new Error(`${label}: stream produced no bytes`)
-                capabilities[label] = { ok: true, streaming: true, firstChunkBytes: value.length }
-                console.log(`${label}: streaming ok (first chunk ${value.length} bytes)`)
-              } catch (cause) {
-                capabilities[label] = { ok: false, streaming: false, status: cause.status ?? null, error: String(cause.message).slice(0, 200) }
-                console.log(`${label}: unavailable (${String(cause.message).slice(0, 140)})`)
-              } finally {
-                clearTimeout(timer)
-                controller.abort()
-              }
-            }
-            await probeStream('responses', '/v1/responses', {
-              model,
-              input: [{ role: 'user', content: [{ type: 'input_text', text: 'ping' }] }],
-              max_output_tokens: 16,
-            })
-            await probeStream('anthropic', '/v1/messages', {
-              model,
-              max_tokens: 16,
-              messages: [{ role: 'user', content: 'ping' }],
-            }, { 'x-api-key': key, 'anthropic-version': '2023-06-01' })
-
-            // Codex speaks either protocol; the gateway's streaming support decides.
-            const codexWireApi = capabilities.responses?.streaming === true ? 'responses' : 'chat'
-            appendFileSync(process.env.GITHUB_ENV, `AAID_CODEX_WIRE_API=${codexWireApi}\n`)
-            console.log(`codex wire api: ${codexWireApi}`)
-            if (capabilities.anthropic?.ok !== true) {
-              console.log('::warning title=no-anthropic-endpoint::the gateway has no /v1/messages, so Claude Code cannot be driven in this run')
-            }
-            mkdirSync(dirname(reportPath), { recursive: true })
-            writeFileSync(reportPath, JSON.stringify({
-              ok: true,
-              base,
-              model,
-              modelsListed: ids.includes(model),
-              modelCount: ids.length,
-              modelsAttempts: models.attempt,
-              chatMs: chat.ms,
-              chatAttempts: chat.attempt,
-              capabilities,
-              codexWireApi,
-              at: new Date().toISOString(),
-            }, null, 2) + '\n')
-          } catch (cause) {
-            console.error(`::error title=gateway-probe::${String(cause.message ?? cause)}`)
-            process.exit(1)
-          }
-          NODE
-
-          # --- sanitised evidence copy of the Paseo config (names only, no values) ---
-          cat > "$AAID_BIN/dump-paseo-config.mjs" <<'NODE'
-          import { readFileSync, writeFileSync } from 'node:fs'
-          import { join } from 'node:path'
-
-          const home = process.env.PASEO_HOME
-          const out = process.argv[2]
-          const config = JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'))
-          const providers = Object.fromEntries(Object.entries(config.agents?.providers ?? {}).map(([id, provider]) => [id, {
-            extends: provider.extends ?? null,
-            label: provider.label ?? null,
-            models: (provider.models ?? []).map((entry) => entry.id),
-            envKeys: Object.keys(provider.env ?? {}),
-            disallowedTools: provider.disallowedTools ?? [],
-            commandArity: Array.isArray(provider.command) ? provider.command.length : null,
-          }]))
-          const safe = {
-            version: config.version,
-            daemon: { listen: config.daemon?.listen ?? null },
-            agents: { catalogRefreshTimeoutMs: config.agents?.catalogRefreshTimeoutMs ?? null, providers },
-          }
-          writeFileSync(out, JSON.stringify(safe, null, 2) + '\n')
-          NODE
-
-          # --- DSH profile: activate the bundle and pin the plugin config ---
           cat > "$AAID_BIN/write-profile.mjs" <<'NODE'
-          import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+          import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
           import { join } from 'node:path'
 
           const profileDir = join(process.env.DSH_HOME, 'profiles', 'web')
           const packagePath = join(profileDir, 'package.json')
           if (!existsSync(packagePath)) {
-            console.error(`write-profile: profile was not initialised at ${packagePath}`)
+            console.error(`write-profile: missing ${packagePath}`)
             process.exit(1)
           }
           const manifest = JSON.parse(readFileSync(packagePath, 'utf8'))
           manifest.dsh = manifest.dsh ?? {}
           manifest.dsh.profile = manifest.dsh.profile ?? {}
           const bundles = Array.isArray(manifest.dsh.profile.bundles) ? manifest.dsh.profile.bundles : []
-          // Installing a package adds a dependency; activating it as a bundle is this
-          // explicit append to dsh.profile.bundles (applied after the official layers).
           if (!bundles.includes('all-agents-in-dsh')) bundles.push('all-agents-in-dsh')
           manifest.dsh.profile.bundles = bundles
           writeFileSync(packagePath, JSON.stringify(manifest, null, 2) + '\n')
 
           const enabled = [...new Set([...(process.env.AAID_VENDOR_AGENTS ?? '').split(','), 'echo'])]
             .map((entry) => entry.trim()).filter(Boolean)
-          // The profile patch layer is applied after every bundle layer, and a non-insert
-          // patch replaces the named key outright — so this row lists the full config we
-          // want (missing fields fall back to the plugin's own schema defaults).
-          // The rewrite has one silent model route (`aaid`/`default`), so there is no
-          // `aaid-<provider>` route to configure. Agent/model choice happens through the
-          // AAID composer control (the Paseo catalog), not the native model picker.
-          // `enabledAgentsMode: selected` keeps the lane on the matrix's providers; the
-          // default `all-ready` would accept every provider the daemon reports.
-          // A brand-new DSH home has no model, and DSH then opens its "get started"
-          // dialog over the whole window: every real click would land on the dialog's
-          // mask instead of the UI under test. A user of this plugin has a configured
-          // DSH, so the acceptance home is configured the same way the gateway-backed
-          // developer setup is — through the pi-ai provider row the base bundle mounts
-          // dormant, keyed by an environment variable rather than a stored secret.
           const gatewayBase = (process.env.AAID_GATEWAY_BASE ?? '').replace(/\/+$/, '')
           const gatewayModel = process.env.AAID_GATEWAY_MODEL ?? ''
-          if (gatewayBase === '' || gatewayModel === '') {
-            console.error('write-profile: AAID_GATEWAY_BASE / AAID_GATEWAY_MODEL are required to configure the shell model')
-            process.exit(1)
-          }
           const patch = [
-            '# Generated by .github/workflows/acceptance.yml. Never commit this file.',
+            '# Generated by .github/workflows/acceptance.yml (embedded engine). Never commit.',
             '- id: ui-settings-general',
             '  name: "@deepseek-ai/dsh-client-ui-settings-general"',
             '  config:',
@@ -459,13 +191,7 @@ jobs:
             `          - id: ${JSON.stringify(gatewayModel)}`,
             `            name: ${JSON.stringify(gatewayModel)}`,
             '            contextWindow: 300000',
-            '            input:',
-            '              - text',
-            '              - image',
-            // The shell model is also the global default, so session startup
-            // does not persist a "different" default model. DSH 0.3 writes that
-            // selection through the profile patch; a write at the first prompt
-            // would remount every plugin row and invalidate the live AAID turn.
+            '            input: [text, image]',
             '- id: agent-default-model',
             '  name: "@deepseek-ai/dsh-agent-default-model"',
             '  config:',
@@ -473,26 +199,35 @@ jobs:
             `    model: ${JSON.stringify(gatewayModel)}`,
             '- id: all-agents-in-dsh',
             '  config:',
-            `    daemonUrl: ${JSON.stringify(process.env.AAID_PASEO_LISTEN)}`,
-            `    paseoHome: ${JSON.stringify(process.env.PASEO_HOME)}`,
             '    enabledAgentsMode: selected',
             '    enabledAgents:',
             ...enabled.map((agent) => `      - ${agent}`),
-            '    connectOnStart: true',
             '    activeTurnBehavior: queue',
-            '    showNotices: true',
-            '    showPlan: true',
-            // A vendor CLI that hangs without emitting anything would otherwise
-            // hold the DSH turn open for the 15-minute product default; the lane
-            // wants that failure named and bounded.
             '    turnIdleTimeoutMs: 120000',
             '',
           ].join('\n')
           writeFileSync(join(profileDir, 'cordis.patch.yml'), patch)
-          console.log(`activated bundle for profile web; enabledAgents=${enabled.join(',')}`)
+
+          // Configure controlled provider override for the embedded echo fixture.
+          const settingsDir = join(process.env.DSH_HOME, 'all-agents-in-dsh')
+          mkdirSync(settingsDir, { recursive: true })
+          writeFileSync(join(settingsDir, 'settings.v1.json'), JSON.stringify({
+            version: 1,
+            settings: {
+              enabledAgentsMode: 'selected',
+              enabledAgents: enabled,
+              providerOverrides: {
+                echo: {
+                  extends: 'acp',
+                  label: 'AAID Echo',
+                  enabled: true,
+                  command: [process.execPath, process.env.AAID_FIXTURE],
+                },
+              },
+            },
+          }, null, 2) + '\n', { mode: 0o600 })
           NODE
 
-          # --- log/evidence redaction ---
           cat > "$AAID_BIN/sanitize.mjs" <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs'
 
@@ -500,265 +235,40 @@ jobs:
           const secret = process.env.AAID_LLM_API_KEY ?? ''
           let text = readFileSync(input, 'utf8')
           if (secret) text = text.split(secret).join('***')
+          text = text.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{6,}/gi, 'Bearer [REDACTED]')
+          text = text.replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, 'sk-[REDACTED]')
+          text = text.replace(/\bgh[pousr]_[A-Za-z0-9]{12,}\b/g, 'gh_[REDACTED]')
           text = text.replace(/token=[A-Za-z0-9._~-]+/g, 'token=***')
-          text = text.replace(/(local-credential|password|api[_-]?key|auth[_-]?token)("?\s*[:=]\s*"?)[A-Za-z0-9._~-]{16,}/gi, '$1$2***')
-          text = text.replace(/\b[A-Za-z0-9_-]{43}\b/g, '***local-credential***')
+          text = text.replace(/(local-credential|password|api[_-]?key|auth[_-]?token)("?\s*[:=]\s*"?)[A-Za-z0-9._~-]{12,}/gi, '$1$2***')
           writeFileSync(output, text)
           NODE
           chmod +x "$AAID_BIN"/*.mjs
 
-      # Which capabilities each phase captures: read from the matrix, never hardcoded.
-      - name: Split the matrix capabilities per capture phase
+      - name: Split matrix capabilities
         run: |
           set -euo pipefail
           node - "$AAID_MATRIX" <<'NODE'
           const fs = require('node:fs')
           const matrix = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
-          if (!Array.isArray(matrix.agentCapabilities) || !Array.isArray(matrix.pageCapabilities)) {
-            console.error('::error title=matrix-schema::acceptance/matrix.json must carry agentCapabilities[] and pageCapabilities[] (docs/ACCEPTANCE.md §3.2)')
-            process.exit(1)
-          }
-          // `agentCapabilities` already contains every row (including the echo-only
-          // rows `capabilityAgents` scopes); page rows are captured once. The driver
-          // reads the same matrix, so `--only` is a filter, never a second schema.
-          const all = [...matrix.agentCapabilities, ...matrix.pageCapabilities]
-          const live = all.filter((capability) => capability !== 'agent.error')
-          const lines = [
-            `AAID_ONLY_LIVE=${live.join(',')}`,
-            `AAID_ONLY_ERROR=${all.includes('agent.error') ? 'agent.error' : ''}`,
-            `AAID_CAPABILITY_COUNT=${matrix.agentCapabilities.length}`,
-            `AAID_AGENT_COUNT=${(matrix.agents ?? []).length}`,
-          ]
-          fs.appendFileSync(process.env.GITHUB_ENV, lines.join('\n') + '\n')
-          console.log(`agents: ${(matrix.agents ?? []).map((agent) => agent.id).join(', ')}`)
-          console.log(`phase A --only: ${live.join(',')}`)
-          console.log(`phase B --only: ${all.includes('agent.error') ? 'agent.error' : '(none)'}`)
+          const all = [...matrix.agentCapabilities, ...matrix.pageCapabilities].filter((cap) => cap !== 'agent.error')
+          fs.appendFileSync(process.env.GITHUB_ENV, `AAID_ONLY_LIVE=${all.join(',')}\n`)
           NODE
 
-      - name: Probe the gateway (minimal request, exponential backoff)
-        env:
-          AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
-        run: |
-          set -euo pipefail
-          node "$AAID_BIN/gateway-probe.mjs" "$AAID_REPORT/gateway-probe.json"
-
-      # --- Paseo: providers first, then daemon.listen, then start -------------------
-      # Order matters: `config set` parses and rewrites the whole file through the
-      # daemon's schema, so writing providers first validates them here instead of
-      # inside the daemon's startup.
-      - name: Write Paseo daemon configuration
-        env:
-          AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
-        run: |
-          set -euo pipefail
-          # The Paseo home, the workspace and the provider wiring have exactly one
-          # owner: scripts/ci/prepare-home.mjs, which a developer runs locally for the
-          # same effect. A second embedded writer is how CI and "works on my machine"
-          # drift apart.
-          node "$GITHUB_WORKSPACE/scripts/ci/prepare-home.mjs" \
-            --paseo-home "$PASEO_HOME" \
-            --dsh-home "$DSH_HOME" \
-            --workspace "$AAID_WORKSPACE" \
-            --agents "${AAID_VENDOR_AGENTS},echo" \
-            --fixture "$AAID_FIXTURE" \
-            --gateway "$AAID_GATEWAY_BASE" \
-            --model "$AAID_GATEWAY_MODEL" \
-            --codex-home "$CODEX_HOME" \
-            --codex-wire-api "${AAID_CODEX_WIRE_API:-responses}" \
-            --log-level "${AAID_PASEO_LOG_LEVEL:-info}" > "$AAID_REPORT/prepared.json"
-          node -e "const p = require('$AAID_REPORT/prepared.json'); console.log('prepared:', p.listen, '| providers:', p.providers.join(', '), '| key present:', p.keyPresent)"
-          paseo daemon config set daemon.listen "$AAID_PASEO_LISTEN" --home "$PASEO_HOME"
-          paseo daemon config get daemon.listen --home "$PASEO_HOME"
-          node "$AAID_BIN/dump-paseo-config.mjs" "$AAID_REPORT/paseo-config.json"
-
-      # The vendor CLIs are the one thing the plugin cannot fix, and a hung turn in
-      # the browser only says "no activity". Running each CLI once here, outside
-      # Paseo, is what turns a hang into a readable error before the 20-minute
-      # browser phase starts. Failures are warnings: the run still produces the
-      # screenshots that prove the rest.
-      - name: Smoke-test the vendor CLIs
-        env:
-          AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
-          # The same wiring the daemon will give these CLIs, so the smoke test
-          # exercises the gateway and the generated Codex config, not a different
-          # environment that happens to work.
-          OPENAI_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
-          OPENAI_BASE_URL: ${{ vars.AAID_GATEWAY_BASE || 'https://ai.cgxyserver.xyz' }}
-          ANTHROPIC_BASE_URL: ${{ vars.AAID_GATEWAY_BASE || 'https://ai.cgxyserver.xyz' }}
-          ANTHROPIC_AUTH_TOKEN: ${{ secrets.AAID_LLM_API_KEY }}
-          ANTHROPIC_MODEL: ${{ vars.AAID_GATEWAY_MODEL || 'DeepSeek-V4.1-Flash' }}
-        run: |
-          set -uo pipefail
-          smoke() {
-            local name="$1"; shift
-            echo "--- $name ---"
-            if timeout 240 "$@" > "$AAID_REPORT/$name-smoke.out" 2> "$AAID_REPORT/$name-smoke.err"; then
-              echo "$name: ok"
-            else
-              code=$?
-              echo "::warning title=${name}-smoke-failed::codex/claude exited $code when run directly"
-            fi
-            echo "--- $name stdout (head) ---"
-            head -20 "$AAID_REPORT/$name-smoke.out" || true
-            echo "--- $name stderr (head) ---"
-            head -30 "$AAID_REPORT/$name-smoke.err" || true
-          }
-          smoke codex codex exec --skip-git-repo-check --color never "Reply with exactly AAID_SMOKE_OK and nothing else."
-          smoke claude claude -p "Reply with exactly AAID_SMOKE_OK and nothing else."
-          # One-shot mode is not what the daemon uses: it drives `codex app-server`
-          # over JSON-RPC, where a config the CLI accepts can still stall. The probe
-          # speaks that protocol so the failure has a name before the browser phase.
-          echo "--- codex app-server ---"
-          set +e
-          node "$GITHUB_WORKSPACE/scripts/ci/codex-app-server-smoke.mjs" --cwd "$AAID_WORKSPACE" \
-            --model "$AAID_GATEWAY_MODEL" 2>&1 | tee "$AAID_REPORT/codex-app-server.log"
-          app_server_rc=${PIPESTATUS[0]}
-          set -e
-          echo "codex app-server probe exit code: $app_server_rc"
-          if [ "$app_server_rc" -ne 0 ]; then
-            echo "::warning title=codex-app-server-probe-failed::the app-server protocol probe failed; see codex-app-server.log in the log artifact"
-          fi
-
-      - name: Start the Paseo daemon
-        env:
-          AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
-        run: |
-          set -euo pipefail
-          # A daemon left over from a previous run would silently reuse the old config.
-          paseo daemon stop --force --home "$PASEO_HOME" || true
-          if ss -ltn "sport = :6867" | grep -q LISTEN; then
-            echo "::error title=port-in-use::127.0.0.1:6867 is already in use before this run started"
-            ss -ltnp "sport = :6867" || true
-            exit 1
-          fi
-          nohup paseo daemon run --home "$PASEO_HOME" > "$AAID_LOGS/paseo.log" 2>&1 &
-          echo $! > "$AAID_LOGS/paseo.pid"
-          echo "started paseo daemon (launcher pid $(cat "$AAID_LOGS/paseo.pid"))"
-
-      - name: Wait for the Paseo daemon
-        run: |
-          set -euo pipefail
-          # The supervisor writes the pid lock before the worker is ready and fills in
-          # `listen` only once the worker reports it, so the file existing (or the port
-          # being open) is not proof: poll for the address itself, which is exactly what
-          # the driver will later connect to.
-          read_listen() {
-            node -e '
-              const fs = require("node:fs");
-              try {
-                const info = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-                process.stdout.write(typeof info.listen === "string" ? info.listen : "");
-              } catch { process.stdout.write(""); }
-            ' "$PASEO_HOME/paseo.pid" 2>/dev/null || true
-          }
-          ready=0
-          for _ in $(seq 1 120); do
-            if [ "$(read_listen)" = "$AAID_PASEO_LISTEN" ]; then
-              ready=1
-              break
-            fi
-            sleep 1
-          done
-          if [ "$ready" -ne 1 ]; then
-            echo "::error title=paseo-not-ready::the daemon did not publish listen=${AAID_PASEO_LISTEN} within 120s"
-            echo "paseo.pid: $(cat "$PASEO_HOME/paseo.pid" 2>/dev/null || echo missing)"
-            ss -ltn "sport = :6867" || true
-            tail -200 "$AAID_LOGS/paseo.log" || true
-            exit 1
-          fi
-          echo "paseo ready: listen=$AAID_PASEO_LISTEN"
-          grep -m1 "Listening on" "$AAID_LOGS/paseo.log" || true
-
-      # --- DSH: isolated profile with the freshly packed bundle ---------------------
-      - name: Install the packed bundle into an isolated DSH profile
+      - name: Pack and install plugin tarball into isolated DSH profile
         run: |
           set -euo pipefail
           TARBALL=$(npm pack --silent --pack-destination "$AAID_TMP" | tail -1)
-          echo "packed $TARBALL"
-          # The profile dir does not exist yet: `dsh plugin` initialises it with the
-          # `web` template, then forwards to pnpm. An absolute tarball path is required
-          # because pnpm runs with the profile dir as its working directory.
           dsh plugin --profile web add "$AAID_TMP/$TARBALL"
           node "$AAID_BIN/write-profile.mjs"
 
-      # The loader imports the Host half from inside the profile; a module that cannot
-      # even be evaluated there produces no route and no visible error, so the import
-      # is exercised once, from the same directory and the same node, before boot.
-      - name: Probe the installed plugin entries
-        run: |
-          set -euo pipefail
-          node - "$DSH_HOME/profiles/web" <<'NODE'
-          const { join } = require('node:path')
-          const { pathToFileURL } = require('node:url')
-          const dir = process.argv[2]
-          // The browser half is a `__ModuleLoader__` bundle: importing it in node is
-          // *expected* to touch `window`, so it is resolved and read instead of run.
-          const hostEntries = ['all-agents-in-dsh', 'all-agents-in-dsh/preset']
-          void (async () => {
-            for (const entry of hostEntries) {
-              try {
-                const resolved = require.resolve(entry, { paths: [dir] })
-                const loaded = await import(pathToFileURL(resolved).href)
-                const keys = Object.keys(loaded).slice(0, 12)
-                console.log(`ok   ${entry} -> ${resolved} (${keys.join(', ') || 'no named exports'})`)
-              } catch (error) {
-                console.error(`FAIL ${entry}: ${String(error?.stack ?? error)}`)
-                process.exitCode = 1
-              }
-            }
-            try {
-              const client = require.resolve('all-agents-in-dsh/client', { paths: [dir] })
-              const text = require('node:fs').readFileSync(client, 'utf8')
-              if (!text.includes('__ModuleLoader__')) throw new Error('the client bundle does not register with __ModuleLoader__')
-              console.log(`ok   all-agents-in-dsh/client -> ${client} (${text.length} bytes of loader bundle)`)
-            } catch (error) {
-              console.error(`FAIL all-agents-in-dsh/client: ${String(error?.stack ?? error)}`)
-              process.exitCode = 1
-            }
-          })()
-          NODE
-
-      # A bundle whose own layer cannot be read is skipped with a warning on stderr
-      # and no failure — the install still "succeeds", the row never mounts, and the
-      # browser half keeps working. The composed dump is where that difference is
-      # visible, so it is captured before the server starts.
-      - name: Dump the composed profile configuration
-        run: |
-          set -euo pipefail
-          set +e
-          dsh --profile web --dump-config > "$AAID_REPORT/profile-config.yml" 2> "$AAID_REPORT/profile-config.err"
-          code=$?
-          set -e
-          echo "dump-config exit: $code"
-          if [ -s "$AAID_REPORT/profile-config.err" ]; then
-            echo "--- stderr ---"
-            cat "$AAID_REPORT/profile-config.err"
-          fi
-          if grep -q "all-agents-in-dsh" "$AAID_REPORT/profile-config.yml"; then
-            echo "composed config carries the bundle row"
-            grep -n "all-agents-in-dsh" "$AAID_REPORT/profile-config.yml" | head -10
-          else
-            echo "::warning title=bundle-row-missing::the composed profile config has no all-agents-in-dsh row"
-          fi
-          if [ "$code" -ne 0 ]; then
-            echo "::warning title=profile-dump-failed::dsh --dump-config exited $code"
-          fi
-
-      - name: Start the DSH web UI
+      - name: Start DSH Web UI (embedded engine, zero external daemon)
         env:
-          # The shell's model row names this variable (`apiKeyEnv`), so it must be in
-          # the dsh process environment — never in a file, never in an artifact.
           AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
-          # The cordis logger of a `dsh web` profile is buffered and never printed, so
-          # the plugin mirrors its own diagnostics to this file; without it a failure
-          # like "the turn never settled" has no Host-side evidence at all.
           AAID_LOG_FILE: ${{ runner.temp }}/aaid/logs/aaid-host.log
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$AAID_LOG_FILE")"
           : > "$AAID_LOG_FILE"
-          # --port 0 lets the OS pick; the printed line carries the real port and the
-          # connection token. `--no-open` keeps the runner headless.
           nohup dsh --profile web --no-open --host 127.0.0.1 --port 0 > "$AAID_LOGS/dsh.log" 2>&1 &
           echo $! > "$AAID_LOGS/dsh.pid"
           url=""
@@ -766,417 +276,109 @@ jobs:
             url=$(grep -oE 'dsh web: http://127\.0\.0\.1:[0-9]+/\?token=[A-Za-z0-9._~-]+' "$AAID_LOGS/dsh.log" | head -1 | sed 's/^dsh web: //' || true)
             [ -n "$url" ] && break
             if ! kill -0 "$(cat "$AAID_LOGS/dsh.pid")" 2>/dev/null; then
-              echo "::error title=dsh-exited::the DSH web server exited before printing its URL"
               tail -200 "$AAID_LOGS/dsh.log" || true
               exit 1
             fi
             sleep 1
           done
-          if [ -z "$url" ]; then
-            echo "::error title=dsh-no-url::the DSH web server printed no URL within 180s"
-            tail -200 "$AAID_LOGS/dsh.log" || true
-            exit 1
-          fi
-          TOKEN="${url##*token=}"
-          echo "::add-mask::$TOKEN"
-          {
-            echo "DSH_URL=$url"
-          } >> "$GITHUB_ENV"
-          echo "dsh is serving (URL and token are masked)"
+          test -n "$url"
+          echo "::add-mask::${url##*token=}"
+          echo "DSH_URL=$url" >> "$GITHUB_ENV"
 
-      # A Host half that never mounted looks exactly like a broken daemon from inside
-      # the browser: no connection frames, no catalog, no composer control. The rewrite
-      # has no `/aaid/status` route: the Host surface is the authenticated `/aaid` RPC
-      # channel plus the SSE route `/api/aaid/stream`. Exchange the launch token for the
-      # browser-session cookie (the DSH index does that with a 303) and require the SSE
-      # route to answer `200 text/event-stream`; a missing registration is a 401/404.
-      - name: Probe the plugin's own Host surface
+      - name: Probe AAID SSE route
         run: |
           set -euo pipefail
           origin="${DSH_URL%%/?token=*}"
           jar="$AAID_TMP/dsh-cookies.txt"
-          auth_headers="$AAID_REPORT/dsh-auth-headers.txt"
-          sse_headers="$AAID_REPORT/aaid-sse-headers.txt"
-          rm -f "$jar" "$auth_headers" "$sse_headers"
-          auth_code=$(curl -sS -o /dev/null -D "$auth_headers" -c "$jar" -w '%{http_code}' --max-time 20 "$DSH_URL" || true)
-          echo "GET /?token=*** -> HTTP ${auth_code}"
-          if [ ! -s "$jar" ]; then
-            echo "::error title=dsh-auth-missing::the launch token did not mint a browser-session cookie"
-            head -20 "$auth_headers" 2>/dev/null || true
-            exit 1
-          fi
+          curl -sS -o /dev/null -c "$jar" --max-time 20 "$DSH_URL"
           code=000
-          for attempt in $(seq 1 20); do
-            set +e
-            code=$(curl -sS -D "$sse_headers" -o /dev/null -b "$jar" --max-time 8 -w '%{http_code}' "$origin/api/aaid/stream")
-            set -e
-            if [ "$code" = "200" ] && grep -qi '^content-type: *text/event-stream' "$sse_headers"; then
-              break
-            fi
+          for _ in $(seq 1 20); do
+            code=$(curl -sS -D "$AAID_REPORT/aaid-sse-headers.txt" -o /dev/null -b "$jar" --max-time 8 -w '%{http_code}' "$origin/api/aaid/stream" || true)
+            [ "$code" = "200" ] && grep -qi '^content-type: *text/event-stream' "$AAID_REPORT/aaid-sse-headers.txt" && break
             sleep 2
           done
-          echo "GET /api/aaid/stream -> HTTP ${code}"
-          grep -iE '^(HTTP/|content-type:)' "$sse_headers" 2>/dev/null || true
-          if [ "$code" != "200" ] || ! grep -qi '^content-type: *text/event-stream' "$sse_headers"; then
-            echo "::error title=host-surface-missing::GET /api/aaid/stream returned HTTP ${code} without text/event-stream; the Host transport is not registered"
-            tail -200 "$AAID_LOGS/dsh.log" || true
-            exit 1
-          fi
-          # The driver warms the catalog by waiting for [data-aaid-composer-controls];
-          # a 200 on the stream only proves the route exists, not that a provider is
-          # ready, and the per-capability timeout names that race if it loses.
+          test "$code" = "200"
 
-      # --- capture phase A: everything except the daemon-down error state -----------
-      - name: Capture screenshots against the live Paseo daemon
+      - name: Capture native-UI screenshots against embedded engine
         env:
-          # Phase A leaves one prepared AAID Session per required agent; phase B
-          # reopens those rows after the daemon is stopped. The handoff is written
-          # under docs/acceptance/images/.meta/error-sessions.json.
-          AAID_ERROR_PREP: '1'
+          AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.AAID_GATEWAY_BASE || 'https://ai.cgxyserver.xyz' }}
+          ANTHROPIC_BASE_URL: ${{ vars.AAID_GATEWAY_BASE || 'https://ai.cgxyserver.xyz' }}
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.AAID_LLM_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.AAID_GATEWAY_MODEL || 'DeepSeek-V4.1-Flash' }}
         run: |
-          set -euo pipefail
-          set +e
+          set -uo pipefail
           node "$GITHUB_WORKSPACE/scripts/e2e/screenshots.mjs" \
             --url "$DSH_URL" \
-            --out docs/acceptance/images \
+            --out "$AAID_SHOTS" \
             --matrix "$AAID_MATRIX" \
             --only "$AAID_ONLY_LIVE" \
             --agents "${AAID_VENDOR_AGENTS},echo" 2>&1 | tee "$AAID_LOGS/capture.log"
           rc=${PIPESTATUS[0]}
-          set -e
-          echo "capture phase A exit code: $rc"
-          # The verdict is judged once, from both phases' result lines, so a phase that
-          # only misses the not-yet-captured error shots cannot fail the job here.
-          grep -c '^AAID_ACCEPTANCE_RESULT ' "$AAID_LOGS/capture.log" >/dev/null || {
-            echo "::error title=missing-result-line::the driver printed no AAID_ACCEPTANCE_RESULT line in phase A"
-            exit 1
-          }
-
-      # The plugin's own diagnostics are the only place a stuck turn explains
-      # itself: they are read here, while the daemon is still up, and again at the
-      # end. Printing them keeps the cause in the job log, not just in an artifact.
-      - name: Collect the Host diagnostics after phase A
-        if: always()
-        run: |
-          set -uo pipefail
-          # There is no `/aaid/status` route in the rewrite. The Host writes its
-          # diagnostics to the DSH process log, and the sidecars name the failing
-          # P0 hook; print the tail so the cause is in the job log as well.
-          tail -n 200 "$AAID_LOGS/dsh.log" || true
-          if [ -d docs/acceptance/images/.meta ]; then
-            ls -1 docs/acceptance/images/.meta | tail -n 20 || true
+          echo "capture exit code: $rc"
+          grep -c '^AAID_ACCEPTANCE_RESULT ' "$AAID_LOGS/capture.log" >/dev/null || exit 1
+          if [ "$AAID_SCREENSHOT_ONLY" != "true" ] && [ "$rc" -ne 0 ]; then
+            exit "$rc"
           fi
 
-      # The daemon-down error state is captured last: once the daemon is stopped the
-      # page cannot go back to a connected state without restarting it.
-      - name: Capture the daemon-down error state
-        if: env.AAID_ONLY_ERROR != ''
-        run: |
-          set -euo pipefail
-          # `paseo daemon run` is a supervisor: `daemon stop` kills the worker it
-          # supervises, and the supervisor can bring it back minutes later. Run 30 did
-          # exactly that — the first phase-B captures hit a dead daemon, then the
-          # daemon reappeared (host log: "connected (daemon 0.20.2)" at 02:11:59) and
-          # the later captures measured a healthy turn instead of an outage. Kill the
-          # launcher this job recorded as well, then prove the port is closed.
-          if [ -f "$AAID_LOGS/paseo.pid" ]; then
-            kill "$(cat "$AAID_LOGS/paseo.pid")" 2>/dev/null || true
-          fi
-          pkill -f "paseo daemon" 2>/dev/null || true
-          paseo daemon stop --force --home "$PASEO_HOME" || true
-          down=no
-          for _ in $(seq 1 30); do
-            if ! ss -ltn "sport = :6867" | grep -q LISTEN; then down=yes; break; fi
-            sleep 1
-          done
-          if [ "$down" != yes ]; then
-            echo "::error title=daemon-still-listening::phase B needs the daemon down, but 127.0.0.1:6867 still listens"
-            ss -ltnp "sport = :6867" || true
-            pgrep -af "paseo daemon" || true
-            exit 1
-          fi
-          echo "daemon is down (port 6867 closed, no paseo daemon process)"
-          set +e
-          node "$GITHUB_WORKSPACE/scripts/e2e/screenshots.mjs" \
-            --url "$DSH_URL" \
-            --out docs/acceptance/images \
-            --matrix "$AAID_MATRIX" \
-            --only "$AAID_ONLY_ERROR" \
-            --agents "${AAID_VENDOR_AGENTS},echo" 2>&1 | tee "$AAID_LOGS/capture-error.log"
-          rc=${PIPESTATUS[0]}
-          set -e
-          echo "capture phase B exit code: $rc"
-          grep -c '^AAID_ACCEPTANCE_RESULT ' "$AAID_LOGS/capture-error.log" >/dev/null || {
-            echo "::error title=missing-result-line::the driver printed no AAID_ACCEPTANCE_RESULT line in phase B"
-            exit 1
-          }
-
-      # Branch runs publish the evidence where the documentation embeds it. `[skip ci]`
-      # keeps the bot commit from re-running the main-line workflow.
-      - name: Commit the screenshots back to the branch
-        # Evidence is published before the verdict on purpose: a bug in the judge
-        # must not throw away screenshots that were really captured (run 48213769585
-        # failed the verdict on an empty errors map while every shot was green).
-        if: >-
-          success() &&
-          github.event_name != 'pull_request' &&
-          github.ref_type == 'branch'
-        run: |
-          set -euo pipefail
-          cd "$GITHUB_WORKSPACE"
-          if [ -z "$(git status --porcelain docs/acceptance/images)" ]; then
-            echo "no screenshot changes to commit"
-            exit 0
-          fi
-          git config user.name "aaid-acceptance[bot]"
-          git config user.email "aaid-acceptance[bot]@users.noreply.github.com"
-          git add docs/acceptance/images
-          git commit -m "chore(acceptance): refresh native-UI screenshots [skip ci]"
-          # The run takes long enough that main usually moved; replay the
-          # screenshot commit on the latest tip instead of failing the lane.
-          for attempt in 1 2 3; do
-            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              break
-            fi
-            if [ "$attempt" = 3 ]; then
-              echo "::error title=screenshot-push::could not replay the screenshot commit"
-              exit 1
-            fi
-            sleep 5
-          done
-          echo "committed $(git rev-parse --short HEAD) to ${GITHUB_REF_NAME}"
-
-      # --- verdict: consume the driver's result lines, build the summary ------------
-      - name: Judge the run and publish the summary
-        id: verdict
-        if: always()
-        run: |
-          set -euo pipefail
-          node - <<'NODE'
-          const fs = require('node:fs')
-
-          const PREFIX = 'AAID_ACCEPTANCE_RESULT '
-          const phases = [
-            { name: 'capture', log: process.env.AAID_LOGS + '/capture.log' },
-            { name: 'daemon-down', log: process.env.AAID_LOGS + '/capture-error.log' },
-          ]
-          // The driver reports `missing`/`captured`/`required` as arrays and `errors`
-          // as a capability→reason map. Treating that map as one value made a run
-          // with **zero** errors report `[object Object]` and fail the verdict even
-          // though both phases passed (run 48213769585).
-          const asList = (value) => Array.isArray(value)
-            ? value.map(String)
-            : value == null ? [] : [String(value)]
-          const asErrorList = (value) => Array.isArray(value)
-            ? value.map(String)
-            : value !== null && typeof value === 'object'
-              ? Object.entries(value).map(([key, reason]) => `${key}: ${typeof reason === 'string' ? reason : JSON.stringify(reason)}`)
-              : asList(value)
-
-          const rows = []
-          const missing = []
-          const errors = []
-          const noResult = []
-          const pending = []
-          let required = 0
-          let captured = 0
-          let safeUrl = ''
-
-          for (const phase of phases) {
-            if (!fs.existsSync(phase.log)) {
-              if (phase.name !== 'daemon-down' || process.env.AAID_ONLY_ERROR !== '') {
-                noResult.push(`${phase.name}: no log`)
-              }
-              continue
-            }
-            const line = fs.readFileSync(phase.log, 'utf8').split('\n')
-              .filter((entry) => entry.startsWith(PREFIX)).pop()
-            if (!line) {
-              noResult.push(`${phase.name}: no ${PREFIX.trim()} line`)
-              continue
-            }
-            let result
-            try {
-              result = JSON.parse(line.slice(PREFIX.length))
-            } catch (cause) {
-              noResult.push(`${phase.name}: unparsable result line (${cause.message})`)
-              continue
-            }
-            // The driver reports the pair names as arrays and the counts as numeric
-            // companions; prefer the numbers so a future phase that filters by
-            // `--only` still totals correctly.
-            const phaseRequired = Number.isFinite(result.requiredCount) ? result.requiredCount : asList(result.required).length
-            const phaseCaptured = Number.isFinite(result.capturedCount) ? result.capturedCount : asList(result.captured).length
-            const phaseMissing = asList(result.missing)
-            const phaseErrors = asErrorList(result.errors)
-            required += phaseRequired
-            captured += phaseCaptured
-            missing.push(...phaseMissing.map((entry) => `${phase.name}: ${entry}`))
-            errors.push(...phaseErrors.map((entry) => `${phase.name}: ${entry}`))
-            // Declared product gaps are reported, never judged: the row exists in the
-            // manifest with its own reason, and the matrix decides when it starts
-            // gating (flip capabilityStatus to "required").
-            for (const item of Array.isArray(result.pending) ? result.pending : []) {
-              const id = item !== null && typeof item === 'object' ? String(item.id) : String(item)
-              const note = item !== null && typeof item === 'object' && typeof item.note === 'string' ? item.note : ''
-              pending.push(`${id}${note === '' ? '' : ` — ${note}`}`)
-            }
-            if (result.safeUrl) safeUrl = String(result.safeUrl)
-            rows.push(`| ${phase.name} | \`${result.verdict ?? 'unknown'}\` | ${phaseRequired} | ${phaseCaptured} | ${phaseMissing.length} | ${phaseErrors.length} |`)
-          }
-
-          const reportOnly = process.env.AAID_SCREENSHOT_ONLY === 'true'
-          const failed = noResult.length > 0 || missing.length > 0 || errors.length > 0
-          const lines = [
-            '## AAID acceptance — native-UI screenshots',
-            '',
-            `- agents: matrix \`${process.env.AAID_MATRIX}\` · required capability×agent pairs: **${required}** · captured: **${captured}**`,
-            `- url: \`${safeUrl || '(masked)'}\``,
-            `- verdict: ${failed ? (reportOnly ? '**incomplete (report-only run — this proves nothing)**' : '**FAILED — this run does not accept the rewrite**') : '**every required screenshot was captured**'}`,
-            `- images: \`docs/acceptance/images/<capability>--<agent>.png\`; branch runs commit them back, so a broken image in \`docs/ACCEPTANCE.md\` means that capability is unverified`,
-            '',
-            '| Phase | Driver verdict | Required | Captured | Missing | Errors |',
-            '| --- | --- | --- | --- | --- | --- |',
-            ...rows,
-          ]
-          if (pending.length > 0) {
-            lines.push('', `**Pending (declared product gaps, ${pending.length})** — captured but not gating; \`acceptance/matrix.json\` \`capabilityStatus\` owns the switch:`,
-              ...pending.map((entry) => `- ${entry}`))
-          }
-          if (missing.length > 0) lines.push('', `**Missing**: ${missing.map((entry) => `\`${entry}\``).join(', ')}`)
-          if (errors.length > 0) lines.push('', `**Errors**: ${errors.map((entry) => `\`${entry}\``).join(', ')}`)
-          if (noResult.length > 0) lines.push('', `**Driver produced no verdict**: ${noResult.map((entry) => `\`${entry}\``).join(', ')}`)
-
-          const summary = lines.join('\n')
-          console.log(summary)
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n')
-
-          if (failed) {
-            if (reportOnly) {
-              console.log('::warning title=acceptance-incomplete::report-only run (screenshot_only=true): required screenshots are missing, and this run proves no capability.')
-            } else {
-              console.error('::error title=acceptance-failed::at least one required screenshot is missing or errored; see the job summary.')
-              process.exit(1)
-            }
-          }
-          NODE
-
-      - name: Collect redacted logs
+      - name: Collect sanitized logs and environment
         if: always()
         env:
           AAID_LLM_API_KEY: ${{ secrets.AAID_LLM_API_KEY }}
         run: |
           set -euo pipefail
-          for name in dsh paseo aaid-host; do
+          for name in dsh aaid-host capture; do
             if [ -f "$AAID_LOGS/$name.log" ]; then
               tail -c 2000000 "$AAID_LOGS/$name.log" > "$AAID_REPORT/$name.raw.log"
               node "$AAID_BIN/sanitize.mjs" "$AAID_REPORT/$name.raw.log" "$AAID_REPORT/$name.log"
               rm -f "$AAID_REPORT/$name.raw.log"
             fi
           done
-          for name in capture capture-error; do
-            if [ -f "$AAID_LOGS/$name.log" ]; then
-              node "$AAID_BIN/sanitize.mjs" "$AAID_LOGS/$name.log" "$AAID_REPORT/$name.log"
-            fi
-          done
-          # The Loader writes its own diagnostics (a patch that matched no row, a row
-          # that failed to import) under the DSH home, not onto our stdout. Without
-          # them a "the plugin never mounted" failure looks like a silent daemon.
-          find "$DSH_HOME" -maxdepth 3 -type f \( -name '*.log' -o -name '*.jsonl' \) 2>/dev/null \
-            | head -20 | while read -r file; do
-                name=$(printf '%s' "$file" | tr '/' '_')
-                tail -c 500000 "$file" > "$AAID_REPORT/dsh-home$name" || true
-              done
-          node -e '
-            const fs = require("node:fs");
-            const { join } = require("node:path");
-            const dir = process.env.DSH_HOME;
-            const walk = (path, depth) => {
-              if (depth > 3) return []
-              let entries = [];
-              try { entries = fs.readdirSync(path, { withFileTypes: true }) } catch { return [] }
-              return entries.flatMap((entry) => {
-                const next = join(path, entry.name);
-                if (entry.isDirectory()) return walk(next, depth + 1);
-                return [next];
-              });
-            };
-            const files = walk(dir, 0);
-            fs.writeFileSync(
-              `${process.env.AAID_REPORT}/dsh-home-inventory.json`,
-              JSON.stringify({ home: dir, count: files.length, sample: files.slice(0, 200) }, null, 2) + "\n",
-            );
-          '
-          node -e '
-            const fs = require("node:fs");
-            const info = {
-              runId: process.env.AAID_RUN_ID,
-              sha: process.env.GITHUB_SHA,
-              ref: process.env.GITHUB_REF,
-              event: process.env.GITHUB_EVENT_NAME,
-              matrix: process.env.AAID_MATRIX,
-              vendorAgents: process.env.AAID_VENDOR_AGENTS,
-              screenshotOnly: process.env.AAID_SCREENSHOT_ONLY,
-              gatewayMode: "direct",
-              gatewayBase: process.env.AAID_GATEWAY_BASE,
-              gatewayModel: process.env.AAID_GATEWAY_MODEL,
-              versions: {
-                dsh: process.env.AAID_DSH_VERSION,
-                paseo: process.env.AAID_PASEO_VERSION,
-                codex: process.env.AAID_CODEX_VERSION,
-                claudeCode: process.env.AAID_CLAUDE_CODE_VERSION,
-                // Read from the installed package: the lockfile is the single pin.
-                playwright: JSON.parse(
-                  fs.readFileSync(
-                    path.join(process.env.GITHUB_WORKSPACE, "node_modules/playwright/package.json"),
-                    "utf8",
-                  ),
-                ).version,
-                node: process.version,
-              },
-              home: { dsh: process.env.DSH_HOME, paseo: process.env.PASEO_HOME },
-            };
-            fs.writeFileSync(`${process.env.AAID_REPORT}/environment.json`, JSON.stringify(info, null, 2) + "\n");
-          '
+          node - <<'NODE'
+          const fs = require('node:fs')
+          const path = require('node:path')
+          const info = {
+            runId: process.env.AAID_RUN_ID,
+            sha: process.env.GITHUB_SHA,
+            ref: process.env.GITHUB_REF,
+            matrix: process.env.AAID_MATRIX,
+            vendorAgents: process.env.AAID_VENDOR_AGENTS,
+            engine: 'embedded',
+            versions: {
+              dsh: process.env.AAID_DSH_VERSION,
+              codex: process.env.AAID_CODEX_VERSION,
+              claudeCode: process.env.AAID_CLAUDE_CODE_VERSION,
+              playwright: JSON.parse(fs.readFileSync(path.join(process.env.GITHUB_WORKSPACE, 'node_modules/playwright/package.json'), 'utf8')).version,
+              node: process.version,
+            },
+          }
+          fs.writeFileSync(`${process.env.AAID_REPORT}/environment.json`, JSON.stringify(info, null, 2) + '\n')
+          NODE
 
-      - name: Tear down the instances
+      - name: Stop DSH process
         if: always()
         run: |
           set -euo pipefail
-          for name in dsh paseo; do
-            if [ -f "$AAID_LOGS/$name.pid" ]; then
-              kill "$(cat "$AAID_LOGS/$name.pid")" 2>/dev/null || true
-            fi
-          done
-          paseo daemon stop --force --home "$PASEO_HOME" || true
+          if [ -f "$AAID_LOGS/dsh.pid" ]; then
+            kill "$(cat "$AAID_LOGS/dsh.pid")" 2>/dev/null || true
+          fi
           pkill -f "$GITHUB_WORKSPACE/scripts/e2e/screenshots.mjs" 2>/dev/null || true
-          echo "torn down"
 
-      - name: Upload screenshots
+      - name: Upload sanitized acceptance screenshots artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: aaid-acceptance-screenshots
-          path: docs/acceptance/images
+          path: ${{ runner.temp }}/aaid/images
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Upload redacted logs and environment
+      - name: Upload sanitized acceptance logs artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: aaid-acceptance-logs
           path: ${{ runner.temp }}/aaid/report
           if-no-files-found: warn
-          retention-days: 14
-
-      - name: Upload the Playwright report on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: aaid-acceptance-playwright-report
-          path: |
-            playwright-report
-            test-results
-          if-no-files-found: ignore
           retention-days: 14

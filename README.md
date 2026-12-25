@@ -12,7 +12,7 @@
 
 ![外部 agent 的调用渲染成 DSH 原生工具卡](docs/acceptance/images/agent.tools--echo.png)
 
-![设置页：内置引擎、Agent 选择与诊断](docs/acceptance/images/settings.page.png)
+![设置页：内置引擎、Agent 选择与诊断](docs/acceptance/images/settings.page--all.png)
 
 > 中文是默认版本，[English](README.en.md) 与之对应。
 
@@ -22,7 +22,7 @@
 - **agent 的真实控制面，装进它自己的控件位。** AAID 会话的 composer 里列的是**这个 agent 的**模型、模式与思考档位。DSH 的模型与权限座位只在 AAID 会话被选中（staged）时被清空，DSH 原生会话始终用自带的选择器——本插件没有整站接管座位的逻辑。
 - **静默的 `aaid` 路由永远不可选。** 内部会话绑定的路由叫 `aaid`，它的模型列表恒为空，模型选择器和 `/model` 里不会出现它，也会被拒绝写成进程级默认模型。它只让 DSH 的前置检查通过；真正的回合由预设驱动，不走模型调用。
 - **内置 Paseo Agent 核心，零手动启停。** 插件在进程内直接启动打包自 `@getpaseo/server` 的纯 Agent 核心（`lib/paseo-engine.mjs`），无需用户再手动下载、安装或启动 `paseo daemon`，也移除了远程 host / 多 host / 密码凭据等伪需求。数据隔离存放在 `$DSH_HOME/all-agents-in-dsh/engine/`，并内置全部 7 个官方 `*-provider` 插件。
-- **默认零注入。** 禁用 Paseo 工具、MCP server、附加系统提示词与内置 skill，也不会向 `~/.claude/skills`、`~/.agents/skills`、`~/.codex/skills` 或 `~/.gemini/config/skills` 写入任何文件，与直接调用各 Agent CLI 的体验保持一致。
+- **默认零注入。** 禁用 Paseo 工具、MCP server、附加系统提示词与内置 skill，也不会向 `~/.claude/skills`、`~/.agents/skills`、`~/.codex/skills` 或 `~/.gemini/config/skills` 写入任何文件，与直接调用各 Agent CLI 的体验保持一致。项目资源信任校验失败时默认按未批准处理（fail-closed）；启用 OpenCode provider 时，Paseo 内部会启动仅监听回环地址 `127.0.0.1:0` 的 OpenCode 桥接（零工具注入）。
 - **原生工具卡。** agent 的 shell、read、edit、write、search、fetch 调用渲染成 DSH 自己的卡片，状态实时更新（`running` → `completed` / `failed` / `canceled`）。五种 Paseo 专有调用（`paseo_mcp`、`paseo_plan`、`paseo_subagent`、`paseo_tool`、`paseo_worktree_setup`）有自己的卡片。agent 的计划写成 DSH 自己的 `todo/write` 事件，自带待办坞负责渲染，刷新重启后仍在。
 - **附件真的能送到。** 图片以图片送给 agent，文件先上传再作为附件发出——内容直接从本轮已认领的消息里取，不会回扫历史消息。
 - **审批走 DSH 原生提问卡。** agent 的权限、计划、问题或切模式请求变成一张 DSH 用户提问卡，答复按 agent 自己的动作 id 回写。没有把卡片偷偷切换走的超时：请求只能由作答、取消或回合结束来终结。
@@ -31,7 +31,7 @@
 - **一个说真话的设置页。** 展示内置引擎状态、引擎版本、隔离数据目录、已加载的内置 Provider 插件数、Agent 启用范围与列表、默认智能体/模式、active-turn 行为、回合静默超时、刷新 Agent 按钮以及最新诊断。
 - **原色 agent 标记，锁定后自动清理。** composer trigger 与智能体选择器携带各厂原色品牌标记（开发期 vendored 的 Lobe Icons，已内嵌进 bundle，运行时不访问 CDN）；第一轮启动后智能体分区整体从菜单消失，只剩模型与思考强度。由 `agent.agent-picker` 验收（[截图](docs/acceptance/images/agent.agent-picker--echo.png)）。
 - **窄屏沿用 DSH 的紧凑 chrome。** agent/模型与模式 chip 收成图标，头部动作去掉文字，上下文读数压成一行；`layout.narrow` 在 390×844 下验收（[截图](docs/acceptance/images/layout.narrow--echo.png)）。
-- **provider 子 agent 是真实的子会话。** 每个 provider 子 agent 都是一个真实的 DSH 子会话，可以从会话头页脚打开。打开动作走外壳的 `aaid:open-session` 事件——本 bundle 没有直接跳转的 API。
+- **provider 子 agent 是真实的子会话。** 每个 provider 子 agent 都是一个真实的 DSH 子会话，可以从会话活动面板打开。打开动作优先调用 `uiWorkspace.openSession`，仅当该服务不可用时才派发 `aaid:open-session` 事件。
 
 ## 环境要求
 
@@ -105,7 +105,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 
 ## 安全
 
-- Host 与浏览器之间的流量走 DSH 的认证连接通道（`/aaid` RPC 加 `/api/aaid/stream` SSE），内置引擎完全在进程内调用，不监听任何 TCP 端口，也没有插件自建的 HTTP 服务。
+- Host 与浏览器之间的流量走 DSH 的认证连接通道（`/aaid` RPC 加 `/api/aaid/stream` SSE），内置引擎在进程内调用，无外部 daemon 端口（仅 OpenCode provider 按需启动 `127.0.0.1:0` 回环桥接，零工具注入），也没有插件自建的 HTTP 服务。
 - 引擎数据隔离在 `$DSH_HOME/all-agents-in-dsh/engine/`，不读取也不写入 `~/.paseo` 或 `~/.{agents,claude,codex,gemini}/skills`。
 - 诊断日志只写引擎状态与协议事实，不写你的提示词原文，也不写附件字节。（provider 的通知/错误会连同其文字记入日志。）
 
@@ -123,6 +123,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 
 | 文档 | 内容 |
 | --- | --- |
+| [能力台账与重构证据](docs/refactor/CAPABILITY-LEDGER.md) | PR 01–18 的 Actions 运行链接、R1–R10 风险修复与真实厂商覆盖状态 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块地图、回合数据流与事件归属 |
 | [下一轮重构执行手册](docs/refactor/NEXT.zh.md) | 从 v0.10.5 开始的分步计划、能力清单、验收与回退方案 |
 | [docs/DETAIL.zh.md](docs/DETAIL.zh.md) · [English](docs/DETAIL.md) | 插件详情页 |
