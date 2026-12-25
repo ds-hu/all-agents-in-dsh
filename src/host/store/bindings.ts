@@ -78,8 +78,19 @@ export interface PersistedSessionBinding {
   bindingGeneration?: number
   /** Compact metadata of the most recent delivery intent (never holds message body). */
   lastDelivery?: PersistedDeliveryMeta | null
-  /** Provider handoff text prepended to this Session's first prompt (native fork/rewind). */
+  /** Legacy plaintext handoff text (quarantined by TurnDriver; never auto-sent without confirmation). */
   seedPrompt?: string | null
+  /** Structured fork-context reference replacing persistent plaintext `seedPrompt`. */
+  pendingForkContext?: {
+    readonly sourceSessionId: string
+    readonly sourceAgentId: string
+    readonly sourceTurn: number
+    readonly sourceBoundarySeq: number
+    readonly sourceMessageId: string
+    readonly itemCount: number
+    readonly confirmed: boolean
+    readonly createdAt: number
+  } | null
   /** Highest turn kept after a provider rewind; boundaries past it were dropped. */
   rewoundToTurn?: number | null
   /** Provider handoff queued for the next drive (mid-chat switch). */
@@ -257,6 +268,7 @@ function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
     ...(isLastRewind(value['lastRewind']) ? { lastRewind: value['lastRewind'] } : {}),
     ...(typeof value['revision'] === 'number' && Number.isSafeInteger(value['revision']) && value['revision'] >= 0 ? { revision: value['revision'] } : {}),
     ...(typeof value['seedPrompt'] === 'string' ? { seedPrompt: value['seedPrompt'] } : {}),
+    ...(isPendingForkContext(value['pendingForkContext']) ? { pendingForkContext: value['pendingForkContext'] } : {}),
     ...(typeof value['rewoundToTurn'] === 'number' ? { rewoundToTurn: value['rewoundToTurn'] } : {}),
     ...(isPendingSwitch(value['pendingSwitch']) ? { pendingSwitch: value['pendingSwitch'] } : {}),
     updatedAt: typeof value['updatedAt'] === 'number' ? value['updatedAt'] : 0,
@@ -677,6 +689,18 @@ export class BindingStore {
     this.migratedPending = true
     return { version: 2, bindings, lastPicked: null }
   }
+}
+
+function isPendingForkContext(value: unknown): value is NonNullable<PersistedSessionBinding['pendingForkContext']> {
+  if (!isRecord(value)) return false
+  return typeof value['sourceSessionId'] === 'string' && value['sourceSessionId'].length > 0
+    && typeof value['sourceAgentId'] === 'string' && value['sourceAgentId'].length > 0
+    && typeof value['sourceTurn'] === 'number' && Number.isSafeInteger(value['sourceTurn']) && value['sourceTurn'] >= 1
+    && typeof value['sourceBoundarySeq'] === 'number' && Number.isSafeInteger(value['sourceBoundarySeq']) && value['sourceBoundarySeq'] >= 0
+    && typeof value['sourceMessageId'] === 'string' && value['sourceMessageId'].length > 0
+    && typeof value['itemCount'] === 'number' && Number.isSafeInteger(value['itemCount']) && value['itemCount'] >= 0
+    && typeof value['confirmed'] === 'boolean'
+    && typeof value['createdAt'] === 'number'
 }
 
 /** Validate a persisted pending handoff without trusting its shape. */

@@ -537,10 +537,36 @@ export class TurnDriver {
     if (outcome === 'aborted') { subscription.release(); throw abortError() }
     if (outcome !== 'ready') { subscription.release(); throw harnessError(`Could not subscribe to ${ctx.agentId}: ${errorMessage(outcome.error)}`, 'AAID_SUBSCRIBE_FAILED', outcome.error) }
   }
-  /** Composed prompt: the one-time fork seed, then the user's verbatim text. */
-  private promptText(binding: PersistedSessionBinding, rawText: string): string {
-    const seed = binding.seedPrompt ?? null
-    return seed === null || seed.length === 0 ? rawText : `${seed}\n\n${rawText}`
+  /**
+   * Resolve confirmed fork context from its durable source reference.
+   * Legacy persistent plaintext `seedPrompt` is quarantined and NEVER auto-sent.
+   */
+  private async resolveForkContext(ctx: DriveContext): Promise<string | null> {
+    const ref = ctx.binding.pendingForkContext ?? null
+    if (ref !== null) {
+      if (ref.confirmed !== true) {
+        throw harnessError('Fork context has not been confirmed for sending.', 'AAID_FORK_CONTEXT_UNCONFIRMED')
+      }
+      const source = this.deps.bindings.get(ref.sourceSessionId)
+      if (source !== undefined) {
+        const boundaryValid = source.paseoAgentId === ref.sourceAgentId
+          && source.turnBoundaries.some((b) => b.paseoMessageId === ref.sourceMessageId && b.turnEndSeq === ref.sourceBoundarySeq)
+        if (!boundaryValid) {
+          throw harnessError('Fork source session changed or rewound before first send; confirm again.', 'AAID_FORK_CONTEXT_STALE')
+        }
+      }
+      try {
+        const built = await this.deps.adapter.buildForkContext(ref.sourceAgentId, ref.sourceMessageId)
+        return built.text.length === 0 ? null : built.text
+      } catch (error: unknown) {
+        throw harnessError(`Could not load confirmed fork context: ${errorMessage(error)}`, 'AAID_FORK_CONTEXT_INVALID', error)
+      }
+    }
+    const legacySeed = ctx.binding.seedPrompt ?? null
+    if (legacySeed !== null && legacySeed.length > 0) {
+      this.deps.logger.add('warn', `aaid: quarantined legacy seedPrompt on ${ctx.sessionId}; explicit confirmation required before forwarding historical context`)
+    }
+    return null
   }
   /**
    * Perform a queued provider handoff and send this drive's prompt batch in order.
@@ -557,12 +583,14 @@ export class TurnDriver {
       ...(first.images.length === 0 ? {} : { images: [...first.images] }),
       ...(first.attachments.length === 0 ? {} : { attachments: [...first.attachments] }),
     }
+    // Paseo builds its own provider-switch handoff from the live timeline; pass raw user text only
+    // so historical context is never double-stacked with a fork seed.
     const send = this.deps.adapter.switchProvider(ctx.agentId, {
       provider: pending.providerId,
       ...(pending.modelId === null ? {} : { model: pending.modelId }),
       ...(pending.modeId === null ? {} : { modeId: pending.modeId }),
       ...(pending.thinkingOptionId === null ? {} : { thinkingOptionId: pending.thinkingOptionId }),
-      text: this.promptText(ctx.binding, first.text),
+      text: first.text,
       ...options,
       activeTurnBehavior: 'queue',
     })
@@ -572,14 +600,16 @@ export class TurnDriver {
     } catch (error: unknown) {
       if (error instanceof PaseoRpcError && error.code === 'PROVIDER_SWITCH_START_FAILED') {
         for (const id of first.uploadedIds) ctx.pendingUploadIds.delete(id)
-        // Paseo already committed the switch to the target provider before turn 1
-        // failed to start; keep AAID's binding aligned with the live agent.
+        // Re-read live core identity so binding reflects what Paseo actually committed.
+        const live = typeof this.deps.adapter.agentControl === 'function'
+          ? await this.deps.adapter.agentControl(ctx.agentId).catch(() => undefined)
+          : undefined
         const committed: PersistedSessionBinding = {
           ...ctx.binding,
-          agentKind: pending.providerId,
-          modelId: pending.modelId,
-          modeId: pending.modeId,
-          thinkingOptionId: pending.thinkingOptionId,
+          agentKind: live?.provider ?? pending.providerId,
+          modelId: live?.model ?? pending.modelId,
+          modeId: live?.currentModeId ?? pending.modeId,
+          thinkingOptionId: live?.thinkingOptionId ?? pending.thinkingOptionId,
           options: {},
           subagents: {},
           turnBoundaries: [],
@@ -588,12 +618,13 @@ export class TurnDriver {
           lastSettledAgentId: null,
           bindingGeneration: (ctx.binding.bindingGeneration ?? 0) + 1,
           seedPrompt: null,
+          pendingForkContext: null,
           pendingSwitch: null,
           updatedAt: this.clock.now(),
         }
         ctx.binding = committed
         await this.deps.bindings.patch(ctx.sessionId, committed).catch(() => undefined)
-        this.deps.logger.add('warn', `aaid: provider switch for ${ctx.sessionId} committed to ${pending.providerId} but first turn failed: ${errorMessage(error)}`)
+        this.deps.logger.add('warn', `aaid: provider switch for ${ctx.sessionId} committed to ${committed.agentKind} but first turn failed: ${errorMessage(error)}`)
         throw error
       }
       // The old provider session is still intact because Paseo applied nothing.
@@ -633,6 +664,7 @@ export class TurnDriver {
       lastSettledAgentId: null,
       bindingGeneration: (binding.bindingGeneration ?? 0) + 1,
       seedPrompt: null,
+      pendingForkContext: null,
       pendingSwitch: null,
       updatedAt: this.clock.now(),
     }
@@ -653,10 +685,8 @@ export class TurnDriver {
       ...(first.images.length === 0 ? {} : { images: [...first.images] }),
       ...(first.attachments.length === 0 ? {} : { attachments: [...first.attachments] }),
     }
-    // A native fork carries the provider-side history as a seed paragraph; it
-    // is prepended exactly once so the new agent sees the inherited context.
-    const seed = ctx.binding.seedPrompt ?? null
-    const text = this.promptText(ctx.binding, first.text)
+    const forkText = await this.resolveForkContext(ctx)
+    const text = forkText === null ? first.text : `${forkText}\n\n${first.text}`
     const send = this.deps.adapter.send(ctx.agentId, text, options)
     const outcome = await Promise.race([send.then((receipt) => ({ kind: 'sent' as const, receipt })), aborted.then(() => 'aborted' as const)])
     if (outcome === 'aborted') {
@@ -667,7 +697,9 @@ export class TurnDriver {
     }
     for (const id of first.uploadedIds) ctx.pendingUploadIds.delete(id)
     ctx.sentMessageId = outcome.receipt.messageId
-    if (seed !== null && seed.length > 0) await this.deps.bindings.patch(ctx.sessionId, { seedPrompt: null })
+    if (forkText !== null || ctx.binding.pendingForkContext) {
+      await this.deps.bindings.patch(ctx.sessionId, { pendingForkContext: null, seedPrompt: null })
+    }
     await this.enqueueRemainingBatches(ctx, extracted.batches.slice(1), aborted)
     if (outcome.receipt.deliveryStatus === 'queued') {
       this.deps.logger.add('info', `aaid: queued ${extracted.admitted} claimed message(s) on ${ctx.agentId} for ${ctx.sessionId} (another turn is still running)`)

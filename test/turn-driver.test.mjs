@@ -883,3 +883,97 @@ test('PR 12: repeated text preserved, parallel X/Y fail/complete order, late run
   assert.equal(collector.usages.at(-1)?.usage?.inputTokens, 0)
   assert.equal(collector.usages.at(-1)?.usage?.outputTokens, 0)
 })
+
+test('PR 15: legacy seedPrompt is quarantined, confirmed fork context sends once, and switchProvider never double-stacks', async () => {
+  // 1. Legacy plaintext seedPrompt must NOT be auto-sent.
+  const c1 = createDshEventCollector({
+    bindingOverrides: { seedPrompt: 'LEGACY_SECRET_HISTORY' },
+  })
+  const e1 = createOrchestratableEngine({
+    collector: c1,
+    sendReceipt: () => ({ deliveryStatus: 'turn_started', messageId: 'm1' }),
+  })
+  const d1 = new TurnDriver({
+    ctx: c1.ctx, adapter: e1.adapter, bindings: c1.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: c1.logger, config: {}, ...c1.driverCallbacks,
+  })
+  c1.session.append('turn/start', { turn: 1 })
+  const p1 = d1.drive({
+    agent: c1.agent, session: c1.session,
+    messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'NEW_USER_C' }] }],
+    turn: 1, step: 1, signal: new AbortController().signal,
+  })
+  await e1.gates.waitFor('received')
+  e1.emit({ type: 'turn_completed', turnId: 't1' })
+  await p1
+  assert.equal(e1.sends[0].text, 'NEW_USER_C')
+  assert.ok(c1.logs.some((l) => /quarantined legacy seedPrompt/.test(l.message)))
+
+  // 2. Confirmed pendingForkContext resolves from source boundary once, then clears.
+  const c2 = createDshEventCollector({
+    bindingOverrides: {
+      pendingForkContext: {
+        sourceSessionId: 'parent-1', sourceAgentId: 'agent-parent', sourceTurn: 2,
+        sourceBoundarySeq: 20, sourceMessageId: 'msg-2', itemCount: 2, confirmed: true, createdAt: 1,
+      },
+    },
+  })
+  const e2 = createOrchestratableEngine({
+    collector: c2,
+    sendReceipt: () => ({ deliveryStatus: 'turn_started', messageId: 'm2' }),
+  })
+  let forkBuilds = 0
+  e2.adapter.buildForkContext = async () => { forkBuilds += 1; return { text: 'CONTEXT_A_B', itemCount: 2 } }
+  const d2 = new TurnDriver({
+    ctx: c2.ctx, adapter: e2.adapter, bindings: c2.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: c2.logger, config: {}, ...c2.driverCallbacks,
+  })
+  c2.session.append('turn/start', { turn: 1 })
+  const p2 = d2.drive({
+    agent: c2.agent, session: c2.session,
+    messages: [{ id: 'u2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'ASK_D' }] }],
+    turn: 1, step: 1, signal: new AbortController().signal,
+  })
+  await e2.gates.waitFor('received')
+  e2.emit({ type: 'turn_completed', turnId: 't2' })
+  await p2
+  assert.equal(forkBuilds, 1)
+  assert.equal(e2.sends[0].text, 'CONTEXT_A_B\n\nASK_D')
+  assert.equal(c2.binding.pendingForkContext, null)
+
+  // 3. switchProvider never double-stacks seedPrompt/fork context and reconciles core identity on start failure.
+  const c3 = createDshEventCollector({
+    bindingOverrides: {
+      agentKind: 'codex',
+      bindingGeneration: 1,
+      seedPrompt: 'MUST_NOT_STACK',
+      pendingSwitch: { providerId: 'claude', modelId: 'sonnet', modeId: 'plan', thinkingOptionId: 'high' },
+    },
+  })
+  const e3 = createOrchestratableEngine({ collector: c3 })
+  let switchText = ''
+  const { PaseoRpcError } = await import('../lib/host/paseo/client-adapter.js')
+  e3.adapter.switchProvider = async (_id, input) => {
+    switchText = input.text
+    throw new PaseoRpcError('first turn failed', 'PROVIDER_SWITCH_START_FAILED', 'switchProvider', 'agent-1')
+  }
+  e3.adapter.agentControl = async () => ({ provider: 'claude', model: 'sonnet-actual', currentModeId: 'default', thinkingOptionId: 'low', options: {} })
+  const d3 = new TurnDriver({
+    ctx: c3.ctx, adapter: e3.adapter, bindings: c3.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: c3.logger, config: {}, ...c3.driverCallbacks,
+  })
+  c3.session.append('turn/start', { turn: 1 })
+  await assert.rejects(() => d3.drive({
+    agent: c3.agent, session: c3.session,
+    messages: [{ id: 'u3', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'SWITCH_MSG' }] }],
+    turn: 1, step: 1, signal: new AbortController().signal,
+  }), (error) => error.code === 'PROVIDER_SWITCH_START_FAILED')
+  assert.equal(switchText, 'SWITCH_MSG', 'switchProvider must not prepend seedPrompt on top of Paseo handoff')
+  assert.equal(c3.binding.agentKind, 'claude')
+  assert.equal(c3.binding.modelId, 'sonnet-actual')
+  assert.equal(c3.binding.bindingGeneration, 2)
+  assert.equal(c3.binding.pendingSwitch, null)
+})

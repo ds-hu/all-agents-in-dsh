@@ -416,7 +416,7 @@ export type AaidRpcRequest =
   | ({ readonly action: typeof AAID_ACTIONS.SessionSetThinking; readonly sessionId: string; readonly thinkingOptionId: string | null } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionSetMode; readonly sessionId: string; readonly modeId: string | null } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.SessionSetOption; readonly sessionId: string; readonly controlId: string; readonly value: boolean | string | null } & AaidRpcRequestBase)
-  | ({ readonly action: typeof AAID_ACTIONS.SessionSwitchProvider; readonly sessionId: string; readonly providerId: string; readonly modelId?: string; readonly modeId?: string | null } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.SessionSwitchProvider; readonly sessionId: string; readonly providerId: string; readonly modelId?: string; readonly modeId?: string | null; readonly cancel?: boolean } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.QueueGet; readonly sessionId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.QueueWithdraw; readonly sessionId: string; readonly queueItemId: string } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.QueuePromote; readonly sessionId: string; readonly queueItemId: string; readonly behavior?: 'steer' | 'interrupt' } & AaidRpcRequestBase)

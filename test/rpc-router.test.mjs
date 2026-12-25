@@ -88,8 +88,8 @@ test('a bound provider pick stages a handoff instead of switching a hidden turn'
   assert.equal(current.agentKind, 'codex')
 })
 
-test('fork composes a native child at the boundary and seeds the next prompt', async () => {
-  const current = binding()
+test('fork composes a native child at the boundary and stores structured pendingForkContext without plaintext seedPrompt', async () => {
+  const current = binding({ options: { legacy: true }, subagents: { sub1: 'c1' }, lastTodos: [{ content: 'old', status: 'pending' }] })
   let forked = null
   let created = null
   const ports = {
@@ -102,7 +102,10 @@ test('fork composes a native child at the boundary and seeds the next prompt', a
     agents: { createFromData: async (data, options) => { created = { data, options } } },
     agentPresets: { resolve: async () => ({ id: 'aaid' }), mount: async () => undefined },
   }
-  const { router, upserts } = hostWith(current, { ports })
+  const { router, upserts } = hostWith(current, {
+    ports,
+    paseo: { buildForkContext: async () => ({ text: 'history A+B', itemCount: 2 }) },
+  })
   const reply = await router.dispatch({ action: 'fork.context', sessionId: 's', turn: 2 })
   assert.match(reply.sessionId, /^session-/)
   assert.equal(forked.options.at, 42)
@@ -110,9 +113,43 @@ test('fork composes a native child at the boundary and seeds the next prompt', a
   assert.equal(forked.options.meta.agentPreset, 'aaid')
   assert.equal(forked.options.meta.cwd, '/workspace')
   assert.equal(created.options.mode, 'create')
-  assert.equal(upserts.at(-1)[1].paseoAgentId, null)
-  assert.equal(upserts.at(-1)[1].pendingSwitch, null)
-  assert.deepEqual(upserts.at(-1)[1].turnBoundaries, [])
+  const child = upserts.at(-1)[1]
+  assert.equal(child.paseoAgentId, null)
+  assert.equal(child.pendingSwitch, null)
+  assert.equal(child.seedPrompt, null, 'persistent plaintext seedPrompt must not be written')
+  assert.deepEqual(child.options, {})
+  assert.deepEqual(child.subagents, {})
+  assert.equal(child.lastTodos, null)
+  assert.equal(child.bindingGeneration, 0)
+  assert.deepEqual(child.turnBoundaries, [])
+  assert.equal(child.pendingForkContext.sourceSessionId, 's')
+  assert.equal(child.pendingForkContext.sourceAgentId, 'agent-1')
+  assert.equal(child.pendingForkContext.sourceMessageId, 'msg-2')
+  assert.equal(child.pendingForkContext.itemCount, 2)
+  assert.equal(child.pendingForkContext.confirmed, true)
+})
+
+test('PR 15: fork failure never leaves an empty child session and switchProvider supports explicit cancel', async () => {
+  let observeCalls = 0
+  let createCalls = 0
+  const { router } = hostWith(binding(), {
+    ports: {
+      sessionQuery: { observeSession: async () => { observeCalls += 1; return {} } },
+      agents: { createFromData: async () => { createCalls += 1 } },
+    },
+    paseo: { buildForkContext: async () => { throw new Error('source unreadable') } },
+  })
+  const reply = await router.dispatch({ action: 'fork.context', sessionId: 's', turn: 2 })
+  assert.equal(reply.ok, false)
+  assert.equal(reply.code, 'CONFLICT')
+  assert.equal(observeCalls, 0)
+  assert.equal(createCalls, 0)
+
+  const cur = binding({ pendingSwitch: { providerId: 'claude', modelId: 'sonnet', modeId: null, thinkingOptionId: null } })
+  const { router: cancelRouter } = hostWith(cur)
+  const cancelled = await cancelRouter.dispatch({ action: 'session.switchProvider', sessionId: 's', providerId: 'claude', cancel: true })
+  assert.equal(cancelled.ok, undefined)
+  assert.equal(cur.pendingSwitch, null)
 })
 
 test('unbound session.get inherits remembered provider/model/thinking read-only without persisting', async () => {

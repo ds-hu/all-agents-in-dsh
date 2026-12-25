@@ -530,6 +530,13 @@ export class AaidRpcRouter {
   private async switchProvider(sessionId: string, request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.SessionSwitchProvider }>): Promise<AaidSessionView> {
     this.requireAaidSession(sessionId)
     const initial = this.requireBinding(sessionId)
+    if (request.cancel === true) {
+      await this.withSessionLock(sessionId, async () => {
+        await this.host.bindings.patch(sessionId, { pendingSwitch: null })
+      })
+      this.host.onBindingChange(sessionId)
+      return this.host.getSession(sessionId) ?? unboundSessionView(sessionId)
+    }
     const isBound = initial.paseoAgentId !== null
     if (isBound && this.host.settings.state.allowMidChatProviderSwitch !== true) {
       if (initial.pendingSwitch !== null && initial.pendingSwitch !== undefined) {
@@ -692,10 +699,20 @@ export class AaidRpcRouter {
     const binding = this.requireBinding(sessionId)
     const agentId = this.requireAgentId(binding)
     const boundary = binding.turnBoundaries.find((b) => b.dshTurn === turn)
-    if (boundary === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no completed-turn boundary for turn ${turn}`)
+    if (boundary === undefined || typeof boundary.paseoMessageId !== 'string' || boundary.paseoMessageId.length === 0) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no completed-turn boundary for turn ${turn}`)
+    }
     const query = this.host.ctx.get('sessionQuery') as unknown as SessionQueryPort | undefined
     const agents = this.host.ctx.get('agents') as unknown as AgentsPort | undefined
     if (query === undefined || agents === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'native session fork is unavailable in this deployment')
+    // Verify and build fork context BEFORE creating the DSH child session so failures
+    // never leave an empty misleading child claiming to have inherited history.
+    let context: { readonly text: string; readonly itemCount: number }
+    try {
+      context = await this.host.paseo.buildForkContext(agentId, boundary.paseoMessageId)
+    } catch (error: unknown) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `fork context could not be built for turn ${turn}: ${errorMessage(error)}`)
+    }
     const parent = SessionId(sessionId)
     const childId = SessionId(`session-${randomUUID()}`)
     const observation = await query.observeSession(parent)
@@ -721,27 +738,43 @@ export class AaidRpcRouter {
     } finally {
       observation[Symbol.dispose]?.()
     }
-    let seedPrompt: string | null = null
-    try {
-      const context = await this.host.paseo.buildForkContext(agentId, boundary.paseoMessageId)
-      seedPrompt = context.text.length === 0 ? null : context.text
-    } catch (error: unknown) {
-      this.host.log.add('warn', `aaid: fork context could not be built for ${sessionId}: ${errorMessage(error)}`)
-    }
     const child = String(childId)
+    const pendingForkContext = context.text.length === 0 ? null : {
+      sourceSessionId: sessionId,
+      sourceAgentId: agentId,
+      sourceTurn: turn,
+      sourceBoundarySeq: boundary.turnEndSeq,
+      sourceMessageId: boundary.paseoMessageId,
+      itemCount: context.itemCount,
+      confirmed: true,
+      createdAt: Date.now(),
+    }
     await this.host.bindings.upsert(child, {
-      ...binding,
+      hostId: binding.hostId,
       paseoAgentId: null,
+      agentKind: binding.agentKind,
+      modelId: binding.modelId,
+      modeId: binding.modeId,
+      thinkingOptionId: binding.thinkingOptionId,
+      options: {},
+      locked: false,
       subagents: {},
       turnBoundaries: [],
       lastTodos: null,
       lastSettledTurnId: null,
-      seedPrompt,
+      lastSettledAgentId: null,
+      lastDelivery: null,
+      bindingGeneration: 0,
+      seedPrompt: null,
+      pendingForkContext,
       rewoundToTurn: null,
       pendingSwitch: null,
+      recoveryStatus: null,
+      importedFrom: null,
+      lastRewind: null,
       updatedAt: Date.now(),
     })
-    this.host.log.add('info', `aaid: forked ${sessionId} at turn ${turn} into ${child}`)
+    this.host.log.add('info', `aaid: forked ${sessionId} at turn ${turn} into ${child} (${context.itemCount} item(s))`)
     return child
   }
 
