@@ -37,6 +37,8 @@
  * Usage: `node agent.mjs` (Paseo sets the cwd; stdin/stdout are the wire).
  */
 
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 /** Milliseconds of simulated latency before a reply, to keep the UI honest. */
@@ -76,6 +78,59 @@ const TODO_HOLD_MS = Math.min(
  * a CI job must not hang forever if nothing is listening.
  */
 const PERMISSION_TIMEOUT_MS = Number.parseInt(process.env['AAID_ECHO_PERMISSION_TIMEOUT_MS'] ?? '120000', 10) || 120_000
+
+/**
+ * Fixture-only pause-gate control channel (never exposed to product code).
+ *
+ * When `AAID_ECHO_CONTROL_DIR` is set, the fixture records reached gates to
+ * `<dir>/events.jsonl`. Gates listed in `AAID_ECHO_PAUSE_GATES` (comma-
+ * separated: `session_ready`, `received`, `first_frame`, `permission_request`,
+ * `terminal`) wait until a matching release file appears in `<dir>`:
+ * `release-<gate>`, `release-<gate>-<seq>`, or `release-all`.
+ */
+const CONTROL_DIR = process.env['AAID_ECHO_CONTROL_DIR']?.trim() || ''
+const PAUSE_GATES = new Set(
+  (process.env['AAID_ECHO_PAUSE_GATES'] ?? '')
+    .split(',')
+    .map(name => name.trim())
+    .filter(Boolean),
+)
+const GATE_TIMEOUT_MS = Math.min(
+  Number.parseInt(process.env['AAID_ECHO_GATE_TIMEOUT_MS'] ?? '30000', 10) || 30_000,
+  120_000,
+)
+let gateSequence = 0
+
+if (CONTROL_DIR !== '') {
+  try { mkdirSync(CONTROL_DIR, { recursive: true }) } catch { /* surface on write */ }
+}
+
+async function checkpoint(gate, extra = {}) {
+  if (CONTROL_DIR === '') return
+  gateSequence += 1
+  const seq = gateSequence
+  try {
+    appendFileSync(
+      join(CONTROL_DIR, 'events.jsonl'),
+      `${JSON.stringify({ gate, seq, at: Date.now(), ...extra })}\n`,
+      'utf8',
+    )
+  } catch (error) {
+    log(`failed to record gate ${gate}: ${String(error)}`)
+  }
+  if (!PAUSE_GATES.has(gate)) return
+  const targets = [
+    join(CONTROL_DIR, `release-${gate}-${seq}`),
+    join(CONTROL_DIR, `release-${gate}`),
+    join(CONTROL_DIR, 'release-all'),
+  ]
+  const deadline = Date.now() + GATE_TIMEOUT_MS
+  while (Date.now() < deadline) {
+    if (targets.some(target => existsSync(target))) return
+    await wait(20)
+  }
+  throw new Error(`control gate "${gate}" (#${seq}) timed out after ${GATE_TIMEOUT_MS}ms`)
+}
 
 /** Longest prompt text echoed back, so a huge prompt cannot bloat the timeline. */
 const MAX_ECHO_CHARS = 200
@@ -259,9 +314,10 @@ function handleInitialize(id, params) {
 }
 
 /** Create one session. */
-function handleNewSession(id, params) {
+async function handleNewSession(id, params) {
   const sessionId = `echo-${sessions.size + 1}`
   sessions.set(sessionId, { cwd: params?.cwd ?? process.cwd(), canceled: false, mode: 'default' })
+  await checkpoint('session_ready', { sessionId })
   reply(id, {
     sessionId,
     modes: {
@@ -343,6 +399,7 @@ async function askPermission(sessionId) {
   // The tool call is announced before the question so a client that only renders
   // cards from tool calls still has one to attach the approval to.
   update(sessionId, { sessionUpdate: 'tool_call', ...toolCall })
+  await checkpoint('permission_request', { sessionId, toolCallId })
   try {
     const answer = await request('session/request_permission', {
       sessionId,
@@ -415,6 +472,7 @@ async function askInteraction(sessionId, kind) {
         rawInput: { question: 'Which file should the fixture inspect?', options: ['notes.txt', 'README.md'] },
       }
   update(sessionId, { sessionUpdate: 'tool_call', ...toolCall })
+  await checkpoint('permission_request', { sessionId, toolCallId, kind })
   try {
     const answer = await request('session/request_permission', {
       sessionId,
@@ -541,9 +599,11 @@ async function handlePrompt(id, params) {
   const text = promptText(params?.prompt)
   const lowered = text.toLowerCase()
   const attachments = describeAttachments(params?.prompt)
+  await checkpoint('received', { sessionId, hasAttachments: attachments.length > 0 })
 
   await wait()
   if (session.canceled) {
+    await checkpoint('terminal', { sessionId, stopReason: 'cancelled' })
     reply(id, { stopReason: 'cancelled' })
     return
   }
@@ -552,10 +612,12 @@ async function handlePrompt(id, params) {
   // which bubble, and a regression in forwarding shows up as a mismatch.
   // A prompt that asks to write is the one that must go through approval, exactly
   // as a vendor agent would before touching the workspace.
+  await checkpoint('first_frame', { sessionId })
   if (lowered.includes('permission') || (lowered.includes('write') && !lowered.includes('read-only'))) {
     const decision = await askPermission(sessionId)
     emitText(sessionId, `permission: ${decision}`)
     if (decision === 'cancelled') {
+      await checkpoint('terminal', { sessionId, stopReason: 'cancelled' })
       reply(id, { stopReason: 'cancelled' })
       return
     }
@@ -602,7 +664,9 @@ async function handlePrompt(id, params) {
 
   await wait()
   const usage = lowered.includes('usage') ? { usage: USAGE_TOKENS } : {}
-  reply(id, { stopReason: session.canceled ? 'cancelled' : 'end_turn', ...usage })
+  const stopReason = session.canceled ? 'cancelled' : 'end_turn'
+  await checkpoint('terminal', { sessionId, stopReason })
+  reply(id, { stopReason, ...usage })
 }
 
 /** Apply one mode change and tell the client it happened. */
@@ -636,7 +700,7 @@ function handle(message) {
       handleInitialize(id, params)
       return
     case METHODS.newSession:
-      handleNewSession(id, params)
+      void handleNewSession(id, params)
       return
     case METHODS.prompt:
       void handlePrompt(id, params)

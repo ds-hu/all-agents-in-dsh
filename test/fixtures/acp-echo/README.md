@@ -83,6 +83,9 @@ cannot produce.
 | `AAID_ECHO_SLOW_MS` | `25000` | how long the `slow` trigger keeps its turn open (capped at 120 s). The acceptance queue shot needs this window: the second prompt is typed by a real keyboard and has to land before the first turn ends |
 | `AAID_ECHO_TODO_HOLD_MS` | `2500` | gap between the two `todo` plan updates (capped at 30 s) |
 | `AAID_ECHO_PERMISSION_TIMEOUT_MS` | `120000` | how long a permission request waits before answering `cancelled` |
+| `AAID_ECHO_CONTROL_DIR` | *(unset)* | fixture-only control directory; records reached gates to `events.jsonl` |
+| `AAID_ECHO_PAUSE_GATES` | *(unset)* | comma-separated gates to hold until `release-<gate>` or `release-all` appears (`session_ready`, `received`, `first_frame`, `permission_request`, `terminal`) |
+| `AAID_ECHO_GATE_TIMEOUT_MS` | `30000` | safety timeout while waiting on a paused gate (capped at 120 s) |
 
 Zero is the default for every latency that a unit test could observe, so
 `test/acp-echo.test.mjs` sees instant answers; CI sets `AAID_ECHO_DELAY_MS=1200`
