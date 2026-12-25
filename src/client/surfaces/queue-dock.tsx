@@ -126,7 +126,14 @@ function QueueRow(props: {
  */
 export function QueueDock({ store, t }: QueueDockProps): ReactNode {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-  const rows = state.queue ?? []
+  const rawRows = state.queue ?? []
+  const seen = new Set<string>()
+  const rows: AaidQueueRowView[] = []
+  for (const row of rawRows) {
+    if (seen.has(row.id)) continue
+    seen.add(row.id)
+    rows.push(row)
+  }
   const held = state.view?.queueHeld ?? false
   const [collapsed, setCollapsed] = useState(true)
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())

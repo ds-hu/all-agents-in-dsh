@@ -388,33 +388,37 @@ export class AaidSessionStore {
     return response
   }
 
-  /** Withdraw one queued prompt; optimistic removal, rolled back on failure. */
+  /** Withdraw one queued prompt; relies on live refresh on failure so stale arrays never resurrect executed items. */
   async queueWithdraw(queueItemId: string): Promise<AaidRpcResponseFor<'queue.withdraw'>> {
     const detached = this.detached('queue.withdraw')
     if (detached !== undefined) return detached
     const sessionId = this.requireSession('queue.withdraw')
-    const previous = this.state.queue
-    this.applyQueueSlice(previous.filter((row) => row.id !== queueItemId), this.state.view?.queueHeld ?? false)
     const response = await this.rpc('queue.withdraw', { sessionId, queueItemId })
     if (response.ok) this.applyQueueSlice(response.value.queue, response.value.held)
     else {
-      this.applyQueueSlice(previous, this.state.view?.queueHeld ?? false)
       this.commit({ error: response.error })
+      void this.refreshQueue()
     }
     return response
   }
 
   /**
-   * Promote one queued prompt to the front. No optimistic reorder (the
-   * host owns ordering); the reply queue replaces the slice.
+   * Promote one queued prompt (`steer` by default, or explicit `interrupt`).
+   * On failure, refreshes the live queue instead of trusting a stale array.
    */
-  async queuePromote(queueItemId: string): Promise<AaidRpcResponseFor<'queue.promote'>> {
+  async queuePromote(queueItemId: string, behavior?: 'steer' | 'interrupt'): Promise<AaidRpcResponseFor<'queue.promote'>> {
     const detached = this.detached('queue.promote')
     if (detached !== undefined) return detached
     const sessionId = this.requireSession('queue.promote')
-    const response = await this.rpc('queue.promote', { sessionId, queueItemId })
+    const response = await this.rpc(
+      'queue.promote',
+      behavior === undefined ? { sessionId, queueItemId } : { sessionId, queueItemId, behavior },
+    )
     if (response.ok) this.applyQueueSlice(response.value.queue, response.value.held)
-    else this.commit({ error: response.error })
+    else {
+      this.commit({ error: response.error })
+      void this.refreshQueue()
+    }
     return response
   }
 
@@ -645,13 +649,20 @@ export class AaidSessionStore {
     void this.refreshSubagents().catch(() => undefined)
   }
 
-  /** Replace the queue slice and its copy on the view, when present. */
+  /** Replace the queue slice (deduped by id) and its copy on the view, when present. */
   private applyQueueSlice(queue: readonly AaidQueueRowView[], held: boolean): void {
+    const seen = new Set<string>()
+    const deduped: AaidQueueRowView[] = []
+    for (const row of queue) {
+      if (seen.has(row.id)) continue
+      seen.add(row.id)
+      deduped.push(row)
+    }
     const view = this.state.view
     this.commit({
-      queue,
-      ...(view !== undefined && (view.queue !== queue || view.queueHeld !== held)
-        ? { view: { ...view, queue, queueHeld: held } }
+      queue: deduped,
+      ...(view !== undefined && (view.queue !== deduped || view.queueHeld !== held)
+        ? { view: { ...view, queue: deduped, queueHeld: held } }
         : {}),
     })
   }

@@ -183,17 +183,36 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.QueueWithdraw: {
           this.requireAaidSession(request.sessionId)
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
+          const current = await this.host.paseo.queue(agentId)
+          const item = current.items.find((row) => row.id === request.queueItemId)
+          if (item === undefined) {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'queued message is no longer pending; queue refreshed')
+          }
+          if (item.state === 'dispatching') {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'queued message is already dispatching and cannot be withdrawn')
+          }
           await this.host.paseo.withdrawQueued(agentId, request.queueItemId)
           return await queuePayload(this.host.readDeps, request.sessionId)
         }
         case AAID_ACTIONS.QueuePromote: {
           this.requireAaidSession(request.sessionId)
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
-          let behavior: 'steer' | 'interrupt' = request.behavior ?? 'steer'
+          const current = await this.host.paseo.queue(agentId)
+          const item = current.items.find((row) => row.id === request.queueItemId)
+          if (item === undefined) {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'queued message is no longer pending; queue refreshed')
+          }
+          if (item.state === 'dispatching') {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'queued message is already dispatching')
+          }
+          const behavior: 'steer' | 'interrupt' = request.behavior ?? 'steer'
           if (behavior === 'steer') {
             const snapshot = await this.host.paseo.agentControl?.(agentId).catch(() => undefined)
             if (snapshot !== undefined && snapshot.capabilities.supportsActiveTurnSteering !== true) {
-              behavior = 'interrupt'
+              throw new AaidDispatchError(
+                AAID_ERROR_CODES.Conflict,
+                'provider does not support steering an active turn; keep the message queued or explicitly choose interrupt',
+              )
             }
           }
           await this.host.paseo.promoteQueued(agentId, request.queueItemId, behavior)

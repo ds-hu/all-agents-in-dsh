@@ -592,22 +592,27 @@ test('session actions reconcile full-view replies and slice replies', async () =
   store.detach()
 })
 
-test('optimistic queue withdraw and background stop roll back on error envelopes', async () => {
+test('queue withdraw refreshes live state on failure instead of resurrecting stale rows; background stop rolls back', async () => {
   let failWrites = false
+  let liveQueue = [queueRow('q1'), queueRow('q2')]
   const { transport } = fakeTransport((action, payload) => {
     if (action === 'session.get') {
       return rpcOk(action, {
         session: sessionView({
           sessionId: payload.sessionId,
-          queue: [queueRow('q1'), queueRow('q2')],
+          queue: liveQueue,
           background: [bgItem('b1'), bgItem('b2')],
         }),
       })
     }
+    if (action === 'queue.get') return rpcOk(action, { queue: liveQueue, held: false })
     if ((action === 'queue.withdraw' || action === 'background.stop') && failWrites) {
       return rpcErr(action, AAID_ERROR_CODES.Conflict, 'already gone')
     }
-    if (action === 'queue.withdraw') return rpcOk(action, { queue: [queueRow('q2')], held: false })
+    if (action === 'queue.withdraw') {
+      liveQueue = [queueRow('q2')]
+      return rpcOk(action, { queue: liveQueue, held: false })
+    }
     if (action === 'background.stop') return rpcOk(action, { background: [bgItem('b2')] })
     return rpcErr(action, AAID_ERROR_CODES.Internal, `unhandled ${action}`)
   })
@@ -617,17 +622,18 @@ test('optimistic queue withdraw and background stop roll back on error envelopes
   assert.deepEqual(store.getSnapshot().queue.map((r) => r.id), ['q1', 'q2'])
   assert.deepEqual(store.getSnapshot().background.map((i) => i.id), ['b1', 'b2'])
 
-  // Success: optimistic removal kept, server slice wins.
   await store.queueWithdraw('q1')
   assert.deepEqual(store.getSnapshot().queue.map((r) => r.id), ['q2'])
   await store.backgroundStop('b1')
   assert.deepEqual(store.getSnapshot().background.map((i) => i.id), ['b2'])
 
-  // Failure: rollback to the pre-call slice plus recorded error.
+  // Failure after q2 already executed server-side must NOT resurrect q2 from a stale array.
   failWrites = true
+  liveQueue = []
   const failed = await store.queueWithdraw('q2')
+  await flush()
   assert.equal(failed.ok, false)
-  assert.deepEqual(store.getSnapshot().queue.map((r) => r.id), ['q2'])
+  assert.deepEqual(store.getSnapshot().queue, [])
   assert.equal(store.getSnapshot().error, 'already gone')
   await store.backgroundStop('b2')
   assert.deepEqual(store.getSnapshot().background.map((i) => i.id), ['b2'])

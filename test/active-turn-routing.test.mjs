@@ -220,3 +220,49 @@ test('missing message source does not throw and is not forwarded', async () => {
   assert.deepEqual(agent.removals, [])
   assert.equal(agent.appends.length, 0)
 })
+
+test('keepNative is scoped per session and trailing idle wake fires after debounce window', async () => {
+  const msg1 = userMessage('shared-id', 'from session 1')
+  const agent1 = fakeAgent(msg1)
+  agent1.session.id = 'session-1'
+  const msg2 = userMessage('shared-id', 'from session 2')
+  const agent2 = fakeAgent(msg2)
+  agent2.session.id = 'session-2'
+  let failOnce = true
+  const forwarded = []
+  const service = {
+    drivePreStep: async () => 'driven',
+    interrupt: async () => {},
+    isDriving: () => true,
+    activeTurnBehavior: () => 'steer',
+    forwardActive: async (sessionId, message) => {
+      forwarded.push({ sessionId, id: message.id })
+      if (failOnce) { failOnce = false; throw new Error('temporary failure') }
+      return true
+    },
+  }
+  const ctx = fakeContext(service)
+  const dispose = installAaidPreset(ctx)
+  ctx.handlers.get('agent/inbox/inserted')({ agent: agent1, message: msg1 })
+  await settle()
+  // Even though session-1 recorded `shared-id` in keepNative, session-2 must still route it.
+  ctx.handlers.get('agent/inbox/inserted')({ agent: agent2, message: msg2 })
+  await settle()
+  assert.deepEqual(forwarded, [
+    { sessionId: 'session-1', id: 'shared-id' },
+    { sessionId: 'session-2', id: 'shared-id' },
+  ])
+  // Claiming/discarding clears session-1's keepNative entry; dispose cleans up timers.
+  ctx.handlers.get('agent/inbox/discarded')({ agent: agent1, message: msg1 })
+
+  // Trailing idle wake test: two rapid idle events within debounce must still wake the final message.
+  const sent = []
+  agent1.send = (msg) => { sent.push(msg) }
+  ctx.handlers.get('agent/status')({ agent: agent1, status: 'idle' })
+  assert.equal(sent.length, 1)
+  ctx.handlers.get('agent/status')({ agent: agent1, status: 'idle' })
+  assert.equal(sent.length, 1, 'second idle inside debounce schedules trailing wake instead of double-sending immediately')
+  await new Promise((resolve) => setTimeout(resolve, 320))
+  assert.equal(sent.length, 2, 'trailing wake must fire so the last pending message is never stranded')
+  dispose()
+})

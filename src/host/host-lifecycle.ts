@@ -92,8 +92,10 @@ export class HostLifecycle {
     this.unsubscribers.push(this.deps.engine.onQueueChange((agentId) => { void this.publishQueueForAgent(agentId) }))
     this.unsubscribers.push(this.deps.engine.onBackgroundChange((agentId) => { void this.publishBackgroundForAgent(agentId) }))
     this.unsubscribers.push(this.deps.engine.onQueueError((event) => {
-      this.deps.log.add('warn', `aaid: queued message dispatch failed on ${event.agentId}: ${event.error}`)
-      this.deps.stream.publishBanner('error', event.error)
+      const ids = event.messageIds.length > 0 ? `[${event.messageIds.join(', ')}] ` : ''
+      const summary = `${ids}${event.error}`
+      this.deps.log.add('warn', `aaid: queued message dispatch failed on ${event.agentId}: ${summary}`)
+      this.deps.stream.publishBanner('error', summary)
       void this.publishQueueForAgent(event.agentId)
     }))
     this.deps.paseoCatalog.open()

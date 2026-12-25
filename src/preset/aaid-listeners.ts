@@ -144,6 +144,14 @@ function inboxTargetOf(agent: Agent, messageId: UserMessage['id']): InboxTarget 
 }
 
 /**
+ * Build a session-scoped `keepNative` key so identical message ids in
+ * different sessions can never shadow each other.
+ */
+function keepNativeKey(sessionId: string, messageId: UserMessage['id']): string {
+  return `${sessionId}\0${String(messageId)}`
+}
+
+/**
  * Put a message back after a forward failed. The restored id is recorded so
  * the synchronous `inserted` event raised by this append cannot route it a
  * second time; the native claim path owns it from here.
@@ -152,15 +160,17 @@ function inboxTargetOf(agent: Agent, messageId: UserMessage['id']): InboxTarget 
  * @param agent - the owning agent.
  * @param message - the message to restore.
  * @param target - the pending list it came from.
- * @param keepNative - ids that must never be routed again.
+ * @param keepNative - session-scoped keys that must never be routed again.
  */
 function restoreInbox(ctx: Context, agent: Agent, message: UserMessage, target: InboxTarget, keepNative: Set<string>): void {
+  const sessionId = String(agent.session.id)
   const id = String(message.id)
-  keepNative.add(id)
+  const key = keepNativeKey(sessionId, message.id)
+  keepNative.add(key)
   try {
     agent.inbox.append(target, message)
   } catch (error) {
-    keepNative.delete(id)
+    keepNative.delete(key)
     logWarning(ctx, `aaid: could not restore inbox message ${id}: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
@@ -186,13 +196,13 @@ function logWarning(ctx: Context, message: string): void {
  * @param keepNative - ids restored after a failure (never routed again).
  */
 async function routeInsertedMessage(ctx: Context, agent: Agent, message: UserMessage, keepNative: Set<string>): Promise<void> {
+  const sessionId = String(agent.session.id)
   const id = String(message.id)
-  if (keepNative.has(id) || !isAaidAgent(ctx, agent)) return
+  if (keepNative.has(keepNativeKey(sessionId, message.id)) || !isAaidAgent(ctx, agent)) return
   const service = aaidService(ctx)
   const isDriving = service?.isDriving?.bind(service)
   const forwardActive = service?.forwardActive?.bind(service)
   if (service === undefined || isDriving === undefined || forwardActive === undefined) return
-  const sessionId = String(agent.session.id)
   if (!isDriving(sessionId)) return
   if (!isForwardableMessage(message)) return
   const behavior = service.activeTurnBehavior?.() ?? 'queue'
@@ -276,8 +286,23 @@ function ensureSilentModel(agent: Agent): void {
 export function installAaidPreset(ctx: Context): () => void {
   /** Last idle-wake timestamp per session id; dies with this install. */
   const lastWakeAt = new Map<string, number>()
-  /** Restored/failed ids the native path owns; their re-insertion must not route. */
+  /** Trailing wake timers ensuring a message arriving in the debounce window is never stranded. */
+  const pendingWakeTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Restored/failed `sessionId\0messageId` keys owned by the native claim path. */
   const keepNative = new Set<string>()
+  const clearSessionKeepNative = (sessionId: string): void => {
+    const prefix = `${sessionId}\0`
+    for (const key of keepNative) {
+      if (key.startsWith(prefix)) keepNative.delete(key)
+    }
+  }
+  const clearWakeTimer = (sessionId: string): void => {
+    const timer = pendingWakeTimers.get(sessionId)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      pendingWakeTimers.delete(sessionId)
+    }
+  }
   const dispose = ctx.effect(() => {
     const offs: Array<() => boolean> = []
 
@@ -295,11 +320,11 @@ export function installAaidPreset(ctx: Context): () => void {
         .catch((error: unknown) => logWarning(ctx, `aaid: inbox routing failed for ${String(message.id)}: ${error instanceof Error ? error.message : String(error)}`))
     }))
     offs.push(ctx.on('agent/inbox/claimed', ({ agent, message }) => {
-      keepNative.delete(String(message.id))
+      keepNative.delete(keepNativeKey(String(agent.session.id), message.id))
       ensureOnInbox(agent)
     }))
-    offs.push(ctx.on('agent/inbox/discarded', ({ message }) => {
-      keepNative.delete(String(message.id))
+    offs.push(ctx.on('agent/inbox/discarded', ({ agent, message }) => {
+      keepNative.delete(keepNativeKey(String(agent.session.id), message.id))
     }))
 
     offs.push(ctx.on(
@@ -324,12 +349,14 @@ export function installAaidPreset(ctx: Context): () => void {
         // needed: a turn that completed normally still has new children.
         try { void aaidService(ctx)?.syncSubagents?.(agent.session.id) } catch { /* fire-and-forget */ }
       }
-      wakeIfStranded(ctx, agent, lastWakeAt)
+      wakeIfStranded(ctx, agent, lastWakeAt, pendingWakeTimers)
     }))
 
     offs.push(ctx.on('agent/disposed', ({ agent }) => {
-      const sessionId = agent.session.id
+      const sessionId = String(agent.session.id)
       lastWakeAt.delete(sessionId)
+      clearWakeTimer(sessionId)
+      clearSessionKeepNative(sessionId)
       if (!isAaidAgent(ctx, agent)) return
       const service = aaidService(ctx)
       if (service === undefined) return
@@ -341,7 +368,13 @@ export function installAaidPreset(ctx: Context): () => void {
       void service.closeSubagents?.(sessionId).catch(() => undefined)
     }))
 
-    return () => { for (const off of offs) off() }
+    return () => {
+      for (const off of offs) off()
+      for (const timer of pendingWakeTimers.values()) clearTimeout(timer)
+      pendingWakeTimers.clear()
+      keepNative.clear()
+      lastWakeAt.clear()
+    }
   }, 'aaid preset listeners')
 
   return () => { void dispose() }
@@ -361,14 +394,43 @@ const WAKE_SOURCE_KIND = 'aaid-wake'
  * @param agent - the agent that just went idle.
  * @param lastWakeAt - per-session last-wake timestamps (this install's map).
  */
-function wakeIfStranded(ctx: Context, agent: Agent, lastWakeAt: Map<string, number>): void {
+function wakeIfStranded(
+  ctx: Context,
+  agent: Agent,
+  lastWakeAt: Map<string, number>,
+  pendingWakeTimers: Map<string, ReturnType<typeof setTimeout>>,
+): void {
   if (!isAaidAgent(ctx, agent) || aaidService(ctx) === undefined) return
+  const sessionId = String(agent.session.id)
   const hasRealPending = [...agent.inbox.nextTurn, ...agent.inbox.nextStep]
     .some((message) => classifyMessageSource(message) !== 'internal')
-  if (!hasRealPending) return
+  if (!hasRealPending) {
+    const existing = pendingWakeTimers.get(sessionId)
+    if (existing !== undefined) {
+      clearTimeout(existing)
+      pendingWakeTimers.delete(sessionId)
+    }
+    return
+  }
   const now = Date.now()
-  const last = lastWakeAt.get(agent.session.id)
-  if (last !== undefined && now - last < WAKE_DEBOUNCE_MS) return
-  lastWakeAt.set(agent.session.id, now)
+  const last = lastWakeAt.get(sessionId)
+  if (last !== undefined && now - last < WAKE_DEBOUNCE_MS) {
+    if (!pendingWakeTimers.has(sessionId)) {
+      const delay = Math.max(1, WAKE_DEBOUNCE_MS - (now - last))
+      const timer = setTimeout(() => {
+        pendingWakeTimers.delete(sessionId)
+        wakeIfStranded(ctx, agent, lastWakeAt, pendingWakeTimers)
+      }, delay)
+      timer.unref?.()
+      pendingWakeTimers.set(sessionId, timer)
+    }
+    return
+  }
+  const existing = pendingWakeTimers.get(sessionId)
+  if (existing !== undefined) {
+    clearTimeout(existing)
+    pendingWakeTimers.delete(sessionId)
+  }
+  lastWakeAt.set(sessionId, now)
   agent.send(createUserMessage({ content: [], source: { kind: WAKE_SOURCE_KIND } as unknown as UserMessage['source'] }), 'next-turn', true)
 }

@@ -380,3 +380,44 @@ test('concurrent setModel and switchProvider only commit matching revision', asy
   assert.equal(modelReply.code, 'CONFLICT')
   assert.equal(current.modelId, 'gpt-5', 'stale setModel must not overwrite revision 2')
 })
+
+test('PR 07: queue withdraw/promote check live queue and never auto-upgrade steer to interrupt', async () => {
+  const current = binding()
+  let items = [
+    { id: 'B', seq: 1, text: 'msg-B', sender: 'user', held: false, state: 'queued' },
+    { id: 'C', seq: 2, text: 'msg-C', sender: 'user', held: false, state: 'queued' },
+  ]
+  const promoted = []
+  const withdrawn = []
+  const paseo = {
+    queue: async () => ({ held: false, items }),
+    agentControl: async () => ({ capabilities: { supportsActiveTurnSteering: false } }),
+    withdrawQueued: async (_agentId, id) => {
+      withdrawn.push(id)
+      items = items.filter((row) => row.id !== id)
+    },
+    promoteQueued: async (_agentId, id, behavior) => {
+      promoted.push({ id, behavior })
+    },
+  }
+  const { router } = hostWith(current, { paseo })
+
+  // Withdraw B succeeds once; a second/late request for B is rejected as Conflict.
+  const w1 = await router.dispatch({ action: 'queue.withdraw', sessionId: 's', queueItemId: 'B' })
+  assert.deepEqual(w1.queue.map((r) => r.id), ['C'])
+  const w2 = await router.dispatch({ action: 'queue.withdraw', sessionId: 's', queueItemId: 'B' })
+  assert.equal(w2.ok, false)
+  assert.equal(w2.code, 'CONFLICT')
+
+  // Promoting C with steer when provider lacks steering must REJECT instead of auto-interrupting.
+  const pSteer = await router.dispatch({ action: 'queue.promote', sessionId: 's', queueItemId: 'C', behavior: 'steer' })
+  assert.equal(pSteer.ok, false)
+  assert.equal(pSteer.code, 'CONFLICT')
+  assert.equal(promoted.length, 0)
+
+  // Explicit interrupt succeeds when requested by the caller.
+  const pInterrupt = await router.dispatch({ action: 'queue.promote', sessionId: 's', queueItemId: 'C', behavior: 'interrupt' })
+  assert.equal(pInterrupt.ok, undefined)
+  assert.deepEqual(promoted, [{ id: 'C', behavior: 'interrupt' }])
+  assert.deepEqual(withdrawn, ['B'])
+})
