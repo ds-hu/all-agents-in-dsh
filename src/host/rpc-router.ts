@@ -15,6 +15,7 @@ import {
 } from '../shared/protocol.js'
 import { resolveDraftDefaults, resolveModelForProvider, resolveThinkingForModel } from '../shared/model-selection.js'
 import { presetVerdict } from '../shared/state-machines.js'
+import { FORBIDDEN_SESSION_OPTION_KEYS, stripUnsafeSessionOptionKeys } from './paseo/provider-config.js'
 import type { DiagnosticLog } from './log.js'
 import type { SettingsStore } from './settings-store.js'
 import { PaseoRpcError, type PaseoClientAdapter } from './paseo/client-adapter.js'
@@ -143,11 +144,18 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.SessionDraftPicks: return { session: await this.withSessionLock(request.sessionId, () => this.applyDraftPicks(request.sessionId, request.picks)) }
         case AAID_ACTIONS.SessionSetModel: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
+            const provider = this.host.paseoCatalog.agent(binding.agentKind)
+            const nextModel = provider?.models.find((m) => m.id === request.modelId)
+            const nextThinking = request.thinkingOptionId !== undefined
+              ? request.thinkingOptionId
+              : nextModel !== undefined
+                ? resolveThinkingForModel(nextModel, binding.thinkingOptionId)
+                : binding.thinkingOptionId
             await this.host.paseo.applyConfig(agentId, {
               modelId: request.modelId,
-              ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }),
+              ...(nextThinking === binding.thinkingOptionId && request.thinkingOptionId === undefined ? {} : { thinkingOptionId: nextThinking }),
             }, binding.agentKind)
-            return { modelId: request.modelId, ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }) }
+            return { modelId: request.modelId, thinkingOptionId: nextThinking }
           }) }
         }
         case AAID_ACTIONS.SessionSetThinking: {
@@ -165,6 +173,9 @@ export class AaidRpcRouter {
           }) }
         }
         case AAID_ACTIONS.SessionSetOption: {
+          if (FORBIDDEN_SESSION_OPTION_KEYS.has(request.controlId)) {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, `option "${request.controlId}" cannot be modified from the session controls`)
+          }
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
             await this.host.paseo.applyConfig(agentId, { options: { [request.controlId]: request.value } }, binding.agentKind)
             return { options: { ...binding.options, [request.controlId]: request.value } }
@@ -341,7 +352,30 @@ export class AaidRpcRouter {
     }
     const baseRevision = initial.revision ?? 0
     // Release lock during the external engine call, then compare revision on commit.
-    const patch = await run(agentId, initial)
+    let patch: Partial<PersistedSessionBinding>
+    try {
+      patch = await run(agentId, initial)
+    } catch (error: unknown) {
+      // Partial applyConfig failure recovery: re-read effective core config so
+      // binding reflects real live state instead of the stale pre-failure snapshot.
+      const message = errorMessage(error)
+      if (/after applying \[/.test(message) && typeof this.host.paseo.agentControl === 'function') {
+        const live = await this.host.paseo.agentControl(agentId).catch(() => undefined)
+        if (live !== undefined) {
+          await this.withSessionLock(sessionId, async () => {
+            const latest = this.requireBinding(sessionId)
+            if ((latest.revision ?? 0) !== baseRevision) return
+            await this.host.bindings.patch(sessionId, {
+              modelId: live.model,
+              ...(live.currentModeId === undefined ? {} : { modeId: live.currentModeId }),
+              ...(live.thinkingOptionId === undefined ? {} : { thinkingOptionId: live.thinkingOptionId }),
+              options: stripUnsafeSessionOptionKeys(live.options),
+            }).catch(() => undefined)
+          }).catch(() => undefined)
+        }
+      }
+      throw error
+    }
     await this.withSessionLock(sessionId, async () => {
       const latest = this.requireBinding(sessionId)
       if ((latest.revision ?? 0) !== baseRevision) {
@@ -632,14 +666,15 @@ export class AaidRpcRouter {
     const thinkingOptionId = resolvedModel !== undefined && (resolvedModel.thinkingOptions?.length ?? 0) > 0
       ? resolveThinkingForModel(resolvedModel, rawThinking)
       : rawThinking
-    // Never trust client-supplied `picks.cwd` on the binding.
+    const safePicksOptions = picks.options === undefined ? undefined : stripUnsafeSessionOptionKeys(picks.options)
+    // Never trust client-supplied `picks.cwd` or forbidden keys on the binding; clear provider options on provider change.
     const binding: PersistedSessionBinding = {
       hostId: existing?.hostId ?? DEFAULT_HOST_ID, paseoAgentId: null,
       agentKind,
       modelId,
       modeId,
       thinkingOptionId,
-      options: picks.options === undefined ? (sameExisting ? existing.options : {}) : { ...(sameExisting ? existing.options : {}), ...picks.options },
+      options: safePicksOptions === undefined ? (sameExisting ? stripUnsafeSessionOptionKeys(existing.options) : {}) : { ...(sameExisting ? stripUnsafeSessionOptionKeys(existing.options) : {}), ...safePicksOptions },
       locked: existing?.locked ?? false, subagents: existing?.subagents ?? {}, turnBoundaries: existing?.turnBoundaries ?? [], lastTodos: existing?.lastTodos ?? null, updatedAt: Date.now(),
     }
     await this.host.bindings.upsert(sessionId, binding)

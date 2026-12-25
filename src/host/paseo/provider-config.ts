@@ -45,6 +45,23 @@ export function stripForbiddenOptionKeys(raw: Readonly<Record<string, unknown>>)
   return out
 }
 
+/** Keys that ordinary session options may never override (`cwd` / `worktreePath`). */
+export const FORBIDDEN_SESSION_OPTION_KEYS: ReadonlySet<string> = new Set([
+  ...FORBIDDEN_INJECTION_OPTION_KEYS,
+  'cwd',
+  'worktreePath',
+])
+
+/** Strip forbidden injection keys and path-override keys from session options. */
+export function stripUnsafeSessionOptionKeys(raw: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    if (FORBIDDEN_SESSION_OPTION_KEYS.has(key)) continue
+    out[key] = value
+  }
+  return out
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

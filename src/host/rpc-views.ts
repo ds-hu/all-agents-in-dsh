@@ -118,14 +118,19 @@ export function sessionViewOf(
 ): AaidSessionView {
   const caps = provider?.capabilities
   const effectiveModel = resolveModelForProvider(provider, binding.modelId)
-  const controls: readonly AaidControlView[] = (provider?.controls ?? []).map((c) => ({
-    id: c.key, kind: c.type, label: c.label,
-    ...(c.description === undefined ? {} : { description: c.description }),
-    ...(c.tooltip === undefined ? {} : { tooltip: c.tooltip }),
-    ...(c.icon === undefined ? {} : { icon: c.icon }),
-    value: optionValue(binding.options[c.key]) ?? c.defaultValue ?? null,
-    ...(c.choices === undefined ? {} : { options: c.choices.map((ch) => ({ id: ch.value, label: ch.label, ...(ch.description === undefined ? {} : { description: ch.description }) })) }),
-  }))
+  const controls: readonly AaidControlView[] = (provider?.controls ?? []).map((c) => {
+    const hasExplicit = Object.hasOwn(binding.options, c.key)
+    const explicit = hasExplicit ? optionValue(binding.options[c.key]) : undefined
+    const value = explicit !== undefined ? explicit : (c.defaultValue ?? null)
+    return {
+      id: c.key, kind: c.type, label: c.label,
+      ...(c.description === undefined ? {} : { description: c.description }),
+      ...(c.tooltip === undefined ? {} : { tooltip: c.tooltip }),
+      ...(c.icon === undefined ? {} : { icon: c.icon }),
+      value,
+      ...(c.choices === undefined ? {} : { options: c.choices.map((ch) => ({ id: ch.value, label: ch.label, ...(ch.description === undefined ? {} : { description: ch.description }) })) }),
+    }
+  })
   return {
     sessionId, preset: 'aaid',
     ...(extras?.epoch === undefined ? {} : { epoch: extras.epoch }),

@@ -35,6 +35,7 @@ import { createToolResultEvent, toolCallContent, type ToolCallTimelineItem } fro
 import { isRecord, permissionRequestOf, stringField, timelineItemOf, usageOf, type PaseoPermissionRequestRow } from '../paseo/normalizer.js'
 import type { AaidMetricView } from '../../shared/protocol.js'
 import type { PaseoPermissionResponse, PaseoSendOptions, PaseoStreamEvent, PaseoTaskItem, PaseoUsage } from '../paseo/model.js'
+import { stripUnsafeSessionOptionKeys } from '../paseo/provider-config.js'
 import { todoWritePayload, type TodoItem } from '../native-events.js'
 import {
   formatAttachmentFailures,
@@ -452,10 +453,13 @@ export class TurnDriver {
     }
     throwIfAborted(signal)
     const modeId = binding.modeId ?? this.deps.config.defaultModes?.[binding.agentKind] ?? null
-    const options = { ...binding.options }
-    const worktree = stringField(options, 'worktreePath') ?? stringField(options, 'cwd')
+    const options = stripUnsafeSessionOptionKeys(binding.options)
     const wd = (this.deps.ctx as unknown as { workingDirectory?: { get(session: Session): string } }).workingDirectory
-    const cwd = worktree ?? wd?.get(session) ?? session.header.cwd ?? process.cwd()
+    const rawCwd = wd?.get(session) ?? session.header.cwd
+    if (typeof rawCwd !== 'string' || rawCwd.trim().length === 0) {
+      throw harnessError('Select a workspace directory before starting an external agent.', 'AAID_CWD_REQUIRED')
+    }
+    const cwd = rawCwd
     let handle: EmbeddedAgentHandle
     try {
       handle = await this.deps.adapter.createAgent({

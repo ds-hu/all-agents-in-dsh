@@ -60,3 +60,26 @@ test('sessionViewOf resolves thinkingOptions from the default model when binding
   assert.deepEqual(view.thinkingOptions, [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }])
   assert.equal(view.rememberedByProvider.codex.thinkingOptionId, 'high')
 })
+
+test('PR 10: sessionViewOf distinguishes unset, explicit null, false, and empty string option values', () => {
+  const provider = {
+    kind: 'codex',
+    capabilities: { supportsRewindConversation: false, supportsRewindFiles: false, supportsRewindBoth: false },
+    models: [],
+    modes: [],
+    controls: [
+      { key: 'unsetOpt', type: 'select', label: 'Unset', defaultValue: 'fallback' },
+      { key: 'nullOpt', type: 'select', label: 'Null', defaultValue: 'fallback' },
+      { key: 'falseOpt', type: 'toggle', label: 'False', defaultValue: true },
+      { key: 'emptyOpt', type: 'select', label: 'Empty', defaultValue: 'fallback' },
+    ],
+  }
+  const view = sessionViewOf('s', binding({
+    options: { nullOpt: null, falseOpt: false, emptyOpt: '' },
+  }), provider, false)
+  const byId = Object.fromEntries(view.controls.map((c) => [c.id, c.value]))
+  assert.equal(byId['unsetOpt'], 'fallback')
+  assert.equal(byId['nullOpt'], null)
+  assert.equal(byId['falseOpt'], false)
+  assert.equal(byId['emptyOpt'], '')
+})

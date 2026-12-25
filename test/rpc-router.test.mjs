@@ -421,3 +421,58 @@ test('PR 07: queue withdraw/promote check live queue and never auto-upgrade stee
   assert.deepEqual(promoted, [{ id: 'C', behavior: 'interrupt' }])
   assert.deepEqual(withdrawn, ['B'])
 })
+
+test('PR 10: priority order, forbidden cwd option, thinking re-resolve on model switch, and partial applyConfig reconciliation', async () => {
+  const codexProvider = {
+    kind: 'codex', id: 'codex', enabled: true, status: 'ready',
+    models: [
+      { id: 'gpt-5', name: 'GPT-5', thinkingOptions: [{ id: 'high', name: 'High' }], defaultThinkingOptionId: 'high' },
+      { id: 'gpt-mini', name: 'GPT-mini', thinkingOptions: [{ id: 'low', name: 'Low' }], defaultThinkingOptionId: 'low' },
+    ],
+    modes: [{ id: 'default', label: 'Default' }], defaultModeId: 'default',
+  }
+  const disabledProvider = {
+    kind: 'disabled-agent', id: 'disabled-agent', enabled: false, status: 'ready',
+    models: [{ id: 'm1', name: 'M1' }], modes: [],
+  }
+  // Global lastPicked wins over defaultAgent only when offered; disabled provider is never restored.
+  const { router: blankRouter } = hostWith(undefined, {
+    providers: { codex: codexProvider, 'disabled-agent': disabledProvider },
+    offeredKinds: ['codex'],
+    lastPicked: { agentKind: 'disabled-agent', modelId: 'm1', modeId: null, thinkingOptionId: null },
+    defaultAgent: 'codex',
+  })
+  const blankView = await blankRouter.dispatch({ action: 'session.get', sessionId: 'blank' })
+  assert.equal(blankView.session.draft.providerId, 'codex', 'disabled lastPicked must fall back to offered defaultAgent')
+
+  // Forbidden cwd option rejected.
+  const current = binding({ thinkingOptionId: 'high', options: { keep: false, empty: '', explicitNull: null } })
+  let liveSnapshot = { model: 'gpt-mini', currentModeId: 'default', thinkingOptionId: 'low', options: { keep: false, empty: '' } }
+  let failPartial = false
+  const { router } = hostWith(current, {
+    providers: { codex: codexProvider },
+    paseo: {
+      applyConfig: async () => {
+        if (failPartial) throw new Error('Failed setting modeId after applying [modelId]: mode denied')
+      },
+      agentControl: async () => liveSnapshot,
+    },
+  })
+  const badOpt = await router.dispatch({ action: 'session.setOption', sessionId: 's', controlId: 'cwd', value: '/etc' })
+  assert.equal(badOpt.ok, false)
+  assert.equal(badOpt.code, 'FORBIDDEN')
+
+  // Switching model re-resolves stale thinkingOptionId (`high` -> `low`).
+  await router.dispatch({ action: 'session.setModel', sessionId: 's', modelId: 'gpt-mini' })
+  assert.equal(current.modelId, 'gpt-mini')
+  assert.equal(current.thinkingOptionId, 'low')
+
+  // Partial applyConfig failure reconciles binding from live core state instead of pre-failure snapshot.
+  current.modelId = 'gpt-5'
+  current.thinkingOptionId = 'high'
+  failPartial = true
+  const partialReply = await router.dispatch({ action: 'session.setMode', sessionId: 's', modeId: 'plan' })
+  assert.equal(partialReply.ok, false)
+  assert.equal(current.modelId, 'gpt-mini', 'binding must reflect live model that succeeded before modeId failed')
+  assert.equal(current.thinkingOptionId, 'low')
+})
