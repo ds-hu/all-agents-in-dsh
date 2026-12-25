@@ -736,3 +736,92 @@ test('open, subscribe, and send failures settle streaming to failed and old fina
   await d2
   assert.equal(driver.isDriving(collector.sessionId), false)
 })
+
+test('R9: UNKNOWN_AGENT queries snapshot and preserves binding instead of silently recreating', async () => {
+  const collector = createDshEventCollector({
+    bindingOverrides: { paseoAgentId: 'lost-agent', agentKind: 'codex' },
+  })
+  let created = 0
+  const engine = createOrchestratableEngine({ collector })
+  const { PaseoRpcError } = await import('../lib/host/paseo/client-adapter.js')
+  engine.adapter.ensureHandle = async () => { throw new PaseoRpcError('unknown agent', 'UNKNOWN_AGENT', 'resolveHandle', 'lost-agent') }
+  engine.adapter.agent = async () => undefined
+  engine.adapter.createAgent = async () => { created += 1; return engine.handle }
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  await assert.rejects(
+    () => driver.drive({
+      agent: collector.agent,
+      session: collector.session,
+      messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] }],
+      turn: 1,
+      step: 1,
+      signal: new AbortController().signal,
+    }),
+    (error) => error.code === 'AAID_AGENT_MISSING',
+  )
+  assert.equal(created, 0, 'must never silently create a second empty agent')
+  assert.equal(collector.binding.paseoAgentId, 'lost-agent', 'original agent id must be preserved')
+  assert.equal(collector.binding.recoveryStatus, 'missing')
+})
+
+test('R9: binding write failure after createAgent keeps recoverable id and blocks duplicate create', async () => {
+  const collector = createDshEventCollector({
+    bindingOverrides: { paseoAgentId: null, agentKind: 'codex' },
+  })
+  let created = 0
+  let failWrite = true
+  const origPatch = collector.bindings.patch
+  collector.bindings.patch = async (id, patch) => {
+    if (failWrite && patch.paseoAgentId) throw new Error('disk full')
+    return origPatch(id, patch)
+  }
+  const engine = createOrchestratableEngine({ collector })
+  engine.adapter.createAgent = async () => { created += 1; return engine.handle }
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  await assert.rejects(
+    () => driver.drive({
+      agent: collector.agent,
+      session: collector.session,
+      messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] }],
+      turn: 1,
+      step: 1,
+      signal: new AbortController().signal,
+    }),
+    (error) => error.code === 'AAID_BINDING_PERSIST_FAILED',
+  )
+  assert.equal(created, 1)
+  assert.equal(engine.sends.length, 0, 'must not send when binding write failed')
+  // Once disk recovers, retry reattaches the saved agent instead of creating a second one.
+  failWrite = false
+  const retry = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'retry' }] }],
+    turn: 2,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await engine.gates.waitFor('received')
+  engine.emit({ type: 'turn_completed', turnId: 't2' })
+  await retry
+  assert.equal(created, 1, 'retry must reuse recoverable agent instead of creating a duplicate')
+  assert.equal(collector.binding.paseoAgentId, 'agent-1')
+})

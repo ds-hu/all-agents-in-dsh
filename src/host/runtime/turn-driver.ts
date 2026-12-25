@@ -51,6 +51,8 @@ export interface TurnDriverDeps {
   readonly onTodos?: (sessionId: string, todos: readonly TodoItem[]) => void
   /** Publish the last provider usage snapshot so the client meter can update. */
   readonly onUsage?: (sessionId: string, usage: { readonly inputTokens?: number; readonly cachedInputTokens?: number; readonly outputTokens?: number; readonly totalCostUsd?: number; readonly contextWindowMaxTokens?: number; readonly contextWindowUsedTokens?: number }) => void
+  /** Optional live policy check for mid-chat provider switching (re-read right before send). */
+  readonly allowMidChatProviderSwitch?: () => boolean
   /** Publish exact turn-lifecycle transitions (`streaming`, `completed`, `aborted`, `failed`, `idle`). */
   readonly onTurnState?: (sessionId: string, turnState: 'streaming' | 'completed' | 'aborted' | 'failed' | 'idle', error?: string) => void
 }
@@ -136,6 +138,8 @@ export class TurnDriver {
   private readonly sessions = new Map<string, AbortController>()
   /** Sessions whose current drive owns a live `DriveContext`; the forwarding gate. */
   private readonly driving = new Set<string>()
+  /** Agents created externally whose binding write failed; blocks duplicate empty agent creation. */
+  private readonly recoverableAgents = new Map<string, string>()
   constructor(deps: TurnDriverDeps) {
     this.deps = deps
     const configured = deps.idleTimeoutMs ?? deps.config.turnIdleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
@@ -203,6 +207,10 @@ export class TurnDriver {
       // instead of opening a fresh agent and sending a second message.
       const pending = binding.pendingSwitch ?? null
       if (pending !== null && pending.providerId !== binding.agentKind && binding.paseoAgentId !== null) {
+        if (this.deps.allowMidChatProviderSwitch !== undefined && !this.deps.allowMidChatProviderSwitch()) {
+          await this.deps.bindings.patch(sessionId, { pendingSwitch: null }).catch(() => undefined)
+          throw harnessError('Mid-chat provider switching is disabled in settings.', 'AAID_SWITCH_DISABLED')
+        }
         const handle = await this.deps.adapter.ensureHandle(binding.paseoAgentId)
         throwIfAborted(signal)
         const switchedCtx = makeContext(binding, binding.paseoAgentId)
@@ -283,14 +291,30 @@ export class TurnDriver {
   }
   /** Abort every active local drive and drop all session entries. */
   dispose(): void { for (const sessionId of [...this.sessions.keys()]) this.close(sessionId) }
-  /** Attach an existing agent, or create one once after clearing a stale id. */
+  /** Attach an existing agent or create one once; never silently wipes an `UNKNOWN_AGENT` binding or duplicates after a write failure. */
   private async openAgent(binding: PersistedSessionBinding, session: Session, sessionId: string, signal: AbortSignal): Promise<{ agentId: string; handle: EmbeddedAgentHandle }> {
+    const recoveredId = this.recoverableAgents.get(sessionId)
+    if (recoveredId !== undefined) {
+      await this.deps.bindings.patch(sessionId, { paseoAgentId: recoveredId, recoveryStatus: null })
+      this.recoverableAgents.delete(sessionId)
+      return { agentId: recoveredId, handle: await this.deps.adapter.ensureHandle(recoveredId) }
+    }
     const existing = binding.paseoAgentId
     if (existing !== null && existing.length > 0) {
       try { return { agentId: existing, handle: await this.deps.adapter.ensureHandle(existing) } } catch (error: unknown) {
-        if (!(error instanceof PaseoRpcError) || error.code !== 'UNKNOWN_AGENT') throw harnessError(`Could not attach the Paseo agent ${existing}: ${errorMessage(error)}`, 'AAID_AGENT_ATTACH_FAILED', error)
-        this.deps.logger.add('warn', `aaid: clearing stale Paseo agent ${existing} for ${sessionId}`)
-        await this.deps.bindings.patch(sessionId, { paseoAgentId: null })
+        if (!(error instanceof PaseoRpcError) || error.code !== 'UNKNOWN_AGENT') {
+          throw harnessError(`Could not attach the Paseo agent ${existing}: ${errorMessage(error)}`, 'AAID_AGENT_ATTACH_FAILED', error)
+        }
+        // Query core snapshot / archive state before reporting recovery choices to the user.
+        const snapshot = typeof this.deps.adapter.agent === 'function'
+          ? await this.deps.adapter.agent(existing).catch(() => undefined)
+          : undefined
+        if (snapshot?.archivedAt) {
+          await this.deps.bindings.patch(sessionId, { recoveryStatus: 'archived' }).catch(() => undefined)
+          throw harnessError(`The Paseo agent ${existing} is archived; restore it or explicitly open a new blank session.`, 'AAID_AGENT_ARCHIVED', error)
+        }
+        await this.deps.bindings.patch(sessionId, { recoveryStatus: 'missing' }).catch(() => undefined)
+        throw harnessError(`The Paseo agent ${existing} could not be found; restore it or explicitly open a new blank session (chat history kept read-only).`, 'AAID_AGENT_MISSING', error)
       }
     }
     throwIfAborted(signal)
@@ -299,20 +323,34 @@ export class TurnDriver {
     const worktree = stringField(options, 'worktreePath') ?? stringField(options, 'cwd')
     const wd = (this.deps.ctx as unknown as { workingDirectory?: { get(session: Session): string } }).workingDirectory
     const cwd = worktree ?? wd?.get(session) ?? session.header.cwd ?? process.cwd()
+    let handle: EmbeddedAgentHandle
     try {
-      const handle = await this.deps.adapter.createAgent({
+      handle = await this.deps.adapter.createAgent({
         agentKind: binding.agentKind, cwd, ...(binding.modelId === null ? {} : { model: binding.modelId }),
         ...(modeId === null ? {} : { modeId }), ...(binding.thinkingOptionId === null ? {} : { thinkingOptionId: binding.thinkingOptionId }),
         ...(Object.keys(options).length === 0 ? {} : { options }),
       })
-      // Persist only after the daemon accepted the create; a failure above leaves the id null.
-      await this.deps.bindings.patch(sessionId, { paseoAgentId: handle.id, agentKind: binding.agentKind, modelId: binding.modelId, modeId, thinkingOptionId: binding.thinkingOptionId, options })
-      this.deps.logger.add('info', `aaid: opened Paseo agent ${handle.id} (${binding.agentKind}) for ${sessionId}`)
-      return { agentId: handle.id, handle }
     } catch (error: unknown) {
-      const detail = errorMessage(error)
-      throw harnessError(`Could not open a Paseo agent for ${sessionId}: ${detail}`, 'AAID_AGENT_OPEN_FAILED', error)
+      throw harnessError(`Could not open a Paseo agent for ${sessionId}: ${errorMessage(error)}`, 'AAID_AGENT_OPEN_FAILED', error)
     }
+    try {
+      await this.deps.bindings.patch(sessionId, {
+        paseoAgentId: handle.id,
+        agentKind: binding.agentKind,
+        modelId: binding.modelId,
+        modeId,
+        thinkingOptionId: binding.thinkingOptionId,
+        options,
+        recoveryStatus: null,
+      })
+    } catch (error: unknown) {
+      // Preserve the live handle association in memory so retry cannot create a second empty agent.
+      this.recoverableAgents.set(sessionId, handle.id)
+      this.deps.logger.add('error', `aaid: created agent ${handle.id} for ${sessionId} but binding write failed; blocking send`)
+      throw harnessError(`Created agent ${handle.id} could not be saved; sending is paused to avoid creating a duplicate context.`, 'AAID_BINDING_PERSIST_FAILED', error)
+    }
+    this.deps.logger.add('info', `aaid: opened Paseo agent ${handle.id} (${binding.agentKind}) for ${sessionId}`)
+    return { agentId: handle.id, handle }
   }
   /** Subscribe to the live handle and await readiness (or abort). */
   private async subscribe(ctx: DriveContext, handle: EmbeddedAgentHandle, aborted: Promise<void>): Promise<void> {

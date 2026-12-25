@@ -14,6 +14,7 @@ import {
   type AaidSettingsView, type AaidStatusView,
 } from '../shared/protocol.js'
 import { resolveDraftDefaults, resolveModelForProvider, resolveThinkingForModel } from '../shared/model-selection.js'
+import { presetVerdict } from '../shared/state-machines.js'
 import type { DiagnosticLog } from './log.js'
 import type { SettingsStore } from './settings-store.js'
 import { PaseoRpcError, type PaseoClientAdapter } from './paseo/client-adapter.js'
@@ -66,7 +67,64 @@ export interface AaidRpcHost {
 
 /** Session command and query router for `AaidHostService.dispatch`. */
 export class AaidRpcRouter {
+  private readonly sessionLocks = new Map<string, Promise<void>>()
+
   constructor(private readonly host: AaidRpcHost) {}
+
+  /** Serialize short per-session mutations without holding a lock across user prompts. */
+  private async withSessionLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.sessionLocks.get(sessionId) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((resolve) => { release = resolve })
+    const chain = previous.then(() => current)
+    this.sessionLocks.set(sessionId, chain)
+    await previous
+    try {
+      return await fn()
+    } finally {
+      release()
+      if (this.sessionLocks.get(sessionId) === chain) this.sessionLocks.delete(sessionId)
+    }
+  }
+
+  /**
+   * Resolve the real DSH Session/preset/ownership before any mutation.
+   * Never trusts client-supplied `preset`, `cwd`, or `canSwitchProvider`.
+   */
+  private requireAaidSession(sessionId: string, opts: { readonly allowUnboundDraft?: boolean; readonly allowReadOnly?: boolean } = {}): PersistedSessionBinding | undefined {
+    const agents = (this.host.ctx as unknown as { agents?: { get?(id: never): { readonly ctx?: Context; readonly session?: { readonly header?: { readonly agentPreset?: string; readonly origin?: string } } } | undefined } }).agents
+      ?? (this.host.ctx.get('agents') as { get?(id: never): { readonly ctx?: Context; readonly session?: { readonly header?: { readonly agentPreset?: string; readonly origin?: string } } } | undefined } | undefined)
+    const liveAgent = agents?.get?.(sessionId as never)
+    const binding = this.host.bindings.get(sessionId)
+    if (liveAgent !== undefined) {
+      if (opts.allowReadOnly !== true && liveAgent.session?.header?.origin === 'subagent') {
+        throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, 'mirrored subagent sessions are read-only')
+      }
+      const presets = this.host.ctx.get('agentPresets') as { composedPreset?(ctx: unknown): string | undefined; presetForSession?(session: unknown): string | null } | undefined
+      const preset = presets?.composedPreset?.(liveAgent.ctx)
+        ?? presets?.presetForSession?.(liveAgent.session)
+        ?? liveAgent.session?.header?.agentPreset
+      if (preset !== undefined && presetVerdict(preset ?? undefined) !== 'aaid') {
+        throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, `session ${sessionId} does not belong to the AAID preset`)
+      }
+    } else if (binding === undefined && opts.allowUnboundDraft !== true) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.UnknownSession, `unknown AAID session: ${sessionId}`)
+    }
+    if (binding === undefined && opts.allowUnboundDraft !== true) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.UnknownSession, `unknown AAID session: ${sessionId}`)
+    }
+    return binding
+  }
+
+  /** Reject actions against a subagent id that does not belong to the owning parent binding. */
+  private async requireOwnedSubagent(binding: PersistedSessionBinding, agentId: string, subagentId: string): Promise<void> {
+    if (Object.hasOwn(binding.subagents, subagentId)) return
+    const listed = typeof this.host.paseo.subagents === 'function'
+      ? await this.host.paseo.subagents(agentId).catch(() => [])
+      : []
+    if (listed.some((entry) => entry.id === subagentId)) return
+    throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, `subagent ${subagentId} does not belong to this session`)
+  }
 
   readonly dispatch = async (request: AaidRpcRequest): Promise<unknown> => {
     try {
@@ -85,21 +143,20 @@ export class AaidRpcRouter {
           const background = await backgroundPayload(this.host.readDeps, request.sessionId).catch(() => existing.background)
           return { session: background.length === 0 ? existing : { ...existing, background } }
         }
-        case AAID_ACTIONS.SessionDraftPicks: return { session: await this.applyDraftPicks(request.sessionId, request.picks) }
+        case AAID_ACTIONS.SessionDraftPicks: return { session: await this.withSessionLock(request.sessionId, () => this.applyDraftPicks(request.sessionId, request.picks)) }
         case AAID_ACTIONS.SessionSetModel: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
             await this.host.paseo.applyConfig(agentId, {
               modelId: request.modelId,
               ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }),
             }, binding.agentKind)
-            const patch: Partial<PersistedSessionBinding> = { modelId: request.modelId, ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }) }
-            await this.host.bindings.patch(request.sessionId, patch); await this.rememberFrom(binding, patch)
+            return { modelId: request.modelId, ...(request.thinkingOptionId === undefined ? {} : { thinkingOptionId: request.thinkingOptionId }) }
           }) }
         }
         case AAID_ACTIONS.SessionSetThinking: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
             await this.host.paseo.applyConfig(agentId, { thinkingOptionId: request.thinkingOptionId }, binding.agentKind)
-            await this.host.bindings.patch(request.sessionId, { thinkingOptionId: request.thinkingOptionId }); await this.rememberFrom(binding, { thinkingOptionId: request.thinkingOptionId })
+            return { thinkingOptionId: request.thinkingOptionId }
           }) }
         }
         case AAID_ACTIONS.SessionSetMode: {
@@ -107,27 +164,30 @@ export class AaidRpcRouter {
           const modeId = request.modeId
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
             await this.host.paseo.applyConfig(agentId, { modeId }, binding.agentKind)
-            await this.host.bindings.patch(request.sessionId, { modeId }); await this.rememberFrom(binding, { modeId })
+            return { modeId }
           }) }
         }
         case AAID_ACTIONS.SessionSetOption: {
           return { session: await this.controlSession(request.sessionId, async (agentId, binding) => {
             await this.host.paseo.applyConfig(agentId, { options: { [request.controlId]: request.value } }, binding.agentKind)
-            await this.host.bindings.patch(request.sessionId, { options: { ...binding.options, [request.controlId]: request.value } })
-          }) }
+            return { options: { ...binding.options, [request.controlId]: request.value } }
+          }, { remember: false }) }
         }
         case AAID_ACTIONS.SessionSwitchProvider: return { session: await this.switchProvider(request.sessionId, request) }
         case AAID_ACTIONS.TurnCancel: {
+          this.requireAaidSession(request.sessionId, { allowUnboundDraft: true })
           await this.host.interrupt(request.sessionId)
           return { session: this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         }
         case AAID_ACTIONS.QueueGet: return await queuePayload(this.host.readDeps, request.sessionId)
         case AAID_ACTIONS.QueueWithdraw: {
+          this.requireAaidSession(request.sessionId)
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
           await this.host.paseo.withdrawQueued(agentId, request.queueItemId)
           return await queuePayload(this.host.readDeps, request.sessionId)
         }
         case AAID_ACTIONS.QueuePromote: {
+          this.requireAaidSession(request.sessionId)
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
           let behavior: 'steer' | 'interrupt' = request.behavior ?? 'steer'
           if (behavior === 'steer') {
@@ -141,6 +201,7 @@ export class AaidRpcRouter {
         }
         case AAID_ACTIONS.BackgroundGet: return { background: await backgroundPayload(this.host.readDeps, request.sessionId) }
         case AAID_ACTIONS.BackgroundStop: {
+          this.requireAaidSession(request.sessionId)
           const agentId = this.requireAgentId(this.requireBinding(request.sessionId))
           const items = await this.host.paseo.background(agentId)
           const item = items.find((i) => i.id === request.backgroundItemId)
@@ -151,15 +212,20 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.CommandsGet: return await commandsPayload(this.host.readDeps, request.sessionId)
         case AAID_ACTIONS.SubagentsGet: return { subagents: await subagentsPayload(this.host.readDeps, request.sessionId) }
         case AAID_ACTIONS.SubagentsDetach: {
+          this.requireAaidSession(request.sessionId)
           const binding = this.requireBinding(request.sessionId)
+          const agentId = this.requireAgentId(binding)
+          await this.requireOwnedSubagent(binding, agentId, request.subagentId)
           const child = binding.subagents[request.subagentId]
           if (child !== undefined) await closeChild(this.host.readDeps, request.sessionId, child)
           await this.host.bindings.removeSubagent(request.sessionId, request.subagentId)
           return { subagents: await subagentsPayload(this.host.readDeps, request.sessionId) }
         }
         case AAID_ACTIONS.SubagentsArchive: {
+          this.requireAaidSession(request.sessionId)
           const binding = this.requireBinding(request.sessionId)
           const agentId = this.requireAgentId(binding)
+          await this.requireOwnedSubagent(binding, agentId, request.subagentId)
           await this.host.paseo.archiveProviderSubagents(agentId, [request.subagentId])
           const child = binding.subagents[request.subagentId]
           if (child !== undefined) await closeChild(this.host.readDeps, request.sessionId, child)
@@ -167,12 +233,17 @@ export class AaidRpcRouter {
           return { subagents: await subagentsPayload(this.host.readDeps, request.sessionId) }
         }
         case AAID_ACTIONS.SubagentsUnarchive: {
+          this.requireAaidSession(request.sessionId)
+          const binding = this.requireBinding(request.sessionId)
+          const agentId = this.requireAgentId(binding)
+          await this.requireOwnedSubagent(binding, agentId, request.subagentId)
           await this.host.paseo.unarchiveAgent(request.subagentId)
           return { subagents: await subagentsPayload(this.host.readDeps, request.sessionId) }
         }
         case AAID_ACTIONS.RewindApply: return { session: await this.applyRewind(request) }
         case AAID_ACTIONS.ForkContext: return { sessionId: await this.forkContext(request.sessionId, request.turn) }
         case AAID_ACTIONS.PendingAnswer: {
+          this.requireAaidSession(request.sessionId)
           if (this.host.interaction === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'the interaction bridge is not attached yet')
           if (typeof this.host.interaction.answerPending !== 'function') throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'the interaction bridge cannot answer pending requests')
           await this.host.interaction.answerPending(request.sessionId, {
@@ -194,11 +265,17 @@ export class AaidRpcRouter {
           return { sessions }
         }
         case AAID_ACTIONS.ImportApply: {
-          const agentId = await this.host.paseo.importProviderSession(request.providerId, request.providerSessionId)
-          if (agentId === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} did not return an imported agent`)
-          await this.applyDraftPicks(request.sessionId, { providerId: request.providerId })
-          await this.host.bindings.patch(request.sessionId, { paseoAgentId: agentId })
-          return { session: this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
+          return { session: await this.withSessionLock(request.sessionId, async () => {
+            const existing = this.requireAaidSession(request.sessionId, { allowUnboundDraft: true })
+            if (existing?.paseoAgentId !== undefined && existing.paseoAgentId !== null) {
+              throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'cannot import into a session that already has an external agent')
+            }
+            const agentId = await this.host.paseo.importProviderSession(request.providerId, request.providerSessionId)
+            if (agentId === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} did not return an imported agent`)
+            await this.applyDraftPicks(request.sessionId, { providerId: request.providerId })
+            await this.host.bindings.patch(request.sessionId, { paseoAgentId: agentId })
+            return this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId)
+          }) }
         }
         case AAID_ACTIONS.LogsGet: {
           const limit = clampInt(request.limit ?? 200, 1, 500)
@@ -232,10 +309,32 @@ export class AaidRpcRouter {
     if (binding.paseoAgentId === null) throw new AaidDispatchError(AAID_ERROR_CODES.UnknownAgent, 'this Session has no external agent yet')
     return binding.paseoAgentId
   }
-  private async controlSession(sessionId: string, run: (agentId: string, binding: PersistedSessionBinding) => Promise<void>): Promise<AaidSessionView> {
-    const binding = this.requireBinding(sessionId)
-    const agentId = this.requireAgentId(binding)
-    await run(agentId, binding)
+  private async controlSession(
+    sessionId: string,
+    run: (agentId: string, binding: PersistedSessionBinding) => Promise<Partial<PersistedSessionBinding>>,
+    opts: { readonly remember?: boolean } = {},
+  ): Promise<AaidSessionView> {
+    this.requireAaidSession(sessionId)
+    const initial = this.requireBinding(sessionId)
+    const agentId = this.requireAgentId(initial)
+    if (initial.recoveryStatus === 'persist-failed') {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'binding persistence failed earlier; recover before changing agent config')
+    }
+    const baseRevision = initial.revision ?? 0
+    // Release lock during the external engine call, then compare revision on commit.
+    const patch = await run(agentId, initial)
+    await this.withSessionLock(sessionId, async () => {
+      const latest = this.requireBinding(sessionId)
+      if ((latest.revision ?? 0) !== baseRevision) {
+        throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'session binding changed concurrently; please retry')
+      }
+      await this.host.bindings.patch(sessionId, patch)
+      if (opts.remember !== false) {
+        await this.rememberFrom(latest, patch).catch((error: unknown) => {
+          this.host.log.add('warn', `aaid: failed to persist selection memory: ${errorMessage(error)}`)
+        })
+      }
+    })
     return this.host.getSession(sessionId) ?? unboundSessionView(sessionId)
   }
   private async rememberFrom(binding: PersistedSessionBinding, patch: Partial<PersistedSessionBinding>): Promise<void> {
@@ -247,13 +346,28 @@ export class AaidRpcRouter {
     })
   }
   private async switchProvider(sessionId: string, request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.SessionSwitchProvider }>): Promise<AaidSessionView> {
-    const binding = this.requireBinding(sessionId)
+    this.requireAaidSession(sessionId)
+    const initial = this.requireBinding(sessionId)
+    const isBound = initial.paseoAgentId !== null
+    if (isBound && this.host.settings.state.allowMidChatProviderSwitch !== true) {
+      if (initial.pendingSwitch !== null && initial.pendingSwitch !== undefined) {
+        await this.withSessionLock(sessionId, async () => {
+          await this.host.bindings.patch(sessionId, { pendingSwitch: null }).catch(() => undefined)
+        })
+      }
+      throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, 'mid-chat provider switching is disabled in settings')
+    }
     const provider = this.host.paseoCatalog.agent(request.providerId)
     if (provider === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, `unknown provider: ${request.providerId}`)
     if (!provider.enabled || provider.status === 'error' || provider.status === 'unavailable') {
       throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} is not available (${provider.status})`)
     }
     if (this.host.isDriving(sessionId)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'finish or cancel the running turn before switching providers')
+    if (isBound && typeof this.host.paseo.queue === 'function') {
+      const q = await this.host.paseo.queue(initial.paseoAgentId!).catch(() => ({ items: [], held: false }))
+      if (q.items.length > 0) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'clear queued messages before switching providers')
+    }
+    const baseRevision = initial.revision ?? 0
     const remembered = this.host.bindings.lastPickedFor(request.providerId)
     const defaults = resolveDraftDefaults({
       provider,
@@ -270,25 +384,36 @@ export class AaidRpcRouter {
           ? remembered.thinkingOptionId
           : undefined
     const thinkingOptionId = resolveThinkingForModel(model, rememberedThinking)
-    if (binding.paseoAgentId === null) {
-      await this.host.bindings.patch(sessionId, {
-        agentKind: request.providerId,
-        modelId,
-        modeId: modeId ?? null,
-        thinkingOptionId,
-        options: {},
-        pendingSwitch: null,
-      })
-    } else {
-      await this.host.bindings.patch(sessionId, {
-        pendingSwitch: { providerId: request.providerId, modelId, modeId: modeId ?? null, thinkingOptionId },
-      })
-    }
+    await this.withSessionLock(sessionId, async () => {
+      const latest = this.requireBinding(sessionId)
+      if ((latest.revision ?? 0) !== baseRevision) {
+        throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'session binding changed concurrently; retry provider switch')
+      }
+      if (latest.paseoAgentId !== null && this.host.settings.state.allowMidChatProviderSwitch !== true) {
+        await this.host.bindings.patch(sessionId, { pendingSwitch: null }).catch(() => undefined)
+        throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, 'mid-chat provider switching was disabled')
+      }
+      if (latest.paseoAgentId === null) {
+        await this.host.bindings.patch(sessionId, {
+          agentKind: request.providerId,
+          modelId,
+          modeId: modeId ?? null,
+          thinkingOptionId,
+          options: {},
+          pendingSwitch: null,
+        })
+      } else {
+        await this.host.bindings.patch(sessionId, {
+          pendingSwitch: { providerId: request.providerId, modelId, modeId: modeId ?? null, thinkingOptionId },
+        })
+      }
+    })
     this.host.onBindingChange(sessionId)
     return this.host.getSession(sessionId) ?? unboundSessionView(sessionId)
   }
 
   private async applyRewind(request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.RewindApply }>): Promise<AaidSessionView> {
+    this.requireAaidSession(request.sessionId)
     const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
     const scope = request.scope ?? 'conversation'; const caps = this.host.paseoCatalog.agent(binding.agentKind)?.capabilities
     if (caps !== undefined && !rewindAllowed(caps, scope)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${binding.agentKind} does not support rewind scope "${scope}"`)
@@ -307,6 +432,7 @@ export class AaidRpcRouter {
   }
 
   private async forkContext(sessionId: string, turn: number): Promise<string> {
+    this.requireAaidSession(sessionId)
     const binding = this.requireBinding(sessionId)
     const agentId = this.requireAgentId(binding)
     const boundary = binding.turnBoundaries.find((b) => b.dshTurn === turn)
@@ -399,7 +525,10 @@ export class AaidRpcRouter {
   }
 
   async applyDraftPicks(sessionId: string, picks: AaidDraftPicks): Promise<AaidSessionView> {
-    const existing = this.host.bindings.get(sessionId)
+    const existing = this.requireAaidSession(sessionId, { allowUnboundDraft: true })
+    if (existing?.paseoAgentId !== undefined && existing.paseoAgentId !== null) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'session is already bound; use session control commands instead of draftPicks')
+    }
     const globalPicked = this.host.bindings.lastPicked()
     const agentKind = picks.providerId.length > 0 ? picks.providerId : existing?.agentKind ?? globalPicked?.agentKind ?? ''
     const sameExisting = existing !== undefined && existing.agentKind === agentKind
@@ -431,8 +560,9 @@ export class AaidRpcRouter {
     const thinkingOptionId = resolvedModel !== undefined && (resolvedModel.thinkingOptions?.length ?? 0) > 0
       ? resolveThinkingForModel(resolvedModel, rawThinking)
       : rawThinking
+    // Never trust client-supplied `picks.cwd` on the binding.
     const binding: PersistedSessionBinding = {
-      hostId: existing?.hostId ?? DEFAULT_HOST_ID, paseoAgentId: existing?.paseoAgentId ?? null,
+      hostId: existing?.hostId ?? DEFAULT_HOST_ID, paseoAgentId: null,
       agentKind,
       modelId,
       modeId,
@@ -442,7 +572,9 @@ export class AaidRpcRouter {
     }
     await this.host.bindings.upsert(sessionId, binding)
     if (binding.agentKind.length > 0) {
-      await this.host.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId })
+      await this.host.bindings.rememberPicked({ agentKind: binding.agentKind, modelId: binding.modelId, modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId }).catch((error: unknown) => {
+        this.host.log.add('warn', `aaid: failed to persist selection memory: ${errorMessage(error)}`)
+      })
     }
     return this.host.getSession(sessionId) ?? unboundSessionView(sessionId)
   }

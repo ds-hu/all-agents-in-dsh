@@ -82,8 +82,24 @@ export interface PersistedSessionBinding {
   rewoundToTurn?: number | null
   /** Provider handoff queued for the next drive (mid-chat switch). */
   pendingSwitch?: PendingProviderSwitch | null
+  /** Optional recovery status when persistence or external reattach requires attention. */
+  recoveryStatus?: 'persist-failed' | 'missing' | 'archived' | null
+  /** Monotonic per-binding revision bumped on every committed write (CAS / staleness guard). */
+  revision?: number
   /** Wall-clock milliseconds of the last mutation of this record. */
   updatedAt: number
+}
+
+/** Error thrown when a critical binding mutation cannot be safely persisted. */
+export class BindingPersistenceError extends Error {
+  constructor(
+    message: string,
+    readonly code: 'READ_ONLY' | 'WRITE_FAILED' | 'STORE_CLOSED',
+    override readonly cause?: unknown,
+  ) {
+    super(message)
+    this.name = 'BindingPersistenceError'
+  }
 }
 
 /** One queued provider handoff, applied by the next turn drive. */
@@ -210,6 +226,8 @@ function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
     ...(typeof value['lastSettledTurnId'] === 'string' && value['lastSettledTurnId'].length > 0 ? { lastSettledTurnId: value['lastSettledTurnId'] } : {}),
     ...(typeof value['lastSettledAgentId'] === 'string' && value['lastSettledAgentId'].length > 0 ? { lastSettledAgentId: value['lastSettledAgentId'] } : {}),
     ...(typeof value['bindingGeneration'] === 'number' && Number.isSafeInteger(value['bindingGeneration']) && value['bindingGeneration'] >= 0 ? { bindingGeneration: value['bindingGeneration'] } : {}),
+    ...(value['recoveryStatus'] === 'persist-failed' || value['recoveryStatus'] === 'missing' || value['recoveryStatus'] === 'archived' ? { recoveryStatus: value['recoveryStatus'] } : {}),
+    ...(typeof value['revision'] === 'number' && Number.isSafeInteger(value['revision']) && value['revision'] >= 0 ? { revision: value['revision'] } : {}),
     ...(typeof value['seedPrompt'] === 'string' ? { seedPrompt: value['seedPrompt'] } : {}),
     ...(typeof value['rewoundToTurn'] === 'number' ? { rewoundToTurn: value['rewoundToTurn'] } : {}),
     ...(isPendingSwitch(value['pendingSwitch']) ? { pendingSwitch: value['pendingSwitch'] } : {}),
@@ -278,6 +296,7 @@ export class BindingStore {
   private closed = false
   private migratedPending = false
   private loadV2Absent = false
+  private readOnlyReason: 'corrupt' | 'future-version' | 'unreadable' | undefined
   private readonly globalListeners = new Set<(change: BindingChange) => void>()
   private readonly sessionListeners = new Map<string, Set<(b: PersistedSessionBinding | undefined) => void>>()
   private readonly legacyFilePath: string | undefined
@@ -292,13 +311,22 @@ export class BindingStore {
     this.logger = options.logger
   }
 
-  /** Load (and migrate) the document. Idempotent while open. Never throws; corrupt/foreign → empty + warning. */
+  /** Load (and migrate) the document. Idempotent while open. Never throws; corrupt/foreign → read-only empty + warning. */
   async open(): Promise<void> {
     if (this.opened) return
     this.closed = false
+    this.readOnlyReason = undefined
     this.doc = await this.loadV2() ?? await this.loadV1Migrated() ?? emptyDocument()
     this.opened = true
-    if (this.migratedPending) { this.migratedPending = false; await this.persist() }
+    if (this.migratedPending && this.readOnlyReason === undefined) {
+      this.migratedPending = false
+      await this.persist(this.doc)
+    }
+  }
+
+  /** Whether writes are refused because the existing file is corrupt, unreadable, or from a newer schema version. */
+  get isReadOnly(): boolean {
+    return this.readOnlyReason !== undefined
   }
 
   /** Drain queued mutations and release subscribers. Further mutations warn-drop until reopened. */
@@ -337,22 +365,25 @@ export class BindingStore {
     return this.doc.lastPickedByProvider === undefined ? {} : cloneJson(this.doc.lastPickedByProvider)
   }
 
-  /** Replace one binding wholesale (cloned). @param sessionId - DSH Session id. @param value - complete binding. */
+  /** Replace one binding wholesale (cloned) and bump `revision`. */
   upsert(sessionId: string, value: PersistedSessionBinding): Promise<void> {
-    return this.enqueue(sessionId, () => {
+    return this.enqueue(sessionId, (doc) => {
+      const prevRevision = doc.bindings[sessionId]?.revision ?? 0
       const copy = cloneJson(value)
       if (typeof copy.updatedAt !== 'number') copy.updatedAt = Date.now()
-      this.doc.bindings[sessionId] = copy
+      copy.revision = Math.max(prevRevision + 1, typeof copy.revision === 'number' ? copy.revision : 1)
+      doc.bindings[sessionId] = copy
       return true
     })
   }
 
-  /** Shallow-merge into an existing binding and stamp `updatedAt`; missing binding is a no-op. */
+  /** Shallow-merge into an existing binding, bump `revision` and stamp `updatedAt`; missing binding is a no-op. */
   patch(sessionId: string, partial: Partial<PersistedSessionBinding>): Promise<void> {
-    return this.enqueue(sessionId, () => {
-      const current = this.doc.bindings[sessionId]
+    return this.enqueue(sessionId, (doc) => {
+      const current = doc.bindings[sessionId]
       if (current === undefined) return false
-      this.doc.bindings[sessionId] = { ...current, ...cloneJson(partial), updatedAt: Date.now() }
+      const nextRevision = (current.revision ?? 0) + 1
+      doc.bindings[sessionId] = { ...current, ...cloneJson(partial), revision: nextRevision, updatedAt: Date.now() }
       return true
     })
   }
@@ -360,9 +391,9 @@ export class BindingStore {
   /** @returns whether a binding was actually removed. */
   async remove(sessionId: string): Promise<boolean> {
     let removed = false
-    await this.enqueue(sessionId, () => {
-      if (this.doc.bindings[sessionId] === undefined) return false
-      delete this.doc.bindings[sessionId]
+    await this.enqueue(sessionId, (doc) => {
+      if (doc.bindings[sessionId] === undefined) return false
+      delete doc.bindings[sessionId]
       removed = true
       return true
     })
@@ -371,11 +402,11 @@ export class BindingStore {
 
   /** Remember the latest user pick globally and per provider (plus per-model thinking effort). */
   rememberPicked(value: LastPicked): Promise<void> {
-    return this.enqueue(null, () => {
+    return this.enqueue(null, (doc) => {
       if (value.agentKind.trim().length === 0) return false
       const copy = cloneJson(value)
-      this.doc.lastPicked = copy
-      const byProvider = this.doc.lastPickedByProvider ?? (this.doc.lastPickedByProvider = {})
+      doc.lastPicked = copy
+      const byProvider = doc.lastPickedByProvider ?? (doc.lastPickedByProvider = {})
       const prev = byProvider[copy.agentKind]
       const thinkingByModel = prev?.thinkingByModel === undefined ? {} : { ...prev.thinkingByModel }
       if (typeof copy.modelId === 'string' && copy.modelId.length > 0) {
@@ -388,15 +419,16 @@ export class BindingStore {
         ...(Object.keys(thinkingByModel).length === 0 ? {} : { thinkingByModel }),
       }
       return true
-    })
+    }, { critical: false })
   }
 
   /** Record a mirrored subagent (paseo id → child Session id). No-op when the parent is unbound. */
   setSubagent(sessionId: string, paseoSubagentId: string, dshChildSessionId: string): Promise<void> {
-    return this.enqueue(sessionId, () => {
-      const current = this.doc.bindings[sessionId]
+    return this.enqueue(sessionId, (doc) => {
+      const current = doc.bindings[sessionId]
       if (current === undefined) return false
       current.subagents[paseoSubagentId] = dshChildSessionId
+      current.revision = (current.revision ?? 0) + 1
       current.updatedAt = Date.now()
       return true
     })
@@ -404,10 +436,11 @@ export class BindingStore {
 
   /** Forget one mirrored subagent. No-op when unbound or the id is unknown. */
   removeSubagent(sessionId: string, paseoSubagentId: string): Promise<void> {
-    return this.enqueue(sessionId, () => {
-      const current = this.doc.bindings[sessionId]
+    return this.enqueue(sessionId, (doc) => {
+      const current = doc.bindings[sessionId]
       if (current === undefined || current.subagents[paseoSubagentId] === undefined) return false
       delete current.subagents[paseoSubagentId]
+      current.revision = (current.revision ?? 0) + 1
       current.updatedAt = Date.now()
       return true
     })
@@ -415,10 +448,11 @@ export class BindingStore {
 
   /** Append one completed-turn boundary (oldest first). No-op when unbound. */
   appendTurnBoundary(sessionId: string, boundary: TurnBoundary): Promise<void> {
-    return this.enqueue(sessionId, () => {
-      const current = this.doc.bindings[sessionId]
+    return this.enqueue(sessionId, (doc) => {
+      const current = doc.bindings[sessionId]
       if (current === undefined) return false
       current.turnBoundaries.push(cloneJson(boundary))
+      current.revision = (current.revision ?? 0) + 1
       current.updatedAt = Date.now()
       return true
     })
@@ -426,10 +460,11 @@ export class BindingStore {
 
   /** Record the provider turn id of the last settlement (no-op when unbound). */
   setLastSettledTurn(sessionId: string, turnId: string | null): Promise<void> {
-    return this.enqueue(sessionId, () => {
-      const current = this.doc.bindings[sessionId]
+    return this.enqueue(sessionId, (doc) => {
+      const current = doc.bindings[sessionId]
       if (current === undefined) return false
       current.lastSettledTurnId = turnId === null || turnId.length === 0 ? null : turnId
+      current.revision = (current.revision ?? 0) + 1
       current.updatedAt = Date.now()
       return true
     })
@@ -437,10 +472,11 @@ export class BindingStore {
 
   /** Replace the plan snapshot replayed after restart (`null` clears). No-op when unbound. */
   setLastTodos(sessionId: string, todos: readonly unknown[] | null): Promise<void> {
-    return this.enqueue(sessionId, () => {
-      const current = this.doc.bindings[sessionId]
+    return this.enqueue(sessionId, (doc) => {
+      const current = doc.bindings[sessionId]
       if (current === undefined) return false
       current.lastTodos = todos === null ? null : cloneJson([...todos])
+      current.revision = (current.revision ?? 0) + 1
       current.updatedAt = Date.now()
       return true
     })
@@ -472,21 +508,44 @@ export class BindingStore {
   }
 
   /**
-   * Serialise one mutate → persist → notify cycle. Invocation order is the
-   * commit order; a failing cycle warns and never breaks the chain.
-   * @param sessionId - affected Session, or `null` for a `lastPicked`-only change.
-   * @param mutate - applies the change; returns whether anything changed.
+   * Serialise one candidate → persist → commit → notify cycle. Invocation order
+   * is the commit order; a failing cycle never mutates `this.doc` and never
+   * breaks subsequent items in the queue. Critical writes throw on disk or
+   * read-only failure; non-critical selection memory warns instead.
    */
-  private enqueue(sessionId: string | null, mutate: () => boolean): Promise<void> {
+  private enqueue(sessionId: string | null, mutate: (doc: BindingsDocument) => boolean, opts: { readonly critical?: boolean } = {}): Promise<void> {
+    const critical = opts.critical !== false
     const task = this.queue.then(async () => {
-      if (this.closed || !this.opened) { this.logger?.warn('aaid: binding mutation dropped; store is not open'); return }
+      if (this.closed || !this.opened) {
+        const msg = 'aaid: binding mutation dropped; store is not open'
+        this.logger?.warn(msg)
+        if (critical) throw new BindingPersistenceError(msg, 'STORE_CLOSED')
+        return
+      }
+      if (this.readOnlyReason !== undefined) {
+        const msg = `aaid: refusing to overwrite bindings file (${this.readOnlyReason})`
+        this.logger?.warn(msg)
+        if (critical) throw new BindingPersistenceError(msg, 'READ_ONLY')
+        return
+      }
+      const candidate = cloneJson(this.doc)
       let changed: boolean
-      try { changed = mutate() } catch (error) { this.logger?.warn(`aaid: binding mutation failed: ${String(error)}`); return }
+      try { changed = mutate(candidate) } catch (error) {
+        this.logger?.warn(`aaid: binding mutation failed: ${String(error)}`)
+        if (critical) throw error
+        return
+      }
       if (!changed) return
-      await this.persist()
+      try {
+        await this.persist(candidate)
+      } catch (error) {
+        if (critical) throw new BindingPersistenceError(`aaid: bindings file write failed: ${String(error)}`, 'WRITE_FAILED', error)
+        return
+      }
+      this.doc = candidate
       this.notify(sessionId)
     })
-    this.queue = task.catch((error: unknown) => { this.logger?.warn(`aaid: binding write queue failed: ${String(error)}`) })
+    this.queue = task.then(() => undefined, () => undefined)
     return task
   }
 
@@ -509,41 +568,47 @@ export class BindingStore {
   }
 
   /**
-   * Write the whole document atomically (`<path>.tmp` + rename). Queue-only
-   * (plus once at migration), so the temp name cannot collide. A failure
-   * removes the temp, warns, and keeps memory authoritative; the next
-   * successful persist rewrites everything.
+   * Write the candidate document atomically (`<path>.tmp` + rename). Queue-only
+   * (plus once at migration), so the temp name cannot collide. On failure,
+   * cleans up the temp file, warns, and rethrows so callers never publish an
+   * unpersisted binding as committed.
    */
-  private async persist(): Promise<void> {
+  private async persist(doc: BindingsDocument): Promise<void> {
     if (this.filePath === undefined) return
     const temporary = `${this.filePath}.tmp`
     try {
       await mkdir(dirname(this.filePath), { recursive: true })
-      await writeFile(temporary, `${JSON.stringify(this.doc, null, 2)}\n`, 'utf8')
+      await writeFile(temporary, `${JSON.stringify(doc, null, 2)}\n`, 'utf8')
       await rename(temporary, this.filePath)
     } catch (error) {
       this.logger?.warn(`aaid: bindings file write failed: ${String(error)}`)
       await rm(temporary, { force: true }).catch(() => undefined)
+      throw error
     }
   }
 
-  /** @returns the v2 document, or `null` (absent sets `loadV2Absent`; corrupt/foreign warns). */
+  /** @returns the v2 document, or `null` (absent sets `loadV2Absent`; corrupt/foreign enters read-only mode so writes never overwrite it). */
   private async loadV2(): Promise<BindingsDocument | null> {
     this.loadV2Absent = false
     if (this.filePath === undefined) { this.loadV2Absent = true; return null }
     let text: string
     try { text = await readFile(this.filePath, 'utf8') } catch (error) {
       if ((error as { code?: string }).code === 'ENOENT') this.loadV2Absent = true
-      else this.logger?.warn(`aaid: bindings file unreadable, starting empty: ${String(error)}`)
+      else {
+        this.readOnlyReason = 'unreadable'
+        this.logger?.warn(`aaid: bindings file unreadable, opening read-only: ${String(error)}`)
+      }
       return null
     }
     let parsed: unknown
     try { parsed = JSON.parse(text) as unknown } catch (error) {
-      this.logger?.warn(`aaid: bindings file corrupt, starting empty: ${String(error)}`)
+      this.readOnlyReason = 'corrupt'
+      this.logger?.warn(`aaid: bindings file corrupt, opening read-only to protect existing data: ${String(error)}`)
       return null
     }
     if (!isRecord(parsed) || parsed['version'] !== BINDINGS_VERSION) {
-      this.logger?.warn('aaid: bindings file has an unrecognised version, starting empty')
+      this.readOnlyReason = 'future-version'
+      this.logger?.warn('aaid: bindings file has an unrecognised version, opening read-only to protect existing data')
       return null
     }
     const bindings: Record<string, PersistedSessionBinding> = {}

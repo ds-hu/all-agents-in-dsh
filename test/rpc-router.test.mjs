@@ -267,3 +267,116 @@ test('commands.get serves cached draftCommands for unbound sessions and preserve
     ['skill:release-notes', 'skill'],
   ])
 })
+
+test('R5: switchProvider is rejected when allowMidChatProviderSwitch is false and clears stale pendingSwitch', async () => {
+  const current = binding({
+    pendingSwitch: { providerId: 'claude', modelId: 'sonnet', modeId: null, thinkingOptionId: null },
+  })
+  const { router, host, patches } = hostWith(current, {
+    providers: { claude: { id: 'claude', enabled: true, status: 'ready', models: [{ id: 'sonnet' }], modes: [], defaultModeId: null } },
+  })
+  host.settings.state.allowMidChatProviderSwitch = false
+  const reply = await router.dispatch({ action: 'session.switchProvider', sessionId: 's', providerId: 'claude' })
+  assert.equal(reply.ok, false)
+  assert.equal(reply.code, 'FORBIDDEN')
+  assert.equal(current.pendingSwitch, null)
+  assert.equal(current.agentKind, 'codex')
+  assert.deepEqual(patches.at(-1)[1], { pendingSwitch: null })
+})
+
+test('R5: draftPicks is rejected on an already-bound session without mutating binding', async () => {
+  const current = binding({ paseoAgentId: 'agent-live', agentKind: 'codex', modelId: 'gpt-5' })
+  const { router, upserts } = hostWith(current, {
+    providers: { claude: { id: 'claude', enabled: true, status: 'ready', models: [{ id: 'sonnet' }], modes: [] } },
+  })
+  const reply = await router.dispatch({
+    action: 'session.draftPicks',
+    sessionId: 's',
+    picks: { providerId: 'claude', modelId: 'sonnet', cwd: '/evil' },
+  })
+  assert.equal(reply.ok, false)
+  assert.equal(reply.code, 'CONFLICT')
+  assert.equal(upserts.length, 0)
+  assert.equal(current.agentKind, 'codex')
+})
+
+test('native preset and mirrored subagent sessions reject writes with zero engine calls', async () => {
+  let engineCalls = 0
+  const paseo = {
+    applyConfig: async () => { engineCalls += 1 },
+    archiveProviderSubagents: async () => { engineCalls += 1 },
+    unarchiveAgent: async () => { engineCalls += 1 },
+    subagents: async () => [{ id: 'owned-sub' }],
+  }
+  const current = binding({ subagents: { 'owned-sub': 'child-1' } })
+  const { router } = hostWith(current, {
+    paseo,
+    ports: {
+      agents: {
+        get: (id) => (id === 's' ? { ctx: {}, session: { header: { agentPreset: 'standard', origin: 'user' } } } : undefined),
+      },
+      agentPresets: { composedPreset: () => 'standard', presetForSession: () => 'standard' },
+    },
+  })
+  const r1 = await router.dispatch({ action: 'session.setModel', sessionId: 's', modelId: 'gpt-6' })
+  assert.equal(r1.ok, false)
+  assert.equal(r1.code, 'FORBIDDEN')
+  assert.equal(engineCalls, 0)
+
+  const { router: subRouter } = hostWith(current, {
+    paseo,
+    ports: {
+      agents: {
+        get: (id) => (id === 's' ? { ctx: {}, session: { header: { agentPreset: 'aaid', origin: 'subagent' } } } : undefined),
+      },
+      agentPresets: { composedPreset: () => 'aaid', presetForSession: () => 'aaid' },
+    },
+  })
+  const r2 = await subRouter.dispatch({ action: 'session.setModel', sessionId: 's', modelId: 'gpt-6' })
+  assert.equal(r2.ok, false)
+  assert.equal(r2.code, 'FORBIDDEN')
+  assert.equal(engineCalls, 0)
+
+  // Foreign subagent id on AAID session must be rejected before calling engine.
+  const { router: aaidRouter } = hostWith(current, {
+    paseo,
+    ports: {
+      agents: {
+        get: (id) => (id === 's' ? { ctx: {}, session: { header: { agentPreset: 'aaid', origin: 'user' } } } : undefined),
+      },
+      agentPresets: { composedPreset: () => 'aaid', presetForSession: () => 'aaid' },
+    },
+  })
+  const r3 = await aaidRouter.dispatch({ action: 'subagents.archive', sessionId: 's', subagentId: 'foreign-sub' })
+  assert.equal(r3.ok, false)
+  assert.equal(r3.code, 'FORBIDDEN')
+  assert.equal(engineCalls, 0)
+  const r4 = await aaidRouter.dispatch({ action: 'subagents.unarchive', sessionId: 's', subagentId: 'foreign-sub' })
+  assert.equal(r4.ok, false)
+  assert.equal(r4.code, 'FORBIDDEN')
+  assert.equal(engineCalls, 0)
+})
+
+test('concurrent setModel and switchProvider only commit matching revision', async () => {
+  const current = binding({ revision: 1 })
+  let releaseConfig
+  const configWait = new Promise((resolve) => { releaseConfig = resolve })
+  const { router } = hostWith(current, {
+    paseo: {
+      applyConfig: async () => { await configWait },
+      queue: async () => ({ items: [], held: false }),
+    },
+    providers: { claude: { id: 'claude', enabled: true, status: 'ready', models: [{ id: 'sonnet' }], modes: [] } },
+  })
+  const modelPromise = router.dispatch({ action: 'session.setModel', sessionId: 's', modelId: 'gpt-6' })
+  await new Promise((resolve) => setImmediate(resolve))
+  const switchReply = await router.dispatch({ action: 'session.switchProvider', sessionId: 's', providerId: 'claude' })
+  assert.equal(switchReply.ok, undefined)
+  // Simulate BindingStore revision bump from switchProvider.
+  current.revision = 2
+  releaseConfig()
+  const modelReply = await modelPromise
+  assert.equal(modelReply.ok, false)
+  assert.equal(modelReply.code, 'CONFLICT')
+  assert.equal(current.modelId, 'gpt-5', 'stale setModel must not overwrite revision 2')
+})

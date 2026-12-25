@@ -16,7 +16,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { BINDINGS_VERSION, BindingStore } from '../lib/host/store/bindings.js'
+import { BINDINGS_VERSION, BindingPersistenceError, BindingStore } from '../lib/host/store/bindings.js'
 import { withTempDir } from './helpers.mjs'
 
 /** One complete v2 binding usable as a fixture. */
@@ -76,11 +76,13 @@ test('a written binding reads back unchanged and persists to disk', async () => 
     const { store } = await openStore(dir)
     const value = binding()
     await store.upsert('session-1', value)
-    assert.deepEqual(store.get('session-1'), value)
+    const stored = store.get('session-1')
+    assert.equal(stored.revision, 1)
+    assert.deepEqual({ ...stored, revision: undefined }, { ...value, revision: undefined })
     await store.flush()
     const onDisk = JSON.parse(await readFile(store.filePath, 'utf8'))
     assert.equal(onDisk.version, 2)
-    assert.deepEqual(onDisk.bindings['session-1'], value)
+    assert.deepEqual(onDisk.bindings['session-1'], stored)
     assert.equal(onDisk.lastPicked, null)
     await store.close()
   })
@@ -140,31 +142,66 @@ test('no temp file is left behind after commits', async () => {
   })
 })
 
-test('a corrupt file opens empty and is reported once', async () => {
+test('a corrupt file opens read-only, reports once, and refuses overwrites', async () => {
   await withTempDir(async (dir) => {
     const file = join(dir, 'all-agents-in-dsh', 'bindings.v2.json')
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, '{ not json')
     const { store, logger } = await openStore(dir)
+    assert.equal(store.isReadOnly, true)
     assert.deepEqual(store.list(), {})
     assert.equal(logger.warnings.length, 1)
     assert.match(logger.warnings[0], /corrupt/)
-    // The store is still usable: a fresh write replaces the corrupt file.
-    await store.upsert('s', binding())
-    assert.equal(store.get('s').agentKind, 'codex')
+    await assert.rejects(
+      () => store.upsert('s', binding()),
+      (error) => error instanceof BindingPersistenceError && error.code === 'READ_ONLY',
+    )
+    assert.equal(store.get('s'), undefined)
+    assert.equal(await readFile(file, 'utf8'), '{ not json', 'corrupt file must never be overwritten with an empty object')
     await store.close()
   })
 })
 
-test('a foreign schema version is ignored, not migrated blindly', async () => {
+test('a foreign schema version opens read-only and refuses overwrites', async () => {
   await withTempDir(async (dir) => {
     const file = join(dir, 'all-agents-in-dsh', 'bindings.v2.json')
+    const original = JSON.stringify({ version: 99, bindings: { a: binding() }, lastPicked: null })
     await mkdir(dirname(file), { recursive: true })
-    await writeFile(file, JSON.stringify({ version: 99, bindings: { a: binding() }, lastPicked: null }))
+    await writeFile(file, original)
     const { store, logger } = await openStore(dir)
+    assert.equal(store.isReadOnly, true)
     assert.deepEqual(store.list(), {})
     assert.equal(logger.warnings.length, 1)
     assert.match(logger.warnings[0], /unrecognised version|unrecognized/)
+    await assert.rejects(
+      () => store.upsert('b', binding()),
+      (error) => error instanceof BindingPersistenceError && error.code === 'READ_ONLY',
+    )
+    assert.equal(await readFile(file, 'utf8'), original, 'future-version file must never be overwritten')
+    await store.close()
+  })
+})
+
+test('failed temp-file write rejects critical mutation without mutating memory or notifying', async () => {
+  await withTempDir(async (dir) => {
+    const logger = recordingLogger()
+    const file = join(dir, 'all-agents-in-dsh', 'bindings.v2.json')
+    const store = new BindingStore({ path: file, legacyPath: join(dir, 'state.json'), logger })
+    await store.open()
+    await store.upsert('s', binding({ modelId: 'gpt-5' }))
+    const notified = []
+    store.onChange((change) => notified.push(change))
+    // Make `${file}.tmp` a directory so writeFile fails deterministically.
+    await mkdir(`${file}.tmp`, { recursive: true })
+    await assert.rejects(
+      () => store.patch('s', { modelId: 'gpt-6' }),
+      (error) => error instanceof BindingPersistenceError && error.code === 'WRITE_FAILED',
+    )
+    assert.equal(store.get('s').modelId, 'gpt-5', 'failed write must not commit candidate state to memory')
+    assert.equal(notified.length, 0, 'failed write must not notify subscribers')
+    // Non-critical selection memory warns instead of throwing.
+    await store.rememberPicked({ agentKind: 'claude', modelId: 'sonnet', modeId: null, thinkingOptionId: null })
+    assert.ok(logger.warnings.some((line) => /write failed/.test(line)))
     await store.close()
   })
 })

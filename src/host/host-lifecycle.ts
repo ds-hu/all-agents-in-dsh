@@ -120,6 +120,7 @@ export class HostLifecycle {
       interaction,
       logger: this.deps.log,
       config: { get defaultModes() { return settings.state.defaultModes }, get turnIdleTimeoutMs() { return settings.state.turnIdleTimeoutMs } },
+      allowMidChatProviderSwitch: () => settings.state.allowMidChatProviderSwitch,
       onUsage: (sessionId, usage) => { this.deps.stream.publishSessionPatch(sessionId, { usage }) },
       onTodos: (sessionId, todos) => { this.deps.stream.publishSessionPatch(sessionId, { todos: todoRowsOf(todos) }) },
       onTurnState: (sessionId, turnState, error) => {
