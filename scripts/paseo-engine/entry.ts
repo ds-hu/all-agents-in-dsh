@@ -15,7 +15,7 @@
  * running `npm run build`.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, extname, join, resolve } from 'node:path'
 
@@ -1115,6 +1115,21 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         size: input.bytes.byteLength,
         path: filePath,
       }
+    },
+    async deleteUpload(id: string): Promise<void> {
+      assertOpen()
+      if (!/^upload_[A-Za-z0-9-]+$/.test(id)) {
+        throw new Error(`Refusing to delete invalid upload id: ${id}`)
+      }
+      const uploadsRoot = resolve(dataDir, 'uploads')
+      const targetDir = resolve(uploadsRoot, id)
+      if (!targetDir.startsWith(`${uploadsRoot}/`) && targetDir !== uploadsRoot) {
+        throw new Error(`Refusing to delete upload outside uploads directory: ${id}`)
+      }
+      if (targetDir === uploadsRoot) {
+        throw new Error('Refusing to delete uploads root directory')
+      }
+      await rm(targetDir, { recursive: true, force: true })
     },
     async detachAgent(agentId) {
       assertOpen()

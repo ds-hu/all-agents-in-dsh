@@ -304,6 +304,8 @@ export interface EmbeddedPaseoEngine {
   importProviderSession(providerId: string, providerSessionId: string, cwd?: string): Promise<string | undefined>
   /** Persist an uploaded prompt attachment under `<dataDir>/uploads/`. */
   uploadFile(input: EmbeddedUploadFileInput): Promise<EmbeddedUploadedFile>
+  /** Delete an unused temporary upload strictly inside `<dataDir>/uploads/`. */
+  deleteUpload?(id: string): Promise<void>
   /** Detach / archive one agent. */
   detachAgent(agentId: string): Promise<void>
   archiveAgent(agentId: string): Promise<{ readonly archivedAt: string }>

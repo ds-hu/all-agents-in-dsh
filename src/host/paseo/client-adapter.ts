@@ -481,6 +481,15 @@ export class PaseoClientAdapter {
     })
   }
 
+  /** Delete an unused temporary upload strictly inside `<dataDir>/uploads/`. */
+  async deleteUpload(id: string): Promise<void> {
+    return this.run('deleteUpload', undefined, async () => {
+      const engine = await this.enginePort.ensureReady()
+      if (typeof engine.deleteUpload !== 'function') return
+      await engine.deleteUpload(id)
+    })
+  }
+
   /** Collect Paseo's diagnostic report for one provider id. */
   async providerDiagnostic(providerId: string): Promise<string> {
     return this.run('providerDiagnostic', undefined, async () => {

@@ -207,3 +207,16 @@ test('agent/created does not bind the silent model and idle wake uses internal s
   ctx.handlers.get('agent/status')({ agent, status: 'idle' })
   assert.equal(sent.length, 1)
 })
+
+test('missing message source does not throw and is not forwarded', async () => {
+  const message = { id: 'no-source-1', role: 'user', content: [{ type: 'text', text: 'mystery' }] }
+  const agent = fakeAgent(message)
+  const service = fakeService({ behavior: 'steer' })
+  const ctx = fakeContext(service)
+  installAaidPreset(ctx)
+  ctx.handlers.get('agent/inbox/inserted')({ agent, message })
+  await settle()
+  assert.equal(service.forwarded.length, 0)
+  assert.deepEqual(agent.removals, [])
+  assert.equal(agent.appends.length, 0)
+})

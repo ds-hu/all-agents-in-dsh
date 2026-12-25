@@ -33,6 +33,7 @@ import type { UserMessage } from '@deepseek-ai/dsh-session'
 import type { TurnDriveInput } from '../host/aaid-service.js'
 import { SILENT_PROVIDER } from '../shared/ids.js'
 import { presetVerdict } from '../shared/state-machines.js'
+import { classifyMessageSource, messageHasForwardableContent } from '../host/runtime/input.js'
 
 /** Cordis plugin name of this preset row. */
 export const name = 'all-agents-in-dsh/preset-v2'
@@ -122,12 +123,9 @@ function isAaidAgent(ctx: Context, agent: Agent): boolean {
  * @returns true when the driver can forward it.
  */
 function isForwardableMessage(message: UserMessage): boolean {
-  const source = (message.source as { kind?: unknown }).kind
-  if (source !== 'user') return false
-  return message.content.some((block) =>
-    (block.type === 'text' && block.text.trim().length > 0)
-    || block.type === 'image'
-    || block.type === 'file')
+  const source = classifyMessageSource(message)
+  if (source !== 'user' && source !== 'retry') return false
+  return messageHasForwardableContent(message)
 }
 
 /**
@@ -366,7 +364,7 @@ const WAKE_SOURCE_KIND = 'aaid-wake'
 function wakeIfStranded(ctx: Context, agent: Agent, lastWakeAt: Map<string, number>): void {
   if (!isAaidAgent(ctx, agent) || aaidService(ctx) === undefined) return
   const hasRealPending = [...agent.inbox.nextTurn, ...agent.inbox.nextStep]
-    .some((message) => (message.source as { kind?: unknown } | undefined)?.kind !== WAKE_SOURCE_KIND)
+    .some((message) => classifyMessageSource(message) !== 'internal')
   if (!hasRealPending) return
   const now = Date.now()
   const last = lastWakeAt.get(agent.session.id)

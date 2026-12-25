@@ -198,7 +198,7 @@ test('embedded engine executes real ACP echo scenarios (model split, tools, perm
     assert.ok(fallbackHandle.id)
     await fallbackHandle.detach()
 
-    // R9: uploadFile uses Paseo's uploads/upload_<uuid>/<name> layout.
+    // R9: uploadFile uses Paseo's uploads/upload_<uuid>/<name> layout; deleteUpload stays inside uploads/.
     const uploaded = await engine.uploadFile({
       fileName: 'note.txt',
       mimeType: 'text/plain',
@@ -206,6 +206,10 @@ test('embedded engine executes real ACP echo scenarios (model split, tools, perm
     })
     assert.match(uploaded.id, /^upload_/)
     assert.match(uploaded.path, /uploads[/\\]upload_/)
+    assert.equal(existsSync(uploaded.path), true)
+    await assert.rejects(() => engine.deleteUpload('../agents'), /invalid upload id/i)
+    await engine.deleteUpload(uploaded.id)
+    assert.equal(existsSync(uploaded.path), false)
 
     // Collect live timeline events.
     const events = []

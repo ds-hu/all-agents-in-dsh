@@ -406,12 +406,15 @@ export function createOrchestratableEngine({
     uploadFile: async (input) => {
       record('uploadFile', { fileName: input.fileName, bytes: input.bytes.byteLength })
       return {
-        id: `upload-${nextSeq++}`,
+        id: `upload_${nextSeq++}`,
         fileName: input.fileName,
         mimeType: input.mimeType,
         size: input.bytes.byteLength,
         path: `/tmp/uploads/${input.fileName}`,
       }
+    },
+    deleteUpload: async (id) => {
+      record('deleteUpload', { id })
     },
   }
 
