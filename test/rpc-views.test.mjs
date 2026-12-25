@@ -32,8 +32,14 @@ test('a bound view exposes the handoff gate only when the preference allows it',
   assert.equal(enabled.canSwitchProvider, true)
   assert.equal(disabled.canSwitchProvider, false)
   assert.equal(enabled.canRewind, true)
+  assert.equal(rewindAllowed(provider.capabilities, 'conversation'), true)
   assert.equal(rewindAllowed(provider.capabilities, 'both'), false)
   assert.equal(rewindAllowed(provider.capabilities, 'files'), false)
+  // PR 14: never fake `both` from `conversation && files`, and never assume `both` implies sub-scopes.
+  assert.equal(rewindAllowed({ supportsRewindConversation: true, supportsRewindFiles: true, supportsRewindBoth: false }, 'both'), false)
+  assert.equal(rewindAllowed({ supportsRewindConversation: false, supportsRewindFiles: false, supportsRewindBoth: true }, 'both'), true)
+  assert.equal(rewindAllowed({ supportsRewindConversation: false, supportsRewindFiles: false, supportsRewindBoth: true }, 'conversation'), false)
+  assert.equal(rewindAllowed({ supportsRewindConversation: false, supportsRewindFiles: false, supportsRewindBoth: true }, 'files'), false)
 })
 
 test('an in-progress todo settles as pending for the native checklist', () => {

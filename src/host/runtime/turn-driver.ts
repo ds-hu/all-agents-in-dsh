@@ -429,6 +429,9 @@ export class TurnDriver {
   dispose(): void { for (const sessionId of [...this.sessions.keys()]) this.close(sessionId) }
   /** Attach an existing agent or create one once; never silently wipes an `UNKNOWN_AGENT` binding or duplicates after a write failure. */
   private async openAgent(binding: PersistedSessionBinding, session: Session, sessionId: string, signal: AbortSignal): Promise<{ agentId: string; handle: EmbeddedAgentHandle }> {
+    if (binding.recoveryStatus === 'persist-failed') {
+      throw harnessError('Binding state requires recovery before sending another message.', 'AAID_BINDING_PERSIST_FAILED')
+    }
     const recoveredId = this.recoverableAgents.get(sessionId)
     if (recoveredId !== undefined) {
       await this.deps.bindings.patch(sessionId, { paseoAgentId: recoveredId, recoveryStatus: null })

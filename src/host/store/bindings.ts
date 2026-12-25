@@ -88,6 +88,15 @@ export interface PersistedSessionBinding {
   recoveryStatus?: 'persist-failed' | 'missing' | 'archived' | null
   /** Source provider session identity when imported (prevents duplicate bindings across DSH sessions). */
   importedFrom?: { readonly providerId: string; readonly providerSessionId: string } | null
+  /** Audit record of the last rewind operation (prevents blind retry and records scope/status). */
+  lastRewind?: {
+    readonly operationId: string
+    readonly scope: 'conversation' | 'files' | 'both'
+    readonly turn: number
+    readonly baseRevision: number
+    readonly status: 'committed' | 'persist-failed'
+    readonly at: number
+  } | null
   /** Monotonic per-binding revision bumped on every committed write (CAS / staleness guard). */
   revision?: number
   /** Wall-clock milliseconds of the last mutation of this record. */
@@ -245,6 +254,7 @@ function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
     ...(isDeliveryMeta(value['lastDelivery']) ? { lastDelivery: value['lastDelivery'] } : {}),
     ...(value['recoveryStatus'] === 'persist-failed' || value['recoveryStatus'] === 'missing' || value['recoveryStatus'] === 'archived' ? { recoveryStatus: value['recoveryStatus'] } : {}),
     ...(isImportedFrom(value['importedFrom']) ? { importedFrom: value['importedFrom'] } : {}),
+    ...(isLastRewind(value['lastRewind']) ? { lastRewind: value['lastRewind'] } : {}),
     ...(typeof value['revision'] === 'number' && Number.isSafeInteger(value['revision']) && value['revision'] >= 0 ? { revision: value['revision'] } : {}),
     ...(typeof value['seedPrompt'] === 'string' ? { seedPrompt: value['seedPrompt'] } : {}),
     ...(typeof value['rewoundToTurn'] === 'number' ? { rewoundToTurn: value['rewoundToTurn'] } : {}),
@@ -686,6 +696,16 @@ function isImportedFrom(value: unknown): value is { readonly providerId: string;
   if (!isRecord(value)) return false
   return typeof value['providerId'] === 'string' && value['providerId'].length > 0
     && typeof value['providerSessionId'] === 'string' && value['providerSessionId'].length > 0
+}
+
+function isLastRewind(value: unknown): value is NonNullable<PersistedSessionBinding['lastRewind']> {
+  if (!isRecord(value)) return false
+  return typeof value['operationId'] === 'string' && value['operationId'].length > 0
+    && (value['scope'] === 'conversation' || value['scope'] === 'files' || value['scope'] === 'both')
+    && typeof value['turn'] === 'number' && Number.isSafeInteger(value['turn']) && value['turn'] >= 1
+    && typeof value['baseRevision'] === 'number' && Number.isSafeInteger(value['baseRevision']) && value['baseRevision'] >= 0
+    && (value['status'] === 'committed' || value['status'] === 'persist-failed')
+    && typeof value['at'] === 'number'
 }
 
 /** Validate compact durable delivery metadata (never permits message body fields). */

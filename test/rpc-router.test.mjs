@@ -30,7 +30,7 @@ function hostWith(current, extras = {}) {
   const upserts = []
   const remembered = []
   const byProvider = { ...(extras.lastPickedByProvider ?? {}) }
-  const views = { s: { sessionId: 's', bindingState: 'bound' } }
+  const views = extras.views ?? { s: { sessionId: 's', bindingState: 'bound' } }
   const bindings = {
     get: (id) => (id === 's' ? current : undefined),
     list: () => ({ ...(extras.otherBindings ?? {}), ...(current === undefined ? {} : { s: current }) }),
@@ -57,7 +57,7 @@ function hostWith(current, extras = {}) {
     settings: { state: { allowMidChatProviderSwitch: true, defaultAgent: extras.defaultAgent, defaultModes: extras.defaultModes } },
     log: { add: () => undefined, entriesList: () => [] },
     ctx: { get: (name) => extras.ports?.[name] },
-    isDriving: () => false,
+    isDriving: extras.isDriving ?? (() => false),
     getSession: (id) => views[id],
     onBindingChange: () => undefined,
   }
@@ -610,4 +610,130 @@ test('PR 13: import.apply validates ownership, workspace, dedupe, atomic upsert,
   releaseImport()
   const r1 = await p1
   assert.equal(r1.ok, undefined)
+})
+
+test('PR 14: rewind enforces exact per-scope capabilities, blocks conflicts, preserves conversation on files-only, and freezes on persist failure', async () => {
+  const fullCaps = { supportsRewindConversation: true, supportsRewindFiles: true, supportsRewindBoth: true }
+  const makeCurrent = () => binding({
+    revision: 3,
+    turnBoundaries: [
+      { dshTurn: 1, turnEndSeq: 10, paseoMessageId: 'msg-1', boundaryCursor: 'msg-1' },
+      { dshTurn: 2, turnEndSeq: 20, paseoMessageId: 'msg-2', boundaryCursor: 'msg-2' },
+      { dshTurn: 3, turnEndSeq: 30, paseoMessageId: 'msg-3', boundaryCursor: 'msg-3' },
+    ],
+    lastTodos: [{ content: 'step C', status: 'pending' }],
+    lastSettledTurnId: 'turn-3',
+    lastSettledAgentId: 'agent-1',
+    rewoundToTurn: null,
+  })
+
+  // Missing capabilities reject rewind.
+  let rewindCalls = 0
+  const { router: noCapsRouter } = hostWith(makeCurrent(), {
+    providers: { codex: { id: 'codex', enabled: true, status: 'ready', models: [], modes: [] } },
+    paseo: { rewind: async () => { rewindCalls += 1 } },
+  })
+  const rNoCaps = await noCapsRouter.dispatch({ action: 'rewind.apply', sessionId: 's', turn: 2, scope: 'conversation' })
+  assert.equal(rNoCaps.ok, false)
+  assert.equal(rNoCaps.code, 'CONFLICT')
+  assert.equal(rewindCalls, 0)
+
+  // conv && files without both must reject `both`.
+  const { router: fakeBothRouter } = hostWith(makeCurrent(), {
+    providers: {
+      codex: {
+        id: 'codex', enabled: true, status: 'ready', models: [], modes: [],
+        capabilities: { supportsRewindConversation: true, supportsRewindFiles: true, supportsRewindBoth: false },
+      },
+    },
+    paseo: { rewind: async () => { rewindCalls += 1 } },
+  })
+  const rFakeBoth = await fakeBothRouter.dispatch({ action: 'rewind.apply', sessionId: 's', turn: 2, scope: 'both' })
+  assert.equal(rFakeBoth.ok, false)
+  assert.equal(rFakeBoth.code, 'CONFLICT')
+  assert.equal(rewindCalls, 0)
+
+  // Conflicts block rewind: active drive, pending switch, pending permission, queued item, running background task.
+  for (const [label, opts] of [
+    ['driving', { isDriving: () => true }],
+    ['pendingSwitch', { bindingPatch: { pendingSwitch: { providerId: 'claude', modelId: null, modeId: null, thinkingOptionId: null } } }],
+    ['pendingPermission', { paseo: { pendingPermissions: async () => [{ id: 'perm-1' }] } }],
+    ['queued', { paseo: { queue: async () => ({ held: false, items: [{ id: 'q1' }] }) } }],
+    ['background', { paseo: { background: async () => [{ id: 'bg1', status: 'running' }] } }],
+  ]) {
+    const cur = makeCurrent()
+    if (opts.bindingPatch) Object.assign(cur, opts.bindingPatch)
+    const { router } = hostWith(cur, {
+      providers: { codex: { id: 'codex', enabled: true, status: 'ready', models: [], modes: [], capabilities: fullCaps } },
+      isDriving: opts.isDriving,
+      paseo: { rewind: async () => { rewindCalls += 1 }, ...(opts.paseo ?? {}) },
+    })
+    const res = await router.dispatch({ action: 'rewind.apply', sessionId: 's', turn: 2, scope: 'files' })
+    assert.equal(res.ok, false, `${label} must block rewind`)
+    assert.equal(res.code, 'CONFLICT', `${label} must return CONFLICT`)
+  }
+  assert.equal(rewindCalls, 0)
+
+  // Files-only rewind preserves all conversation boundaries, todos, and settled turn metadata.
+  const filesCur = makeCurrent()
+  const filesScopes = []
+  const { router: filesRouter } = hostWith(filesCur, {
+    providers: { codex: { id: 'codex', enabled: true, status: 'ready', models: [], modes: [], capabilities: fullCaps } },
+    paseo: { rewind: async (_a, msgId, scope) => { filesScopes.push([msgId, scope]) } },
+  })
+  const rFiles = await filesRouter.dispatch({ action: 'rewind.apply', sessionId: 's', turn: 2, scope: 'files' })
+  assert.equal(rFiles.ok, undefined)
+  assert.deepEqual(filesScopes, [['msg-2', 'files']])
+  assert.equal(filesCur.turnBoundaries.length, 3, 'files-only rewind must preserve all boundaries')
+  assert.deepEqual(filesCur.lastTodos, [{ content: 'step C', status: 'pending' }])
+  assert.equal(filesCur.lastSettledTurnId, 'turn-3')
+  assert.equal(filesCur.lastSettledAgentId, 'agent-1')
+  assert.equal(filesCur.rewoundToTurn, null)
+  assert.equal(filesCur.lastRewind.scope, 'files')
+  assert.equal(filesCur.lastRewind.turn, 2)
+  assert.equal(filesCur.lastRewind.status, 'committed')
+
+  // Conversation rewind truncates boundaries past turn 2, clears todos & settled ids.
+  const convCur = makeCurrent()
+  const { router: convRouter } = hostWith(convCur, {
+    providers: { codex: { id: 'codex', enabled: true, status: 'ready', models: [], modes: [], capabilities: fullCaps } },
+    paseo: { rewind: async () => undefined },
+  })
+  const rConv = await convRouter.dispatch({ action: 'rewind.apply', sessionId: 's', turn: 2, scope: 'conversation' })
+  assert.equal(rConv.ok, undefined)
+  assert.deepEqual(convCur.turnBoundaries.map((b) => b.dshTurn), [1, 2])
+  assert.equal(convCur.rewoundToTurn, 2)
+  assert.equal(convCur.lastTodos, null)
+  assert.equal(convCur.lastSettledTurnId, null)
+  assert.equal(convCur.lastSettledAgentId, null)
+  assert.equal(convCur.lastRewind.scope, 'conversation')
+
+  // Timeout/error on file rewind never auto-retries.
+  let fileAttempts = 0
+  const { router: timeoutRouter } = hostWith(makeCurrent(), {
+    providers: { codex: { id: 'codex', enabled: true, status: 'ready', models: [], modes: [], capabilities: fullCaps } },
+    paseo: { rewind: async () => { fileAttempts += 1; throw new Error('timed out') } },
+  })
+  const rTimeout = await timeoutRouter.dispatch({ action: 'rewind.apply', sessionId: 's', turn: 2, scope: 'files' })
+  assert.equal(rTimeout.ok, false)
+  assert.equal(fileAttempts, 1, 'file rewind must never auto-retry on timeout')
+
+  // Core rewind success + binding write failure freezes sending with persist-failed.
+  const freezeCur = makeCurrent()
+  let patchCount = 0
+  const { router: freezeRouter, host: freezeHost } = hostWith(freezeCur, {
+    providers: { codex: { id: 'codex', enabled: true, status: 'ready', models: [], modes: [], capabilities: fullCaps } },
+    paseo: { rewind: async () => undefined },
+  })
+  const origPatch = freezeHost.bindings.patch
+  freezeHost.bindings.patch = async (id, patch) => {
+    patchCount += 1
+    if (patchCount === 1) throw new Error('disk full')
+    return origPatch(id, patch)
+  }
+  const rFreeze = await freezeRouter.dispatch({ action: 'rewind.apply', sessionId: 's', turn: 2, scope: 'both' })
+  assert.equal(rFreeze.ok, false)
+  assert.equal(rFreeze.code, 'CONFLICT')
+  assert.equal(freezeCur.recoveryStatus, 'persist-failed')
+  assert.equal(freezeCur.lastRewind.status, 'persist-failed')
 })

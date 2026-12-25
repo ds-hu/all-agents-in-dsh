@@ -596,19 +596,93 @@ export class AaidRpcRouter {
 
   private async applyRewind(request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.RewindApply }>): Promise<AaidSessionView> {
     this.requireAaidSession(request.sessionId)
-    const binding = this.requireBinding(request.sessionId); const agentId = this.requireAgentId(binding)
-    const scope = request.scope ?? 'conversation'; const caps = this.host.paseoCatalog.agent(binding.agentKind)?.capabilities
-    if (caps !== undefined && !rewindAllowed(caps, scope)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${binding.agentKind} does not support rewind scope "${scope}"`)
+    const binding = this.requireBinding(request.sessionId)
+    const agentId = this.requireAgentId(binding)
+    if (binding.recoveryStatus === 'persist-failed') {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'binding persistence failed earlier; recover before rewinding')
+    }
+    const scope = request.scope ?? 'conversation'
+    const caps = this.host.paseoCatalog.agent(binding.agentKind)?.capabilities
+    if (caps === undefined || !rewindAllowed(caps, scope)) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${binding.agentKind} does not support rewind scope "${scope}"`)
+    }
+    if (this.host.isDriving(request.sessionId)) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'finish or cancel the running turn before rewinding')
+    }
+    if (binding.pendingSwitch !== null && binding.pendingSwitch !== undefined) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'clear pending provider switch before rewinding')
+    }
+    const view = this.host.getSession(request.sessionId)
+    if (view?.pending !== null && view?.pending !== undefined) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'answer or cancel pending requests before rewinding')
+    }
+    if (typeof this.host.paseo.pendingPermissions === 'function') {
+      const pending = await this.host.paseo.pendingPermissions(agentId).catch(() => [])
+      if (pending.length > 0) {
+        throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'answer or cancel pending requests before rewinding')
+      }
+    }
+    if (typeof this.host.paseo.queue === 'function') {
+      const q = await this.host.paseo.queue(agentId).catch(() => ({ items: [], held: false }))
+      if (q.items.length > 0) {
+        throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'clear queued messages before rewinding')
+      }
+    }
+    if (typeof this.host.paseo.background === 'function') {
+      const bg = await this.host.paseo.background(agentId).catch(() => [])
+      if (bg.some((item) => item.status === 'running')) {
+        throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'stop running background tasks before rewinding')
+      }
+    }
     const boundary = binding.turnBoundaries.find((b) => b.dshTurn === request.turn)
-    if (boundary === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no completed-turn boundary for turn ${request.turn}`)
+    if (boundary === undefined || typeof boundary.paseoMessageId !== 'string' || boundary.paseoMessageId.length === 0) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `no verifiable completed-turn boundary for turn ${request.turn}`)
+    }
+    const operationId = randomUUID()
+    const baseRevision = binding.revision ?? 0
+    // Call core rewind exactly once (never auto-retry file mutations on timeout or error).
     await this.host.paseo.rewind(agentId, boundary.paseoMessageId, scope)
-    const kept = binding.turnBoundaries.filter((b) => b.dshTurn <= request.turn)
-    await this.host.bindings.patch(request.sessionId, {
-      turnBoundaries: kept,
-      rewoundToTurn: request.turn,
-      lastTodos: null,
-      lastSettledTurnId: null,
-    })
+    const now = Date.now()
+    const rewindMeta = {
+      operationId,
+      scope,
+      turn: request.turn,
+      baseRevision,
+      status: 'committed' as const,
+      at: now,
+    }
+    try {
+      await this.withSessionLock(request.sessionId, async () => {
+        const latest = this.requireBinding(request.sessionId)
+        if ((latest.revision ?? 0) !== baseRevision) {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'session binding changed during rewind; reload and verify state')
+        }
+        if (scope === 'files') {
+          // Files-only rewind MUST preserve all conversation boundaries, todos, and settled turn metadata.
+          await this.host.bindings.patch(request.sessionId, { lastRewind: rewindMeta })
+          return
+        }
+        const kept = latest.turnBoundaries.filter((b) => b.dshTurn <= request.turn)
+        await this.host.bindings.patch(request.sessionId, {
+          turnBoundaries: kept,
+          rewoundToTurn: request.turn,
+          lastTodos: null,
+          lastSettledTurnId: null,
+          lastSettledAgentId: null,
+          lastRewind: rewindMeta,
+        })
+      })
+    } catch (error) {
+      await this.host.bindings.patch(request.sessionId, {
+        recoveryStatus: 'persist-failed',
+        lastRewind: { ...rewindMeta, status: 'persist-failed' },
+      }).catch(() => undefined)
+      if (error instanceof AaidDispatchError) throw error
+      throw new AaidDispatchError(
+        AAID_ERROR_CODES.Conflict,
+        `rewind (${scope}) completed in core but binding update failed; sending is frozen until recovery: ${errorMessage(error)}`,
+      )
+    }
     this.host.onBindingChange(request.sessionId)
     return this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId)
   }

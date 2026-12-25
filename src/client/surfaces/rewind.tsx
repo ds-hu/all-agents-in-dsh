@@ -2,11 +2,11 @@
  * Rewind capability gating and localized mode helpers shared by per-turn
  * assistant actions (`turn-actions.tsx`).
  *
- * Capability gating mirrors the Host's `rewindAllowed`: `conversation` needs
- * `supportsRewindConversation || supportsRewindBoth`, `files` needs
- * `supportsRewindFiles || supportsRewindBoth`, and `both` needs
- * `supportsRewindBoth || (conversation && files)`. When no per-mode detail
- * has been projected, every mode stays listed and the Host remains authoritative.
+ * Capability gating mirrors the Host's exact `rewindAllowed` check:
+ * `conversation` needs `supportsRewindConversation`, `files` needs
+ * `supportsRewindFiles`, and `both` needs `supportsRewindBoth` (never faking
+ * `both` from `conversation && files`). When capabilities are absent, no
+ * rewind mode is offered.
  *
  * @module all-agents-in-dsh/client/surfaces/rewind
  */
@@ -31,17 +31,15 @@ export interface RewindCapabilities {
 
 function modeAllowed(caps: RewindCapabilities, mode: RewindMode): boolean {
   switch (mode) {
-    case 'conversation': return caps.supportsRewindConversation === true || caps.supportsRewindBoth === true
-    case 'files': return caps.supportsRewindFiles === true || caps.supportsRewindBoth === true
+    case 'conversation': return caps.supportsRewindConversation === true
+    case 'files': return caps.supportsRewindFiles === true
     case 'both': return caps.supportsRewindBoth === true
-      || (caps.supportsRewindConversation === true && caps.supportsRewindFiles === true)
   }
 }
 
 /** Visible modes for one rewind menu. */
 export function visibleModes(canRewind: boolean, capabilities: RewindCapabilities | undefined): readonly RewindMode[] {
-  if (!canRewind) return []
-  if (capabilities === undefined) return REWIND_MODES
+  if (!canRewind || capabilities === undefined) return []
   return REWIND_MODES.filter((mode) => modeAllowed(capabilities, mode))
 }
 

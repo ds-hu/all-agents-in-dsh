@@ -38,11 +38,11 @@ export function queueRowOf(item: PaseoQueueItem): AaidQueueRowView {
   return { id: item.id, seq: item.seq, text: item.text, sender: item.sender, ...(item.senderLabel === undefined ? {} : { senderLabel: item.senderLabel }), held: item.held, state: item.state }
 }
 
-/** Whether provider capabilities allow one rewind scope. */
+/** Whether provider capabilities directly support one rewind scope (never fakes `both` or implies sub-scopes). */
 export function rewindAllowed(caps: PaseoCatalogProviderView['capabilities'], scope: 'conversation' | 'files' | 'both'): boolean {
-  if (scope === 'conversation') return caps.supportsRewindConversation || caps.supportsRewindBoth
-  if (scope === 'files') return caps.supportsRewindFiles || caps.supportsRewindBoth
-  return caps.supportsRewindBoth || (caps.supportsRewindConversation && caps.supportsRewindFiles)
+  if (scope === 'conversation') return caps.supportsRewindConversation === true
+  if (scope === 'files') return caps.supportsRewindFiles === true
+  return caps.supportsRewindBoth === true
 }
 
 /** Rewind/fork flags shared by the full view and the incremental patch. */
