@@ -124,6 +124,7 @@ npm test        # 单元测试（node --test test/*.test.mjs）
 | 文档 | 内容 |
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块地图、回合数据流与事件归属 |
+| [下一轮重构执行手册](docs/refactor/NEXT.zh.md) | 从 v0.10.5 开始的分步计划、能力清单、验收与回退方案 |
 | [docs/DETAIL.zh.md](docs/DETAIL.zh.md) · [English](docs/DETAIL.md) | 插件详情页 |
 | [docs/ACCEPTANCE.zh.md](docs/ACCEPTANCE.zh.md) · [English](docs/ACCEPTANCE.md) | 「它能工作」是怎么被证明的 |
 | [docs/research/](docs/research/README.md) | 设计背后的源码研究底稿 |
