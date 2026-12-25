@@ -48,6 +48,7 @@ interface QueuedEntry {
   readonly resolve: (r: PaseoPermissionResponse) => void
   controller: AbortController | undefined
   cancelReason: string | undefined
+  cancelInterrupt: boolean
   settled: boolean
 }
 /** Per-Session queue state; dropped wholesale when it drains. */
@@ -105,7 +106,7 @@ export class InteractionBridge {
         resolve(deny('Duplicate permission request ignored.', false))
         return
       }
-      queue.entries.push({ request, owner, agent, signal, resolve, controller: undefined, cancelReason: undefined, settled: false })
+      queue.entries.push({ request, owner, agent, signal, resolve, controller: undefined, cancelReason: undefined, cancelInterrupt: true, settled: false })
       if (queue.entries.length > 1) this.options.logger.add('info', `aaid: queued permission ${request.id} for ${sessionId} behind ${queue.entries.length - 1} open request(s)`)
       void this.drain(sessionId)
     })
@@ -126,6 +127,7 @@ export class InteractionBridge {
     const reason = 'The request was already resolved elsewhere.'
     if (index === 0 && entry.controller !== undefined) {
       entry.cancelReason = reason
+      entry.cancelInterrupt = false
       entry.controller.abort()
       return true
     }
@@ -148,6 +150,7 @@ export class InteractionBridge {
     const head = queue.entries[0]
     if (head !== undefined) {
       head.cancelReason = text
+      head.cancelInterrupt = true
       head.controller?.abort()
     }
     for (const entry of queue.entries.splice(1)) settleOnce(entry, deny(text, true))
@@ -213,13 +216,14 @@ export class InteractionBridge {
     const controller = new AbortController()
     entry.controller = controller
     entry.cancelReason = undefined
+    entry.cancelInterrupt = true
     const onAbort = (): void => controller.abort()
     signal.addEventListener('abort', onAbort, { once: true })
     try {
       const answer = await raceAbort(this.options.ctx.userQuestions.ask({ agent, questions: prepared.questions, signal: controller.signal }), controller.signal)
       return decode(request, prepared, answer)
     } catch (error) {
-      if (controller.signal.aborted) return deny(entry.cancelReason ?? 'The turn was interrupted.', true)
+      if (controller.signal.aborted) return deny(entry.cancelReason ?? 'The turn was interrupted.', entry.cancelInterrupt)
       const message = error instanceof Error ? error.message : String(error)
       this.options.logger.add('warn', `aaid: permission ${request.id} ask failed: ${message}`)
       return deny(`No decision was recorded: ${message}`, true)
