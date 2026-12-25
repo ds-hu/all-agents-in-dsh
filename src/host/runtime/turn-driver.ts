@@ -832,6 +832,10 @@ export class TurnDriver {
         if (pending !== undefined) {
           pending.responded = true
           ctx.permissions.delete(event.requestId)
+          this.deps.interaction.resolveExternal?.(ctx.sessionId, event.requestId, {
+            bindingGeneration: ctx.bindingGeneration,
+            agentId: ctx.agentId,
+          })
           ctx.idleDeadlineAt = this.clock.now() + this.idleTimeoutMs
         }
         return 'continue'
@@ -1049,9 +1053,16 @@ export class TurnDriver {
   /** Ask the human through the bridge and forward the answer exactly once. */
   private async respondPermission(ctx: DriveContext, entry: PendingPermission): Promise<void> {
     try {
-      const response: PaseoPermissionResponse = await this.deps.interaction.handleRequest(ctx.sessionId, entry.request, ctx.agent, ctx.signal)
-      if (entry.responded) return
-      entry.responded = true; await this.deps.adapter.respondToPermission(ctx.agentId, entry.request.id, response)
+      const response: PaseoPermissionResponse = await this.deps.interaction.handleRequest(
+        ctx.sessionId,
+        entry.request,
+        ctx.agent,
+        ctx.signal,
+        { bindingGeneration: ctx.bindingGeneration, agentId: ctx.agentId },
+      )
+      if (entry.responded || this.sessions.get(ctx.sessionId) !== ctx.local) return
+      entry.responded = true
+      await this.deps.adapter.respondToPermission(ctx.agentId, entry.request.id, response)
     } catch (error: unknown) {
       this.deps.logger.add('warn', `aaid: permission ${entry.request.id} failed: ${errorMessage(error)}`)
     } finally {

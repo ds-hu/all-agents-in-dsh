@@ -760,6 +760,10 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         (provider, own) => agentManager.effectiveOptionsFor(provider, own),
       )
     },
+    async pendingPermissions(agentId: string): Promise<readonly unknown[]> {
+      assertOpen()
+      return agentManager.getPendingPermissions(agentId)
+    },
     async send(agentId: string, text: string, opts: EmbeddedSendOptions = {}): Promise<EmbeddedSendReceipt> {
       assertOpen()
       const attachments = normalizeAttachments(opts.attachments) as Parameters<typeof resolveAgentPrompt>[0]['attachments']

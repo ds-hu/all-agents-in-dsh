@@ -238,7 +238,10 @@ test('embedded engine executes real ACP echo scenarios (model split, tools, perm
       10_000,
       'permission request',
     )
+    const livePending = await engine.pendingPermissions(agentId)
+    assert.ok(Array.isArray(livePending) && livePending.some((p) => p.id === permReq.request.id), 'pendingPermissions must report live unresolved request')
     await engine.respondToPermission(agentId, permReq.request.id, { behavior: 'allow', selectedActionId: 'allow-once' })
+    assert.deepEqual(await engine.pendingPermissions(agentId), [])
     await waitFor(
       () => events.slice(permStart).some((e) => e.type === 'turn_completed'),
       10_000,

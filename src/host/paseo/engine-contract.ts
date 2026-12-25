@@ -260,6 +260,8 @@ export interface EmbeddedPaseoEngine {
   getHandle(agentId: string): Promise<EmbeddedAgentHandle | undefined>
   /** Return a raw snapshot of one agent, or `undefined` when missing. */
   agentSnapshot(agentId: string): Promise<unknown | undefined>
+  /** Read-only query of currently pending permission/question requests for one agent. */
+  pendingPermissions?(agentId: string): Promise<readonly unknown[]>
   /** Send a prompt (text, inline images, uploaded file attachments). */
   send(agentId: string, text: string, opts?: EmbeddedSendOptions): Promise<EmbeddedSendReceipt>
   /** Cancel the active turn of an agent. */

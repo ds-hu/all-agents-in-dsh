@@ -211,6 +211,15 @@ export class PaseoClientAdapter {
     }
   }
 
+  /** Read-only list of live pending permission requests reported by the core. */
+  async pendingPermissions(agentId: string): Promise<readonly unknown[]> {
+    return this.run('pendingPermissions', agentId, async () => {
+      const engine = await this.enginePort.ensureReady()
+      if (typeof engine.pendingPermissions !== 'function') return []
+      return await engine.pendingPermissions(agentId)
+    })
+  }
+
   /** Attach to an existing agent held by the embedded engine. */
   async attachAgent(agentId: string): Promise<EmbeddedAgentHandle> {
     return this.resolveHandle(agentId, 'attachAgent')

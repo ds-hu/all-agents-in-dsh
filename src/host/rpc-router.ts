@@ -260,8 +260,11 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.ForkContext: return { sessionId: await this.forkContext(request.sessionId, request.turn) }
         case AAID_ACTIONS.PendingAnswer: {
           this.requireAaidSession(request.sessionId)
-          if (this.host.interaction === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'the interaction bridge is not attached yet')
-          if (typeof this.host.interaction.answerPending !== 'function') throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'the interaction bridge cannot answer pending requests')
+          // Single answer chain: answers must travel through DSH's live userQuestions card,
+          // never by label/index guessing over a detached RPC call.
+          if (this.host.interaction === undefined || typeof this.host.interaction.answerPending !== 'function') {
+            throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'pending requests must be answered through the active native interaction card')
+          }
           await this.host.interaction.answerPending(request.sessionId, {
             requestId: request.requestId, optionId: request.optionId,
             ...(request.text === undefined ? {} : { text: request.text }),

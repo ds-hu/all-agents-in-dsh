@@ -30,14 +30,48 @@ export interface InteractionBridgeOptions {
   /** Fallback live-agent lookup when a caller passes no (or a stale) agent. */
   readonly agentFor?: ((sessionId: string) => Agent | undefined) | undefined
 }
+/** Ownership scope binding one interaction to a specific agent identity generation. */
+export interface InteractionOwner {
+  readonly bindingGeneration: number
+  readonly agentId: string
+}
+/** One action paired with its unique display label (preserving duplicate provider labels). */
+interface DisplayAction extends PaseoPermissionActionRow {
+  readonly displayLabel: string
+}
 /** One caller parked behind the per-Session queue. */
-interface QueuedEntry { readonly request: PaseoPermissionRequestRow; readonly agent: Agent | undefined; readonly signal: AbortSignal; readonly resolve: (r: PaseoPermissionResponse) => void }
+interface QueuedEntry {
+  readonly request: PaseoPermissionRequestRow
+  readonly owner: InteractionOwner | undefined
+  readonly agent: Agent | undefined
+  readonly signal: AbortSignal
+  readonly resolve: (r: PaseoPermissionResponse) => void
+  controller: AbortController | undefined
+  cancelReason: string | undefined
+  settled: boolean
+}
 /** Per-Session queue state; dropped wholesale when it drains. */
-interface SessionQueue { readonly entries: QueuedEntry[]; draining: boolean; controller: AbortController | undefined; cancelReason: string | undefined }
+interface SessionQueue { readonly entries: QueuedEntry[]; draining: boolean }
 /** One provider question, with the derived ask id the client echoes back. */
 interface QuestionSpec { readonly askId: string; readonly providerId: string; readonly question: string; readonly header?: string | undefined; readonly detail?: string | undefined; readonly multiSelect: boolean; readonly options: readonly AskUserQuestionOption[] }
 /** A classified request, ready to ask and to decode. */
-interface Prepared { readonly route: 'question' | 'plan' | 'tool' | 'generic'; readonly questions: AskUserQuestionItem[]; readonly actions: readonly PaseoPermissionActionRow[]; readonly specs: readonly QuestionSpec[] }
+interface Prepared { readonly route: 'question' | 'plan' | 'tool' | 'generic'; readonly questions: AskUserQuestionItem[]; readonly actions: readonly DisplayAction[]; readonly specs: readonly QuestionSpec[] }
+
+/** Build the scoped interaction key `(bindingGeneration, agentId, requestId)`. */
+export function interactionKey(requestId: string, owner?: InteractionOwner): string {
+  return owner === undefined ? requestId : `${owner.bindingGeneration}\0${owner.agentId}\0${requestId}`
+}
+
+function ownerMatches(entryOwner: InteractionOwner | undefined, targetOwner: InteractionOwner | undefined): boolean {
+  if (targetOwner === undefined || entryOwner === undefined) return true
+  return entryOwner.bindingGeneration === targetOwner.bindingGeneration && entryOwner.agentId === targetOwner.agentId
+}
+
+function settleOnce(entry: QueuedEntry, response: PaseoPermissionResponse): void {
+  if (entry.settled) return
+  entry.settled = true
+  entry.resolve(response)
+}
 
 /** Bridges Paseo permission requests onto DSH user questions; one instance serves every Session. */
 export class InteractionBridge {
@@ -54,15 +88,51 @@ export class InteractionBridge {
    * @param signal - turn cancellation; aborting cancels the active ask.
    * @returns the response to send back to the daemon.
    */
-  handleRequest(sessionId: string, request: PaseoPermissionRequestRow, agent: Agent, signal: AbortSignal): Promise<PaseoPermissionResponse> {
+  handleRequest(
+    sessionId: string,
+    request: PaseoPermissionRequestRow,
+    agent: Agent,
+    signal: AbortSignal,
+    owner?: InteractionOwner,
+  ): Promise<PaseoPermissionResponse> {
     if (this.closed) return Promise.resolve(deny('The AAID bridge is shutting down.', true))
     if (signal.aborted) return Promise.resolve(deny('The turn was interrupted.', true))
     return new Promise<PaseoPermissionResponse>((resolve) => {
       const queue = this.queueOf(sessionId)
-      queue.entries.push({ request, agent, signal, resolve })
+      const duplicate = queue.entries.some((entry) =>
+        !entry.settled && entry.request.id === request.id && ownerMatches(entry.owner, owner))
+      if (duplicate) {
+        resolve(deny('Duplicate permission request ignored.', false))
+        return
+      }
+      queue.entries.push({ request, owner, agent, signal, resolve, controller: undefined, cancelReason: undefined, settled: false })
       if (queue.entries.length > 1) this.options.logger.add('info', `aaid: queued permission ${request.id} for ${sessionId} behind ${queue.entries.length - 1} open request(s)`)
       void this.drain(sessionId)
     })
+  }
+
+  /**
+   * Settle one request that was already resolved externally (e.g. from another
+   * tab/client). Removing the head item aborts only that card's controller so
+   * subsequent queued requests continue cleanly.
+   */
+  resolveExternal(sessionId: string, requestId: string, owner?: InteractionOwner): boolean {
+    const queue = this.queues.get(sessionId)
+    if (queue === undefined) return false
+    const index = queue.entries.findIndex((entry) =>
+      !entry.settled && entry.request.id === requestId && ownerMatches(entry.owner, owner))
+    if (index === -1) return false
+    const entry = queue.entries[index]!
+    const reason = 'The request was already resolved elsewhere.'
+    if (index === 0 && entry.controller !== undefined) {
+      entry.cancelReason = reason
+      entry.controller.abort()
+      return true
+    }
+    queue.entries.splice(index, 1)
+    settleOnce(entry, deny(reason, false))
+    if (queue.entries.length === 0 && !queue.draining) this.queues.delete(sessionId)
+    return true
   }
 
   /**
@@ -74,9 +144,13 @@ export class InteractionBridge {
   cancel(sessionId: string, reason?: string): void {
     const queue = this.queues.get(sessionId)
     if (queue === undefined) return
-    queue.cancelReason = reason ?? 'The turn was interrupted.'
-    queue.controller?.abort()
-    for (const entry of queue.entries.splice(1)) entry.resolve(deny(queue.cancelReason, true))
+    const text = reason ?? 'The turn was interrupted.'
+    const head = queue.entries[0]
+    if (head !== undefined) {
+      head.cancelReason = text
+      head.controller?.abort()
+    }
+    for (const entry of queue.entries.splice(1)) settleOnce(entry, deny(text, true))
   }
 
   /**
@@ -84,8 +158,10 @@ export class InteractionBridge {
    * @param sessionId - Session to inspect.
    * @returns snapshot of the queued (including active) request rows.
    */
-  pending(sessionId: string): readonly PaseoPermissionRequestRow[] {
-    return (this.queues.get(sessionId)?.entries ?? []).map(entry => entry.request)
+  pending(sessionId: string, owner?: InteractionOwner): readonly PaseoPermissionRequestRow[] {
+    return (this.queues.get(sessionId)?.entries ?? [])
+      .filter((entry) => !entry.settled && ownerMatches(entry.owner, owner))
+      .map((entry) => entry.request)
   }
 
   /** Abort every open ask, deny everything queued, refuse new requests. */
@@ -98,7 +174,7 @@ export class InteractionBridge {
   /** Get or create the queue of one Session. */
   private queueOf(sessionId: string): SessionQueue {
     let queue = this.queues.get(sessionId)
-    if (queue === undefined) { queue = { entries: [], draining: false, controller: undefined, cancelReason: undefined }; this.queues.set(sessionId, queue) }
+    if (queue === undefined) { queue = { entries: [], draining: false }; this.queues.set(sessionId, queue) }
     return queue
   }
 
@@ -111,19 +187,21 @@ export class InteractionBridge {
       for (;;) {
         const entry = queue.entries[0]
         if (entry === undefined) break
-        entry.resolve(await this.settle(sessionId, queue, entry))
-        queue.entries.shift()
+        if (entry.settled) { queue.entries.shift(); continue }
+        const response = await this.settle(sessionId, entry)
+        settleOnce(entry, response)
+        if (queue.entries[0] === entry) queue.entries.shift()
       }
     } finally {
-      queue.draining = false; queue.controller = undefined
+      queue.draining = false
       if (queue.entries.length === 0) this.queues.delete(sessionId)
     }
   }
 
   /** Ask the human about one queued entry and decode the answer. */
-  private async settle(sessionId: string, queue: SessionQueue, entry: QueuedEntry): Promise<PaseoPermissionResponse> {
+  private async settle(sessionId: string, entry: QueuedEntry): Promise<PaseoPermissionResponse> {
     const { request, signal } = entry
-    if (signal.aborted) return deny(queue.cancelReason ?? 'The turn was interrupted.', true)
+    if (entry.settled || signal.aborted) return deny(entry.cancelReason ?? 'The turn was interrupted.', true)
     // The passed agent wins; `agentFor` only fills a gap. `ask` validates liveness itself
     // (CALLER_NOT_LIVE) — a stale agent lands in the catch below as a deny, not a hang.
     const agent = entry.agent ?? this.options.agentFor?.(sessionId)
@@ -133,20 +211,21 @@ export class InteractionBridge {
     }
     const prepared = classify(request)
     const controller = new AbortController()
-    queue.controller = controller; queue.cancelReason = undefined
+    entry.controller = controller
+    entry.cancelReason = undefined
     const onAbort = (): void => controller.abort()
     signal.addEventListener('abort', onAbort, { once: true })
     try {
       const answer = await raceAbort(this.options.ctx.userQuestions.ask({ agent, questions: prepared.questions, signal: controller.signal }), controller.signal)
       return decode(request, prepared, answer)
     } catch (error) {
-      if (controller.signal.aborted) return deny(queue.cancelReason ?? 'The turn was interrupted.', true)
+      if (controller.signal.aborted) return deny(entry.cancelReason ?? 'The turn was interrupted.', true)
       const message = error instanceof Error ? error.message : String(error)
       this.options.logger.add('warn', `aaid: permission ${request.id} ask failed: ${message}`)
       return deny(`No decision was recorded: ${message}`, true)
     } finally {
       signal.removeEventListener('abort', onAbort)
-      if (queue.controller === controller) queue.controller = undefined
+      if (entry.controller === controller) entry.controller = undefined
     }
   }
 }
@@ -169,7 +248,7 @@ function classify(request: PaseoPermissionRequestRow): Prepared {
   if (request.kind === 'plan') {
     const pair = planPairOf(actions); const plan = planTextOf(request)
     if (pair !== undefined && plan !== undefined) {
-      const questions: AskUserQuestionItem[] = [{ id: `aaid-plan:${request.id}`, question: headingOf(request), detail: plan, options: actions.map(a => ({ label: a.label })), intent: { kind: 'plan-review', approve: pair.approve.label } }]
+      const questions: AskUserQuestionItem[] = [{ id: `aaid-plan:${request.id}`, question: headingOf(request), detail: plan, options: actions.map(a => ({ label: a.displayLabel })), intent: { kind: 'plan-review', approve: pair.approve.displayLabel } }]
       if (intentValid(questions)) return { route: 'plan', actions, specs, questions }
     }
   }
@@ -182,13 +261,13 @@ function classify(request: PaseoPermissionRequestRow): Prepared {
         id: `aaid-perm:${request.id}`,
         question: headingOf(request),
         detail,
-        options: actions.map(a => ({ label: a.label })),
+        options: actions.map(a => ({ label: a.displayLabel })),
         intent: {
           kind: 'approval',
-          approve: pair.approve.label,
-          reject: pair.reject.label,
+          approve: pair.approve.displayLabel,
+          reject: pair.reject.displayLabel,
           ...(pair.remember === undefined ? {} : {
-            remember: { approve: pair.remember.approve.label, reject: pair.remember.reject.label },
+            remember: { approve: pair.remember.approve.displayLabel, reject: pair.remember.reject.displayLabel },
           }),
           ...(subject === undefined ? {} : { subject }),
         },
@@ -212,10 +291,10 @@ function isPersistentAction(action: PaseoPermissionActionRow): boolean {
  * allow-once / always-allow / deny) returns `undefined` so `classify()` falls
  * back safely to the generic question flow instead of failing `BAD_INTENT`.
  */
-function approvalPairOf(actions: readonly PaseoPermissionActionRow[]): {
-  approve: PaseoPermissionActionRow
-  reject: PaseoPermissionActionRow
-  remember?: { approve: PaseoPermissionActionRow; reject: PaseoPermissionActionRow }
+function approvalPairOf(actions: readonly DisplayAction[]): {
+  approve: DisplayAction
+  reject: DisplayAction
+  remember?: { approve: DisplayAction; reject: DisplayAction }
 } | undefined {
   const allows = actions.filter(a => a.behavior === 'allow')
   const denies = actions.filter(a => a.behavior === 'deny')
@@ -235,10 +314,10 @@ function approvalPairOf(actions: readonly PaseoPermissionActionRow[]): {
   return undefined
 }
 
-/** The generic composer-chain question: provider labels verbatim, payload in `detail`. */
-function genericItemOf(request: PaseoPermissionRequestRow, actions: readonly PaseoPermissionActionRow[]): AskUserQuestionItem {
+/** The generic composer-chain question: provider labels (disambiguated if duplicated), payload in `detail`. */
+function genericItemOf(request: PaseoPermissionRequestRow, actions: readonly DisplayAction[]): AskUserQuestionItem {
   const heading = headingOf(request)
-  return { id: `aaid-choice:${request.id}`, question: heading, header: heading.length <= 48 ? heading : `${heading.slice(0, 45)}…`, detail: genericDetailOf(request), ...(actions.length === 0 ? {} : { options: actions.map(a => ({ label: a.label })) }) }
+  return { id: `aaid-choice:${request.id}`, question: heading, header: heading.length <= 48 ? heading : `${heading.slice(0, 45)}…`, detail: genericDetailOf(request), ...(actions.length === 0 ? {} : { options: actions.map(a => ({ label: a.displayLabel })) }) }
 }
 
 /** Mirror of the service-side intent rules; false means "ask generically". */
@@ -257,17 +336,36 @@ function intentValid(questions: readonly AskUserQuestionItem[]): boolean {
 }
 
 /** One approve + one deny pair from exactly two actions (plan review). */
-function planPairOf(actions: readonly PaseoPermissionActionRow[]): { approve: PaseoPermissionActionRow; reject: PaseoPermissionActionRow } | undefined {
+function planPairOf(actions: readonly DisplayAction[]): { approve: DisplayAction; reject: DisplayAction } | undefined {
   if (actions.length !== 2) return undefined
   const approve = actions.find(a => a.behavior === 'allow' && (a.intent === 'implement' || a.intent === 'implement_resume')) ?? actions.find(a => a.behavior === 'allow')
   const reject = actions.find(a => a.behavior === 'deny')
-  return approve === undefined || reject === undefined || approve.label === reject.label ? undefined : { approve, reject }
+  return approve === undefined || reject === undefined || approve.displayLabel === reject.displayLabel ? undefined : { approve, reject }
 }
 
-/** Provider actions with a usable label, in provider order (deduplicated by label). */
-function usableActions(request: PaseoPermissionRequestRow): PaseoPermissionActionRow[] {
-  const seen = new Set<string>()
-  return (request.actions ?? []).filter((action) => { const label = action.label.trim(); if (label.length === 0 || seen.has(label)) return false; seen.add(label); return true })
+/**
+ * Keep every provider action with a non-empty label. When two actions share
+ * identical text (e.g. two distinct `action.id`s with the same label),
+ * disambiguate only `displayLabel` so nothing is dropped and decoding always
+ * resolves to the exact `action.id`.
+ */
+function usableActions(request: PaseoPermissionRequestRow): DisplayAction[] {
+  const counts = new Map<string, number>()
+  const valid = (request.actions ?? []).filter((action) => action.label.trim().length > 0)
+  for (const action of valid) {
+    const trimmed = action.label.trim()
+    counts.set(trimmed, (counts.get(trimmed) ?? 0) + 1)
+  }
+  const usedDisplay = new Set<string>()
+  return valid.map((action) => {
+    const base = action.label.trim()
+    let displayLabel = (counts.get(base) ?? 0) > 1 ? `${base} [${action.id}]` : base
+    for (let suffix = 2; usedDisplay.has(displayLabel); suffix += 1) {
+      displayLabel = `${base} [${action.id}#${suffix}]`
+    }
+    usedDisplay.add(displayLabel)
+    return { ...action, displayLabel }
+  })
 }
 
 /* -------------------------------------------------------------------------- */
@@ -293,11 +391,11 @@ function decodeQuestions(request: PaseoPermissionRequestRow, specs: readonly Que
   return { behavior: 'allow', updatedInput: { ...(request.input ?? {}), answers } }
 }
 
-/** Action-bearing routes (plan/tool/generic) → the provider action behind the chosen label. */
+/** Action-bearing routes (plan/tool/generic) → the exact provider `action.id` behind the chosen display label. */
 function decodeAction(request: PaseoPermissionRequestRow, prepared: Prepared, answer: AskUserQuestionAnswer): PaseoPermissionResponse {
   const item = answer.answers.find(candidate => candidate.id === prepared.questions[0]?.id) ?? answer.answers[0]
   const label = item?.selected[0]; const custom = typedText(item?.custom)
-  const action = label === undefined ? undefined : prepared.actions.find(candidate => candidate.label === label)
+  const action = label === undefined ? undefined : prepared.actions.find(candidate => candidate.displayLabel === label)
   if (action !== undefined) {
     // The normalized action id IS the provider's `optionId` (ACP included).
     return action.behavior === 'allow'

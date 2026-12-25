@@ -176,3 +176,62 @@ test('cancel aborts active ask and denies queued requests', async () => {
   assert.deepEqual(res2, { behavior: 'deny', message: 'User stopped turn', interrupt: true })
   assert.equal(bridge.pending('s-1').length, 0)
 })
+
+test('PR 09: duplicate labels are disambiguated by action id and never dropped', async () => {
+  const { bridge, calls } = makeBridge((req) => ({
+    answers: [{ id: req.questions[0].id, selected: [req.questions[0].options[1].label] }],
+  }))
+  const response = await bridge.handleRequest('s-dup', {
+    id: 'req-dup',
+    provider: 'acp',
+    name: 'exec',
+    kind: 'tool',
+    detail: { kind: 'shell', command: 'echo hi' },
+    actions: [
+      { id: 'allow-one', label: '允许', behavior: 'allow' },
+      { id: 'allow-all', label: '允许', behavior: 'allow' },
+    ],
+  }, dummyAgent, new AbortController().signal, { bindingGeneration: 1, agentId: 'a1' })
+  assert.equal(calls[0].questions[0].options.length, 2, 'second duplicate-label action must not be dropped')
+  assert.deepEqual(response, { behavior: 'allow', selectedActionId: 'allow-all' })
+})
+
+test('PR 09: resolveExternal settles only the matching head ask while leaving queued ask alive', async () => {
+  let askCount = 0
+  let resolveSecond
+  const secondAnswer = new Promise((resolve) => { resolveSecond = resolve })
+  const { bridge } = makeBridge((req) => {
+    askCount += 1
+    if (askCount === 1) {
+      return new Promise((_resolve, reject) => {
+        req.signal.addEventListener('abort', () => reject(new Error('aborted')))
+      })
+    }
+    return secondAnswer
+  })
+  const owner = { bindingGeneration: 2, agentId: 'agent-2' }
+  const first = bridge.handleRequest('s-ext', {
+    id: 'req-head', provider: 'codex', name: 'exec', kind: 'tool',
+    detail: { kind: 'shell', command: 'rm a' },
+    actions: [{ id: 'a', label: 'Allow', behavior: 'allow' }, { id: 'd', label: 'Deny', behavior: 'deny' }],
+  }, dummyAgent, new AbortController().signal, owner)
+  const second = bridge.handleRequest('s-ext', {
+    id: 'req-next', provider: 'codex', name: 'exec', kind: 'tool',
+    detail: { kind: 'shell', command: 'rm b' },
+    actions: [{ id: 'a2', label: 'Allow', behavior: 'allow' }, { id: 'd2', label: 'Deny', behavior: 'deny' }],
+  }, dummyAgent, new AbortController().signal, owner)
+
+  // Wrong owner must NOT settle the live request.
+  assert.equal(bridge.resolveExternal('s-ext', 'req-head', { bindingGeneration: 1, agentId: 'agent-2' }), false)
+  // Matching owner settles ONLY the head request; second ask proceeds and completes.
+  assert.equal(bridge.resolveExternal('s-ext', 'req-head', owner), true)
+  const res1 = await first
+  assert.equal(res1.behavior, 'deny')
+  assert.equal(res1.interrupt, false)
+
+  for (let i = 0; i < 20 && askCount < 2; i += 1) await new Promise((resolve) => setImmediate(resolve))
+  resolveSecond({ answers: [{ id: 'aaid-perm:req-next', selected: ['Allow'] }] })
+  const res2 = await second
+  assert.deepEqual(res2, { behavior: 'allow', selectedActionId: 'a2' })
+  assert.equal(bridge.pending('s-ext').length, 0)
+})
