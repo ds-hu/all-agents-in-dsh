@@ -235,13 +235,58 @@ test('unrelated frames do not extend idle silence deadline while permission paus
     signal: new AbortController().signal,
   })
   await engine.gates.waitFor('received')
-  for (let i = 0; i < 50 && clock.pendingCount() === 0; i += 1) await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(clock.pendingCount(), 1, 'idle silence timer should be armed')
+  for (let i = 0; i < 50 && clock.pendingCount === 0; i += 1) await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(clock.pendingCount, 1, 'idle silence timer should be armed')
   // Advance 60ms, send unrelated frame, advance 50ms -> total 110ms > 100ms deadline, so it MUST time out.
   clock.advance(60)
   engine.emit({ type: 'mode_changed', modeId: 'default' })
   await new Promise((resolve) => setImmediate(resolve))
   clock.advance(50)
   await assert.rejects(() => drivePromise, (err) => err.code === 'AAID_TURN_TIMEOUT')
-  assert.equal(clock.pendingCount(), 0, 'no leaked timers after timeout')
+  assert.equal(clock.pendingCount, 0, 'no leaked timers after timeout')
+})
+
+test('permission wait pauses idle silence timer and resumes a fresh window after final resolution', async () => {
+  const clock = createFakeClock(5_000)
+  const collector = createDshEventCollector()
+  const engine = createOrchestratableEngine({
+    collector,
+    sendReceipt: () => ({ deliveryStatus: 'turn_started', messageId: 'p2' }),
+  })
+  let releaseAsk
+  const askBlocked = new Promise((resolve) => { releaseAsk = resolve })
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: {
+      handleRequest: async () => { await askBlocked; return { behavior: 'allow', selectedActionId: 'ok' } },
+      cancel() {},
+    },
+    logger: collector.logger,
+    config: {},
+    idleTimeoutMs: 100,
+    clock: { now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout },
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  const drivePromise = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'ask' }] }],
+    turn: 1,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await engine.gates.waitFor('received')
+  for (let i = 0; i < 50 && clock.pendingCount === 0; i += 1) await new Promise((resolve) => setImmediate(resolve))
+  engine.emit({ type: 'permission_requested', request: { id: 'req-1', kind: 'tool', provider: 'codex', name: 'write', actions: [{ id: 'ok', label: 'Allow', behavior: 'allow' }] } })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(clock.pendingCount, 0, 'idle timer must pause while awaiting human reply')
+  clock.advance(500)
+  releaseAsk()
+  await new Promise((resolve) => setImmediate(resolve))
+  engine.emit({ type: 'turn_completed', turnId: 't-perm' })
+  await drivePromise
+  assert.equal(clock.pendingCount, 0)
 })

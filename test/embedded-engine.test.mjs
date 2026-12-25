@@ -203,7 +203,7 @@ test('PaseoClientAdapter routes calls directly to the embedded engine and classi
   const receiptQueued = await adapter.send('agent-1', 'hello', { activeTurnBehavior: 'queue' })
   assert.deepEqual(receiptQueued, { messageId: 'm1', deliveryStatus: 'queued' })
   const receiptStarted = await adapter.send('agent-1', 'world', { activeTurnBehavior: 'steer' })
-  assert.deepEqual(receiptStarted, { messageId: 'm1' })
+  assert.deepEqual(receiptStarted, { messageId: 'm1', deliveryStatus: 'turn_started' })
 
   await adapter.applyConfig('agent-1', { modelId: 'opus', modeId: 'plan' }, 'claude')
   await adapter.rewind('agent-1', 'm1', 'both')
