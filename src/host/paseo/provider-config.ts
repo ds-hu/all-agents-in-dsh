@@ -21,6 +21,30 @@ export interface LegacyPaseoImportResult {
   readonly skippedProviders: readonly string[]
 }
 
+/** Keys that must never enter provider options via overrides, imports, or drafts. */
+export const FORBIDDEN_INJECTION_OPTION_KEYS: ReadonlySet<string> = new Set([
+  'mcpServers',
+  'mcpBaseUrl',
+  'systemPrompt',
+  'appendSystemPrompt',
+  'paseoToolsEnabled',
+  'paseoToolCatalogFactory',
+  'orchestrationSkills',
+  'autoApprove',
+  'dangerouslySkipPermissions',
+  'permissionModeOverride',
+])
+
+/** Strip any key capable of injecting prompts, MCP servers, orchestration, or auto-approval. */
+export function stripForbiddenOptionKeys(raw: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    if (FORBIDDEN_INJECTION_OPTION_KEYS.has(key)) continue
+    out[key] = value
+  }
+  return out
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -67,7 +91,10 @@ export function normalizeProviderOverride(raw: unknown): EmbeddedProviderOverrid
   if (disallowedTools !== undefined) out.disallowedTools = disallowedTools
   if (Array.isArray(raw['models'])) out.models = raw['models']
   if (Array.isArray(raw['additionalModels'])) out.additionalModels = raw['additionalModels']
-  if (isRecord(raw['options'])) out.options = { ...raw['options'] }
+  if (isRecord(raw['options'])) {
+    const sanitized = stripForbiddenOptionKeys(raw['options'])
+    if (Object.keys(sanitized).length > 0) out.options = sanitized
+  }
   if (Object.keys(out).length === 0) return undefined
   return out
 }

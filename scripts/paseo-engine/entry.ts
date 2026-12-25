@@ -84,7 +84,56 @@ const DEFAULT_WORKSPACE_ID = 'dsh-local'
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 const AGENT_CLOSE_TIMEOUT_MS = 10_000
 
-/** Minimal pino-compatible logger forwarding directly to AAID's DiagnosticLog. */
+const FORBIDDEN_OPTION_KEYS = new Set([
+  'mcpServers',
+  'mcpBaseUrl',
+  'systemPrompt',
+  'appendSystemPrompt',
+  'paseoToolsEnabled',
+  'paseoToolCatalogFactory',
+  'orchestrationSkills',
+  'autoApprove',
+  'dangerouslySkipPermissions',
+  'permissionModeOverride',
+])
+
+function stripForbiddenOptions(record: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (record === undefined) return undefined
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(record)) {
+    if (FORBIDDEN_OPTION_KEYS.has(key)) continue
+    out[key] = value
+  }
+  return out
+}
+
+function sanitizeOverridesMap(
+  overrides: Readonly<Record<string, EmbeddedProviderOverride>> | undefined,
+): Record<string, unknown> | undefined {
+  if (overrides === undefined) return undefined
+  const out: Record<string, unknown> = {}
+  for (const [id, entry] of Object.entries(overrides)) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const cleanOptions = entry.options !== undefined ? stripForbiddenOptions(entry.options as Record<string, unknown>) : undefined
+    out[id] = {
+      ...entry,
+      ...(cleanOptions === undefined ? {} : { options: cleanOptions }),
+    }
+  }
+  return out
+}
+
+function redactLogText(input: string): string {
+  return input
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{6,}/gi, 'Bearer [REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, 'sk-[REDACTED]')
+    .replace(/\bgh[pousr]_[A-Za-z0-9]{12,}\b/g, 'gh_[REDACTED]')
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, 'AKIA[REDACTED]')
+    .replace(/([?&](?:token|access_token|api_key|apikey|key|secret)=)[^&\s"'`]+/gi, '$1[REDACTED]')
+    .replace(/(\b(?:api[_-]?key|password|secret|access[_-]?token|auth[_-]?token|authorization|cookie)\b["']?\s*[:=]\s*["']?)([^\s"',;}\]]+)/gi, '$1[REDACTED]')
+}
+
+/** Minimal pino-compatible logger forwarding redacted summaries to AAID's DiagnosticLog. */
 function createLogger(sink: EmbeddedEngineLogger | undefined, bindings: Record<string, unknown> = {}) {
   const scope = typeof bindings['module'] === 'string'
     ? bindings['module']
@@ -107,7 +156,7 @@ function createLogger(sink: EmbeddedEngineLogger | undefined, bindings: Record<s
     }
     const err = meta?.['err']
     const detail = err instanceof Error ? `: ${err.message}` : ''
-    try { sink.add(level, `paseo-engine[${scope}]: ${message}${detail}`) } catch { /* logging must never fail */ }
+    try { sink.add(level, `paseo-engine[${scope}]: ${redactLogText(message + detail)}`) } catch { /* logging must never fail */ }
   }
   const logger = {
     level: 'info',
@@ -248,9 +297,10 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
     logger.info(reapResult, 'managed helper process ledger reconciled')
   }
 
+  const sanitizedOverrides = sanitizeOverridesMap(options.providerOverrides)
   const snapshotManagerOptions = {
     ...(options.runtimeSettings === undefined ? {} : { runtimeSettings: options.runtimeSettings as Record<string, unknown> }),
-    ...(options.providerOverrides === undefined ? {} : { providerOverrides: options.providerOverrides as Record<string, unknown> }),
+    ...(sanitizedOverrides === undefined ? {} : { providerOverrides: sanitizedOverrides }),
     managedProcesses,
     ...(refreshIntervalMs > 0 ? { backgroundRefresh: { intervalMs: refreshIntervalMs } } : {}),
   }
@@ -599,14 +649,16 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
     },
     async controls(kind: string, draft: EmbeddedControlsDraft): Promise<EmbeddedControlsResult> {
       assertOpen()
+      const cleanOptions = stripForbiddenOptions(draft.providerOptions)
+      const cleanFeatures = stripForbiddenOptions(draft.featureValues)
       const folded = foldFeatureValues({
         provider: kind,
         cwd: normalizeCwd(draft.cwd),
         ...(draft.model === undefined ? {} : { model: draft.model }),
         ...(draft.modeId === undefined ? {} : { modeId: draft.modeId }),
         ...(draft.thinkingOptionId === undefined ? {} : { thinkingOptionId: draft.thinkingOptionId }),
-        ...(draft.providerOptions === undefined ? {} : { providerOptions: draft.providerOptions }),
-        ...(draft.featureValues === undefined ? {} : { featureValues: draft.featureValues }),
+        ...(cleanOptions === undefined ? {} : { providerOptions: cleanOptions }),
+        ...(cleanFeatures === undefined ? {} : { featureValues: cleanFeatures }),
       })
       const resolved = await agentManager.listDraftControls(
         folded as Parameters<AgentManager['listDraftControls']>[0],
@@ -623,14 +675,16 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
       assertOpen()
       const parsed = splitProviderAndModel(input.agentKind, input.model)
       const cwd = normalizeCwd(input.cwd)
+      const cleanOptions = stripForbiddenOptions(input.options)
+      const cleanFeatures = stripForbiddenOptions(input.featureValues)
       const config = foldFeatureValues({
         provider: parsed.provider,
         cwd,
         ...(parsed.model === undefined ? {} : { model: parsed.model }),
         ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
         ...(input.thinkingOptionId === undefined ? {} : { thinkingOptionId: input.thinkingOptionId }),
-        ...(input.options === undefined ? {} : { providerOptions: input.options }),
-        ...(input.featureValues === undefined ? {} : { featureValues: input.featureValues }),
+        ...(cleanOptions === undefined ? {} : { providerOptions: cleanOptions }),
+        ...(cleanFeatures === undefined ? {} : { featureValues: cleanFeatures }),
       })
       let requestedMode = config.modeId
       let resolvedCreateConfig: Awaited<ReturnType<ProviderSnapshotManager['resolveCreateConfig']>>
@@ -661,14 +715,16 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
           throw error
         }
       }
+      // Fail closed when workspace-resource trust cannot be resolved or rejects.
       const approveProjectResources = options.resolveWorkspaceApproval
         ? await options.resolveWorkspaceApproval(cwd).catch(() => false)
-        : true
+        : false
+      const safeProviderOptions = stripForbiddenOptions(resolvedCreateConfig.providerOptions as Record<string, unknown> | undefined) ?? {}
       const agent = await agentManager.createAgent(
         {
           ...config,
           modeId: resolvedCreateConfig.modeId,
-          providerOptions: resolvedCreateConfig.providerOptions,
+          providerOptions: safeProviderOptions,
           // Guarantee zero Paseo prompt/MCP injection at the config level as well.
           mcpServers: undefined,
           systemPrompt: undefined,
@@ -875,7 +931,7 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
     async applyRuntimeConfig(input: { readonly providerOverrides?: Readonly<Record<string, EmbeddedProviderOverride>> }) {
       assertOpen()
       const state = providerSnapshotManager.applyMutableProviderConfig(
-        (input.providerOverrides ?? {}) as Parameters<ProviderSnapshotManager['applyMutableProviderConfig']>[0],
+        (sanitizeOverridesMap(input.providerOverrides) ?? {}) as Parameters<ProviderSnapshotManager['applyMutableProviderConfig']>[0],
         { replace: true },
       )
       agentManager.updateProviderRegistry(state)

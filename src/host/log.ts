@@ -50,6 +50,18 @@ export interface DiagnosticSince {
 /** Default number of retained lines when no capacity is given. */
 const DEFAULT_CAPACITY = 200
 
+/** Redact common credential/secret shapes before storing or exporting diagnostics. */
+export function redactSensitive(input: string): string {
+  return input
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{6,}/gi, 'Bearer [REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, 'sk-[REDACTED]')
+    .replace(/\bgh[pousr]_[A-Za-z0-9]{12,}\b/g, 'gh_[REDACTED]')
+    .replace(/\bxox[bpars]-[A-Za-z0-9-]{8,}\b/g, 'xox-[REDACTED]')
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, 'AKIA[REDACTED]')
+    .replace(/([?&](?:token|access_token|api_key|apikey|key|secret)=)[^&\s"'`]+/gi, '$1[REDACTED]')
+    .replace(/(\b(?:api[_-]?key|password|secret|access[_-]?token|auth[_-]?token|authorization|cookie)\b["']?\s*[:=]\s*["']?)([^\s"',;}\]]+)/gi, '$1[REDACTED]')
+}
+
 /**
  * Bounded diagnostic ring shared by the Host and the settings page.
  *
@@ -112,7 +124,8 @@ export class DiagnosticLog {
   add(level: DiagnosticLevel, message: string): void {
     this.sequence += 1;
     const at = new Date().toISOString();
-    const entry: DiagnosticEntry = { revision: this.sequence, level, message, at, line: `${at} ${level} ${message}` };
+    const safeMessage = redactSensitive(message);
+    const entry: DiagnosticEntry = { revision: this.sequence, level, message: safeMessage, at, line: `${at} ${level} ${safeMessage}` };
     this.entries.push(entry);
     if (this.entries.length > this.capacity) {
       this.entries.splice(0, this.entries.length - Math.max(0, this.capacity));
@@ -125,7 +138,7 @@ export class DiagnosticLog {
       }
     }
     try {
-      this.sink?.(level, message);
+      this.sink?.(level, safeMessage);
     } catch {
       // A broken sink must not take the caller down with it.
     }

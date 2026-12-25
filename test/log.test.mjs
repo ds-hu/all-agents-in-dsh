@@ -127,3 +127,20 @@ test('the file mirror survives a bad path and records the lines it accepts', asy
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('secret markers are redacted before reaching ring, entries, or file mirror', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'aaid-log-redact-'))
+  try {
+    const file = join(dir, 'host.log')
+    const log = new DiagnosticLog(10)
+    log.attachFile(file)
+    log.add('warn', 'auth Bearer secretTok123456 sk-testsecret9999 ghp_abcdefghijklmno https://x/?token=myqtok password=hunter2 api_key: myapikey99')
+    const combined = `${log.list().join('\n')}\n${await readFile(file, 'utf8')}`
+    for (const secret of ['secretTok123456', 'sk-testsecret9999', 'ghp_abcdefghijklmno', 'myqtok', 'hunter2', 'myapikey99']) {
+      assert.equal(combined.includes(secret), false, `diagnostic leaked secret marker: ${secret}`)
+    }
+    assert.match(combined, /\[REDACTED\]/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

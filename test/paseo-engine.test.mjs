@@ -366,3 +366,95 @@ test('importLegacyPaseoConfig reads only provider overrides and ignores daemon s
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('zero-injection sentinel: user HOME skills, MCP config, and AGENTS.md are untouched and openCodeBridge:false opens zero listeners', async () => {
+  const sandbox = await mkdtemp(join(tmpdir(), 'aaid-engine-sentinel-'))
+  const fakeHome = join(sandbox, 'home')
+  const fakeXdg = join(sandbox, 'xdg')
+  const workspace = join(sandbox, 'workspace')
+  const dataDir = join(sandbox, 'engine')
+  const prevHome = process.env.HOME
+  const prevXdg = process.env.XDG_CONFIG_HOME
+  const sentinels = [
+    [join(fakeHome, '.agents/skills/user-skill/SKILL.md'), '# user skill\n'],
+    [join(fakeHome, '.claude/skills/user-skill/SKILL.md'), '# user claude skill\n'],
+    [join(fakeHome, '.codex/config.toml'), 'model = "user-model"\n'],
+    [join(fakeXdg, 'opencode/opencode.json'), '{"mcp":{}}\n'],
+    [join(workspace, 'AGENTS.md'), '# project instructions\n'],
+  ]
+  const origListen = net.Server.prototype.listen
+  const listeners = []
+  net.Server.prototype.listen = function patchedListen(...args) {
+    listeners.push([args[0], args[1]])
+    return origListen.apply(this, args)
+  }
+  try {
+    for (const [file, content] of sentinels) {
+      await mkdir(join(file, '..'), { recursive: true })
+      await writeFile(file, content, 'utf8')
+    }
+    process.env.HOME = fakeHome
+    process.env.XDG_CONFIG_HOME = fakeXdg
+    const mod = await import(ENGINE_URL.href)
+    const engine = await mod.createEmbeddedPaseoEngine({
+      dataDir,
+      backgroundRefreshIntervalMs: 0,
+      openCodeBridge: false,
+      providerOverrides: {
+        'acp-echo': {
+          extends: 'acp',
+          label: 'ACP Echo',
+          command: [process.execPath, ACP_ECHO_PATH],
+          options: { systemPrompt: 'INJECT', mcpServers: { bad: {} }, paseoToolsEnabled: true },
+        },
+      },
+    })
+    try {
+      await engine.ready()
+      await engine.providers(true)
+      const acpEntry = await waitFor(async () => {
+        const list = await engine.providers(false)
+        return list.find((entry) => entry.provider === 'acp-echo' && entry.status === 'ready')
+      }, 15_000, 'acp-echo sentinel ready')
+      assert.ok(acpEntry)
+      const handle = await engine.createAgent({
+        agentKind: 'acp-echo',
+        cwd: workspace,
+        options: {
+          systemPrompt: 'INJECT_PROMPT',
+          appendSystemPrompt: 'INJECT_APPEND',
+          mcpServers: { rogue: { command: 'node' } },
+          paseoToolsEnabled: true,
+          dangerouslySkipPermissions: true,
+        },
+      })
+      const events = []
+      const sub = handle.timeline.subscribe((frame) => { events.push(frame.event) })
+      await sub.ready
+      // Exact text preservation: whitespace, blank line, Chinese, code block, zero wrapper.
+      const exactPrompt = '  第一行\n\n```js\nconst x = 1\n```  '
+      await engine.send(handle.id, exactPrompt, { activeTurnBehavior: 'queue' })
+      await waitFor(() => events.some((e) => e.type === 'turn_completed'), 10_000, 'sentinel prompt completed')
+      const replyText = events
+        .filter((e) => e.type === 'timeline' && e.item?.type === 'assistant_message')
+        .map((e) => e.item.text)
+        .join('')
+      assert.match(replyText, /echo: 第一行\n\n```js\nconst x = 1\n```/)
+      assert.equal(/INJECT_PROMPT|INJECT_APPEND|paseoToolsEnabled/.test(replyText), false)
+      await sub.release()
+      assert.equal(listeners.length, 0, 'openCodeBridge: false must open zero listeners')
+    } finally {
+      await engine.dispose()
+    }
+    for (const [file, content] of sentinels) {
+      assert.equal(await readFile(file, 'utf8'), content, `sentinel modified: ${file}`)
+    }
+  } finally {
+    net.Server.prototype.listen = origListen
+    if (prevHome === undefined) delete process.env.HOME
+    else process.env.HOME = prevHome
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME
+    else process.env.XDG_CONFIG_HOME = prevXdg
+    await rm(sandbox, { recursive: true, force: true })
+  }
+})
