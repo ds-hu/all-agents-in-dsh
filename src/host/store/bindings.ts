@@ -72,6 +72,10 @@ export interface PersistedSessionBinding {
   lastTodos: readonly unknown[] | null
   /** Provider turn id of the last settled turn; `null` before the first settlement. */
   lastSettledTurnId?: string | null
+  /** External agent id that owned `lastSettledTurnId` (prevents cross-agent collisions). */
+  lastSettledAgentId?: string | null
+  /** Monotonic identity generation incremented whenever the bound agent/provider changes. */
+  bindingGeneration?: number
   /** Provider handoff text prepended to this Session's first prompt (native fork/rewind). */
   seedPrompt?: string | null
   /** Highest turn kept after a provider rewind; boundaries past it were dropped. */
@@ -204,6 +208,8 @@ function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
     locked: value['locked'] === true, subagents, turnBoundaries,
     lastTodos: Array.isArray(value['lastTodos']) ? cloneJson(value['lastTodos']) : null,
     ...(typeof value['lastSettledTurnId'] === 'string' && value['lastSettledTurnId'].length > 0 ? { lastSettledTurnId: value['lastSettledTurnId'] } : {}),
+    ...(typeof value['lastSettledAgentId'] === 'string' && value['lastSettledAgentId'].length > 0 ? { lastSettledAgentId: value['lastSettledAgentId'] } : {}),
+    ...(typeof value['bindingGeneration'] === 'number' && Number.isSafeInteger(value['bindingGeneration']) && value['bindingGeneration'] >= 0 ? { bindingGeneration: value['bindingGeneration'] } : {}),
     ...(typeof value['seedPrompt'] === 'string' ? { seedPrompt: value['seedPrompt'] } : {}),
     ...(typeof value['rewoundToTurn'] === 'number' ? { rewoundToTurn: value['rewoundToTurn'] } : {}),
     ...(isPendingSwitch(value['pendingSwitch']) ? { pendingSwitch: value['pendingSwitch'] } : {}),

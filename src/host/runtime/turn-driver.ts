@@ -79,17 +79,22 @@ type QueueOutcome =
   | { readonly kind: 'event'; readonly event: PaseoStreamEvent }
   | { readonly kind: 'timeout' } | { readonly kind: 'aborted' }
   | { readonly kind: 'closed' } | { readonly kind: 'failed'; readonly message: string }
+/** Result of processing one Paseo stream event inside `TurnDriver`. */
+export type HandleEventOutcome = 'continue' | 'ignored' | 'chain' | 'settled' | 'unverified'
 /** Mutable state of one drive; helpers receive it explicitly rather than as fields. */
 interface DriveContext {
   readonly agent: Agent; readonly session: Session; readonly sessionId: string; readonly agentId: string
+  readonly bindingGeneration: number; readonly local: AbortController
   readonly turn: number; readonly signal: AbortSignal; binding: PersistedSessionBinding
   readonly queue: TurnQueue; readonly emitter: TurnStreamEmitter
   readonly openToolCalls: Map<string, OpenToolCall>; readonly settledCalls: Set<string>
+  readonly settledTurnIds: Set<string>
   readonly permissions: Map<string, PendingPermission>; readonly permissionTasks: Set<Promise<void>>
   readonly pendingSegments: Array<{ kind: 'text' | 'reasoning'; text: string }>
   latestUsage: PaseoUsage | undefined; latestMetrics?: readonly AaidMetricView[]; lastTurnId: string | undefined
   assistantMessages: number; sentMessageId: string | undefined
   lastPaseoMessageId: string | undefined; release: (() => void) | undefined
+  terminalPublished: boolean
 }
 /** One-consumer live queue. Each `next()` arms a fresh idle timer; `close()` settles a waiter. */
 class TurnQueue {
@@ -155,6 +160,8 @@ export class TurnDriver {
     else signal.addEventListener('abort', onAbort, { once: true })
     const emitter = new TurnStreamEmitter({ ctx: this.deps.ctx, agent: input.agent, turn: input.turn, append: input.session as unknown as TurnStreamAppendPort })
     let release: (() => void) | undefined
+    let streamingEmitted = false
+    let activeCtx: DriveContext | undefined
     try {
       const extracted = await this.extractInput(input.messages, signal, sessionId)
       throwIfAborted(signal)
@@ -174,13 +181,23 @@ export class TurnDriver {
         input.session.append('user/message', message, { surfaceOp: 'append' })
       }
       this.deps.onTurnState?.(sessionId, 'streaming')
-      const makeContext = (active: PersistedSessionBinding, agentId: string): DriveContext => ({
-        agent: input.agent, session: input.session, sessionId, agentId, turn: input.turn,
-        signal, binding: active, queue, emitter, openToolCalls: new Map(), settledCalls: new Set(),
-        permissions: new Map(), permissionTasks: new Set(), pendingSegments: [],
-        latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined, lastTurnId: undefined,
-        release: undefined,
-      })
+      streamingEmitted = true
+      const makeContext = (active: PersistedSessionBinding, agentId: string): DriveContext => {
+        const bindingGeneration = active.bindingGeneration ?? 0
+        const settledTurnIds = new Set<string>()
+        const durableTurn = active.lastSettledTurnId
+        const durableAgent = active.lastSettledAgentId
+        if (typeof durableTurn === 'string' && durableTurn.length > 0 && (durableAgent === undefined || durableAgent === null || durableAgent === agentId)) {
+          settledTurnIds.add(turnDedupeKey(bindingGeneration, agentId, durableTurn))
+        }
+        return {
+          agent: input.agent, session: input.session, sessionId, agentId, bindingGeneration, local, turn: input.turn,
+          signal, binding: active, queue, emitter, openToolCalls: new Map(), settledCalls: new Set(), settledTurnIds,
+          permissions: new Map(), permissionTasks: new Set(), pendingSegments: [],
+          latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined, lastTurnId: undefined,
+          release: undefined, terminalPublished: false,
+        }
+      }
       // A queued mid-chat handoff sends the user's prompt through Paseo's
       // switch call, so it must keep the existing agent id and subscription
       // instead of opening a fresh agent and sending a second message.
@@ -189,29 +206,49 @@ export class TurnDriver {
         const handle = await this.deps.adapter.ensureHandle(binding.paseoAgentId)
         throwIfAborted(signal)
         const switchedCtx = makeContext(binding, binding.paseoAgentId)
+        activeCtx = switchedCtx
         await this.subscribe(switchedCtx, handle, aborted)
         release = switchedCtx.release
         await this.replayTodos(switchedCtx)
         const switchDelivery = await this.switchProviderAndSend(switchedCtx, pending, extracted, aborted)
-        if (switchDelivery === 'queued') return 'driven'
+        if (switchDelivery === 'queued') {
+          switchedCtx.terminalPublished = true
+          if (this.sessions.get(sessionId) === local) this.deps.onTurnState?.(sessionId, 'idle')
+          return 'driven'
+        }
         this.driving.add(sessionId)
         return await this.runTurn(switchedCtx)
       }
       const opened = await this.openAgent(binding, input.session, sessionId, signal)
       throwIfAborted(signal)
       const ctx = makeContext(binding, opened.agentId)
+      activeCtx = ctx
       await this.subscribe(ctx, opened.handle, aborted)
       release = ctx.release
       await this.replayTodos(ctx)
       const delivery = await this.sendPrompt(ctx, extracted, aborted)
-      if (delivery === 'queued') return 'driven'
+      if (delivery === 'queued') {
+        ctx.terminalPublished = true
+        if (this.sessions.get(sessionId) === local) this.deps.onTurnState?.(sessionId, 'idle')
+        return 'driven'
+      }
       // Only now is there a live Paseo turn to steer/queue into: routing
       // earlier could overtake the prompt that opened this drive.
       this.driving.add(sessionId)
       return await this.runTurn(ctx)
+    } catch (error: unknown) {
+      const alreadyPublished = activeCtx?.terminalPublished === true
+      if (streamingEmitted && !alreadyPublished && this.sessions.get(sessionId) === local) {
+        if (activeCtx !== undefined) activeCtx.terminalPublished = true
+        if (isAbortError(error) || signal.aborted) this.deps.onTurnState?.(sessionId, 'aborted')
+        else this.deps.onTurnState?.(sessionId, 'failed', errorMessage(error))
+      }
+      throw error
     } finally {
-      this.driving.delete(sessionId)
-      if (this.sessions.get(sessionId) === local) this.sessions.delete(sessionId)
+      if (this.sessions.get(sessionId) === local) {
+        this.driving.delete(sessionId)
+        this.sessions.delete(sessionId)
+      }
       signal.removeEventListener('abort', onAbort)
       queue.close()
       release?.()
@@ -445,27 +482,48 @@ export class TurnDriver {
         const awaitingHuman = [...ctx.permissions.values()].some((entry) => !entry.responded)
         const outcome = await ctx.queue.next(awaitingHuman ? undefined : this.idleTimeoutMs)
         switch (outcome.kind) {
-          case 'event': if (await this.handleEvent(ctx, outcome.event)) { this.deps.onTurnState?.(ctx.sessionId, 'completed'); return 'driven' }; continue
+          case 'event': {
+            const handled = await this.handleEvent(ctx, outcome.event)
+            if (handled === 'settled') {
+              ctx.terminalPublished = true
+              if (this.sessions.get(ctx.sessionId) === ctx.local) this.deps.onTurnState?.(ctx.sessionId, 'completed')
+              return 'driven'
+            }
+            if (handled === 'unverified') {
+              const message = '交付状态待核对'
+              ctx.terminalPublished = true
+              if (this.sessions.get(ctx.sessionId) === ctx.local) {
+                this.driving.delete(ctx.sessionId)
+                this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+              }
+              throw harnessError(`Delivery status could not be verified: ${message}`, 'AAID_DELIVERY_UNVERIFIED')
+            }
+            continue
+          }
           case 'aborted':
             await this.settleInterrupted(ctx, 'The turn was interrupted.', true, true)
-            this.deps.onTurnState?.(ctx.sessionId, 'aborted')
+            ctx.terminalPublished = true
+            if (this.sessions.get(ctx.sessionId) === ctx.local) this.deps.onTurnState?.(ctx.sessionId, 'aborted')
             throw abortError()
           case 'timeout': {
             const message = `No Paseo event arrived within ${this.idleTimeoutMs} ms; the turn was canceled.`
             await this.settleInterrupted(ctx, 'The Paseo turn timed out.', true, true)
-            this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+            ctx.terminalPublished = true
+            if (this.sessions.get(ctx.sessionId) === ctx.local) this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
             throw harnessError(message, 'AAID_TURN_TIMEOUT')
           }
           case 'failed': {
             const message = `The Paseo stream failed: ${outcome.message}`
             await this.settleInterrupted(ctx, outcome.message, true, true)
-            this.deps.onTurnState?.(ctx.sessionId, 'failed', outcome.message)
+            ctx.terminalPublished = true
+            if (this.sessions.get(ctx.sessionId) === ctx.local) this.deps.onTurnState?.(ctx.sessionId, 'failed', outcome.message)
             throw harnessError(message, 'AAID_STREAM_FAILED')
           }
           case 'closed': {
             const message = 'The Paseo stream closed before the turn settled.'
             await this.settleInterrupted(ctx, 'The Paseo stream closed.', false, true)
-            this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+            ctx.terminalPublished = true
+            if (this.sessions.get(ctx.sessionId) === ctx.local) this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
             throw harnessError(message, 'AAID_STREAM_CLOSED')
           }
         }
@@ -475,35 +533,31 @@ export class TurnDriver {
       throw error
     }
   }
-  /** Handle one event; returns true when the turn completed normally. */
-  private async handleEvent(ctx: DriveContext, event: PaseoStreamEvent): Promise<boolean> {
+  /** Handle one event and return an explicit disposition so stale frames never abort active turns. */
+  private async handleEvent(ctx: DriveContext, event: PaseoStreamEvent): Promise<HandleEventOutcome> {
     switch (event.type) {
-      case 'usage_updated': ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage; this.publishUsage(ctx); return false
+      case 'usage_updated': ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage; this.publishUsage(ctx); return 'continue'
       case 'timeline': {
         const item = timelineItemOf(event.item)
-        if (item === undefined) { this.deps.logger.add('debug', `aaid: dropped malformed timeline item for ${ctx.sessionId}`); return false }
+        if (item === undefined) { this.deps.logger.add('debug', `aaid: dropped malformed timeline item for ${ctx.sessionId}`); return 'continue' }
         await this.handleTimeline(ctx, item, event.item)
-        return false
+        return 'continue'
       }
-      case 'permission_requested': this.handlePermission(ctx, event.request); return false
+      case 'permission_requested': this.handlePermission(ctx, event.request); return 'continue'
       case 'permission_resolved': {
         const pending = ctx.permissions.get(event.requestId)
         if (pending !== undefined) { pending.responded = true; ctx.permissions.delete(event.requestId) }
-        return false
+        return 'continue'
       }
       case 'turn_completed': {
-        // Paseo can repeat the terminal frame after a reconnect; the durable
-        // turn id makes the second one a no-op instead of a duplicate boundary.
-        const settled = this.deps.bindings.get(ctx.sessionId)?.lastSettledTurnId ?? null
-        if (event.turnId !== undefined && settled !== null && event.turnId === settled) {
-          this.deps.logger.add('debug', `aaid: ignored duplicate turn_completed ${event.turnId} for ${ctx.sessionId}`)
-          return true
-        }
+        const ownership = await this.checkTerminalOwnership(ctx, event.turnId, 'turn_completed')
+        if (ownership === 'ignored') return 'ignored'
+        if (ownership === 'unverified') return 'unverified'
         // Keep `driving` and the timeline subscription alive when Paseo has
         // already claimed a queued follow-up or replacement turn; otherwise
         // that chained turn runs invisibly without reaching DSH's chat flow.
         const nextTurnPending = event.nextTurnPending === true
-        if (!nextTurnPending) this.driving.delete(ctx.sessionId)
+        if (!nextTurnPending && this.sessions.get(ctx.sessionId) === ctx.local) this.driving.delete(ctx.sessionId)
         ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage
         ctx.latestMetrics = event.metrics?.map(metric => ({ label: metric.label, value: metric.value, ...(metric.tone === undefined ? {} : { tone: metric.tone }) }))
         this.publishUsage(ctx)
@@ -516,7 +570,10 @@ export class TurnDriver {
           if (ctx.assistantMessages === 0) this.appendVisibleMessage(ctx.emitter, ctx.session, ctx.turn, NO_OUTPUT_TEXT, usage ?? ZERO_USAGE)
           else if (usage !== undefined) this.deps.logger.add('info', `aaid: native usage dropped for ${ctx.sessionId}: the final step was a tool call (risk R3)`)
         }
-        await this.denyPermissions(ctx, 'The turn ended before the request was answered.', false); await this.recordBoundary(ctx, event.turnId)
+        await this.denyPermissions(ctx, 'The turn ended before the request was answered.', false)
+        const settledId = normalizeTurnId(event.turnId) ?? ctx.lastTurnId
+        if (settledId !== undefined) ctx.settledTurnIds.add(turnDedupeKey(ctx.bindingGeneration, ctx.agentId, settledId))
+        await this.recordBoundary(ctx, settledId)
         if (nextTurnPending) {
           ctx.latestUsage = undefined
           ctx.latestMetrics = undefined
@@ -526,23 +583,34 @@ export class TurnDriver {
           ctx.sentMessageId = undefined
           ctx.pendingSegments.length = 0
           this.deps.logger.add('debug', `aaid: keeping subscription open for chained next turn on ${ctx.sessionId}`)
-          return false
+          return 'chain'
         }
-        return true
+        return 'settled'
       }
       case 'turn_failed': {
+        const failedTurnId = normalizeTurnId((event as { turnId?: unknown }).turnId)
+        const ownership = await this.checkTerminalOwnership(ctx, failedTurnId, 'turn_failed')
+        if (ownership === 'ignored') return 'ignored'
+        if (ownership === 'unverified') return 'unverified'
+        if (failedTurnId !== undefined) ctx.settledTurnIds.add(turnDedupeKey(ctx.bindingGeneration, ctx.agentId, failedTurnId))
         const message = event.error.length > 0 ? event.error : 'the Paseo turn failed'
         await this.settleInterrupted(ctx, message, false, true)
-        this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
+        ctx.terminalPublished = true
+        if (this.sessions.get(ctx.sessionId) === ctx.local) this.deps.onTurnState?.(ctx.sessionId, 'failed', message)
         throw harnessError(`The Paseo agent failed: ${message}`, 'AAID_TURN_FAILED')
       }
       case 'turn_canceled': {
+        const canceledTurnId = normalizeTurnId((event as { turnId?: unknown }).turnId)
+        const ownership = await this.checkTerminalOwnership(ctx, canceledTurnId, 'turn_canceled')
+        if (ownership === 'ignored') return 'ignored'
+        if (ownership === 'unverified') return 'unverified'
+        if (canceledTurnId !== undefined) ctx.settledTurnIds.add(turnDedupeKey(ctx.bindingGeneration, ctx.agentId, canceledTurnId))
         const reason = event.reason.length > 0 ? event.reason : 'the Paseo turn was canceled'
         if (event.nextTurnPending === true) {
           await this.settleInterrupted(ctx, reason, false, false)
           // Restore `driving` so subsequent steer/queue stays routed while the
           // promoted replacement turn streams on this subscription.
-          this.driving.add(ctx.sessionId)
+          if (this.sessions.get(ctx.sessionId) === ctx.local) this.driving.add(ctx.sessionId)
           ctx.latestUsage = undefined
           ctx.latestMetrics = undefined
           ctx.assistantMessages = 0
@@ -551,16 +619,42 @@ export class TurnDriver {
           ctx.sentMessageId = undefined
           ctx.pendingSegments.length = 0
           this.deps.logger.add('debug', `aaid: keeping subscription open for replacement turn after cancel on ${ctx.sessionId}`)
-          return false
+          return 'chain'
         }
         await this.settleInterrupted(ctx, reason, false, true)
-        this.deps.onTurnState?.(ctx.sessionId, 'aborted')
+        ctx.terminalPublished = true
+        if (this.sessions.get(ctx.sessionId) === ctx.local) this.deps.onTurnState?.(ctx.sessionId, 'aborted')
         throw new DOMException(reason, 'AbortError')
       }
-      case 'turn_started': ctx.lastTurnId = event.turnId ?? ctx.lastTurnId; return false
+      case 'turn_started': ctx.lastTurnId = normalizeTurnId(event.turnId) ?? ctx.lastTurnId; return 'continue'
       case 'thread_started': case 'mode_changed': case 'model_changed':
-      case 'thinking_option_changed': case 'attention_required': return false
+      case 'thinking_option_changed': case 'attention_required': return 'continue'
     }
+  }
+  /** Validate terminal-frame ownership within `(bindingGeneration, agentId)`. */
+  private async checkTerminalOwnership(ctx: DriveContext, rawTurnId: string | undefined, eventType: string): Promise<'accept' | 'ignored' | 'unverified'> {
+    const turnId = normalizeTurnId(rawTurnId)
+    if (turnId === undefined) return 'accept'
+    const key = turnDedupeKey(ctx.bindingGeneration, ctx.agentId, turnId)
+    const current = this.deps.bindings.get(ctx.sessionId)
+    const matchesDurable = current?.lastSettledTurnId === turnId
+      && (current.bindingGeneration ?? 0) === ctx.bindingGeneration
+      && (current.lastSettledAgentId === undefined || current.lastSettledAgentId === null || current.lastSettledAgentId === ctx.agentId)
+    if (ctx.settledTurnIds.has(key) || matchesDurable) {
+      this.deps.logger.add('debug', `aaid: ignored duplicate ${eventType} ${turnId} for ${ctx.sessionId}`)
+      return 'ignored'
+    }
+    if (ctx.lastTurnId !== undefined && ctx.lastTurnId !== turnId) {
+      // Mismatched turn id cannot be proved stale from local state alone; ask the core before settling.
+      const snapshot = await this.deps.adapter.agentControl(ctx.agentId).catch(() => undefined)
+      if (snapshot?.status === 'running') {
+        this.deps.logger.add('warn', `aaid: ignored mismatched ${eventType} ${turnId} while active turn ${ctx.lastTurnId} is still running on ${ctx.sessionId}`)
+        return 'ignored'
+      }
+      this.deps.logger.add('warn', `aaid: unverified ${eventType} ${turnId} (expected ${ctx.lastTurnId}) for ${ctx.sessionId}`)
+      return 'unverified'
+    }
+    return 'accept'
   }
   /** Fold one normalized timeline entry into DSH events. */
   private async handleTimeline(ctx: DriveContext, item: NonNullable<ReturnType<typeof timelineItemOf>>, raw: unknown): Promise<void> {
@@ -687,7 +781,7 @@ export class TurnDriver {
   }
   /** Settle dangling calls in the open tool step, flush deferred text/reasoning, abort emitter, and close step. */
   private async settleInterrupted(ctx: DriveContext, reason: string, cancelAgent: boolean, interrupt: boolean): Promise<void> {
-    this.driving.delete(ctx.sessionId)
+    if (this.sessions.get(ctx.sessionId) === ctx.local) this.driving.delete(ctx.sessionId)
     await this.denyPermissions(ctx, reason, interrupt)
     if (cancelAgent) { try { await this.deps.adapter.cancel(ctx.agentId) } catch (error: unknown) { this.deps.logger.add('debug', `aaid: cancel ${ctx.agentId} failed: ${errorMessage(error)}`) } }
     if (ctx.openToolCalls.size > 0) {
@@ -760,7 +854,14 @@ export class TurnDriver {
   }
   /** Persist the DSH turn → Paseo message boundary when the provider reported one. */
   private async recordBoundary(ctx: DriveContext, turnId?: string): Promise<void> {
-    await this.deps.bindings.setLastSettledTurn(ctx.sessionId, turnId ?? ctx.lastTurnId ?? null)
+    const settledTurn = turnId ?? ctx.lastTurnId ?? null
+    await this.deps.bindings.setLastSettledTurn(ctx.sessionId, settledTurn)
+    if (settledTurn !== null) {
+      await this.deps.bindings.patch(ctx.sessionId, {
+        lastSettledAgentId: ctx.agentId,
+        bindingGeneration: ctx.bindingGeneration,
+      }).catch(() => undefined)
+    }
     const paseoMessageId = ctx.lastPaseoMessageId ?? ctx.sentMessageId
     if (paseoMessageId === undefined || paseoMessageId.length === 0) return
     await this.deps.bindings.appendTurnBoundary(ctx.sessionId, {
@@ -914,6 +1015,18 @@ function subscribeHandle(handle: EmbeddedAgentHandle, onEvent: (event: PaseoStre
     onEvent(event as unknown as PaseoStreamEvent)
   })
   return { ready: subscription.ready, release: () => { void subscription.release().catch(() => undefined) } }
+}
+/** Normalize a provider turn id; empty or non-string values become `undefined`. */
+function normalizeTurnId(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined
+}
+/** Scoped dedupe key so different binding generations or agents cannot collide. */
+function turnDedupeKey(bindingGeneration: number, agentId: string, turnId: string): string {
+  return `${bindingGeneration}\0${agentId}\0${turnId}`
+}
+/** True when `error` represents cancellation/abort rather than a hard failure. */
+function isAbortError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
 }
 /** Abort check usable inside loops without narrowing the signal. */
 function throwIfAborted(signal: AbortSignal): void { if (signal.aborted) throw abortError() }

@@ -16,6 +16,7 @@ import test from 'node:test'
 import { BlockAssembler, expandAssistantStream } from '@deepseek-ai/dsh-llm'
 import { TurnDriver } from '../lib/host/runtime/turn-driver.js'
 import { SubagentMirror } from '../lib/host/runtime/subagent-mirror.js'
+import { createDshEventCollector, createOrchestratableEngine } from './helpers.mjs'
 
 /**
  * Validate V4 turn/step nesting, tool-call ownership, compaction pairing, and
@@ -436,4 +437,302 @@ test('SubagentMirror writes valid V4 turn/step boundaries and matching streams a
     .filter(e => e.type === 'assistant/message')
     .flatMap(e => e.data.message.content.filter(b => b.type === 'text').map(b => b.text))
   assert.deepEqual(deferredText, ['waiting on ls'])
+})
+
+test('R1: duplicate turn_completed for A after nextTurnPending and B start is ignored without ending B', async () => {
+  const collector = createDshEventCollector()
+  const engine = createOrchestratableEngine({
+    collector,
+    sendReceipt: () => ({ deliveryStatus: 'started', messageId: 'msg-A' }),
+  })
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  const drivePromise = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u-a', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'A' }] }],
+    turn: 1,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await engine.gates.waitFor('received')
+
+  engine.emit({ type: 'turn_started', turnId: 'turn-A' })
+  engine.emit({ type: 'timeline', item: { type: 'assistant_message', text: 'reply-A', messageId: 'mA' } })
+  engine.emit({ type: 'turn_completed', turnId: 'turn-A', nextTurnPending: true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(engine.openSubscriptions, 1, 'subscription stays open for chained B')
+  assert.equal(collector.boundaryWrites.length, 1)
+
+  engine.emit({ type: 'turn_started', turnId: 'turn-B' })
+  // Late duplicate terminal frame for A must be ignored.
+  engine.emit({ type: 'turn_completed', turnId: 'turn-A' })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(engine.openSubscriptions, 1, 'duplicate turn_completed(A) must not close B subscription')
+  assert.equal(collector.boundaryWrites.length, 1, 'duplicate turn_completed(A) must not write a second boundary')
+  assert.equal(collector.turnStates.some(s => s.turnState === 'completed'), false)
+
+  engine.emit({ type: 'timeline', item: { type: 'assistant_message', text: 'reply-B', messageId: 'mB' } })
+  engine.emit({ type: 'turn_completed', turnId: 'turn-B' })
+  await drivePromise
+
+  assert.equal(engine.openSubscriptions, 0)
+  assert.equal(collector.boundaryWrites.length, 2)
+  assert.equal(collector.turnStates.filter(s => s.turnState === 'completed').length, 1)
+  const texts = collector.session.events
+    .filter(e => e.type === 'assistant/message')
+    .flatMap(e => e.data.message.content.filter(b => b.type === 'text').map(b => b.text))
+  assert.deepEqual(texts, ['reply-A', 'reply-B'])
+})
+
+test('R1: duplicate turn_completed for A after full drive rebuild is ignored', async () => {
+  const collector = createDshEventCollector({
+    bindingOverrides: { lastSettledTurnId: 'turn-A', lastSettledAgentId: 'agent-1', bindingGeneration: 0 },
+  })
+  const engine = createOrchestratableEngine({
+    collector,
+    sendReceipt: () => ({ deliveryStatus: 'started', messageId: 'msg-B' }),
+  })
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 2 })
+  const drivePromise = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u-b', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'B' }] }],
+    turn: 2,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await engine.gates.waitFor('received')
+
+  engine.emit({ type: 'turn_completed', turnId: 'turn-A' })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(engine.openSubscriptions, 1)
+  assert.equal(collector.boundaryWrites.length, 0)
+
+  engine.emit({ type: 'turn_started', turnId: 'turn-B' })
+  engine.emit({ type: 'timeline', item: { type: 'assistant_message', text: 'B-after-rebuild', messageId: 'mB2' } })
+  engine.emit({ type: 'turn_completed', turnId: 'turn-B' })
+  await drivePromise
+
+  assert.equal(engine.openSubscriptions, 0)
+  assert.equal(collector.boundaryWrites.length, 1)
+  assert.equal(collector.boundaryWrites[0].dshTurn, 2)
+  assert.equal(collector.turnStates.filter(s => s.turnState === 'completed').length, 1)
+})
+
+test('turn_completed with missing turnId never treats two undefined ids as duplicates', async () => {
+  const collector = createDshEventCollector()
+  const engine = createOrchestratableEngine({
+    collector,
+    sendReceipt: () => ({ deliveryStatus: 'started', messageId: 'msg-1' }),
+  })
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  const drivePromise = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'first' }] }],
+    turn: 1,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await engine.gates.waitFor('received')
+  engine.emit({ type: 'timeline', item: { type: 'assistant_message', text: 'first-out', messageId: 'm1' } })
+  engine.emit({ type: 'turn_completed', nextTurnPending: true })
+  engine.emit({ type: 'timeline', item: { type: 'assistant_message', text: 'second-out', messageId: 'm2' } })
+  engine.emit({ type: 'turn_completed' })
+  await drivePromise
+
+  assert.equal(collector.boundaryWrites.length, 2)
+  assert.equal(collector.turnStates.filter(s => s.turnState === 'completed').length, 1)
+})
+
+test('stale turn_failed and turn_canceled for settled turn A do not abort active turn B', async () => {
+  const collector = createDshEventCollector()
+  const engine = createOrchestratableEngine({
+    collector,
+    sendReceipt: () => ({ deliveryStatus: 'started', messageId: 'msg-A' }),
+  })
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  const drivePromise = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'A' }] }],
+    turn: 1,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await engine.gates.waitFor('received')
+  engine.emit({ type: 'turn_started', turnId: 'turn-A' })
+  engine.emit({ type: 'turn_completed', turnId: 'turn-A', nextTurnPending: true })
+  engine.emit({ type: 'turn_started', turnId: 'turn-B' })
+  engine.emit({ type: 'turn_failed', turnId: 'turn-A', error: 'late failure' })
+  engine.emit({ type: 'turn_canceled', turnId: 'turn-A', reason: 'late cancel' })
+  engine.emit({ type: 'timeline', item: { type: 'assistant_message', text: 'B-survived', messageId: 'mB' } })
+  engine.emit({ type: 'turn_completed', turnId: 'turn-B' })
+  await drivePromise
+  assert.equal(collector.turnStates.some(s => s.turnState === 'failed' || s.turnState === 'aborted'), false)
+  assert.equal(collector.turnStates.filter(s => s.turnState === 'completed').length, 1)
+})
+
+test('ambiguous terminal frame queries core and reports unverified delivery instead of completed', async () => {
+  const collector = createDshEventCollector()
+  let coreStatus = 'running'
+  const engine = createOrchestratableEngine({
+    collector,
+    sendReceipt: () => ({ deliveryStatus: 'started', messageId: 'msg-1' }),
+  })
+  engine.adapter.agentControl = async () => (coreStatus === undefined ? undefined : { status: coreStatus })
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  const drivePromise = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'A' }] }],
+    turn: 1,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await engine.gates.waitFor('received')
+  engine.emit({ type: 'turn_started', turnId: 'turn-B' })
+  // While core reports running, mismatched terminal frame is ignored.
+  engine.emit({ type: 'turn_completed', turnId: 'turn-unknown-1' })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(engine.openSubscriptions, 1)
+  // Once core cannot confirm status, settlement stops and surfaces unverified delivery.
+  coreStatus = undefined
+  engine.emit({ type: 'turn_completed', turnId: 'turn-unknown-2' })
+  await assert.rejects(() => drivePromise, (error) => error.code === 'AAID_DELIVERY_UNVERIFIED')
+  assert.equal(collector.turnStates.some(s => s.turnState === 'completed'), false)
+  assert.equal(collector.turnStates.at(-1)?.turnState, 'failed')
+  assert.match(collector.turnStates.at(-1)?.error ?? '', /交付状态待核对/)
+})
+
+test('open, subscribe, and send failures settle streaming to failed and old finally preserves new drive', async () => {
+  for (const mode of ['open', 'subscribe', 'send']) {
+    const collector = createDshEventCollector({
+      bindingOverrides: mode === 'open' ? { paseoAgentId: null } : {},
+    })
+    const engine = createOrchestratableEngine({ collector })
+    if (mode === 'open') engine.adapter.createAgent = async () => { throw new Error('open boom') }
+    if (mode === 'subscribe') {
+      engine.handle.timeline.subscribe = () => ({ ready: Promise.reject(new Error('sub boom')), release: async () => {} })
+    }
+    if (mode === 'send') engine.adapter.send = async () => { throw new Error('send boom') }
+    const driver = new TurnDriver({
+      ctx: collector.ctx,
+      adapter: engine.adapter,
+      bindings: collector.bindings,
+      interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+      logger: collector.logger,
+      config: {},
+      ...collector.driverCallbacks,
+    })
+    collector.session.append('turn/start', { turn: 1 })
+    await assert.rejects(() => driver.drive({
+      agent: collector.agent,
+      session: collector.session,
+      messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'go' }] }],
+      turn: 1,
+      step: 1,
+      signal: new AbortController().signal,
+    }))
+    assert.equal(collector.turnStates[0]?.turnState, 'streaming')
+    assert.equal(collector.turnStates.at(-1)?.turnState, 'failed', `${mode} failure must not leave streaming hanging`)
+    assert.equal(driver.isDriving(collector.sessionId), false)
+  }
+
+  // Ownership check: old drive exiting after a new drive started must not clear `driving`.
+  const collector = createDshEventCollector()
+  let sendCount = 0
+  let releaseFirstSend
+  const firstSendBlocked = new Promise(resolve => { releaseFirstSend = resolve })
+  const engine = createOrchestratableEngine({
+    collector,
+    sendReceipt: async () => {
+      sendCount += 1
+      if (sendCount === 1) {
+        await firstSendBlocked
+        throw new Error('stale send failed')
+      }
+      return { deliveryStatus: 'started', messageId: 'msg-2' }
+    },
+  })
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  const d1 = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '1' }] }],
+    turn: 1,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  const d2 = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '2' }] }],
+    turn: 2,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(driver.isDriving(collector.sessionId), true)
+  releaseFirstSend()
+  await assert.rejects(() => d1)
+  assert.equal(driver.isDriving(collector.sessionId), true, 'old drive finally must preserve new drive ownership')
+  engine.emit({ type: 'turn_completed', turnId: 't2' })
+  await d2
+  assert.equal(driver.isDriving(collector.sessionId), false)
 })
