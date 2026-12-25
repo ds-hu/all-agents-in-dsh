@@ -189,7 +189,7 @@ export type PaseoSendOptions = EmbeddedSendOptions
 
 /** What the daemon answered for one send: delivery state and the wire id. */
 export interface PaseoSendReceipt {
-  readonly deliveryStatus?: 'queued'
+  readonly deliveryStatus?: 'queued' | 'steered' | 'turn_started' | 'out_of_band'
   readonly activeTurnBehavior?: 'interrupt' | 'steer' | 'queue'
   readonly guidance?: string
   readonly messageId?: string

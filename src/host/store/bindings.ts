@@ -76,6 +76,8 @@ export interface PersistedSessionBinding {
   lastSettledAgentId?: string | null
   /** Monotonic identity generation incremented whenever the bound agent/provider changes. */
   bindingGeneration?: number
+  /** Compact metadata of the most recent delivery intent (never holds message body). */
+  lastDelivery?: PersistedDeliveryMeta | null
   /** Provider handoff text prepended to this Session's first prompt (native fork/rewind). */
   seedPrompt?: string | null
   /** Highest turn kept after a provider rewind; boundaries past it were dropped. */
@@ -88,6 +90,18 @@ export interface PersistedSessionBinding {
   revision?: number
   /** Wall-clock milliseconds of the last mutation of this record. */
   updatedAt: number
+}
+
+/** Compact durable delivery metadata (zero message body). */
+export interface PersistedDeliveryMeta {
+  readonly operationId: string
+  readonly sourceMessageIds: readonly string[]
+  readonly behavior: 'queue' | 'steer' | 'interrupt'
+  readonly status: 'intent' | 'queued' | 'steered' | 'turn_started' | 'out_of_band' | 'settled' | 'unverified' | 'failed' | 'canceled'
+  readonly bindingGeneration: number
+  readonly agentId: string
+  readonly receiptId?: string
+  readonly createdAt: number
 }
 
 /** Error thrown when a critical binding mutation cannot be safely persisted. */
@@ -226,6 +240,7 @@ function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
     ...(typeof value['lastSettledTurnId'] === 'string' && value['lastSettledTurnId'].length > 0 ? { lastSettledTurnId: value['lastSettledTurnId'] } : {}),
     ...(typeof value['lastSettledAgentId'] === 'string' && value['lastSettledAgentId'].length > 0 ? { lastSettledAgentId: value['lastSettledAgentId'] } : {}),
     ...(typeof value['bindingGeneration'] === 'number' && Number.isSafeInteger(value['bindingGeneration']) && value['bindingGeneration'] >= 0 ? { bindingGeneration: value['bindingGeneration'] } : {}),
+    ...(isDeliveryMeta(value['lastDelivery']) ? { lastDelivery: value['lastDelivery'] } : {}),
     ...(value['recoveryStatus'] === 'persist-failed' || value['recoveryStatus'] === 'missing' || value['recoveryStatus'] === 'archived' ? { recoveryStatus: value['recoveryStatus'] } : {}),
     ...(typeof value['revision'] === 'number' && Number.isSafeInteger(value['revision']) && value['revision'] >= 0 ? { revision: value['revision'] } : {}),
     ...(typeof value['seedPrompt'] === 'string' ? { seedPrompt: value['seedPrompt'] } : {}),
@@ -658,4 +673,22 @@ function isPendingSwitch(value: unknown): value is PendingProviderSwitch {
     && (value['modelId'] === null || typeof value['modelId'] === 'string')
     && (value['modeId'] === null || typeof value['modeId'] === 'string')
     && (value['thinkingOptionId'] === null || typeof value['thinkingOptionId'] === 'string')
+}
+
+const DELIVERY_STATUSES = new Set([
+  'intent', 'queued', 'steered', 'turn_started', 'out_of_band', 'settled', 'unverified', 'failed', 'canceled',
+])
+
+/** Validate compact durable delivery metadata (never permits message body fields). */
+function isDeliveryMeta(value: unknown): value is PersistedDeliveryMeta {
+  if (!isRecord(value)) return false
+  return typeof value['operationId'] === 'string'
+    && Array.isArray(value['sourceMessageIds'])
+    && value['sourceMessageIds'].every((id) => typeof id === 'string')
+    && (value['behavior'] === 'queue' || value['behavior'] === 'steer' || value['behavior'] === 'interrupt')
+    && typeof value['status'] === 'string' && DELIVERY_STATUSES.has(value['status'])
+    && typeof value['bindingGeneration'] === 'number' && Number.isSafeInteger(value['bindingGeneration']) && value['bindingGeneration'] >= 0
+    && typeof value['agentId'] === 'string'
+    && typeof value['createdAt'] === 'number'
+    && (value['receiptId'] === undefined || typeof value['receiptId'] === 'string')
 }

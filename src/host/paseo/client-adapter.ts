@@ -262,7 +262,7 @@ export class PaseoClientAdapter {
       const receipt = await engine.send(agentId, text, opts)
       return {
         ...(receipt.messageId === undefined ? {} : { messageId: receipt.messageId }),
-        ...(receipt.deliveryStatus === 'queued' ? { deliveryStatus: 'queued' as const } : {}),
+        ...(receipt.deliveryStatus === undefined ? {} : { deliveryStatus: receipt.deliveryStatus }),
       }
     })
   }
