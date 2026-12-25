@@ -55,9 +55,8 @@ test('the package is the unscoped name the user installs', () => {
   // deliberate act: it changes the acceptance document's title and the tag the
   // publish workflow expects, so the test names the line instead of allowing any.
   // A patch release stays on the line, which is why the patch is not pinned here.
-  // v0.10.0 embeds Paseo's pure Agent core in-process (`lib/paseo-engine.mjs`)
-  // with zero manual daemon setup and zero default tool/prompt/skill injection.
-  assert.match(manifest.version, /^0\.10\./)
+  // v0.11.0 completes the reliability & native-alignment refactor (PR 01–18).
+  assert.match(manifest.version, /^0\.11\./)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })

@@ -1,5 +1,112 @@
 # Changelog
 
+## 0.11.0 — Reliability, isolation, and contract refactor (PR 01–18)
+
+Completes the 18-step reliability and native-alignment refactor defined in
+`docs/refactor/NEXT.zh.md` with full GitHub Actions verification on every step
+(see `docs/refactor/CAPABILITY-LEDGER.md`).
+
+### Reliability & Turn Lifecycle (PR 01–02, PR 06–07)
+
+- **Deterministic test harness (PR 01):** Added fixture pause gates in
+  `test/fixtures/acp-echo/agent.mjs`, injectable fake clock, gate controller,
+  DSH event collector, and orchestratable engine in `test/helpers.mjs`.
+- **Stale terminal-frame isolation (PR 02, R1):** Scoped terminal dedupe to
+  `(bindingGeneration, agentId)`, eliminated `undefined === undefined` dedupe,
+  guarded drive cleanup by ownership, probed core on mismatched turn IDs
+  (`AAID_DELIVERY_UNVERIFIED`), and ensured open/subscribe/send/switch errors
+  always settle `streaming`.
+- **Delivery/turn state machine (PR 06, R2):** Added `src/host/runtime/turn-state.ts`,
+  body-free `lastDelivery` metadata in `BindingStore`, absolute silence
+  deadline paused while awaiting human answers, single-shot `cancelSentToCore`
+  guard, and `subscription_restored` reconciliation.
+- **Queue & inbox ownership (PR 07):** Scoped `keepNative` by
+  `(sessionId, messageId)` with trailing wake debounce, checked live queue
+  state before withdraw/promote, refused silent `steer → interrupt` auto-upgrade,
+  included affected `messageIds` in queue error banners, and refreshed live
+  queue on mutation failure instead of restoring stale arrays.
+
+### Security, Input Pipeline & Host Ownership (PR 03–05, PR 10, PR 17)
+
+- **Host rules & safe persistence (PR 03, R5, R9):** Serialized per-session
+  mutations (`withSessionLock`), verified AAID preset/ownership and subagent
+  ownership before calling the engine, enforced `allowMidChatProviderSwitch`,
+  rejected `draftPicks` on bound sessions, added CAS `revision` checks, opened
+  corrupt/unreadable/future-version bindings read-only, preserved
+  `recoverableAgents` after write failures, and kept `UNKNOWN_AGENT` intact.
+- **Zero-injection & secret hygiene (PR 04):** Added log/engine secret redaction,
+  stripped forbidden prompt/MCP/tool/auto-approve keys, flipped
+  `approveProjectResources` default to fail-closed (`false`), and added
+  HOME/XDG/workspace sentinel verification.
+- **Unified input & attachments (PR 05, R7):** Extracted
+  `src/host/runtime/input.ts` with source classification, magic-byte MIME
+  sniffing, remaining-budget bounded reads, image/file/batch limits, atomic
+  validation, deterministic duplicate filenames, sequential per-message batching,
+  and private upload cleanup (`deleteUpload`).
+- **Capability-driven config & options (PR 10, R8):** Blocked `cwd`/`worktreePath`
+  overrides in session options, required DSH workspace directory (`AAID_CWD_REQUIRED`),
+  preserved explicit `null`/`false`/`''` option values, re-resolved thinking
+  levels on model switch, cleared provider options on switch, and reconciled
+  live core config on partial `applyConfig` failures.
+- **Settings pipeline & rollback (PR 17):** Enforced
+  `validate → try-apply runtime → atomic persist → reconcile/broadcast catalog`
+  in `HostSettingsController` with full memory + runtime rollback on persist
+  failure and explicit inconsistent-state reporting if rollback fails.
+
+### Sync, Approvals, Mapping, Import, Rewind, Fork & Subagents (PR 08–09, PR 11–16)
+
+- **Epoch + revision sync (PR 08, R3, R4):** Added Host `epoch`, per-scope
+  `revision`, `sliceStatus`, unified `assembleSessionSnapshot`, `: resync`
+  handling across chunk splits, subscribe-and-buffer with 64-frame cap, stale
+  response fencing, and retry backoff.
+- **Single-chain approvals (PR 09):** Added read-only `pendingPermissions`
+  delegating to `agentManager.getPendingPermissions`, owner-scoped single-shot
+  settlement, targeted `resolveExternal` (`interrupt: false` on head abort),
+  and duplicate-label disambiguation by `action.id`.
+- **UI isolation & event mapping (PR 11–12):** Fenced `loadAgentCommands` by
+  generation/config/`AbortSignal`, added 100-cycle seat isolation and late-source
+  reload tests, added narrow `390×844` E2E verification, preserved legitimate
+  repeated text, added `todo/write` dedupe + explicit `[]` clear, and verified
+  parallel tool completion and zero-value usage on tool-only final steps.
+- **Import & history (PR 13):** Added workspace `cwd` filtering and pagination
+  without preview bodies on `import.recent`, enforced unbound/dedupe/workspace
+  checks and single atomic `upsert` on `import.apply`, added read-only
+  `timelineRows` check (`已连接，早期内容不可见` fallback), and rolled back
+  upsert failures via `detachAgent` (never archiving vendor history).
+- **Per-scope rewind (PR 14, R6):** Enforced exact 1-to-1 capability flags
+  (`both` is never faked from `conversation && files`), blocked rewind during
+  active turns/switches/permissions/queues/running background work, preserved
+  all conversation boundaries/todos/settled IDs on `files`-only rewind, never
+  auto-retried file mutations, and froze sending on persist failure.
+- **Fork & provider handoff (PR 15):** Verified `buildForkContext` before
+  creating child sessions, replaced persistent plaintext `seedPrompt` with
+  structured `pendingForkContext` references, quarantined legacy `seedPrompt`,
+  added explicit `cancel` support for `pendingSwitch`, avoided double-stacking
+  handoff context on `switchProvider`, and reconciled live core identity on
+  `PROVIDER_SWITCH_START_FAILED`.
+- **Subagents & background work (PR 16):** Subscribed before initial fetch in
+  `SubagentMirror`, keyed mirror state by `(paseoAgentId, bindingGeneration)`,
+  guarded duplicate/blank/self-cycle/mutual-cycle descriptors, and deduplicated
+  background items by `(id, version)` while stripping `wire`/`stopToken`.
+
+### Acceptance & Docs (PR 18, R10)
+
+- Rewrote `.github/workflows/acceptance.yml` for the embedded Paseo engine
+  (removed external daemon install/start/stop and port `6867` checks, switched
+  to read-only permissions and sanitized artifact uploads).
+- Fixed README screenshot link (`settings.page--all.png`), subagent navigation
+  priority wording, OpenCode loopback bridge (`127.0.0.1:0`) description,
+  `docs/ARCHITECTURE.md`, and `docs/refactor/CAPABILITY-LEDGER.md`.
+
+### Known Verification Scope
+
+- All 18 PRs are verified by GitHub Actions `ci` and `e2e-embedded` (using the
+  deterministic ACP Echo fixture inside real DSH Web UI). Real vendor providers
+  (`codex`, `claude`) remain honestly marked `unverified` in the ledger until
+  run with live gateway credentials via `.github/workflows/acceptance.yml`.
+- ACP Echo does not advertise rewind capabilities, so rewind scope semantics
+  are covered by unit tests rather than live Echo execution.
+
 ## 0.10.5 — V4 session lifecycle compliance fix
 
 Fixes `SessionFormatError: step/end leaves unresolved tool call ...` when

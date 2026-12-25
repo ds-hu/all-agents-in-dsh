@@ -17,7 +17,7 @@
 | `e2e-embedded.yml` baseline | Run [`51759015223`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51759015223) — **success** |
 | Legacy `acceptance.yml` | Run [`51750541351`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51750541351) on `v0.10.5` — **historical daemon-era evidence (failure)**; rewritten in PR 18 for the embedded engine and artifact-only uploads. |
 
-## 2. PR Execution Log & Actions Evidence (PR 01–17)
+## 2. PR Execution Log & Actions Evidence (PR 01–18)
 
 | PR | Commit | Scope | `ci` Run | `e2e-embedded` Run | Result |
 | --- | --- | --- | --- | --- | --- |
@@ -38,6 +38,7 @@
 | PR 15 | `aa3728a` | Pre-create fork context check, legacy `seedPrompt` quarantine, no double handoff | [`51769549996`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51769549996) | [`51769549970`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51769549970) | success |
 | PR 16 | `50d2e31` | Subscribe-first subagent mirror, generation key, cycle/dup guards, bg version dedupe | [`51769935454`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51769935454) | [`51769935610`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51769935610) | success |
 | PR 17 | `42b4b95` | Settings `runtime → persist → reconcile` pipeline with full rollback | [`51770370377`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51770370377) | [`51770370412`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51770370412) | success |
+| PR 18 | `348be2f` | Embedded `acceptance.yml`, artifact-only upload, docs & capability ledger | [`51771248985`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51771248985) | [`51771249030`](https://github.com/ds-hu/all-agents-in-dsh/actions/runs/51771249030) | success |
 
 ## 3. Risk Register (R1–R10)
 
