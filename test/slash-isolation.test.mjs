@@ -125,3 +125,34 @@ test('absent live.sources fails open without throwing and logs once', () => {
   assert.equal(logs.length, 1)
   slash.dispose()
 })
+
+test('PR 11: late-registered / source is wrapped, original this is preserved, and 2 reloads restore cleanly', async () => {
+  const { triggers, command } = fakeTriggers()
+  command.tag = 'orig-this'
+  const origFn = command.candidates
+  command.candidates = async function () {
+    return [{ name: this.tag }]
+  }
+  const boundOrig = command.candidates
+
+  const first = installSlashIsolation({ triggers, isAaid: (id) => id === 'aaid-1', candidates: async () => [{ name: 'ext' }] })
+  first.sync({ sessionId: 'aaid-1', isAaid: true })
+  const late = { trigger: '/', name: 'late-skill', candidates: async () => [{ name: 'late-native' }] }
+  const lateOrig = late.candidates
+  triggers.registerSource(late)
+  first.sync({ sessionId: 'aaid-1', isAaid: true })
+
+  // Non-AAID preserves `this`.
+  assert.deepEqual(await command.candidates({ sessionId: 'std-1' }, { query: '' }), [{ name: 'orig-this' }])
+  assert.deepEqual(await late.candidates({ sessionId: 'aaid-1' }, { query: '' }), [])
+
+  // Reload 2x: disposing second restores the exact original functions.
+  const second = installSlashIsolation({ triggers, isAaid: (id) => id === 'aaid-1', candidates: async () => [{ name: 'ext2' }] })
+  second.sync({ sessionId: 'aaid-1', isAaid: true })
+  assert.deepEqual(await command.candidates({ sessionId: 'aaid-1' }, { query: '' }), [{ name: 'ext2' }])
+  first.dispose()
+  second.dispose()
+  assert.equal(command.candidates, boundOrig)
+  assert.equal(late.candidates, lateOrig)
+  void origFn
+})

@@ -779,6 +779,15 @@ async function main() {
     await page.keyboard.press('Escape').catch(() => undefined)
     report.scenarios.newSessionMemory = true
 
+    // Scenario 8 (PR 11): narrow 390x844 mobile viewport has no horizontal overflow and keeps controls visible.
+    console.log('[e2e] scenario 8: narrow 390x844 viewport check')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await sleep(page, 400)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    assert.ok(overflow <= 2, `narrow 390x844 viewport overflowed horizontally by ${overflow}px`)
+    await shot(page, args.out, '08-narrow-390x844.png')
+    report.scenarios.narrowViewport = { ok: true, overflow }
+
     report.ok = true
   } catch (error) {
     report.error = error instanceof Error ? error.message : String(error)

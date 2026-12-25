@@ -213,7 +213,13 @@ export function apply(ctx: Context): void {
   // and skills on AAID sessions while leaving `@` and native sessions intact.
   const COMMANDS_CACHE_TTL_MS = 15_000
   const commandCache = new Map<string, { readonly at: number; readonly key: string; readonly commands: readonly SlashCommandEntry[] }>()
-  const commandInFlight = new Map<string, { readonly key: string; readonly promise: Promise<readonly SlashCommandEntry[]> }>()
+  const commandInFlight = new Map<string, { readonly key: string; readonly gen: number; readonly promise: Promise<readonly SlashCommandEntry[]> }>()
+  let commandGen = 0
+  const clearCommandCache = (): void => {
+    commandGen += 1
+    commandCache.clear()
+    commandInFlight.clear()
+  }
   const isAaidSession = (sessionId: string): boolean => {
     const staged = verdictOf()
     if (staged?.sessionId === sessionId) return staged.isAaid === true
@@ -233,23 +239,32 @@ export function apply(ctx: Context): void {
         binding?.paseoAgentId ?? '',
         binding?.providerId ?? draft?.providerId ?? '',
         binding?.modelId ?? draft?.modelId ?? view?.currentModel ?? '',
+        binding?.modeId ?? draft?.modeId ?? view?.currentModeId ?? '',
+        binding?.thinkingOptionId ?? draft?.thinkingOptionId ?? view?.currentThinkingOptionId ?? '',
       ].join('\0')
     } catch {
       return ''
     }
   }
-  const loadAgentCommands = async (sessionId: string): Promise<readonly SlashCommandEntry[]> => {
+  const loadAgentCommands = async (sessionId: string, signal?: AbortSignal): Promise<readonly SlashCommandEntry[]> => {
+    if (signal?.aborted === true) return []
     const key = commandCacheKeyFor(sessionId)
     const cached = commandCache.get(sessionId)
     if (cached !== undefined && cached.key === key && cached.commands.length > 0 && Date.now() - cached.at < COMMANDS_CACHE_TTL_MS) {
       return cached.commands
     }
+    const gen = commandGen
     const existing = commandInFlight.get(sessionId)
-    if (existing !== undefined && existing.key === key) return await existing.promise
+    if (existing !== undefined && existing.key === key && existing.gen === gen) return await existing.promise
     let promise!: Promise<readonly SlashCommandEntry[]>
     promise = (async (): Promise<readonly SlashCommandEntry[]> => {
       try {
-        const response = await transport.call('commands.get', { sessionId } as unknown as AaidRpcValue<'commands.get'>)
+        const response = await transport.call(
+          'commands.get',
+          { sessionId } as unknown as AaidRpcValue<'commands.get'>,
+          signal === undefined ? undefined : { signal },
+        )
+        if (signal?.aborted === true || gen !== commandGen || commandCacheKeyFor(sessionId) !== key) return []
         if (!response.ok || response.value.status !== 'ready') return []
         const commands = response.value.commands
         if (commands.length > 0 && response.value.error === undefined) {
@@ -262,7 +277,7 @@ export function apply(ctx: Context): void {
     })().finally(() => {
       if (commandInFlight.get(sessionId)?.promise === promise) commandInFlight.delete(sessionId)
     })
-    commandInFlight.set(sessionId, { key, promise })
+    commandInFlight.set(sessionId, { key, gen, promise })
     return await promise
   }
 
@@ -273,7 +288,7 @@ export function apply(ctx: Context): void {
     const isolation = installSlashIsolation({
       triggers,
       isAaid: isAaidSession,
-      candidates: async (sessionId, req) => filterAndRankCommands(await loadAgentCommands(sessionId), req?.query ?? '', req?.position),
+      candidates: async (sessionId, req) => filterAndRankCommands(await loadAgentCommands(sessionId, req?.signal), req?.query ?? '', req?.position),
       logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
     })
     slash = isolation
@@ -282,6 +297,7 @@ export function apply(ctx: Context): void {
     isolation.sync(verdictOf())
     scope.effect(() => () => {
       if (slash === isolation) slash = undefined
+      clearCommandCache()
       isolation.dispose()
     }, 'all-agents-in-dsh: slash isolation')
   })
@@ -300,6 +316,7 @@ export function apply(ctx: Context): void {
   const unmount = (): void => {
     mountedFor = undefined
     setSessionScopeMarker(false)
+    clearCommandCache()
     global.release()
     while (disposers.length > 0) {
       try {
@@ -339,6 +356,7 @@ export function apply(ctx: Context): void {
         workspace.openSession(target)
         return
       }
+      ctx.logger?.warn?.('all-agents-in-dsh: uiWorkspace.openSession unavailable; falling back to compatibility event')
       const detail = typeof target === 'string'
         ? target
         : (target as { readonly childSessionId?: string } | undefined)?.childSessionId

@@ -379,3 +379,33 @@ test('a source without candidates is skipped and logged', () => {
   assert.equal(triggers.live.sources[0].name, 'command')
   assert.equal(logs.length, 1)
 })
+
+test('PR 11: 100 cycles of native -> AAID -> unknown -> native leave zero leaked seat registrations', () => {
+  const slots = fakeSlots()
+  let current = { sessionId: 'n-1', isAaid: false }
+  const gate = installSeatGate({
+    slots,
+    verdict: () => current,
+  })
+  for (let i = 0; i < 100; i += 1) {
+    current = { sessionId: `n-${i}`, isAaid: false }
+    gate.sync()
+    assert.equal(slots.count(MODEL_SEAT_KEY), 0)
+    assert.equal(slots.count(PERMISSION_SEAT_KEY), 0)
+    current = { sessionId: `a-${i}`, isAaid: true }
+    gate.sync()
+    assert.equal(slots.count(MODEL_SEAT_KEY), 1)
+    assert.equal(slots.count(PERMISSION_SEAT_KEY), 1)
+    current = undefined // unknown verdict must immediately release seat claims
+    gate.sync()
+    assert.equal(slots.count(MODEL_SEAT_KEY), 0)
+    assert.equal(slots.count(PERMISSION_SEAT_KEY), 0)
+    current = { sessionId: `n2-${i}`, isAaid: false }
+    gate.sync()
+    assert.equal(slots.count(MODEL_SEAT_KEY), 0)
+    assert.equal(slots.count(PERMISSION_SEAT_KEY), 0)
+  }
+  gate.dispose()
+  assert.equal(slots.count(MODEL_SEAT_KEY), 0)
+  assert.equal(slots.count(PERMISSION_SEAT_KEY), 0)
+})
