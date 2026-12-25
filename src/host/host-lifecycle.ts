@@ -25,7 +25,7 @@ import type { PaseoClientAdapter } from './paseo/client-adapter.js'
 import type { EmbeddedEngineRuntime } from './paseo/embedded-engine.js'
 import type { SettingsStore } from './settings-store.js'
 import { queueRowOf, todoRowsOf } from './rpc-views.js'
-import { backgroundViewOf } from './rpc-reads.js'
+import { backgroundListViewOf } from './rpc-reads.js'
 import { InteractionBridge } from './runtime/interaction-bridge.js'
 import { TurnDriver } from './runtime/turn-driver.js'
 import { SubagentMirror, type SubagentMirrorAdapter, type SubagentMirrorContext } from './runtime/subagent-mirror.js'
@@ -221,7 +221,7 @@ export class HostLifecycle {
     const sessionIds = entries.filter(([, binding]) => binding.paseoAgentId === agentId).map(([sessionId]) => sessionId)
     if (sessionIds.length === 0) return
     try {
-      const items = (await this.deps.paseo.background(agentId)).map(backgroundViewOf)
+      const items = backgroundListViewOf(await this.deps.paseo.background(agentId))
       for (const sessionId of sessionIds) {
         this.deps.stream.publishBackground(sessionId, items)
       }

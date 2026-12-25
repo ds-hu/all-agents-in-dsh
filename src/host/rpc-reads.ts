@@ -100,11 +100,25 @@ export async function queuePayload(deps: ReadDeps, sessionId: string): Promise<{
   return { queue: snapshot.items.map(queueRowOf), held: snapshot.held }
 }
 
-/** Background jobs of this agent, projected without `wire`/`stopToken`. */
+/** Deduplicate background items by id (keeping the highest wire `version` when present) and strip `wire`/`stopToken`. */
+export function backgroundListViewOf(items: readonly PaseoBackgroundItem[]): readonly AaidBackgroundItemView[] {
+  const byId = new Map<string, { readonly item: PaseoBackgroundItem; readonly version: number | undefined }>()
+  for (const item of items) {
+    const rawVersion = (item.wire as { version?: unknown } | undefined)?.version
+    const version = typeof rawVersion === 'number' && Number.isFinite(rawVersion) ? rawVersion : undefined
+    const prev = byId.get(item.id)
+    if (prev === undefined || (version !== undefined && (prev.version === undefined || version >= prev.version))) {
+      byId.set(item.id, { item, version })
+    }
+  }
+  return [...byId.values()].map(({ item }) => backgroundViewOf(item))
+}
+
+/** Background jobs of this agent, deduped and projected without `wire`/`stopToken`. */
 export async function backgroundPayload(deps: ReadDeps, sessionId: string): Promise<readonly AaidBackgroundItemView[]> {
   const agentId = deps.bindings.get(sessionId)?.paseoAgentId
   if (agentId === null || agentId === undefined) return []
-  return (await deps.paseo.background(agentId)).map(backgroundViewOf)
+  return backgroundListViewOf(await deps.paseo.background(agentId))
 }
 
 /** Provider commands/skills, with the loading/error state the client renders. */

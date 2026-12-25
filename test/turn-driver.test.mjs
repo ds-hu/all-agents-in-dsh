@@ -977,3 +977,88 @@ test('PR 15: legacy seedPrompt is quarantined, confirmed fork context sends once
   assert.equal(c3.binding.bindingGeneration, 2)
   assert.equal(c3.binding.pendingSwitch, null)
 })
+
+test('PR 16: SubagentMirror isolates cross-parent same-id children, guards duplicates/cycles, resets on bindingGeneration bump, and background dedupes without stopToken', async () => {
+  const { backgroundListViewOf } = await import('../lib/host/rpc-reads.js')
+  const created = []
+  const agentsMap = new Map()
+  const parentA = { id: 'parent-A', session: makeSession('parent-A'), status: 'idle' }
+  const parentB = { id: 'parent-B', session: makeSession('parent-B'), status: 'idle' }
+  agentsMap.set('parent-A', parentA)
+  agentsMap.set('parent-B', parentB)
+  const bindingMap = {
+    'parent-A': { paseoAgentId: 'p-A', bindingGeneration: 0, agentKind: 'claude', subagents: {}, updatedAt: 1 },
+    'parent-B': { paseoAgentId: 'p-B', bindingGeneration: 0, agentKind: 'claude', subagents: {}, updatedAt: 1 },
+  }
+  const bindings = {
+    get: (id) => bindingMap[id],
+    setSubagent: async (parentId, subId, childId) => { bindingMap[parentId].subagents[subId] = childId },
+    removeSubagent: async (parentId, subId) => { delete bindingMap[parentId].subagents[subId] },
+  }
+  let childSeq = 0
+  let disposed = 0
+  const ctx = {
+    get(name) {
+      if (name === 'agents') {
+        return {
+          create: async (opts) => {
+            childSeq += 1
+            const id = `child-${childSeq}`
+            const session = makeSession(id)
+            const agent = { id, session, status: 'idle' }
+            agentsMap.set(id, agent)
+            created.push({ id, parent: opts.meta.parentSession })
+            return { agent, dispose: async () => { disposed += 1 } }
+          },
+          get: (id) => agentsMap.get(id),
+        }
+      }
+      if (name === 'sessionPersistence') return {}
+      return undefined
+    },
+  }
+  const order = []
+  const adapter = {
+    onProviderSubagentUpdate: () => { order.push('subscribe'); return () => {} },
+    subagents: async (parentAgentId) => {
+      order.push(`list:${parentAgentId}`)
+      if (parentAgentId === 'p-A') {
+        return [
+          { id: '   ', title: 'blank', status: 'running', createdAt: 1, updatedAt: 1 },
+          { id: 'shared-sub', title: '', status: 'running', createdAt: 1, updatedAt: 1 },
+          { id: 'shared-sub', title: 'Latest A', status: 'completed', createdAt: 1, updatedAt: 2 },
+          { id: 'cyc-self', parentId: 'cyc-self', title: 'Self', status: 'running', createdAt: 1, updatedAt: 1 },
+          { id: 'cyc-1', parentId: 'cyc-2', title: 'C1', status: 'running', createdAt: 1, updatedAt: 1 },
+          { id: 'cyc-2', parentId: 'cyc-1', title: 'C2', status: 'running', createdAt: 1, updatedAt: 1 },
+        ]
+      }
+      return [{ id: 'shared-sub', title: 'Parent B Sub', status: 'completed', createdAt: 1, updatedAt: 1 }]
+    },
+    fetchProviderSubagentTimeline: async () => [],
+  }
+  const mirror = new SubagentMirror({ ctx, adapter, bindings, logger: { add() {} }, pollIntervalMs: 60_000 })
+  await mirror.sync(parentA, bindingMap['parent-A'])
+  await mirror.sync(parentB, bindingMap['parent-B'])
+  assert.equal(order[0], 'subscribe', 'push subscription must register before initial list fetch')
+  assert.equal(created.length, 2, 'duplicates, blank id, self-cycle, and mutual cycle must create no extra children')
+  assert.notEqual(bindingMap['parent-A'].subagents['shared-sub'], bindingMap['parent-B'].subagents['shared-sub'])
+
+  // Provider switch bumping bindingGeneration resets mirror state cleanly even with same paseoAgentId.
+  bindingMap['parent-A'] = { ...bindingMap['parent-A'], bindingGeneration: 1 }
+  await mirror.sync(parentA, bindingMap['parent-A'])
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(disposed >= 1, 'old generation mirror handle must be disposed when bindingGeneration bumps')
+  await mirror.dispose()
+
+  // Background dedupe by (id, version) strips wire/stopToken.
+  const dedupedBg = backgroundListViewOf([
+    { id: 'bg-1', title: 'old', status: 'running', wire: { id: 'bg-1', version: 1, stopToken: 'tok-1' } },
+    { id: 'bg-1', title: 'new', status: 'completed', wire: { id: 'bg-1', version: 2, stopToken: 'tok-2' } },
+    { id: 'bg-2', title: 'other', status: 'running', wire: { id: 'bg-2', stopToken: 'tok-3' } },
+  ])
+  assert.equal(dedupedBg.length, 2)
+  assert.equal(dedupedBg[0].title, 'new')
+  assert.equal(dedupedBg[0].status, 'completed')
+  assert.equal('wire' in dedupedBg[0], false)
+  assert.equal('stopToken' in dedupedBg[0], false)
+})

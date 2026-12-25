@@ -120,6 +120,7 @@ interface ChildState { readonly paseoId: string; readonly childSessionId: Sessio
 interface ParentState {
   readonly parentSessionId: string
   readonly paseoAgentId: string
+  readonly bindingGeneration: number
   readonly children: Map<string, ChildState>
   timer: ReturnType<typeof setInterval> | undefined
   refreshing: Promise<void> | undefined
@@ -149,7 +150,9 @@ export class SubagentMirror {
    */
   async sync(parentAgent: Agent, binding: PersistedSessionBinding): Promise<void> {
     if (this.closed || binding.paseoAgentId === null) return
-    const state = this.stateOf(parentAgent, binding.paseoAgentId)
+    const state = this.stateOf(parentAgent, binding)
+    // Subscribe to push updates BEFORE fetching so concurrent discoveries are never missed.
+    this.ensurePushSubscription(state, parentAgent)
     this.mergeMappings(state, binding)
     if (state.refreshing !== undefined) return void await state.refreshing
     state.refreshing = this.refresh(state, parentAgent).catch(error => this.log('warn', `aaid: subagent sync failed: ${describe(error)}`))
@@ -201,13 +204,15 @@ export class SubagentMirror {
     await Promise.all([...this.parents.keys()].map(id => this.close(id)))
   }
 
-  /** Get or create one parent's state, resetting when its Paseo agent changed. */
-  private stateOf(parentAgent: Agent, paseoAgentId: string): ParentState {
+  /** Get or create one parent's state, resetting when its Paseo agent or bindingGeneration changed. */
+  private stateOf(parentAgent: Agent, binding: PersistedSessionBinding): ParentState {
     const sessionId = parentAgent.session.id
+    const paseoAgentId = binding.paseoAgentId!
+    const bindingGeneration = binding.bindingGeneration ?? 0
     const existing = this.parents.get(sessionId)
-    if (existing !== undefined && existing.paseoAgentId === paseoAgentId) return existing
+    if (existing !== undefined && existing.paseoAgentId === paseoAgentId && existing.bindingGeneration === bindingGeneration) return existing
     if (existing !== undefined) void this.close(sessionId)
-    const state: ParentState = { parentSessionId: sessionId, paseoAgentId, children: new Map(), timer: undefined, refreshing: undefined, unsubscribePush: undefined }
+    const state: ParentState = { parentSessionId: sessionId, paseoAgentId, bindingGeneration, children: new Map(), timer: undefined, refreshing: undefined, unsubscribePush: undefined }
     this.parents.set(sessionId, state)
     return state
   }
@@ -238,8 +243,9 @@ export class SubagentMirror {
       return
     }
     if (!Array.isArray(descriptors)) return
-    await this.createMissing(state, parentAgent, descriptors)
-    for (const descriptor of descriptors) {
+    const unique = dedupeDescriptors(descriptors)
+    await this.createMissing(state, parentAgent, unique)
+    for (const descriptor of unique) {
       const child = state.children.get(descriptor.id)
       if (child === undefined) continue
       const agent = child.agent ?? registry.get(child.childSessionId)
@@ -249,22 +255,37 @@ export class SubagentMirror {
     }
   }
 
-  /** Create every unmapped descriptor whose direct parent is already live. */
+  /** Create every unmapped descriptor whose direct parent is live, guarding duplicates and cycles. */
   private async createMissing(state: ParentState, parentAgent: Agent, descriptors: readonly MirrorSubagentDescriptor[]): Promise<void> {
-    const remaining = new Set(descriptors.filter(descriptor => !state.children.has(descriptor.id)))
+    const remaining = new Map<string, MirrorSubagentDescriptor>()
+    for (const descriptor of descriptors) {
+      if (state.children.has(descriptor.id)) continue
+      remaining.set(descriptor.id, descriptor)
+    }
     while (remaining.size > 0) {
       let progress = false
-      for (const descriptor of [...remaining]) {
+      for (const [id, descriptor] of [...remaining]) {
+        if (state.children.has(id)) {
+          remaining.delete(id)
+          continue
+        }
         const parentId = descriptor.parentId ?? descriptor.parentSubagentId
+        if (parentId === id) {
+          this.log('warn', `aaid: ignoring self-referencing subagent descriptor ${id}`)
+          remaining.delete(id)
+          continue
+        }
         const directParent = parentId === undefined || parentId === null ? parentAgent : state.children.get(parentId)?.agent
         if (directParent === undefined) continue
         const child = await this.createChild(state, directParent, descriptor)
-        remaining.delete(descriptor)
+        remaining.delete(id)
         progress = true
-        if (child !== undefined) state.children.set(descriptor.id, child)
+        if (child !== undefined) state.children.set(id, child)
       }
       if (!progress) {
-        for (const descriptor of remaining) this.log('debug', `aaid: provider subagent ${descriptor.id} has no live mirrored parent ${String(descriptor.parentId)}`)
+        for (const descriptor of remaining.values()) {
+          this.log('debug', `aaid: provider subagent ${descriptor.id} has no live mirrored parent ${String(descriptor.parentId ?? descriptor.parentSubagentId)}`)
+        }
         break
       }
     }
@@ -561,30 +582,32 @@ export class SubagentMirror {
     return this.options.bindings.get(parentSessionId)?.subagents[paseoSubagentId]
   }
 
+  /** Register push updates before initial reconciliation so late arrivals are never lost. */
+  private ensurePushSubscription(state: ParentState, parentAgent: Agent): void {
+    if (this.closed || state.unsubscribePush !== undefined || this.options.adapter.onProviderSubagentUpdate === undefined) return
+    state.unsubscribePush = this.options.adapter.onProviderSubagentUpdate((parentAgentId) => {
+      if (this.closed) return
+      if (parentAgentId === '*') {
+        // Reconnect snapshot: reconcile every resident parent once.
+        for (const current of [...this.parents.values()]) {
+          const live = this.registry()?.get(SessionId(current.parentSessionId))
+          const currentBinding = this.options.bindings.get(current.parentSessionId)
+          if (live !== undefined && currentBinding !== undefined) {
+            void this.sync(live, currentBinding).catch(error => this.log('debug', `aaid: subagent resync failed: ${describe(error)}`))
+          }
+        }
+        return
+      }
+      if (parentAgentId !== state.paseoAgentId) return
+      const current = this.options.bindings.get(state.parentSessionId)
+      if (current === undefined) return
+      void this.sync(parentAgent, current).catch(error => this.log('debug', `aaid: subagent push failed: ${describe(error)}`))
+    })
+  }
+
   /** Start the provider poll loop once per parent Session. */
   private ensurePolling(state: ParentState, parentAgent: Agent): void {
-    if (this.closed) return
-    if (state.unsubscribePush === undefined && this.options.adapter.onProviderSubagentUpdate !== undefined) {
-      state.unsubscribePush = this.options.adapter.onProviderSubagentUpdate((parentAgentId) => {
-        if (this.closed) return
-        if (parentAgentId === '*' ) {
-          // Reconnect snapshot: reconcile every resident parent once.
-          for (const current of [...this.parents.values()]) {
-            const live = this.registry()?.get(SessionId(current.parentSessionId))
-            const currentBinding = this.options.bindings.get(current.parentSessionId)
-            if (live !== undefined && currentBinding !== undefined) {
-              void this.sync(live, currentBinding).catch(error => this.log('debug', `aaid: subagent resync failed: ${describe(error)}`))
-            }
-          }
-          return
-        }
-        if (parentAgentId !== state.paseoAgentId) return
-        const current = this.options.bindings.get(state.parentSessionId)
-        if (current === undefined) return
-        void this.sync(parentAgent, current).catch(error => this.log('debug', `aaid: subagent push failed: ${describe(error)}`))
-      })
-    }
-    if (state.timer !== undefined) return
+    if (this.closed || state.timer !== undefined) return
     state.timer = setInterval(() => {
       if (this.closed || this.parents.get(state.parentSessionId) !== state || !turnActive(parentAgent)) {
         this.stopTimer(state)
@@ -757,6 +780,19 @@ function entriesOf(entry: unknown): MirrorTimelineRow[] {
   const seq = wrapped === undefined ? undefined : numberField(wrapped, 'seq')
   const timestamp = wrapped === undefined ? undefined : stringField(wrapped, 'timestamp')
   return [{ item, ...(seq !== undefined && Number.isSafeInteger(seq) && seq >= 0 ? { seq } : {}), ...(timestamp === undefined ? {} : { timestamp }) }]
+}
+
+/** Deduplicate descriptors by non-empty id, keeping the freshest `updatedAt`. */
+function dedupeDescriptors(descriptors: readonly MirrorSubagentDescriptor[]): MirrorSubagentDescriptor[] {
+  const byId = new Map<string, MirrorSubagentDescriptor>()
+  for (const descriptor of descriptors) {
+    if (!isRecord(descriptor) || typeof descriptor.id !== 'string' || descriptor.id.trim().length === 0) continue
+    const prev = byId.get(descriptor.id)
+    if (prev === undefined || (typeof descriptor.updatedAt === 'number' && descriptor.updatedAt >= (prev.updatedAt ?? 0))) {
+      byId.set(descriptor.id, descriptor)
+    }
+  }
+  return [...byId.values()]
 }
 
 /** Render an unknown failure as one readable line. */
