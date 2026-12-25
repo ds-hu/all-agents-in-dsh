@@ -62,6 +62,7 @@ export class AaidHostService extends Service {
   private readonly bindings: BindingStore
   private readonly settings: SettingsStore
   private readonly connections: HostConnection
+  private readonly stream: HostStream
   private readonly settingsController: HostSettingsController
   private readonly lifecycle: HostLifecycle
   private turnRuntime: TurnRuntimePort | undefined
@@ -98,6 +99,7 @@ export class AaidHostService extends Service {
       statusView: () => this.statusView(),
       catalog: () => this.paseoCatalog.snapshot(),
     })
+    this.stream = stream
     this.router = new AaidRpcRouter(this as unknown as AaidRpcHost)
     this.connections = new HostConnection({ engine, catalog: this.paseoCatalog, log: this.log, stream })
     this.settingsController = new HostSettingsController({
@@ -133,9 +135,16 @@ export class AaidHostService extends Service {
   private get readDeps(): ReadDeps {
     return { paseo: this.paseo, bindings: this.bindings, log: this.log, draftCommandTarget: (sessionId) => draftCommandTargetOf(this.ctx, this.bindings.get(sessionId), this.paseoCatalog, sessionId), ...(this.subagentMirror === undefined ? {} : { mirror: this.subagentMirror }) }
   }
+  sessionVersion(sessionId: string): { readonly epoch: number; readonly revision: number } {
+    return { epoch: this.stream.epoch, revision: this.stream.sessionRevision(sessionId) }
+  }
   getSession(sessionId: string): AaidSessionView | undefined {
     const binding = this.bindings.get(sessionId)
-    return binding === undefined ? undefined : sessionViewOf(sessionId, binding, this.paseoCatalog.agent(binding.agentKind), this.settings.state.allowMidChatProviderSwitch, this.bindings.lastPickedMap())
+    if (binding === undefined) return undefined
+    const live = this.lifecycle.liveTurnState(sessionId)
+    return sessionViewOf(sessionId, binding, this.paseoCatalog.agent(binding.agentKind), this.settings.state.allowMidChatProviderSwitch, this.bindings.lastPickedMap(), {
+      epoch: this.stream.epoch, revision: this.stream.sessionRevision(sessionId), turnState: live,
+    })
   }
   async attach(sessionId: string, paseoAgentId?: string): Promise<PersistedSessionBinding> {
     const existing = this.bindings.get(sessionId)

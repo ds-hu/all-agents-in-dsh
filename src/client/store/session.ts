@@ -26,6 +26,7 @@ import {
   type AaidRpcResponseFor,
   type AaidRpcValue,
   type AaidSessionView,
+  type AaidStreamFrame,
   type AaidSubagentRowView,
   type AaidUsageView,
 } from '../../shared/protocol.js'
@@ -70,6 +71,10 @@ const EMPTY_QUEUE: readonly AaidQueueRowView[] = []
 const EMPTY_BACKGROUND: readonly AaidBackgroundItemView[] = []
 /** Empty sub-agent slice shared by every fresh snapshot. */
 const EMPTY_SUBAGENTS: readonly AaidSubagentRowView[] = []
+
+const MAX_FRAME_BUFFER = 64
+const REFRESH_RETRY_BASE_MS = 1_000
+const REFRESH_RETRY_MAX_MS = 30_000
 
 const INITIAL_STATE: AaidSessionState = {
   view: undefined,
@@ -117,6 +122,13 @@ export class AaidSessionStore {
   private loadInFlight: Promise<void> | undefined
   private sawReconnect = false
   private lastSeq: number | undefined
+  private currentEpoch: number | undefined
+  private currentRevision: number | undefined
+  private bootstrapping = false
+  private bufferedFrames: AaidStreamFrame[] = []
+  private retryTimer: ReturnType<typeof setTimeout> | undefined
+  private retryAttempt = 0
+  private pendingResync = false
 
   constructor(
     private readonly transport: AaidClientTransport,
@@ -206,40 +218,60 @@ export class AaidSessionStore {
     if (this.sessionId === sessionId && this.subscription !== undefined) return
     this.subscription?.close()
     this.subscription = undefined
+    this.clearRetry()
     this.loadInFlight = undefined
     this.sawReconnect = false
     this.lastSeq = undefined
+    this.currentEpoch = undefined
+    this.currentRevision = undefined
+    this.bootstrapping = true
+    this.bufferedFrames = []
+    this.pendingResync = false
+    this.retryAttempt = 0
     this.sessionId = sessionId
     const generation = ++this.generation
     this.state = { ...INITIAL_STATE, phase: 'loading', queue: EMPTY_QUEUE, background: EMPTY_BACKGROUND, subagents: EMPTY_SUBAGENTS }
     this.publish()
+    // Subscribe and buffer BEFORE requesting the initial snapshot so zero frames are lost in between.
     this.subscription = this.transport.subscribe({
       sessionId,
       onFrame: (frame) => {
         if (generation === this.generation) this.applyFrame(frame)
+      },
+      onResync: () => {
+        if (generation !== this.generation || this.sessionId !== sessionId) return
+        this.lastSeq = undefined
+        this.scheduleResync()
       },
       onState: (subscriptionState) => {
         if (generation !== this.generation || this.sessionId === undefined) return
         if (subscriptionState === 'reconnecting') this.sawReconnect = true
         else if (subscriptionState === 'open' && this.sawReconnect) {
           this.sawReconnect = false
-          void this.refresh()
+          this.scheduleResync()
         }
       },
     })
     void this.refresh()
   }
 
-  /** Close only this store's subscription and drop its Session state. */
+  /** Close only this store's subscription, cancel retry timers, and drop its Session state. */
   detach(): void {
     if (this.sessionId === undefined && this.subscription === undefined) return
     this.generation += 1
     this.sessionId = undefined
+    this.clearRetry()
     this.subscription?.close()
     this.subscription = undefined
     this.loadInFlight = undefined
     this.sawReconnect = false
     this.lastSeq = undefined
+    this.currentEpoch = undefined
+    this.currentRevision = undefined
+    this.bootstrapping = false
+    this.bufferedFrames = []
+    this.pendingResync = false
+    this.retryAttempt = 0
     this.state = INITIAL_STATE
     this.publish()
   }
@@ -252,7 +284,11 @@ export class AaidSessionStore {
   refresh(): Promise<void> {
     const sessionId = this.sessionId
     if (sessionId === undefined) return Promise.resolve()
-    if (this.loadInFlight !== undefined) return this.loadInFlight
+    if (this.loadInFlight !== undefined) {
+      this.pendingResync = true
+      return this.loadInFlight
+    }
+    this.clearRetry()
     const generation = this.generation
     const firstLoad = this.state.view === undefined
     if (firstLoad) this.commit({ phase: 'loading' })
@@ -261,10 +297,16 @@ export class AaidSessionStore {
         const response = await this.rpc('session.get', { sessionId })
         if (generation !== this.generation || this.sessionId !== sessionId) return
         if (response.ok) {
+          this.retryAttempt = 0
           this.applyView(response.value.session)
-          this.refreshSlices(generation)
+          this.bootstrapping = false
+          this.drainBuffer()
+          if (response.value.session.sliceStatus === undefined) {
+            this.refreshSlices(generation)
+          }
         }
         else {
+          this.bootstrapping = false
           this.commit({
             error: response.error,
             ...(firstLoad ? { phase: 'error' as const } : {}),
@@ -272,12 +314,20 @@ export class AaidSessionStore {
         }
       } catch (error) {
         if (generation !== this.generation || this.sessionId !== sessionId) return
+        this.bootstrapping = false
         this.commit({
           error: messageOf(error),
           ...(firstLoad ? { phase: 'error' as const } : {}),
         })
+        this.scheduleRetry(generation)
       } finally {
-        if (generation === this.generation) this.loadInFlight = undefined
+        if (generation === this.generation) {
+          this.loadInFlight = undefined
+          if (this.pendingResync) {
+            this.pendingResync = false
+            void this.refresh()
+          }
+        }
       }
     })()
     this.loadInFlight = run
@@ -285,23 +335,64 @@ export class AaidSessionStore {
   }
 
   /**
-   * Reduce one stream frame. Never throws: an unknown type is ignored, a
-   * malformed frame or a `seq` gap triggers `refresh()`, a duplicate
-   * `seq` is dropped, and frames for another Session are ignored.
+   * Reduce one stream frame. Uses `(epoch, revision)` when provided so
+   * filtered global `seq` gaps never trigger false resyncs; falls back to
+   * legacy `seq` tracking for older Hosts without `revision`.
    */
   applyFrame(frame: unknown): void {
     try {
       if (!isAaidStreamFrame(frame)) {
-        void this.refresh()
+        this.scheduleResync()
         return
       }
       if (this.sessionId === undefined) return
       const scoped = 'sessionId' in frame ? frame.sessionId : undefined
       if (scoped !== undefined && scoped !== this.sessionId) return
+
+      const hasVersion = frame.epoch !== undefined || frame.revision !== undefined
+      if (hasVersion && scoped !== undefined && frame.revision !== undefined) {
+        if (this.currentEpoch !== undefined && frame.epoch !== undefined) {
+          if (frame.epoch < this.currentEpoch) return
+          if (frame.epoch > this.currentEpoch) {
+            // Host restarted: accept new epoch, drop old revision cursor, resync snapshot.
+            this.currentEpoch = frame.epoch
+            this.currentRevision = undefined
+            this.bufferedFrames = []
+            this.lastSeq = undefined
+            this.bufferFrame(frame)
+            this.scheduleResync()
+            return
+          }
+        }
+        if (this.bootstrapping) {
+          this.bufferFrame(frame)
+          return
+        }
+        if (this.currentRevision !== undefined) {
+          if (frame.revision <= this.currentRevision) return
+          if (frame.revision > this.currentRevision + 1) {
+            this.bufferFrame(frame)
+            this.scheduleResync()
+            return
+          }
+        }
+        if (frame.epoch !== undefined) this.currentEpoch = frame.epoch
+        this.currentRevision = frame.revision
+        this.dispatcher.dispatch(frame)
+        return
+      }
+      if (frame.epoch !== undefined && this.currentEpoch !== undefined && frame.epoch < this.currentEpoch) return
+      if (frame.epoch !== undefined && this.currentEpoch !== undefined && frame.epoch > this.currentEpoch) {
+        this.currentEpoch = frame.epoch
+        this.currentRevision = undefined
+        this.bufferedFrames = []
+        this.lastSeq = undefined
+        this.scheduleResync()
+      }
       const resync = this.trackSeq(frame.seq)
       if (resync === 'duplicate') return
       this.dispatcher.dispatch(frame)
-      if (resync === 'refresh') void this.refresh()
+      if (resync === 'refresh') this.scheduleResync()
     } catch (error) {
       this.logger?.warn?.('aaid session store: applyFrame failed', error)
     }
@@ -590,18 +681,112 @@ export class AaidSessionStore {
     return response
   }
 
-  /** Full replace: the view wins over every slice it carries (or omits). */
+  /** Full replace fenced by `(epoch, revision)`; preserves live slices marked `'failed'`. */
   private applyView(view: AaidSessionView): void {
+    if (this.currentEpoch !== undefined && view.epoch !== undefined) {
+      if (view.epoch < this.currentEpoch) return
+      if (view.epoch === this.currentEpoch
+        && this.currentRevision !== undefined
+        && view.revision !== undefined
+        && view.revision < this.currentRevision) {
+        return
+      }
+    }
+    if (view.epoch !== undefined) {
+      if (this.currentEpoch !== undefined && view.epoch > this.currentEpoch) {
+        this.currentRevision = undefined
+        this.bufferedFrames = []
+      }
+      this.currentEpoch = view.epoch
+    }
+    if (view.revision !== undefined) {
+      this.currentRevision = this.currentRevision === undefined
+        ? view.revision
+        : Math.max(this.currentRevision, view.revision)
+    }
+    const status = view.sliceStatus
+    const keepQueue = status?.queue === 'failed'
+    const keepBg = status?.background === 'failed'
+    const keepSub = status?.subagents === 'failed'
+    const keepPending = status?.pending === 'failed'
+    const nextQueue = keepQueue ? this.state.queue : view.queue
+    const nextBg = keepBg ? this.state.background : view.background
+    const nextSub = keepSub ? this.state.subagents : view.subagents
+    const nextPending = keepPending ? this.state.pendingInteractions : view.pending
+    const mergedView: AaidSessionView = (keepQueue || keepBg || keepSub || keepPending)
+      ? {
+          ...view,
+          queue: nextQueue,
+          queueHeld: keepQueue ? (this.state.view?.queueHeld ?? view.queueHeld) : view.queueHeld,
+          background: nextBg,
+          subagents: nextSub,
+          pending: nextPending,
+        }
+      : view
     this.commit({
-      view,
+      view: mergedView,
       phase: 'ready',
-      pendingInteractions: view.pending,
-      queue: view.queue,
-      background: view.background,
-      subagents: view.subagents,
-      usage: view.usage,
-      error: view.error,
+      pendingInteractions: nextPending,
+      queue: nextQueue,
+      background: nextBg,
+      subagents: nextSub,
+      usage: mergedView.usage,
+      error: mergedView.error,
     })
+  }
+
+  private bufferFrame(frame: AaidStreamFrame): void {
+    if (this.bufferedFrames.length >= MAX_FRAME_BUFFER) {
+      this.bufferedFrames = []
+      this.pendingResync = true
+      return
+    }
+    this.bufferedFrames.push(frame)
+  }
+
+  private drainBuffer(): void {
+    if (this.bufferedFrames.length === 0) return
+    const queued = this.bufferedFrames.splice(0)
+    queued.sort((a, b) => (a.revision ?? 0) - (b.revision ?? 0) || a.seq - b.seq)
+    for (const frame of queued) {
+      if (frame.epoch !== undefined && this.currentEpoch !== undefined && frame.epoch < this.currentEpoch) continue
+      if (frame.revision !== undefined && this.currentRevision !== undefined && frame.revision <= this.currentRevision) continue
+      if (frame.revision !== undefined && this.currentRevision !== undefined && frame.revision > this.currentRevision + 1) {
+        this.bufferFrame(frame)
+        this.scheduleResync()
+        return
+      }
+      if (frame.epoch !== undefined) this.currentEpoch = frame.epoch
+      if (frame.revision !== undefined) this.currentRevision = frame.revision
+      this.dispatcher.dispatch(frame)
+    }
+  }
+
+  private scheduleResync(): void {
+    if (this.sessionId === undefined) return
+    if (this.loadInFlight !== undefined) {
+      this.pendingResync = true
+      return
+    }
+    void this.refresh()
+  }
+
+  private scheduleRetry(generation: number): void {
+    if (this.retryTimer !== undefined || this.sessionId === undefined) return
+    const delay = Math.min(REFRESH_RETRY_MAX_MS, REFRESH_RETRY_BASE_MS * 2 ** this.retryAttempt)
+    this.retryAttempt += 1
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined
+      if (generation !== this.generation || this.sessionId === undefined) return
+      void this.refresh()
+    }, delay)
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer !== undefined) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = undefined
+    }
   }
 
   /** Apply a `session-patch` frame: `null` clears a field. */

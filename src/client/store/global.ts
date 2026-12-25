@@ -88,6 +88,7 @@ export class AaidGlobalStore {
   private generation = 0
   private refreshInFlight: Promise<void> | undefined
   private lastSeq: number | undefined
+  private currentEpoch: number | undefined
   private sawReconnect = false
 
   constructor(
@@ -141,11 +142,17 @@ export class AaidGlobalStore {
     this.started = true
     this.stopped = false
     this.lastSeq = undefined
+    this.currentEpoch = undefined
     this.sawReconnect = false
     const generation = ++this.generation
     this.subscription = this.transport.subscribe({
       onFrame: (frame) => {
         if (generation === this.generation) this.applyFrame(frame)
+      },
+      onResync: () => {
+        if (generation !== this.generation) return
+        this.lastSeq = undefined
+        void this.refresh()
       },
       onState: (subscriptionState) => {
         if (generation !== this.generation) return
@@ -243,6 +250,17 @@ export class AaidGlobalStore {
       if (!isAaidStreamFrame(frame)) {
         void this.refresh()
         return
+      }
+      if (frame.epoch !== undefined) {
+        if (this.currentEpoch !== undefined && frame.epoch < this.currentEpoch) return
+        if (this.currentEpoch !== undefined && frame.epoch > this.currentEpoch) {
+          this.currentEpoch = frame.epoch
+          this.lastSeq = undefined
+          this.dispatcher.dispatch(frame)
+          void this.refresh()
+          return
+        }
+        this.currentEpoch = frame.epoch
       }
       const resync = this.trackSeq(frame.seq)
       if (resync === 'duplicate') return

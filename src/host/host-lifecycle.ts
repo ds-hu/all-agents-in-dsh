@@ -71,6 +71,12 @@ export class HostLifecycle {
     return this.mirror
   }
 
+  /** Live turn state recorded for one session (reads runtime state, never resets to idle blindly). */
+  liveTurnState(sessionId: string): 'streaming' | 'completed' | 'aborted' | 'failed' | 'idle' {
+    if (this.turnDriver?.isDriving(sessionId) === true) return 'streaming'
+    return this.lastTurnStates.get(sessionId) ?? 'idle'
+  }
+
   /** Wire subscriptions, store, transport, guards, engine and runtime. */
   async init(): Promise<void> {
     if (this.started) return

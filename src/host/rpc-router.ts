@@ -56,6 +56,7 @@ export interface AaidRpcHost {
   statusView(): AaidStatusView
   settingsView(): AaidSettingsView
   getSession(sessionId: string): AaidSessionView | undefined
+  sessionVersion?(sessionId: string): { readonly epoch: number; readonly revision: number }
   isDriving(sessionId: string): boolean
   interrupt(sessionId: string): Promise<void>
   refreshCatalog(): Promise<PaseoCatalogSnapshot>
@@ -137,11 +138,7 @@ export class AaidRpcRouter {
         case AAID_ACTIONS.SettingsSet: return await this.host.applySettings(request.settings)
         case AAID_ACTIONS.SettingsImportLegacy: return await this.host.importLegacySettings(request.paseoHome)
         case AAID_ACTIONS.SessionGet: {
-          const existing = this.host.getSession(request.sessionId)
-          if (existing === undefined) return { session: this.initialUnboundView(request.sessionId) }
-          if (existing.bindingState !== 'bound') return { session: existing }
-          const background = await backgroundPayload(this.host.readDeps, request.sessionId).catch(() => existing.background)
-          return { session: background.length === 0 ? existing : { ...existing, background } }
+          return { session: await this.assembleSessionSnapshot(request.sessionId) }
         }
         case AAID_ACTIONS.SessionDraftPicks: return { session: await this.withSessionLock(request.sessionId, () => this.applyDraftPicks(request.sessionId, request.picks)) }
         case AAID_ACTIONS.SessionSetModel: {
@@ -506,6 +503,59 @@ export class AaidRpcRouter {
     })
     this.host.log.add('info', `aaid: forked ${sessionId} at turn ${turn} into ${child}`)
     return child
+  }
+
+  /**
+   * Unified snapshot builder covering binding, live turnState, queue/held,
+   * background, subagents, pending, todos, capabilities, and turnBoundaries,
+   * tagged with `(epoch, revision)` and per-slice status.
+   */
+  private async assembleSessionSnapshot(sessionId: string): Promise<AaidSessionView> {
+    const startVersion = this.host.sessionVersion?.(sessionId)
+    const base = this.host.getSession(sessionId) ?? this.initialUnboundView(sessionId)
+    if (base.bindingState !== 'bound') {
+      return {
+        ...base,
+        ...(startVersion === undefined ? {} : { epoch: startVersion.epoch, revision: startVersion.revision }),
+        sliceStatus: { queue: 'empty', background: 'empty', subagents: 'empty', pending: 'empty' },
+      }
+    }
+    const deps = this.host.readDeps
+    const canQueue = typeof deps.paseo.queue === 'function'
+    const canBackground = typeof deps.paseo.background === 'function'
+    const canSubagents = typeof deps.paseo.subagents === 'function'
+    const [queueRes, bgRes, subRes] = await Promise.all([
+      canQueue ? queuePayload(deps, sessionId).then((value) => ({ ok: true as const, value }), () => ({ ok: false as const })) : Promise.resolve(undefined),
+      canBackground ? backgroundPayload(deps, sessionId).then((value) => ({ ok: true as const, value }), () => ({ ok: false as const })) : Promise.resolve(undefined),
+      canSubagents ? subagentsPayload(deps, sessionId).then((value) => ({ ok: true as const, value }), () => ({ ok: false as const })) : Promise.resolve(undefined),
+    ])
+    const queue = queueRes?.ok ? queueRes.value.queue : base.queue
+    const queueHeld = queueRes?.ok ? queueRes.value.held : base.queueHeld
+    const background = bgRes?.ok ? bgRes.value : base.background
+    const subagents = subRes?.ok ? subRes.value : base.subagents
+    const sliceStatus = {
+      queue: queueRes === undefined ? 'unloaded' as const : queueRes.ok ? (queue.length === 0 ? 'empty' as const : 'loaded' as const) : 'failed' as const,
+      background: bgRes === undefined ? 'unloaded' as const : bgRes.ok ? (background.length === 0 ? 'empty' as const : 'loaded' as const) : 'failed' as const,
+      subagents: subRes === undefined ? 'unloaded' as const : subRes.ok ? (subagents.length === 0 ? 'empty' as const : 'loaded' as const) : 'failed' as const,
+      pending: base.pending === null ? 'empty' as const : 'loaded' as const,
+    }
+    // Re-read base view if the session revision moved during async reads so live fields match the returned version.
+    const endVersion = this.host.sessionVersion?.(sessionId)
+    const latestBase = (endVersion !== undefined && startVersion !== undefined && (endVersion.epoch !== startVersion.epoch || endVersion.revision !== startVersion.revision))
+      ? (this.host.getSession(sessionId) ?? base)
+      : base
+    const stampVersion = startVersion !== undefined && endVersion !== undefined && endVersion.epoch === startVersion.epoch && endVersion.revision === startVersion.revision
+      ? endVersion
+      : startVersion
+    return {
+      ...latestBase,
+      ...(stampVersion === undefined ? {} : { epoch: stampVersion.epoch, revision: stampVersion.revision }),
+      queue,
+      queueHeld,
+      background,
+      subagents,
+      sliceStatus,
+    }
   }
 
   private initialUnboundView(sessionId: string): AaidSessionView {

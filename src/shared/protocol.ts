@@ -322,10 +322,19 @@ export interface AaidTurnBoundaryView {
   readonly turnEndSeq: number
 }
 
+/** Slice load state distinguishing unloaded, known empty, and read failure. */
+export type AaidSliceStatus = 'unloaded' | 'loaded' | 'empty' | 'failed'
+
 /** Everything one Session's controls read (live view; patches carry subsets). */
 export interface AaidSessionView {
   readonly sessionId: string
   readonly preset: 'aaid'
+  /** Host activation epoch that produced this snapshot (for stale-response fencing). */
+  readonly epoch?: number
+  /** Per-session monotonic revision that produced this snapshot. */
+  readonly revision?: number
+  /** Per-slice load/failure status so read failures never erase live state. */
+  readonly sliceStatus?: Readonly<Partial<Record<'queue' | 'background' | 'subagents' | 'pending', AaidSliceStatus>>>
   readonly bindingState: SessionBindingState
   /** Live binding, when the Session has opened an external agent. */
   readonly binding?: {
@@ -522,8 +531,12 @@ export const AAID_STREAM_TYPE_LIST: readonly AaidStreamType[] = Object.values(AA
 
 /** Envelope shared by every frame. */
 interface AaidStreamFrameBase {
-  /** Monotonic per-connection sequence; gaps mean "resync via `*.get`". */
+  /** Monotonic transport-wide sequence cursor (`Last-Event-ID`). */
   readonly seq: number
+  /** Optional Host activation epoch (new Host epoch invalidates older snapshots). */
+  readonly epoch?: number
+  /** Optional per-scope monotonic revision (prevents false gaps from filtered `seq`). */
+  readonly revision?: number
 }
 
 /** Stream is ready; carries the initial snapshot (status + catalog). */
@@ -731,6 +744,8 @@ export function isAaidStreamFrame(value: unknown): value is AaidStreamFrame {
   if (!isRecord(value)) return false
   if (!isAaidStreamType(value.type)) return false
   if (!(typeof value.seq === 'number' && Number.isInteger(value.seq) && value.seq >= 0)) return false
+  if (value.epoch !== undefined && !(typeof value.epoch === 'number' && Number.isInteger(value.epoch) && value.epoch >= 0)) return false
+  if (value.revision !== undefined && !(typeof value.revision === 'number' && Number.isInteger(value.revision) && value.revision >= 0)) return false
   if (SESSION_SCOPED_TYPES.includes(value.type as AaidStreamType) && !isNonEmptyString(value.sessionId)) return false
   switch (value.type) {
     case AAID_STREAM_TYPES.Ready:

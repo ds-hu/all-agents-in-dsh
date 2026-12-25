@@ -254,6 +254,64 @@ test('an evicted replay cursor gets a : resync comment before the suffix', async
   await transport.dispose()
 })
 
+test('PR 08: epoch mismatch, cursor ahead, and empty ring with cursor > 0 emit : resync', async () => {
+  const { connection } = fakeConnection()
+  const transport = makeTransport(connection, okDispatch, { replayCapacity: 4, epoch: 200 })
+
+  // Empty ring with Last-Event-ID > 0 -> : resync.
+  const rEmpty = (await transport.handleSse(sseRequest('', { 'Last-Event-ID': '5' }))).body.getReader()
+  assert.equal(decode.decode((await rEmpty.read()).value), ': resync\n\n')
+  await rEmpty.cancel()
+
+  transport.broadcast(connFrame(1))
+  transport.broadcast(connFrame(2))
+
+  // Cursor ahead of server newest -> : resync.
+  const rAhead = (await transport.handleSse(sseRequest('', { 'Last-Event-ID': '9' }))).body.getReader()
+  assert.equal(decode.decode((await rAhead.read()).value), ': resync\n\n')
+  await rAhead.cancel()
+
+  // Epoch mismatch -> : resync.
+  const rEpoch = (await transport.handleSse(sseRequest('?epoch=199', { 'Last-Event-ID': '1' }))).body.getReader()
+  assert.equal(decode.decode((await rEpoch.read()).value), ': resync\n\n')
+  await rEpoch.cancel()
+  await transport.dispose()
+})
+
+test('PR 08: client transport fires onResync on chunk-split : resync comment alone and clears cursor', async () => {
+  const { AaidClientTransport } = await import('../.tmp/test-client/client/store/transport.js')
+  const seenHeaders = []
+  let callCount = 0
+  const fakeFetch = async (_url, init) => {
+    seenHeaders.push(init.headers['last-event-id'])
+    callCount += 1
+    const body = new ReadableStream({
+      start(controller) {
+        if (callCount === 1) {
+          controller.enqueue(new TextEncoder().encode(': re'))
+          controller.enqueue(new TextEncoder().encode('sync\n\n'))
+        }
+        controller.close()
+      },
+    })
+    return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  }
+  const client = new AaidClientTransport({
+    connection: { rpc: { call: async () => ({ ok: true, value: {} }) } },
+    fetch: fakeFetch,
+  })
+  let resyncs = 0
+  const sub = client.subscribe({
+    lastEventId: 42,
+    onFrame: () => {},
+    onResync: () => { resyncs += 1 },
+  })
+  for (let i = 0; i < 20 && resyncs === 0; i += 1) await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(resyncs, 1, 'standalone chunk-split : resync comment must invoke onResync')
+  assert.equal(sub.lastEventId, undefined, 'cursor must be cleared on : resync')
+  sub.close()
+})
+
 test('replay honours the session filter', async () => {
   const { connection } = fakeConnection()
   const transport = makeTransport(connection, okDispatch)

@@ -99,13 +99,22 @@ export function unboundSessionView(sessionId: string, defaults?: UnboundSessionD
   }
 }
 
-/** Full wire view of a bound Session, from its durable binding and catalog row. */
+/** Optional live runtime overrides fed into the unified snapshot builder. */
+export interface SessionSnapshotExtras {
+  readonly epoch?: number
+  readonly revision?: number
+  readonly turnState?: AaidSessionView['turnState']
+  readonly error?: string
+}
+
+/** Full wire view of a bound Session, from its durable binding, catalog row, and live runtime state. */
 export function sessionViewOf(
   sessionId: string,
   binding: PersistedSessionBinding,
   provider: PaseoCatalogProviderView | undefined,
   allowMidChatProviderSwitch: boolean,
   rememberedByProvider?: Readonly<Record<string, AaidRememberedPickView>>,
+  extras?: SessionSnapshotExtras,
 ): AaidSessionView {
   const caps = provider?.capabilities
   const effectiveModel = resolveModelForProvider(provider, binding.modelId)
@@ -118,10 +127,13 @@ export function sessionViewOf(
     ...(c.choices === undefined ? {} : { options: c.choices.map((ch) => ({ id: ch.value, label: ch.label, ...(ch.description === undefined ? {} : { description: ch.description }) })) }),
   }))
   return {
-    sessionId, preset: 'aaid', bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound',
+    sessionId, preset: 'aaid',
+    ...(extras?.epoch === undefined ? {} : { epoch: extras.epoch }),
+    ...(extras?.revision === undefined ? {} : { revision: extras.revision }),
+    bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound',
     binding: { providerId: binding.agentKind, modelId: binding.modelId ?? '', modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId, ...(binding.paseoAgentId === null ? {} : { paseoAgentId: binding.paseoAgentId }) },
     ...(rememberedByProvider === undefined || Object.keys(rememberedByProvider).length === 0 ? {} : { rememberedByProvider }),
-    turnState: 'idle', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? effectiveModel?.id ?? '',
+    turnState: extras?.turnState ?? 'idle', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? effectiveModel?.id ?? '',
     currentThinkingOptionId: binding.thinkingOptionId, currentModeId: binding.modeId,
     controls, thinkingOptions: effectiveModel?.thinkingOptions ?? [],
     queue: [], queueHeld: false, subagents: [], background: [], pending: null,
@@ -130,5 +142,6 @@ export function sessionViewOf(
     ...(binding.rewoundToTurn === null || binding.rewoundToTurn === undefined ? {} : { rewoundToTurn: binding.rewoundToTurn }),
     ...rewindFlagsOf(caps, binding.paseoAgentId !== null),
     canSwitchProvider: allowMidChatProviderSwitch && binding.paseoAgentId !== null,
+    ...(extras?.error === undefined ? {} : { error: extras.error }),
   }
 }

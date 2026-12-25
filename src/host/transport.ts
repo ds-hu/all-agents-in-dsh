@@ -123,6 +123,8 @@ export interface AaidTransportConstructorOptions {
   readonly subscriberQueueCapacity?: number
   /** SSE comment heartbeat interval in ms; `0` disables. Default 15,000. */
   readonly heartbeatMs?: number
+  /** Optional activation epoch so reconnects from an older Host receive `: resync`. */
+  readonly epoch?: number
 }
 
 /** Options of {@link registerAaidTransport}. */
@@ -170,10 +172,11 @@ interface Subscriber {
   onAbort: (() => void) | undefined
 }
 
-/** What one SSE request asked for: optional session filter + replay cursor. */
+/** What one SSE request asked for: optional session filter + replay cursor + epoch. */
 interface SseParams {
   readonly sessionId: string | undefined
   readonly lastEventId: number | undefined
+  readonly clientEpoch: number | undefined
 }
 
 /** True for a non-array object (untrusted JSON record). */
@@ -216,9 +219,12 @@ function parseSseParams(request: Request): SseParams {
     ?? url?.searchParams.get('lastEventId')
     ?? url?.searchParams.get('last-event-id')
   const last = lastRaw === null || lastRaw === undefined ? Number.NaN : Number(lastRaw)
+  const epochRaw = request.headers.get('x-aaid-epoch') ?? url?.searchParams.get('epoch')
+  const epoch = epochRaw === null || epochRaw === undefined ? Number.NaN : Number(epochRaw)
   return {
     sessionId: sessionId !== null && sessionId !== undefined && sessionId.length > 0 ? sessionId : undefined,
     lastEventId: Number.isSafeInteger(last) && last >= 0 ? last : undefined,
+    clientEpoch: Number.isSafeInteger(epoch) && epoch >= 0 ? epoch : undefined,
   }
 }
 
@@ -242,6 +248,7 @@ export class AaidTransport {
   private readonly replayCapacity: number
   private readonly subscriberQueueCapacity: number
   private readonly heartbeatMs: number
+  private epoch: number | undefined
   private readonly subscribers = new Set<Subscriber>()
   private readonly ring: ReplayEntry[] = []
   private registration: Promise<AaidTransportDisposer> | undefined
@@ -262,6 +269,12 @@ export class AaidTransport {
     this.heartbeatMs = options.heartbeatMs !== undefined && Number.isFinite(options.heartbeatMs)
       ? Math.max(0, Math.floor(options.heartbeatMs))
       : DEFAULT_HEARTBEAT_MS
+    this.epoch = options.epoch
+  }
+
+  /** Set or update the Host activation epoch used to detect restarts on reconnect. */
+  setEpoch(epoch: number): void {
+    this.epoch = epoch
   }
 
   /** Number of live SSE subscriptions (diagnostics/tests). */
@@ -315,7 +328,7 @@ export class AaidTransport {
 
   /** Fetch handler of the SSE route; one subscription per request. */
   async handleSse(request: Request): Promise<Response> {
-    const { sessionId, lastEventId } = parseSseParams(request)
+    const { sessionId, lastEventId, clientEpoch } = parseSseParams(request)
     const subscriber: Subscriber = { sessionId, queue: [], controller: undefined, closed: false, heartbeat: undefined, signal: undefined, onAbort: undefined }
     const stream = new ReadableStream<Uint8Array>({
       start: (controller) => {
@@ -324,8 +337,8 @@ export class AaidTransport {
         // Flush response headers immediately; some proxies/curl wait for the first
         // byte before surfacing `text/event-stream`, and an idle 15s heartbeat is
         // longer than a health probe's budget.
-        if (lastEventId === undefined) subscriber.queue.push(': connected\n\n')
-        this.seedReplay(subscriber, lastEventId)
+        if (lastEventId === undefined && clientEpoch === undefined) subscriber.queue.push(': connected\n\n')
+        this.seedReplay(subscriber, lastEventId, clientEpoch)
         this.pump(subscriber)
         this.startHeartbeat(subscriber)
       },
@@ -445,16 +458,30 @@ export class AaidTransport {
   }
 
   /**
-   * Stage retained frames newer than `lastEventId`. When the cursor fell
-   * behind the retained ring, a `: resync` comment precedes the suffix
-   * (protocol.ts defines no resync frame; the comment plus the client's
-   * seq-gap RPC resync cover recovery).
+   * Stage retained frames newer than `lastEventId`. Emits an explicit `: resync`
+   * comment whenever continuity cannot be proved:
+   *   - Host activation `epoch` changed;
+   *   - cursor fell behind the retained ring;
+   *   - cursor is ahead of the server's newest sequence;
+   *   - ring is empty while the client expects continuity (`lastEventId > 0`).
    */
-  private seedReplay(subscriber: Subscriber, lastEventId: number | undefined): void {
+  private seedReplay(subscriber: Subscriber, lastEventId: number | undefined, clientEpoch: number | undefined): void {
+    if (clientEpoch !== undefined && this.epoch !== undefined && clientEpoch !== this.epoch) {
+      subscriber.queue.push(RESYNC_COMMENT)
+      return
+    }
     if (lastEventId === undefined) return
     const oldest = this.ring[0]
     const newest = this.ring[this.ring.length - 1]
-    if (oldest === undefined || newest === undefined || newest.seq <= lastEventId) return
+    if (oldest === undefined || newest === undefined) {
+      if (lastEventId > 0) subscriber.queue.push(RESYNC_COMMENT)
+      return
+    }
+    if (lastEventId > newest.seq) {
+      subscriber.queue.push(RESYNC_COMMENT)
+      return
+    }
+    if (newest.seq === lastEventId) return
     if (oldest.seq > lastEventId + 1) subscriber.queue.push(RESYNC_COMMENT)
     for (const entry of this.ring) {
       if (entry.seq <= lastEventId) continue

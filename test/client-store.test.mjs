@@ -720,3 +720,62 @@ test('session subscribe/getSnapshot contract matches useSyncExternalStore shape'
   unsubscribe()
   store.detach()
 })
+
+test('PR 08: scoped epoch/revision ignores 100 cross-session seq gaps, fences stale RPCs, buffers gaps, and switches epochs', async () => {
+  let snapshotResponse = sessionView({ sessionId: SESSION, epoch: 1, revision: 6, currentModel: 'm6' })
+  const { transport, calls, subscriptions } = fakeTransport((action) => {
+    if (action === 'session.get') return rpcOk(action, { session: snapshotResponse })
+    return rpcOk(action, { queue: [], held: false })
+  })
+  const store = new AaidSessionStore(transport)
+  store.attach(SESSION)
+  await flush()
+  const sub = subscriptions[0]
+  calls.length = 0
+
+  // 100 cross-session frames jumping global seq must cause ZERO resyncs when revision is contiguous.
+  sub.emit({ type: 'session-patch', seq: 41, epoch: 1, revision: 7, sessionId: SESSION, patch: { currentModel: 'm7' } })
+  sub.emit({ type: 'session-patch', seq: 144, epoch: 1, revision: 8, sessionId: SESSION, patch: { currentModel: 'm8' } })
+  await flush()
+  assert.equal(calls.filter((c) => c.action === 'session.get').length, 0)
+  assert.equal(store.getSnapshot().view?.currentModel, 'm8')
+
+  // Revision 10 arrives (gap past 8): buffered, triggers snapshot (returns 9) -> applies 10!
+  snapshotResponse = sessionView({ sessionId: SESSION, epoch: 1, revision: 9, currentModel: 'm9' })
+  sub.emit({ type: 'session-patch', seq: 145, epoch: 1, revision: 10, sessionId: SESSION, patch: { currentModel: 'm10' } })
+  await flush()
+  assert.equal(store.getSnapshot().view?.currentModel, 'm10')
+  assert.equal(store.getSnapshot().view?.revision, 10)
+
+  // Snapshot returns 11 -> stale RPC returning 8 is rejected.
+  snapshotResponse = sessionView({ sessionId: SESSION, epoch: 1, revision: 11, currentModel: 'm11' })
+  await store.refresh()
+  assert.equal(store.getSnapshot().view?.currentModel, 'm11')
+  snapshotResponse = sessionView({ sessionId: SESSION, epoch: 1, revision: 8, currentModel: 'stale-8' })
+  await store.refresh()
+  assert.equal(store.getSnapshot().view?.currentModel, 'm11', 'stale revision 8 must not overwrite 11')
+
+  // Failed slice read must preserve last known queue/pending instead of wiping to empty.
+  sub.emit({ type: 'queue', seq: 146, epoch: 1, revision: 12, sessionId: SESSION, queue: [queueRow('keep-me')], held: true })
+  snapshotResponse = sessionView({
+    sessionId: SESSION, epoch: 1, revision: 13, currentModel: 'm13', queue: [],
+    sliceStatus: { queue: 'failed', background: 'empty', subagents: 'empty', pending: 'empty' },
+  })
+  await store.refresh()
+  assert.deepEqual(store.getSnapshot().queue.map((r) => r.id), ['keep-me'], 'failed slice preserves prior known rows')
+
+  // Host restart: new epoch 2 rev 1 accepted; old epoch 1 rev 99 discarded.
+  snapshotResponse = sessionView({ sessionId: SESSION, epoch: 2, revision: 1, currentModel: 'restarted' })
+  sub.emit({ type: 'session-patch', seq: 1, epoch: 2, revision: 1, sessionId: SESSION, patch: { currentModel: 'restarted' } })
+  await flush()
+  assert.equal(store.getSnapshot().view?.currentModel, 'restarted')
+  sub.emit({ type: 'session-patch', seq: 99, epoch: 1, revision: 99, sessionId: SESSION, patch: { currentModel: 'old-host' } })
+  assert.equal(store.getSnapshot().view?.currentModel, 'restarted')
+
+  // onResync triggers refresh directly.
+  calls.length = 0
+  sub.options.onResync?.()
+  await flush()
+  assert.ok(calls.some((c) => c.action === 'session.get'))
+  store.detach()
+})

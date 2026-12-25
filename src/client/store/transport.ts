@@ -232,10 +232,14 @@ export interface AaidSubscribeOptions {
   readonly sessionId?: string
   /** Replay cursor (`seq` of the last frame handled); sent as `Last-Event-ID`. */
   readonly lastEventId?: number
+  /** Optional Host activation epoch sent so a restarted Host requests resync immediately. */
+  readonly epoch?: number
   /** Caller abort signal; ends the loop without retries. */
   readonly signal?: AbortSignal
   /** Called once per valid frame (malformed frames are dropped). */
   readonly onFrame: (frame: AaidStreamFrame) => void
+  /** Called immediately when the Host emits `: resync` (even with zero following frames). */
+  readonly onResync?: () => void
   /** Called on every lifecycle transition. */
   readonly onState?: (state: AaidSubscriptionState) => void
 }
@@ -343,11 +347,22 @@ class AaidSseSubscription implements AaidSubscription {
     this.setState('closed')
   }
 
+  /** Deliver one explicit `: resync` signal, clearing the stale cursor first. */
+  private emitResync(): void {
+    this.cursor = undefined
+    try {
+      this.options.onResync?.()
+    } catch (error) {
+      this.logger?.warn?.('aaid sse onResync listener threw', error)
+    }
+  }
+
   /** One fetch + read cycle. Resolves at stream end; throws on failure. */
   private async openOnce(): Promise<void> {
-    const query = this.options.sessionId === undefined
-      ? ''
-      : `?sessionId=${encodeURIComponent(this.options.sessionId)}`
+    const params: string[] = []
+    if (this.options.sessionId !== undefined) params.push(`sessionId=${encodeURIComponent(this.options.sessionId)}`)
+    if (this.options.epoch !== undefined) params.push(`epoch=${encodeURIComponent(String(this.options.epoch))}`)
+    const query = params.length === 0 ? '' : `?${params.join('&')}`
     const headers: Record<string, string> = { accept: 'text/event-stream' }
     if (this.cursor !== undefined) headers['last-event-id'] = String(this.cursor)
     const response = await this.fetchFn(API_SSE_PATH + query, {
@@ -372,7 +387,7 @@ class AaidSseSubscription implements AaidSubscription {
   /** Read `reader` to EOF, decoding incrementally and dispatching events. */
   private async readAll(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
     const decoder = new TextDecoder()
-    const parser = new SseParser(this.logger)
+    const parser = new SseParser(this.logger, () => { this.emitResync() })
     for (;;) {
       if (this.closedFlag || this.controller.signal.aborted) return
       const { done, value } = await reader.read()
@@ -417,7 +432,10 @@ class SseParser {
   private dataLines: string[] = []
   private eventId: number | undefined
 
-  constructor(private readonly logger: AaidClientLogger | undefined) {}
+  constructor(
+    private readonly logger: AaidClientLogger | undefined,
+    private readonly onResync?: () => void,
+  ) {}
 
   /** Feed decoded text; may complete zero or more events. */
   push(text: string): void {
@@ -458,7 +476,10 @@ class SseParser {
     if (raw.length === 0) return this.dispatchEvent()
     if (raw.startsWith(':')) {
       const comment = raw.slice(1).trim()
-      if (comment === 'resync') this.logger?.debug?.('aaid sse resync requested by host')
+      if (comment === 'resync') {
+        this.logger?.debug?.('aaid sse resync requested by host')
+        this.onResync?.()
+      }
       return undefined
     }
     const colon = raw.indexOf(':')

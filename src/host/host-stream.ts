@@ -28,10 +28,33 @@ export class HostStream {
   private transport: AaidTransport | undefined
   private transportDispose: AaidTransportDisposer | undefined
   private seq = 0
+  private connectionRev = 0
+  private catalogRev = 0
+  private readonly sessionRevs = new Map<string, number>()
   private lastConnectionKey = ''
   private lastCatalogKey = ''
 
   constructor(private readonly deps: HostStreamDeps) {}
+
+  /** Activation epoch shared with every snapshot and frame. */
+  get epoch(): number {
+    return this.deps.epoch
+  }
+
+  /** Latest revision committed for one session scope (0 before first event). */
+  sessionRevision(sessionId: string): number {
+    return this.sessionRevs.get(sessionId) ?? 0
+  }
+
+  /** Latest revision committed for the connection scope. */
+  get connectionRevision(): number {
+    return this.connectionRev
+  }
+
+  /** Latest revision committed for the catalog scope. */
+  get catalogRevision(): number {
+    return this.catalogRev
+  }
 
   /** Register the RPC channel and SSE route under the owner-scoped context. */
   start(ctx: Context, dispatch: AaidDispatch): void {
@@ -41,6 +64,7 @@ export class HostStream {
         let cancelled = false
         void registerAaidTransport(scope as unknown as AaidTransportHostContext, {
           dispatch,
+          epoch: this.deps.epoch,
           ...(owner === undefined ? { forceRpcHandle: true } : { owner }),
           onWarn: (message) => this.deps.log.add('warn', message),
           onTransport: (transport) => { this.transport = transport },
@@ -63,24 +87,27 @@ export class HostStream {
     await this.transportDispose?.().catch(() => undefined)
   }
 
-  /** Publish one partial Session patch. */
+  /** Publish one partial Session patch (single session revision sequence across all slices). */
   publishSessionPatch(sessionId: string, patch: Partial<AaidSessionView>): void {
-    this.broadcast({ type: 'session-patch', seq: this.nextSeq(), sessionId, patch })
+    const revision = this.nextSessionRev(sessionId)
+    this.broadcast({ type: 'session-patch', seq: this.nextSeq(), epoch: this.deps.epoch, revision, sessionId, patch: { ...patch, epoch: this.deps.epoch, revision } })
   }
 
   /** Publish a live queue snapshot for one Session. */
   publishQueue(sessionId: string, queue: readonly AaidQueueRowView[], held: boolean): void {
-    this.broadcast({ type: 'queue', seq: this.nextSeq(), sessionId, queue, held })
+    const revision = this.nextSessionRev(sessionId)
+    this.broadcast({ type: 'queue', seq: this.nextSeq(), epoch: this.deps.epoch, revision, sessionId, queue, held })
   }
 
   /** Publish a live background-work snapshot for one Session. */
   publishBackground(sessionId: string, background: readonly AaidBackgroundItemView[]): void {
-    this.broadcast({ type: 'background', seq: this.nextSeq(), sessionId, background })
+    const revision = this.nextSessionRev(sessionId)
+    this.broadcast({ type: 'background', seq: this.nextSeq(), epoch: this.deps.epoch, revision, sessionId, background })
   }
 
   /** Publish a user-facing banner frame. */
   publishBanner(level: 'info' | 'warning' | 'error', message: string): void {
-    this.broadcast({ type: 'banner', seq: this.nextSeq(), level, message })
+    this.broadcast({ type: 'banner', seq: this.nextSeq(), epoch: this.deps.epoch, level, message })
   }
 
   /** Publish an embedded-engine state change, deduped by coarse status facts. */
@@ -88,8 +115,10 @@ export class HostStream {
     const key = `${status.state}|${status.connected}|${status.error ?? ''}|${status.version ?? ''}`
     if (key === this.lastConnectionKey) return
     this.lastConnectionKey = key
+    this.connectionRev += 1
     this.broadcast({
-      type: 'connection', seq: this.nextSeq(), connection: status.state, connected: status.connected,
+      type: 'connection', seq: this.nextSeq(), epoch: this.deps.epoch, revision: this.connectionRev,
+      connection: status.state, connected: status.connected,
       ...(status.error === undefined ? {} : { error: status.error }),
     })
   }
@@ -100,7 +129,11 @@ export class HostStream {
     const key = JSON.stringify(payload)
     if (key === this.lastCatalogKey) return
     this.lastCatalogKey = key
-    this.broadcast({ type: 'catalog', seq: this.nextSeq(), providers: payload.providers, ...(payload.refreshedAt === undefined ? {} : { refreshedAt: payload.refreshedAt }) })
+    this.catalogRev += 1
+    this.broadcast({
+      type: 'catalog', seq: this.nextSeq(), epoch: this.deps.epoch, revision: this.catalogRev,
+      providers: payload.providers, ...(payload.refreshedAt === undefined ? {} : { refreshedAt: payload.refreshedAt }),
+    })
   }
 
   private publishReady(): void {
@@ -108,9 +141,16 @@ export class HostStream {
       type: 'ready',
       seq: this.nextSeq(),
       epoch: this.deps.epoch,
+      revision: this.connectionRev,
       status: this.deps.statusView(),
       catalog: catalogPayloadOf(this.deps.catalog()),
     })
+  }
+
+  private nextSessionRev(sessionId: string): number {
+    const next = (this.sessionRevs.get(sessionId) ?? 0) + 1
+    this.sessionRevs.set(sessionId, next)
+    return next
   }
 
   private nextSeq(): number {
