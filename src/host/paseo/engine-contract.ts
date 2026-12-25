@@ -262,6 +262,8 @@ export interface EmbeddedPaseoEngine {
   agentSnapshot(agentId: string): Promise<unknown | undefined>
   /** Read-only query of currently pending permission/question requests for one agent. */
   pendingPermissions?(agentId: string): Promise<readonly unknown[]>
+  /** Read-only query of persisted timeline rows for one agent (zero execution side effects). */
+  timelineRows?(agentId: string): Promise<readonly unknown[]>
   /** Send a prompt (text, inline images, uploaded file attachments). */
   send(agentId: string, text: string, opts?: EmbeddedSendOptions): Promise<EmbeddedSendReceipt>
   /** Cancel the active turn of an agent. */

@@ -86,6 +86,8 @@ export interface PersistedSessionBinding {
   pendingSwitch?: PendingProviderSwitch | null
   /** Optional recovery status when persistence or external reattach requires attention. */
   recoveryStatus?: 'persist-failed' | 'missing' | 'archived' | null
+  /** Source provider session identity when imported (prevents duplicate bindings across DSH sessions). */
+  importedFrom?: { readonly providerId: string; readonly providerSessionId: string } | null
   /** Monotonic per-binding revision bumped on every committed write (CAS / staleness guard). */
   revision?: number
   /** Wall-clock milliseconds of the last mutation of this record. */
@@ -242,6 +244,7 @@ function sanitizeBinding(value: unknown): PersistedSessionBinding | undefined {
     ...(typeof value['bindingGeneration'] === 'number' && Number.isSafeInteger(value['bindingGeneration']) && value['bindingGeneration'] >= 0 ? { bindingGeneration: value['bindingGeneration'] } : {}),
     ...(isDeliveryMeta(value['lastDelivery']) ? { lastDelivery: value['lastDelivery'] } : {}),
     ...(value['recoveryStatus'] === 'persist-failed' || value['recoveryStatus'] === 'missing' || value['recoveryStatus'] === 'archived' ? { recoveryStatus: value['recoveryStatus'] } : {}),
+    ...(isImportedFrom(value['importedFrom']) ? { importedFrom: value['importedFrom'] } : {}),
     ...(typeof value['revision'] === 'number' && Number.isSafeInteger(value['revision']) && value['revision'] >= 0 ? { revision: value['revision'] } : {}),
     ...(typeof value['seedPrompt'] === 'string' ? { seedPrompt: value['seedPrompt'] } : {}),
     ...(typeof value['rewoundToTurn'] === 'number' ? { rewoundToTurn: value['rewoundToTurn'] } : {}),
@@ -678,6 +681,12 @@ function isPendingSwitch(value: unknown): value is PendingProviderSwitch {
 const DELIVERY_STATUSES = new Set([
   'intent', 'queued', 'steered', 'turn_started', 'out_of_band', 'settled', 'unverified', 'failed', 'canceled',
 ])
+
+function isImportedFrom(value: unknown): value is { readonly providerId: string; readonly providerSessionId: string } {
+  if (!isRecord(value)) return false
+  return typeof value['providerId'] === 'string' && value['providerId'].length > 0
+    && typeof value['providerSessionId'] === 'string' && value['providerSessionId'].length > 0
+}
 
 /** Validate compact durable delivery metadata (never permits message body fields). */
 function isDeliveryMeta(value: unknown): value is PersistedDeliveryMeta {

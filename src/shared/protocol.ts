@@ -431,7 +431,7 @@ export type AaidRpcRequest =
   | ({ readonly action: typeof AAID_ACTIONS.ForkContext; readonly sessionId: string; readonly turn: number } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.PendingAnswer; readonly sessionId: string; readonly requestId: string; readonly optionId: string; readonly text?: string; readonly selections?: Readonly<Record<string, readonly string[]>> } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.LogsGet; readonly limit?: number; readonly level?: 'debug' | 'info' | 'warning' | 'error' } & AaidRpcRequestBase)
-  | ({ readonly action: typeof AAID_ACTIONS.ImportRecent; readonly providerId?: string; readonly limit?: number } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.ImportRecent; readonly providerId?: string; readonly cwd?: string; readonly offset?: number; readonly limit?: number } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.ImportApply; readonly sessionId: string; readonly providerId: string; readonly providerSessionId: string } & AaidRpcRequestBase)
 
 /** Payload returned per action (`AaidRpcResponseFor<T>` resolves the value type). */
@@ -466,7 +466,7 @@ export interface AaidRpcPayloads {
   'pending.answer': { readonly session: AaidSessionView }
   'logs.get': { readonly lines: readonly string[] }
   'import.recent': { readonly sessions: readonly AaidRecentSessionView[] }
-  'import.apply': { readonly session: AaidSessionView }
+  'import.apply': { readonly session: AaidSessionView; readonly historyVisible?: boolean; readonly notice?: string }
 }
 
 /** One slash command or skill the external agent publishes. */

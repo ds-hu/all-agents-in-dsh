@@ -220,6 +220,15 @@ export class PaseoClientAdapter {
     })
   }
 
+  /** Read-only list of stored timeline rows reported by the core (zero side effects). */
+  async timelineRows(agentId: string): Promise<readonly unknown[]> {
+    return this.run('timelineRows', agentId, async () => {
+      const engine = await this.enginePort.ensureReady()
+      if (typeof engine.timelineRows !== 'function') return []
+      return await engine.timelineRows(agentId)
+    })
+  }
+
   /** Attach to an existing agent held by the embedded engine. */
   async attachAgent(agentId: string): Promise<EmbeddedAgentHandle> {
     return this.resolveHandle(agentId, 'attachAgent')

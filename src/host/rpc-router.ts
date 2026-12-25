@@ -6,6 +6,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import {
@@ -70,6 +71,7 @@ export interface AaidRpcHost {
 /** Session command and query router for `AaidHostService.dispatch`. */
 export class AaidRpcRouter {
   private readonly sessionLocks = new Map<string, Promise<void>>()
+  private readonly importingTargets = new Set<string>()
 
   constructor(private readonly host: AaidRpcHost) {}
 
@@ -285,7 +287,13 @@ export class AaidRpcRouter {
         }
         case AAID_ACTIONS.ImportRecent: {
           const entries = await this.host.paseo.recentProviderSessions(request.providerId)
-          const sessions = entries.slice(0, clampInt(request.limit ?? 20, 1, 100)).map((entry) => ({
+          const filterCwd = typeof request.cwd === 'string' && request.cwd.trim().length > 0 ? resolve(request.cwd) : undefined
+          const filtered = filterCwd === undefined
+            ? entries
+            : entries.filter((entry) => typeof entry.cwd === 'string' && entry.cwd.trim().length > 0 && resolve(entry.cwd) === filterCwd)
+          const offset = clampInt(request.offset ?? 0, 0, Math.max(0, filtered.length))
+          const limit = clampInt(request.limit ?? 20, 1, 100)
+          const sessions = filtered.slice(offset, offset + limit).map((entry) => ({
             providerId: entry.providerId,
             providerSessionId: entry.providerSessionId,
             ...(entry.title === undefined || entry.title === null ? {} : { title: entry.title }),
@@ -295,17 +303,7 @@ export class AaidRpcRouter {
           return { sessions }
         }
         case AAID_ACTIONS.ImportApply: {
-          return { session: await this.withSessionLock(request.sessionId, async () => {
-            const existing = this.requireAaidSession(request.sessionId, { allowUnboundDraft: true })
-            if (existing?.paseoAgentId !== undefined && existing.paseoAgentId !== null) {
-              throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'cannot import into a session that already has an external agent')
-            }
-            const agentId = await this.host.paseo.importProviderSession(request.providerId, request.providerSessionId)
-            if (agentId === undefined) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} did not return an imported agent`)
-            await this.applyDraftPicks(request.sessionId, { providerId: request.providerId })
-            await this.host.bindings.patch(request.sessionId, { paseoAgentId: agentId })
-            return this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId)
-          }) }
+          return await this.applyImport(request)
         }
         case AAID_ACTIONS.LogsGet: {
           const limit = clampInt(request.limit ?? 200, 1, 500)
@@ -328,6 +326,137 @@ export class AaidRpcRouter {
     const message = errorMessage(error)
     this.host.log.add('warn', `aaid: action ${request.action} failed (${code}): ${message}`)
     return rpcErr(request.action, code, message, request.requestId)
+  }
+
+  private resolveAuthorizedCwd(sessionId: string): string | undefined {
+    const agents = (this.host.ctx as unknown as { agents?: { get?(id: never): { readonly session?: { readonly header?: { readonly cwd?: string } } } | undefined } }).agents
+      ?? (this.host.ctx.get('agents') as { get?(id: never): { readonly session?: { readonly header?: { readonly cwd?: string } } } | undefined } | undefined)
+    const liveAgent = agents?.get?.(sessionId as never)
+    const wd = this.host.ctx.get('workingDirectory') as { get?(session: unknown): string | undefined } | undefined
+    const raw = (liveAgent?.session !== undefined ? wd?.get?.(liveAgent.session) : undefined) ?? liveAgent?.session?.header?.cwd
+    return typeof raw === 'string' && raw.trim().length > 0 ? resolve(raw) : undefined
+  }
+
+  private async applyImport(
+    request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.ImportApply }>,
+  ): Promise<{ readonly session: AaidSessionView; readonly historyVisible?: boolean; readonly notice?: string }> {
+    const targetKey = `${request.providerId}\0${request.providerSessionId}`
+    if (this.importingTargets.has(targetKey)) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider session ${request.providerId}:${request.providerSessionId} is already being imported`)
+    }
+    this.importingTargets.add(targetKey)
+    let importedAgentId: string | undefined
+    let committed = false
+    try {
+      return await this.withSessionLock(request.sessionId, async () => {
+        const existing = this.requireAaidSession(request.sessionId, { allowUnboundDraft: true })
+        if (this.host.isDriving(request.sessionId)) {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'cannot import into a session with an active turn')
+        }
+        if (existing?.paseoAgentId !== undefined && existing.paseoAgentId !== null) {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'cannot import into a session that already has an external agent')
+        }
+        if (existing?.pendingSwitch !== null && existing?.pendingSwitch !== undefined) {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'clear pending provider switch before importing')
+        }
+        if (existing?.recoveryStatus === 'persist-failed') {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'binding persistence failed earlier; recover before importing')
+        }
+        const allBindings = typeof this.host.bindings.list === 'function' ? this.host.bindings.list() : {}
+        for (const [otherId, binding] of Object.entries(allBindings)) {
+          if (otherId === request.sessionId) continue
+          if (binding.importedFrom?.providerId === request.providerId
+            && binding.importedFrom?.providerSessionId === request.providerSessionId
+            && binding.paseoAgentId !== null) {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `external session is already bound to session ${otherId}`)
+          }
+        }
+        const authorizedCwd = this.resolveAuthorizedCwd(request.sessionId)
+        let effectiveCwd = authorizedCwd
+        if (typeof this.host.paseo.recentProviderSessions === 'function') {
+          const candidates = await this.host.paseo.recentProviderSessions(request.providerId)
+          const match = candidates.find((entry) =>
+            entry.providerId === request.providerId && entry.providerSessionId === request.providerSessionId)
+          if (match === undefined) {
+            throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, `provider session ${request.providerId}:${request.providerSessionId} was not found`)
+          }
+          const candidateCwd = typeof match.cwd === 'string' && match.cwd.trim().length > 0 ? resolve(match.cwd) : undefined
+          if (authorizedCwd !== undefined && candidateCwd !== undefined && candidateCwd !== authorizedCwd) {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, 'provider session belongs to a different workspace directory')
+          }
+          if (effectiveCwd === undefined) effectiveCwd = candidateCwd
+        }
+        const agentId = await this.host.paseo.importProviderSession(request.providerId, request.providerSessionId, effectiveCwd)
+        if (agentId === undefined) {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} did not return an imported agent`)
+        }
+        importedAgentId = agentId
+        const postImportBindings = typeof this.host.bindings.list === 'function' ? this.host.bindings.list() : {}
+        for (const [otherId, binding] of Object.entries(postImportBindings)) {
+          if (otherId !== request.sessionId && (binding.paseoAgentId === agentId
+            || (binding.importedFrom?.providerId === request.providerId
+              && binding.importedFrom?.providerSessionId === request.providerSessionId
+              && binding.paseoAgentId !== null))) {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `imported agent ${agentId} is already bound to session ${otherId}`)
+          }
+        }
+        const snapshot = typeof this.host.paseo.agentControl === 'function'
+          ? await this.host.paseo.agentControl(agentId).catch(() => undefined)
+          : undefined
+        let historyVisible = true
+        let notice: string | undefined
+        if (typeof this.host.paseo.timelineRows === 'function') {
+          try {
+            await this.host.paseo.timelineRows(agentId)
+          } catch (error: unknown) {
+            historyVisible = false
+            notice = '已连接，早期内容不可见'
+            this.host.log.add('warn', `aaid: imported history unavailable for ${agentId}: ${errorMessage(error)}`)
+          }
+        }
+        const provider = this.host.paseoCatalog.agent(request.providerId)
+        const remembered = this.host.bindings.lastPickedFor(request.providerId)
+        const defaults = resolveDraftDefaults({
+          provider,
+          remembered,
+          fallbackModeId: this.host.settings.state.defaultModes?.[request.providerId] ?? null,
+        })
+        const candidate: PersistedSessionBinding = {
+          hostId: existing?.hostId ?? DEFAULT_HOST_ID,
+          paseoAgentId: agentId,
+          agentKind: request.providerId,
+          modelId: snapshot?.model ?? defaults.modelId,
+          modeId: snapshot?.currentModeId ?? defaults.modeId,
+          thinkingOptionId: snapshot?.thinkingOptionId ?? defaults.thinkingOptionId,
+          options: snapshot?.options === undefined ? {} : stripUnsafeSessionOptionKeys(snapshot.options),
+          locked: existing?.locked ?? false,
+          subagents: {},
+          turnBoundaries: [],
+          lastTodos: null,
+          lastSettledTurnId: null,
+          lastSettledAgentId: null,
+          bindingGeneration: (existing?.bindingGeneration ?? 0) + 1,
+          pendingSwitch: null,
+          recoveryStatus: null,
+          importedFrom: { providerId: request.providerId, providerSessionId: request.providerSessionId },
+          updatedAt: Date.now(),
+        }
+        await this.host.bindings.upsert(request.sessionId, candidate)
+        committed = true
+        this.host.onBindingChange(request.sessionId)
+        return {
+          session: this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId),
+          ...(historyVisible ? {} : { historyVisible: false, notice }),
+        }
+      })
+    } catch (error) {
+      if (importedAgentId !== undefined && !committed && typeof this.host.paseo.detachAgent === 'function') {
+        await this.host.paseo.detachAgent(importedAgentId).catch(() => undefined)
+      }
+      throw error
+    } finally {
+      this.importingTargets.delete(targetKey)
+    }
   }
 
   private requireBinding(sessionId: string): PersistedSessionBinding {

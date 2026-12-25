@@ -33,6 +33,7 @@ function hostWith(current, extras = {}) {
   const views = { s: { sessionId: 's', bindingState: 'bound' } }
   const bindings = {
     get: (id) => (id === 's' ? current : undefined),
+    list: () => ({ ...(extras.otherBindings ?? {}), ...(current === undefined ? {} : { s: current }) }),
     patch: async (id, patch) => { patches.push([id, patch]); Object.assign(current, patch) },
     upsert: async (id, value) => { upserts.push([id, value]) },
     rememberPicked: async (value) => { remembered.push(value) },
@@ -475,4 +476,138 @@ test('PR 10: priority order, forbidden cwd option, thinking re-resolve on model 
   assert.equal(partialReply.ok, false)
   assert.equal(current.modelId, 'gpt-mini', 'binding must reflect live model that succeeded before modeId failed')
   assert.equal(current.thinkingOptionId, 'low')
+})
+
+test('PR 13: import.recent filters by cwd and paginates without preview body', async () => {
+  const entries = [
+    { providerId: 'codex', providerLabel: 'Codex', providerSessionId: 'p1', cwd: '/repo-a', title: 'A1', firstPromptPreview: 'secret-1', lastPromptPreview: 'secret-2', lastActivityAt: '2026-12-20T00:00:00.000Z' },
+    { providerId: 'codex', providerLabel: 'Codex', providerSessionId: 'p2', cwd: '/repo-b', title: 'B1', firstPromptPreview: 'secret-3', lastActivityAt: '2026-12-21T00:00:00.000Z' },
+    { providerId: 'codex', providerLabel: 'Codex', providerSessionId: 'p3', cwd: '/repo-a', title: 'A2', lastPromptPreview: 'secret-4', lastActivityAt: '2026-12-22T00:00:00.000Z' },
+  ]
+  const { router } = hostWith(undefined, {
+    paseo: { recentProviderSessions: async () => entries },
+  })
+  const reply = await router.dispatch({ action: 'import.recent', providerId: 'codex', cwd: '/repo-a', offset: 1, limit: 1 })
+  assert.equal(reply.sessions.length, 1)
+  assert.equal(reply.sessions[0].providerSessionId, 'p3')
+  assert.equal('firstPromptPreview' in reply.sessions[0], false)
+  assert.equal('lastPromptPreview' in reply.sessions[0], false)
+})
+
+test('PR 13: import.apply validates ownership, workspace, dedupe, atomic upsert, history visibility, and detach rollback', async () => {
+  const entries = [
+    { providerId: 'codex', providerLabel: 'Codex', providerSessionId: 'ext-1', cwd: '/ws-a', title: 'Chat 1', lastActivityAt: '2026-12-22T00:00:00.000Z' },
+    { providerId: 'codex', providerLabel: 'Codex', providerSessionId: 'ext-other', cwd: '/ws-b', title: 'Other WS', lastActivityAt: '2026-12-22T00:00:00.000Z' },
+  ]
+  const livePorts = {
+    agents: { get: (id) => (id === 's' ? { ctx: {}, session: { header: { agentPreset: 'aaid', origin: 'user', cwd: '/ws-a' } } } : undefined) },
+    agentPresets: { composedPreset: () => 'aaid', presetForSession: () => 'aaid' },
+  }
+
+  // Already bound session rejects import.
+  let importCalls = 0
+  const { router: boundRouter } = hostWith(binding({ paseoAgentId: 'live-1' }), {
+    ports: livePorts,
+    paseo: {
+      recentProviderSessions: async () => entries,
+      importProviderSession: async () => { importCalls += 1; return 'new-1' },
+    },
+  })
+  const rBound = await boundRouter.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'ext-1' })
+  assert.equal(rBound.ok, false)
+  assert.equal(rBound.code, 'CONFLICT')
+  assert.equal(importCalls, 0)
+
+  // Already bound in another session dedupes without double-import.
+  const { router: dedupeRouter } = hostWith(binding({ paseoAgentId: null }), {
+    ports: livePorts,
+    otherBindings: { other: binding({ paseoAgentId: 'agent-other', importedFrom: { providerId: 'codex', providerSessionId: 'ext-1' } }) },
+    paseo: {
+      recentProviderSessions: async () => entries,
+      importProviderSession: async () => { importCalls += 1; return 'new-2' },
+    },
+  })
+  const rDup = await dedupeRouter.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'ext-1' })
+  assert.equal(rDup.ok, false)
+  assert.equal(rDup.code, 'CONFLICT')
+  assert.match(rDup.error, /other/)
+  assert.equal(importCalls, 0)
+
+  // Cross-workspace and missing candidates rejected before import.
+  const { router: wsRouter } = hostWith(binding({ paseoAgentId: null }), {
+    ports: livePorts,
+    paseo: {
+      recentProviderSessions: async () => entries,
+      importProviderSession: async () => { importCalls += 1; return 'new-3' },
+    },
+  })
+  const rWs = await wsRouter.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'ext-other' })
+  assert.equal(rWs.ok, false)
+  assert.equal(rWs.code, 'FORBIDDEN')
+  const rMissing = await wsRouter.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'nope' })
+  assert.equal(rMissing.ok, false)
+  assert.equal(rMissing.code, 'BAD_REQUEST')
+  assert.equal(importCalls, 0)
+
+  // Atomic single upsert + history unavailable notice (zero send/tool side effects).
+  let sendCalls = 0
+  let receivedCwd
+  const current = binding({ paseoAgentId: null, options: { old: true } })
+  const { router: okRouter, patches, upserts } = hostWith(current, {
+    ports: livePorts,
+    paseo: {
+      recentProviderSessions: async () => entries,
+      importProviderSession: async (_p, _id, cwd) => { importCalls += 1; receivedCwd = cwd; return 'imported-1' },
+      agentControl: async () => ({ model: 'gpt-5', currentModeId: 'default', thinkingOptionId: 'low', options: {} }),
+      timelineRows: async () => { throw new Error('history locked') },
+      send: async () => { sendCalls += 1 },
+    },
+  })
+  const rOk = await okRouter.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'ext-1' })
+  assert.equal(rOk.ok, undefined)
+  assert.equal(receivedCwd, '/ws-a')
+  assert.equal(patches.length, 0, 'import must commit in one upsert instead of multi-step patch')
+  assert.equal(upserts.length, 1)
+  assert.equal(upserts[0][1].paseoAgentId, 'imported-1')
+  assert.deepEqual(upserts[0][1].importedFrom, { providerId: 'codex', providerSessionId: 'ext-1' })
+  assert.equal(rOk.historyVisible, false)
+  assert.equal(rOk.notice, '已连接，早期内容不可见')
+  assert.equal(sendCalls, 0)
+
+  // Binding upsert failure detaches temp handle without archiving/deleting vendor history.
+  let detached = null
+  let archived = 0
+  const { router: failRouter, host: failHost } = hostWith(binding({ paseoAgentId: null }), {
+    ports: livePorts,
+    paseo: {
+      recentProviderSessions: async () => entries,
+      importProviderSession: async () => 'temp-agent',
+      detachAgent: async (id) => { detached = id },
+      archiveAgent: async () => { archived += 1 },
+    },
+  })
+  failHost.bindings.upsert = async () => { throw new Error('disk full') }
+  const rFail = await failRouter.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'ext-1' })
+  assert.equal(rFail.ok, false)
+  assert.equal(detached, 'temp-agent')
+  assert.equal(archived, 0, 'rollback must never archive/destroy vendor session history')
+
+  // Concurrent double-click import for the same external session rejects the second call.
+  let releaseImport
+  const importGate = new Promise((resolve) => { releaseImport = resolve })
+  const { router: raceRouter } = hostWith(binding({ paseoAgentId: null }), {
+    ports: livePorts,
+    paseo: {
+      recentProviderSessions: async () => entries,
+      importProviderSession: async () => { await importGate; return 'race-agent' },
+    },
+  })
+  const p1 = raceRouter.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'ext-1' })
+  await new Promise((resolve) => setImmediate(resolve))
+  const p2 = await raceRouter.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'ext-1' })
+  assert.equal(p2.ok, false)
+  assert.equal(p2.code, 'CONFLICT')
+  releaseImport()
+  const r1 = await p1
+  assert.equal(r1.ok, undefined)
 })
