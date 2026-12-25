@@ -825,3 +825,61 @@ test('R9: binding write failure after createAgent keeps recoverable id and block
   assert.equal(created, 1, 'retry must reuse recoverable agent instead of creating a duplicate')
   assert.equal(collector.binding.paseoAgentId, 'agent-1')
 })
+
+test('PR 12: repeated text preserved, parallel X/Y fail/complete order, late running ignored, todo dedupe/clear, and tool-only usage kept', async () => {
+  const collector = createDshEventCollector()
+  const engine = createOrchestratableEngine({
+    collector,
+    sendReceipt: () => ({ deliveryStatus: 'turn_started', messageId: 'm1' }),
+  })
+  const driver = new TurnDriver({
+    ctx: collector.ctx,
+    adapter: engine.adapter,
+    bindings: collector.bindings,
+    interaction: { handleRequest: async () => ({ behavior: 'deny', message: 'no', interrupt: true }), cancel() {} },
+    logger: collector.logger,
+    config: {},
+    ...collector.driverCallbacks,
+  })
+  collector.session.append('turn/start', { turn: 1 })
+  const drivePromise = driver.drive({
+    agent: collector.agent,
+    session: collector.session,
+    messages: [{ id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'run' }] }],
+    turn: 1,
+    step: 1,
+    signal: new AbortController().signal,
+  })
+  await engine.gates.waitFor('received')
+
+  engine.emit({ type: 'timeline', item: { type: 'reasoning', text: 'thinking' } })
+  // Legitimate repeated assistant text must never be deduplicated by equality.
+  engine.emit({ type: 'timeline', item: { type: 'assistant_message', text: 'ha', messageId: 'm1' } })
+  engine.emit({ type: 'timeline', item: { type: 'assistant_message', text: 'ha', messageId: 'm2' } })
+  // Todo write -> identical duplicate (deduped) -> explicit empty replace (clears).
+  engine.emit({ type: 'timeline', item: { type: 'todo', items: [{ text: 'Step A', status: 'in_progress' }] } })
+  engine.emit({ type: 'timeline', item: { type: 'todo', items: [{ text: 'Step A', status: 'in_progress' }] } })
+  engine.emit({ type: 'timeline', item: { type: 'todo', items: [] } })
+  // Parallel tools X and Y; Y finishes first, X fails, then late running updates arrive.
+  engine.emit({ type: 'timeline', item: { type: 'tool_call', callId: 'X', name: 'shell', status: 'running', detail: { type: 'shell', command: 'fail' } } })
+  engine.emit({ type: 'timeline', item: { type: 'tool_call', callId: 'Y', name: 'shell', status: 'running', detail: { type: 'shell', command: 'ok' } } })
+  engine.emit({ type: 'timeline', item: { type: 'tool_call', callId: 'Y', name: 'shell', status: 'completed', detail: { type: 'shell', command: 'ok', output: 'done', exitCode: 0 } } })
+  engine.emit({ type: 'timeline', item: { type: 'tool_call', callId: 'X', name: 'shell', status: 'failed', detail: { type: 'shell', command: 'fail', output: 'err', exitCode: 1 } } })
+  engine.emit({ type: 'timeline', item: { type: 'tool_call', callId: 'X', name: 'shell', status: 'running', detail: { type: 'shell', command: 'fail' } } })
+  engine.emit({ type: 'timeline', item: { type: 'tool_call', callId: 'Y', name: 'shell', status: 'running', detail: { type: 'shell', command: 'ok' } } })
+  // Tool-only final step carries explicit zero usage values.
+  engine.emit({ type: 'turn_completed', turnId: 't12', usage: { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 } })
+  await drivePromise
+
+  assertV4SessionLog(collector.session.events)
+  const texts = collector.session.events
+    .filter((e) => e.type === 'assistant/message')
+    .flatMap((e) => e.data.message.content.filter((b) => b.type === 'text').map((b) => b.text))
+  assert.deepEqual(texts, ['haha'], 'legitimate repeated text must survive')
+  assert.equal(collector.session.events.filter((e) => e.type === 'tool/result').length, 2, 'late running frames must not reopen settled calls')
+  const todoEvents = collector.session.events.filter((e) => e.type === 'todo/write')
+  assert.equal(todoEvents.length, 2, 'duplicate todo replay must be skipped while explicit clear writes')
+  assert.deepEqual(todoEvents[1].data.todos, [])
+  assert.equal(collector.usages.at(-1)?.usage?.inputTokens, 0)
+  assert.equal(collector.usages.at(-1)?.usage?.outputTokens, 0)
+})

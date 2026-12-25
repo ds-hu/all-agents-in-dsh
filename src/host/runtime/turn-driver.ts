@@ -127,6 +127,7 @@ interface DriveContext {
   idleDeadlineAt: number
   wasAwaitingHuman: boolean
   cancelSentToCore: boolean
+  lastTodoSignature: string | undefined
   latestUsage: PaseoUsage | undefined; latestMetrics?: readonly AaidMetricView[]; lastTurnId: string | undefined
   assistantMessages: number; sentMessageId: string | undefined
   lastPaseoMessageId: string | undefined; release: (() => void) | undefined
@@ -292,6 +293,7 @@ export class TurnDriver {
           idleDeadlineAt: this.clock.now() + this.idleTimeoutMs,
           wasAwaitingHuman: false,
           cancelSentToCore: false,
+          lastTodoSignature: undefined,
           latestUsage: undefined, assistantMessages: 0, sentMessageId: undefined, lastPaseoMessageId: undefined, lastTurnId: undefined,
           release: undefined, terminalPublished: false,
         }
@@ -988,7 +990,19 @@ export class TurnDriver {
       }
       case 'todo': {
         const todos = todoItemsOf(item.items)
-        if (todos.length === 0) return
+        const signature = JSON.stringify(todos)
+        if (todos.length === 0) {
+          // Explicit empty list replaces a non-empty checklist; ignore when already empty/unset.
+          if (ctx.lastTodoSignature === undefined || ctx.lastTodoSignature === '[]') return
+          ctx.lastTodoSignature = '[]'
+          ctx.session.append('todo/write', todoWritePayload([]))
+          await this.deps.bindings.setLastTodos(ctx.sessionId, [])
+          this.deps.onTodos?.(ctx.sessionId, [])
+          this.deps.logger.add('debug', `aaid: cleared todo/write for ${ctx.sessionId}`)
+          return
+        }
+        if (signature === ctx.lastTodoSignature) return
+        ctx.lastTodoSignature = signature
         ctx.session.append('todo/write', todoWritePayload(todos)); await this.deps.bindings.setLastTodos(ctx.sessionId, todos)
         this.deps.onTodos?.(ctx.sessionId, todos)
         this.deps.logger.add('debug', `aaid: todo/write ${todos.length} row(s) for ${ctx.sessionId}`); return
@@ -1159,6 +1173,7 @@ export class TurnDriver {
       todos.push({ content, status })
     }
     if (todos.length === 0 || todos.every((todo) => todo.status === 'completed')) return
+    ctx.lastTodoSignature = JSON.stringify(todos)
     ctx.session.append('todo/write', todoWritePayload(todos))
     this.deps.onTodos?.(ctx.sessionId, todos)
     this.deps.logger.add('debug', `aaid: replayed ${todos.length} unfinished todo row(s) for ${ctx.sessionId}`)
