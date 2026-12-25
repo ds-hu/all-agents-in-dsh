@@ -524,20 +524,43 @@ async function main() {
       const rowCount = await rows.count()
       let foundToolSession = false
       for (let i = 0; i < rowCount; i += 1) {
-        await rows.nth(i).click()
-        await sleep(page, 1_000)
+        const row = rows.nth(i)
+        const label = collapseText(await row.innerText({ timeout: 2_000 }).catch(() => ''))
+        await row.click()
+        await sleep(page, 1_500)
+        // Wait for either the chat flow or a load error to render for a non-blank session.
+        if (!/^(新会话|New session)$/i.test(label)) {
+          await waitForCondition(
+            async () => {
+              const flow = page.locator(P1.chatFlow).first()
+              const flowText = (await flow.count().catch(() => 0)) > 0
+                ? await flow.innerText({ timeout: 1_000 }).catch(() => '')
+                : ''
+              if (flowText.includes('after-queue-check')) return true
+              const body = await page.locator('body').innerText({ timeout: 1_000 }).catch(() => '')
+              return /SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/.test(body)
+            },
+            30_000,
+            `reopened chat flow or error for session row ${i} (${label})`,
+          ).catch(() => undefined)
+        }
         const bodyText = await page.locator('body').innerText({ timeout: 5_000 }).catch(() => '')
         assert.ok(
           !/SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/.test(bodyText),
-          `session row ${i} failed cold load after restart: ${bodyText.slice(0, 600)}`,
+          `session row ${i} (${label}) failed cold load after restart: ${bodyText.slice(0, 600)}`,
         )
-        if (bodyText.includes('echo shell todo usage unknown-tool') || bodyText.includes('after-queue-check')) {
+        const flow = page.locator(P1.chatFlow).first()
+        const flowText = (await flow.count().catch(() => 0)) > 0
+          ? await flow.innerText({ timeout: 2_000 }).catch(() => '')
+          : ''
+        if (flowText.includes('echo: echo shell todo usage unknown-tool') && flowText.includes('after-queue-check')) {
           foundToolSession = true
+          await revealFinishedTurn(page)
           await shot(page, args.out, '09-reopened-after-restart.png')
           break
         }
       }
-      assert.equal(foundToolSession, true, `expected to reopen the persisted AAID tool session after DSH restart (checked ${rowCount} row(s))`)
+      assert.equal(foundToolSession, true, `expected to reopen the persisted AAID tool session chat flow after DSH restart (checked ${rowCount} row(s))`)
       report.scenarios.reopenAfterRestart = { ok: true, checkedRows: rowCount }
       report.ok = true
       return
