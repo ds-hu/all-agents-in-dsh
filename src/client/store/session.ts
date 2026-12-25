@@ -379,6 +379,7 @@ export class AaidSessionStore {
         if (frame.epoch !== undefined) this.currentEpoch = frame.epoch
         this.currentRevision = frame.revision
         this.dispatcher.dispatch(frame)
+        this.syncViewVersion(frame.epoch, frame.revision)
         return
       }
       if (frame.epoch !== undefined && this.currentEpoch !== undefined && frame.epoch < this.currentEpoch) return
@@ -759,7 +760,23 @@ export class AaidSessionStore {
       if (frame.epoch !== undefined) this.currentEpoch = frame.epoch
       if (frame.revision !== undefined) this.currentRevision = frame.revision
       this.dispatcher.dispatch(frame)
+      this.syncViewVersion(frame.epoch, frame.revision)
     }
+  }
+
+  private syncViewVersion(epoch: number | undefined, revision: number | undefined): void {
+    const view = this.state.view
+    if (view === undefined) return
+    const nextEpoch = epoch ?? view.epoch
+    const nextRev = revision ?? view.revision
+    if (view.epoch === nextEpoch && view.revision === nextRev) return
+    this.commit({
+      view: {
+        ...view,
+        ...(nextEpoch === undefined ? {} : { epoch: nextEpoch }),
+        ...(nextRev === undefined ? {} : { revision: nextRev }),
+      },
+    })
   }
 
   private scheduleResync(): void {
