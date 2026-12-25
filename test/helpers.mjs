@@ -86,16 +86,18 @@ export function createFakeClock(startMs = 1_700_000_000_000) {
     else if (typeof handle === 'number') timers.delete(handle)
   }
 
-  const runDue = () => {
+  const runDue = (target) => {
     for (;;) {
       const due = [...timers.values()]
-        .filter((timer) => timer.at <= current)
+        .filter((timer) => timer.at <= target)
         .sort((a, b) => a.at - b.at || a.id - b.id)[0]
       if (due === undefined) break
+      current = due.at
       if (due.interval === null) timers.delete(due.id)
       else due.at += due.interval
       due.fn()
     }
+    current = target
   }
 
   return {
@@ -104,13 +106,12 @@ export function createFakeClock(startMs = 1_700_000_000_000) {
     clearTimeout: clear,
     setInterval: (fn, ms = 0) => schedule(fn, ms, true),
     clearInterval: clear,
-    /** Advance the clock by `ms` and fire due timers in deterministic order. */
+    /** Advance the clock by `ms` and fire due timers at their scheduled timestamps. */
     advance(ms) {
-      current += Math.max(0, Math.floor(ms))
-      runDue()
+      runDue(current + Math.max(0, Math.floor(ms)))
     },
     /** Fire any timer scheduled for `<= now`. */
-    flush: runDue,
+    flush: () => runDue(current),
     /** Pending timer count (leak check). */
     get pendingCount() { return timers.size },
   }
