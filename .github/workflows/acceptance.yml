@@ -60,7 +60,6 @@ jobs:
        github.event.label.name == 'acceptance' &&
        github.event.pull_request.head.repo.full_name == github.repository)
     env:
-      AAID_SHOTS: ${{ runner.temp }}/aaid/images
       AAID_VENDOR_AGENTS: ${{ inputs.agents || 'codex,claude' }}
       AAID_SCREENSHOT_ONLY: ${{ inputs.screenshot_only == true }}
     steps:
@@ -68,12 +67,14 @@ jobs:
         run: |
           set -euo pipefail
           AAID_TMP="$RUNNER_TEMP/aaid"
+          AAID_SHOTS="$AAID_TMP/images"
           rm -rf "${AAID_TMP:?}"
           mkdir -p "$AAID_TMP/dsh" "$AAID_TMP/agents/codex" "$AAID_TMP/agents/claude" \
                    "$AAID_TMP/agents/xdg" "$AAID_TMP/bin" "$AAID_TMP/logs" \
                    "$AAID_TMP/report" "$AAID_TMP/workspace" "$AAID_SHOTS"
           {
             echo "AAID_TMP=$AAID_TMP"
+            echo "AAID_SHOTS=$AAID_SHOTS"
             echo "AAID_BIN=$AAID_TMP/bin"
             echo "AAID_LOGS=$AAID_TMP/logs"
             echo "AAID_REPORT=$AAID_TMP/report"
