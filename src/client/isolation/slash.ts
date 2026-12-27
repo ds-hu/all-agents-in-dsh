@@ -37,6 +37,9 @@ export interface SlashCommandEntry {
 
 /** One menu row returned to DSH's `InputTriggerService`. */
 export interface SlashCandidate {
+  readonly label?: string
+  readonly icon?: unknown
+  readonly section?: string
   readonly name: string
   readonly description?: string
   readonly hint?: string
@@ -81,7 +84,19 @@ export interface SlashTriggers {
   readonly live?: { readonly sources?: unknown } | undefined
 }
 
+export interface CommandUi {
+  live?: { contributions?: ReadonlyMap<string, {
+    ui?: { kind?: string }
+    available?(session: SlashSession): boolean
+    label?(): string
+    description?(): string
+    icon?: unknown
+  }> }
+  t?(key: string): string
+}
+
 export interface SlashIsolationOptions {
+  commandUi?(): CommandUi | undefined
   /** The live `inputTriggers` service (`ctx.inputTriggers`). */
   triggers: SlashTriggers
   /** Whether `sessionId` currently runs the AAID preset (never fetches). */
@@ -292,14 +307,31 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
     }
     const patched: Array<{ key: keyof typeof originals; wrapper: unknown }> = []
 
+    // A provider may also publish /file. Only delegate the exact native row
+    // produced for this session, never a provider command with the same name.
+    const files = new WeakMap<object, string>()
     const candidates: NonNullable<SlashSourceLike['candidates']> = async (session, req) => {
       if (!isAaidSession(session)) return originals.candidates!.call(source, session, req)
       const sessionId = sessionIdOf(session)
       if (sessionId === undefined || source !== servingCommand) return []
+      const rows = await options.candidates(sessionId, req).catch(() => [])
+      if (source.name !== 'command' || !originals.onPick || req?.signal?.aborted) return rows
       try {
-        return await options.candidates(sessionId, req)
+        const ui = options.commandUi?.()
+        const file = ui?.live?.contributions?.get('file')
+        if (file?.ui?.kind !== 'action' || !file.available?.(session)) return rows
+        const label = file.label?.() ?? 'File'
+        const query = req?.query?.trim().toLowerCase()
+        if (query && !('file ' + label.toLowerCase()).includes(query)) return rows
+        const item: SlashCandidate = {
+          name: 'file', label, description: file.description?.(), icon: file.icon,
+          section: query ? undefined : ui?.t?.('section.add'),
+        }
+        files.set(item, sessionId)
+        const section = query ? undefined : ui?.t?.('section.commands')
+        return [item, ...(section ? rows.map(row => ({ ...row, section })) : rows)]
       } catch {
-        return []
+        return rows
       }
     }
     source.candidates = candidates
@@ -324,6 +356,9 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
     if (typeof originals.onPick === 'function') {
       const onPick: NonNullable<SlashSourceLike['onPick']> = (pick) => {
         if (!isAaidSession(pick?.session)) return originals.onPick!.call(source, pick)
+        if (pick.candidate && files.get(pick.candidate) === pick.session?.sessionId && pick.session) {
+          return originals.onPick!.call(source, pick)
+        }
         const name = typeof pick?.candidate?.name === 'string' ? normalizeCommandName(pick.candidate.name) : ''
         if (name === '') return undefined
         return { text: `/${name} ` }

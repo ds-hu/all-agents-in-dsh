@@ -286,8 +286,12 @@ async function verifyImmediateThinkingAndPick(page, outDir) {
   await thinkingRow.first().waitFor({ state: 'visible', timeout: 10_000 })
   assert.equal(await controls.getAttribute('data-aaid-model'), 'echo-fast', 'expected default model echo-fast before manual pick')
   assert.equal(await controls.getAttribute('data-aaid-thinking'), 'low', 'expected default thinking low before manual pick')
-  await page.keyboard.press('Escape').catch(() => undefined)
-  await sleep(page, 200)
+  await page.locator('[data-aaid-resume-open]').click()
+  await page.locator('[data-aaid-resume] [role=status]').waitFor({ state: 'visible', timeout: 10000 })
+  await page.locator('[data-aaid-resume]').getByRole('searchbox').fill('missing-session')
+  await shot(page, outDir, '01a-resume.png')
+  await page.keyboard.press('Escape')
+  await page.locator('[data-aaid-resume]').waitFor({ state: 'hidden' })
 
   // Pick non-default model echo-pro -> should switch thinking effort to echo-pro's default (medium).
   await openComposerMenu(page)
@@ -620,6 +624,10 @@ async function main() {
     const meterVisible = await page.locator(P0.contextMeter).first().isVisible().catch(() => false)
     assert.ok(meterVisible, 'expected context meter')
     await shot(page, args.out, '02-streaming-tools-todo.png')
+    await page.locator(P0.contextMeter).first().locator('button').click()
+    await page.locator('[data-aaid-context-detail]').waitFor({ state: 'visible' })
+    await shot(page, args.out, '02b-usage.png')
+    await page.keyboard.press('Escape')
     report.scenarios.streamingToolsTodoUsage = true
 
     // Scenario 4: Permission allow & deny.
@@ -663,6 +671,9 @@ async function main() {
     await sleep(page, 800)
     const queueDockVisible = await page.locator(P0.queue).first().isVisible().catch(() => false)
     await shot(page, args.out, '04-queue-dock.png')
+    await page.locator('.aaid-queue-preview').first().click({ timeout: 2500 })
+    assert.match(await page.locator('[data-aaid-queue-full]').innerText(), /follow-up-queued/)
+    await page.keyboard.press('Escape')
     await waitTurnIdle(page, 45_000)
     await sleep(page, 1_500)
     const followUpDrainedInFlow = await waitForTextInFlow(page, 'echo: follow-up-queued', 15_000)
@@ -716,6 +727,7 @@ async function main() {
       assert.ok(!plusLabels.some((label) => label.toLowerCase().includes(forbidden)), `native command "${forbidden}" leaked into AAID + menu: ${plusLabels.join(' | ')}`)
     }
     await shot(page, args.out, '08-plus-command-menu.png')
+    assert.ok(plusLabels.some(label => /文件|file/i.test(label)), JSON.stringify(plusLabels))
     await page.keyboard.press('Escape').catch(() => undefined)
     await sleep(page, 200)
 

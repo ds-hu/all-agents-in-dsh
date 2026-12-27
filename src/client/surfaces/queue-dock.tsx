@@ -19,6 +19,8 @@ import type { ReactNode } from 'react'
 import type { AaidQueueRowView } from '../../shared/protocol.js'
 import type { AaidSessionStore } from '../store/session.js'
 import {
+  Button,
+  Modal,
   IconChevronDownOutlineRegular,
   IconChevronUpOutlineRegular,
   IconQueueOutlineRegular,
@@ -61,6 +63,8 @@ function QueueRow(props: {
   readonly busy: boolean
   readonly t: T
   readonly onWithdraw: (row: AaidQueueRowView) => void
+  readonly canSteer: boolean
+  readonly onInterrupt: (row: AaidQueueRowView) => void
   readonly onPromote: (row: AaidQueueRowView) => void
 }): ReactNode {
   const { row, showLead, busy, t, onWithdraw, onPromote } = props
@@ -69,7 +73,7 @@ function QueueRow(props: {
   const disabled = busy || dispatching
   const preview = previewOf(row.text)
   const withdrawLabel = t('queue.withdraw')
-  const steerLabel = t('queue.steer')
+  const steerLabel = t(props.canSteer ? 'queue.steer' : 'queue.interrupt')
 
   return (
     <li className="aaid-queue-row" data-aaid-queue-row={row.id}>
@@ -87,7 +91,8 @@ function QueueRow(props: {
           {t('queue.stateDispatching')}
         </span>
       )}
-      <span className="aaid-queue-preview" title={preview}>{preview}</span>
+      <button type="button" className="aaid-queue-preview" title={preview}
+        onClick={() => props.onInterrupt(row)}>{preview || t('queue.attachment')}</button>
       <span className="aaid-queue-actions">
         <Tooltip portal label={withdrawLabel} side="bottom" delayMs={500} disabled={disabled}>
           <button
@@ -108,7 +113,8 @@ function QueueRow(props: {
             aria-label={steerLabel}
             title={disabled ? steerLabel : undefined}
             disabled={disabled}
-            onClick={() => { onPromote(row) }}
+            data-aaid-promote={props.canSteer ? 'steer' : 'interrupt'}
+            onClick={() => { if (props.canSteer) onPromote(row); else props.onInterrupt(row) }}
           >
             <IconSendOutlineRegular size={14} />
           </button>
@@ -139,6 +145,12 @@ export function QueueDock({ store, t }: QueueDockProps): ReactNode {
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | undefined>(undefined)
   const listId = useId()
+  const [inspectId, inspect] = useState<string>()
+  const selected = rows.find(row => row.id === inspectId)
+  useEffect(() => {
+    if (!selected) inspect(undefined)
+    if (rows.length === 0) setError(undefined)
+  }, [selected, rows.length])
 
   useEffect(() => {
     if (rows.length === 0 && !collapsed) setCollapsed(true)
@@ -214,13 +226,28 @@ export function QueueDock({ store, t }: QueueDockProps): ReactNode {
               key={row.id}
               row={row}
               showLead={!hasHeader}
-              busy={busyIds.has(row.id)}
+              busy={interactionActive}
+              canSteer={state.view?.canSteer === true && !held}
+              onInterrupt={target => inspect(target.id)}
               t={t}
               onWithdraw={(target) => { void act(target, (id) => store.queueWithdraw(id)) }}
               onPromote={(target) => { void act(target, (id) => store.queuePromote(id)) }}
             />
           ))}
         </ul>
+        {selected && <Modal open title={t('queue.title')} closeLabel={t('common.close')}
+          onClose={() => inspect(undefined)}
+          footer={<>
+            <Button variant="outline" size="sm" onClick={() => inspect(undefined)}>{t('common.cancel')}</Button>
+            <Button variant="primary" size="sm" disabled={interactionActive || selected.state === 'dispatching'}
+              onClick={() => {
+                inspect(undefined)
+                void act(selected, id => store.queuePromote(id, 'interrupt'))
+              }}>{t('queue.interrupt')}</Button>
+          </>}>
+          <div className="aaid-queue-full" data-aaid-queue-full>{selected.text || t('queue.attachment')}</div>
+          <p className="aaid-note">{t('queue.confirm')}</p>
+        </Modal>}
         {error !== undefined && <p className="aaid-queue-error aaid-error-text" role="alert">{error}</p>}
       </div>
     </section>

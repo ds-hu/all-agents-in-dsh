@@ -35,7 +35,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { stagedVerdictSource } from './gate.js'
 import { installSeatGate, type SeatSlots } from './isolation/model-seat.js'
-import { filterAndRankCommands, installSlashIsolation, type SlashCommandEntry, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
+import { filterAndRankCommands, installSlashIsolation, type CommandUi, type SlashCommandEntry, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
 import { isAaidPresetRow, type SessionsListLikeSnapshot } from './surfaces/panel-activities-logic.js'
 import { slotsOf, type SlotComponent, type SlotRegisterOptions } from './slots.js'
 import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
@@ -192,7 +192,7 @@ export function apply(ctx: Context): void {
     if (sessionId === undefined) return null
     const store = hub.get(sessionId)
     const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
-    return <ComposerControls store={store} catalog={catalog} locked={locked} t={tOf(record)} />
+    return <ComposerControls key={sessionId} store={store} catalog={catalog} locked={locked} t={tOf(record)} />
   }
 
   const verdictOf = stagedVerdictSource(ctx)
@@ -288,6 +288,7 @@ export function apply(ctx: Context): void {
     const isolation = installSlashIsolation({
       triggers,
       isAaid: isAaidSession,
+      commandUi: () => scope.get('commandUi') as unknown as CommandUi | undefined,
       candidates: async (sessionId, req) => filterAndRankCommands(await loadAgentCommands(sessionId, req?.signal), req?.query ?? '', req?.position),
       logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
     })

@@ -357,6 +357,8 @@ export interface AaidSessionView {
   readonly controls: readonly AaidControlView[]
   readonly thinkingOptions: readonly AaidThinkingOptionView[]
   readonly queue: readonly AaidQueueRowView[]
+  readonly canSteer?: boolean
+  readonly canImport?: boolean
   readonly queueHeld: boolean
   readonly subagents: readonly AaidSubagentRowView[]
   readonly background: readonly AaidBackgroundItemView[]
@@ -431,7 +433,7 @@ export type AaidRpcRequest =
   | ({ readonly action: typeof AAID_ACTIONS.ForkContext; readonly sessionId: string; readonly turn: number } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.PendingAnswer; readonly sessionId: string; readonly requestId: string; readonly optionId: string; readonly text?: string; readonly selections?: Readonly<Record<string, readonly string[]>> } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.LogsGet; readonly limit?: number; readonly level?: 'debug' | 'info' | 'warning' | 'error' } & AaidRpcRequestBase)
-  | ({ readonly action: typeof AAID_ACTIONS.ImportRecent; readonly providerId?: string; readonly cwd?: string; readonly offset?: number; readonly limit?: number } & AaidRpcRequestBase)
+  | ({ readonly action: typeof AAID_ACTIONS.ImportRecent; readonly sessionId: string; readonly providerId: string; readonly offset?: number; readonly limit?: number } & AaidRpcRequestBase)
   | ({ readonly action: typeof AAID_ACTIONS.ImportApply; readonly sessionId: string; readonly providerId: string; readonly providerSessionId: string } & AaidRpcRequestBase)
 
 /** Payload returned per action (`AaidRpcResponseFor<T>` resolves the value type). */
@@ -684,6 +686,7 @@ const REQUIRED_STRING_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'subagents.unarchive': ['sessionId', 'subagentId'],
   'fork.context': ['sessionId'],
   'pending.answer': ['sessionId', 'requestId', 'optionId'],
+  'import.recent': ['sessionId', 'providerId'],
   'import.apply': ['sessionId', 'providerId', 'providerSessionId'],
 }
 
@@ -702,6 +705,7 @@ export function isAaidRpcRequest(value: unknown): value is AaidRpcRequest {
   for (const field of REQUIRED_STRING_FIELDS[value.action] ?? []) {
     if (!isNonEmptyString(value[field])) return false
   }
+  if (value.action === AAID_ACTIONS.QueuePromote && value.behavior !== undefined && value.behavior !== 'steer' && value.behavior !== 'interrupt') return false
   if (value.action === AAID_ACTIONS.SettingsSet && !isRecord(value.settings)) return false
   if (value.action === AAID_ACTIONS.SessionDraftPicks && !isRecord(value.picks)) return false
   if (value.action === AAID_ACTIONS.RewindApply && !(typeof value.turn === 'number' && Number.isInteger(value.turn) && value.turn >= 1)) return false

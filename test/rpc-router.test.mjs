@@ -522,9 +522,11 @@ test('PR 13: import.recent filters by cwd and paginates without preview body', a
     { providerId: 'codex', providerLabel: 'Codex', providerSessionId: 'p3', cwd: '/repo-a', title: 'A2', lastPromptPreview: 'secret-4', lastActivityAt: '2026-12-22T00:00:00.000Z' },
   ]
   const { router } = hostWith(undefined, {
+    ports: { agents: { get: () => ({ session: { header: { cwd: '/repo-a', agentPreset: 'aaid' } } }) } },
+    offeredKinds: ['codex'],
     paseo: { recentProviderSessions: async () => entries },
   })
-  const reply = await router.dispatch({ action: 'import.recent', providerId: 'codex', cwd: '/repo-a', offset: 1, limit: 1 })
+  const reply = await router.dispatch({ action: 'import.recent', sessionId: 's', providerId: 'codex', cwd: '/repo-b', offset: 1, limit: 1 })
   assert.equal(reply.sessions.length, 1)
   assert.equal(reply.sessions[0].providerSessionId, 'p3')
   assert.equal('firstPromptPreview' in reply.sessions[0], false)
@@ -544,7 +546,7 @@ test('PR 13: import.apply validates ownership, workspace, dedupe, atomic upsert,
   // Already bound session rejects import.
   let importCalls = 0
   const { router: boundRouter } = hostWith(binding({ paseoAgentId: 'live-1' }), {
-    ports: livePorts,
+    ports: livePorts, offeredKinds: ['codex'],
     paseo: {
       recentProviderSessions: async () => entries,
       importProviderSession: async () => { importCalls += 1; return 'new-1' },
@@ -557,7 +559,7 @@ test('PR 13: import.apply validates ownership, workspace, dedupe, atomic upsert,
 
   // Already bound in another session dedupes without double-import.
   const { router: dedupeRouter } = hostWith(binding({ paseoAgentId: null }), {
-    ports: livePorts,
+    ports: livePorts, offeredKinds: ['codex'],
     otherBindings: { other: binding({ paseoAgentId: 'agent-other', importedFrom: { providerId: 'codex', providerSessionId: 'ext-1' } }) },
     paseo: {
       recentProviderSessions: async () => entries,
@@ -572,7 +574,7 @@ test('PR 13: import.apply validates ownership, workspace, dedupe, atomic upsert,
 
   // Cross-workspace and missing candidates rejected before import.
   const { router: wsRouter } = hostWith(binding({ paseoAgentId: null }), {
-    ports: livePorts,
+    ports: livePorts, offeredKinds: ['codex'],
     paseo: {
       recentProviderSessions: async () => entries,
       importProviderSession: async () => { importCalls += 1; return 'new-3' },
@@ -591,7 +593,7 @@ test('PR 13: import.apply validates ownership, workspace, dedupe, atomic upsert,
   let receivedCwd
   const current = binding({ paseoAgentId: null, options: { old: true } })
   const { router: okRouter, patches, upserts } = hostWith(current, {
-    ports: livePorts,
+    ports: livePorts, offeredKinds: ['codex'],
     paseo: {
       recentProviderSessions: async () => entries,
       importProviderSession: async (_p, _id, cwd) => { importCalls += 1; receivedCwd = cwd; return 'imported-1' },
@@ -615,7 +617,7 @@ test('PR 13: import.apply validates ownership, workspace, dedupe, atomic upsert,
   let detached = null
   let archived = 0
   const { router: failRouter, host: failHost } = hostWith(binding({ paseoAgentId: null }), {
-    ports: livePorts,
+    ports: livePorts, offeredKinds: ['codex'],
     paseo: {
       recentProviderSessions: async () => entries,
       importProviderSession: async () => 'temp-agent',
@@ -633,7 +635,7 @@ test('PR 13: import.apply validates ownership, workspace, dedupe, atomic upsert,
   let releaseImport
   const importGate = new Promise((resolve) => { releaseImport = resolve })
   const { router: raceRouter } = hostWith(binding({ paseoAgentId: null }), {
-    ports: livePorts,
+    ports: livePorts, offeredKinds: ['codex'],
     paseo: {
       recentProviderSessions: async () => entries,
       importProviderSession: async () => { await importGate; return 'race-agent' },

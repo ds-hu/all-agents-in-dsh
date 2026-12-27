@@ -30,6 +30,7 @@ import type { AaidCatalogView } from '../store/global.js'
 import type { AaidSessionStore } from '../store/session.js'
 import { AgentMark } from '../ui/agent-icon.js'
 import {
+  Input,
   IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   IconChevronLeftOutlineRegular,
@@ -37,6 +38,7 @@ import {
   Menu,
   MenuItemButton,
 } from '../ui/dsh-ui.js'
+import { ResumeSession } from './resume-session.js'
 import { Spinner } from '../ui/primitives.js'
 import type { T } from './surface-types.js'
 
@@ -85,6 +87,8 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   const [open, setOpen] = useState(false)
   const [section, setSection] = useState<MenuSection>('root')
 
+  const [resume, setResume] = useState(false)
+  const [query, setQuery] = useState('')
   const providers = catalog.providers
   const boundProviderId = view?.binding?.providerId ?? view?.draft?.providerId
   const boundProvider = providers.find((provider) => provider.id === boundProviderId)
@@ -140,6 +144,7 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   useEffect(() => {
     if (ownerLocked || (view !== undefined && (view.bindingState === 'creating' || isTurnActive(view.turnState)))) {
       setOpen(false)
+      setResume(false)
       setSection('root')
     }
   }, [ownerLocked, view])
@@ -157,6 +162,7 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
 
   /** Swap the panel to a section and land focus on its back row. */
   const drillTo = (next: MenuSection): void => {
+    setQuery('')
     setSection(next)
     requestAnimationFrame(() => {
       document.querySelector<HTMLElement>('[data-aaid-menu-section] [data-aaid-menu-back] [role="menuitem"]')?.focus()
@@ -296,15 +302,27 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
     </MenuItemButton>
   )
 
+  const match = (...fields: (string | undefined)[]): boolean =>
+    fields.some(field => field?.toLowerCase().includes(query.trim().toLowerCase()))
+  const models = (selectedProvider?.models ?? []).filter(model => match(model.name, model.id, model.description))
+  const search = (count: number): ReactNode => count < 6 ? null : (
+    <span className="aaid-picker-search" onKeyDown={event => {
+      if (!['ArrowDown', 'ArrowUp', 'Escape', 'Tab'].includes(event.key)) event.stopPropagation()
+    }}>
+      <Input type="search" aria-label={t('composer.search')} placeholder={t('composer.search')}
+        value={query} onChange={event => setQuery(event.target.value)} />
+    </span>
+  )
   const modelSection = (
     <>
       {backRow(t('composer.model'))}
-      {(selectedProvider?.models ?? []).length === 0 && (
+      {search(selectedProvider?.models.length ?? 0)}
+      {models.length === 0 && (
         <MenuItemButton disabled onSelect={() => undefined}>
-          <span className="aaid-menu-item-title">{t('composer.emptyModels')}</span>
+          <span className="aaid-menu-item-title">{t(query ? 'composer.noMatch' : 'composer.emptyModels')}</span>
         </MenuItemButton>
       )}
-      {(selectedProvider?.models ?? []).map((model) => (
+      {models.map((model) => (
         <span key={model.id} data-aaid-model-option={model.id} style={{ display: 'contents' }}>
           <MenuItemButton
             disabled={disabledAll || selectedProvider?.status !== 'ready'}
@@ -362,14 +380,15 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
 
   const readyProviders = providers.filter((provider) => provider.enabled && provider.status === 'ready' && provider.models.length > 0)
   const unavailableProviders = providers.filter((provider) => !(provider.enabled && provider.status === 'ready' && provider.models.length > 0))
-  const orderedProviders = [...readyProviders, ...unavailableProviders]
+  const orderedProviders = [...readyProviders, ...unavailableProviders].filter(p => match(p.label, p.id, p.description))
 
   const agentSection = started ? null : (
     <>
       {backRow(t('composer.agentPick', { count: readyProviders.length }))}
-      {providers.length === 0 && (
+      {search(providers.length)}
+      {orderedProviders.length === 0 && (
         <MenuItemButton disabled onSelect={() => undefined}>
-          <span className="aaid-menu-item-title">{t('composer.hintUnavailable')}</span>
+          <span className="aaid-menu-item-title">{t(query ? 'composer.noMatch' : 'composer.hintUnavailable')}</span>
         </MenuItemButton>
       )}
       {orderedProviders.map((provider) => {
@@ -407,6 +426,11 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
       {valueRow(t('composer.model'), modelLabel, 'model')}
       {hasThinking && valueRow(t('composer.thinking'), currentThinkingName, 'thinking')}
       {!started && valueRow(t('composer.agent'), agentLabel, 'agent')}
+      {!started && view.canImport !== false && selectedProvider?.enabled && selectedProvider.status === 'ready' && (
+        <MenuItemButton onSelect={() => { setOpen(false); setResume(true) }}>
+          <span data-aaid-resume-open>{t('resume.title', { agent: agentLabel })}</span>
+        </MenuItemButton>
+      )}
     </>
   )
 
@@ -460,6 +484,9 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
           {section === 'agent' && agentSection}
         </span>
       </Menu>
+      {resume && !started && selectedProvider && (
+        <ResumeSession key={selectedProvider.id} provider={selectedProvider} store={store} t={t} close={() => setResume(false)} />
+      )}
       {(busy || state.phase === 'loading') && <Spinner label={t('state.loading')} />}
       {failure !== undefined && (
         <span className="aaid-error-text" role="alert">{failure}</span>

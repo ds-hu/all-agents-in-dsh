@@ -635,6 +635,12 @@ export class AaidSessionStore {
     return response
   }
 
+  async recentSessions(providerId: string, offset = 0): Promise<AaidRpcResponseFor<'import.recent'>> {
+    const detached = this.detached('import.recent')
+    if (detached !== undefined) return detached
+    return this.rpc('import.recent', { sessionId: this.requireSession('import.recent'), providerId, offset, limit: 100 })
+  }
+
   /** Import a recent provider Session onto this Session; reply view reconciles. */
   async importApply(
     providerId: string,

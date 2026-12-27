@@ -63,7 +63,7 @@ function sampleRequest(action) {
     'fork.context': { sessionId: SESSION, turn: 3 },
     'pending.answer': { sessionId: SESSION, requestId: 'req-1', optionId: 'allow' },
     'logs.get': { limit: 50 },
-    'import.recent': { providerId: 'claude' },
+    'import.recent': { sessionId: 's', providerId: 'claude' },
     'import.apply': { sessionId: SESSION, providerId: 'claude', providerSessionId: 'ext-1' },
     'session.switchProvider': { sessionId: SESSION, providerId: 'claude' },
   }
