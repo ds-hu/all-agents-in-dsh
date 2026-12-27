@@ -1073,11 +1073,17 @@ export async function createEmbeddedPaseoEngine(options: EmbeddedPaseoEngineOpti
         throw error
       }
     },
-    async recentProviderSessions(providerId?: string): Promise<readonly EmbeddedImportableSession[]> {
+    async recentProviderSessions(providerId?: string, cwd?: string): Promise<readonly EmbeddedImportableSession[]> {
       assertOpen()
-      const result = await agentManager.listImportableSessions(
-        providerId ? { providerFilter: new Set([providerId]) } : {},
-      )
+      // Paseo defaults to the newest 20 globally. Scope before truncation,
+      // and match the ACP history scan ceiling for client-side pagination.
+      const result = await agentManager.listImportableSessions({
+        ...(providerId ? { providerFilter: new Set([providerId]) } : {}),
+        ...(cwd ? { cwd, limit: 500 } : {}),
+      })
+      if (providerId && result.providerErrors.length > 0) {
+        throw new Error(result.providerErrors[0]!.message)
+      }
       return result.sessions.map((entry) => {
         const label = providerSnapshotManager.getProviderLabel(entry.provider)
         const wire = toRecentProviderSessionDescriptorPayload(entry, { providerLabel: label })

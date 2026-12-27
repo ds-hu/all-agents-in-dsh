@@ -792,3 +792,23 @@ test('stale cancellation never deletes a different pending switch', async () => 
   assert.equal(reply.code, 'CONFLICT')
   assert.equal(current.pendingSwitch.providerId, 'claude')
 })
+
+test('resume rechecks the DSH workspace after async discovery before opening an agent', async () => {
+  let cwd = '/repo'
+  let opened = false
+  const { router } = hostWith(undefined, {
+    ports: { agents: { get: () => ({ session: { header: { agentPreset: 'aaid', cwd } } }) } },
+    offeredKinds: ['codex'],
+    paseo: {
+      recentProviderSessions: async (providerId, workspace) => {
+        assert.equal(workspace, '/repo')
+        cwd = '/changed'
+        return [{ providerId, providerSessionId: 'p1', cwd: '/repo' }]
+      },
+      importProviderSession: async () => { opened = true },
+    },
+  })
+  const result = await router.dispatch({ action: 'import.apply', sessionId: 's', providerId: 'codex', providerSessionId: 'p1' })
+  assert.equal(result.code, 'CONFLICT')
+  assert.equal(opened, false)
+})

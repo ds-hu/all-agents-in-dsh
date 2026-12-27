@@ -756,8 +756,8 @@ export class TurnDriver {
   }
 
   private publishUsage(ctx: DriveContext): void {
-    const raw = ctx.latestUsage
-    if (raw === undefined) return
+    if (ctx.latestUsage === undefined && !ctx.latestMetrics?.length) return
+    const raw = ctx.latestUsage ?? {}
     const usage = {
       ...(raw.inputTokens === undefined ? {} : { inputTokens: raw.inputTokens }),
       ...(raw.cachedInputTokens === undefined ? {} : { cachedInputTokens: raw.cachedInputTokens }),
@@ -857,7 +857,7 @@ export class TurnDriver {
   /** Handle one event and return an explicit disposition so stale frames never abort active turns. */
   private async handleEvent(ctx: DriveContext, event: PaseoStreamEvent): Promise<HandleEventOutcome> {
     switch (event.type) {
-      case 'usage_updated': ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage; this.publishUsage(ctx); return 'continue'
+      case 'usage_updated': ctx.latestUsage = mergeUsage(ctx.latestUsage, event.usage); this.publishUsage(ctx); return 'continue'
       case 'timeline': {
         const item = timelineItemOf(event.item)
         if (item === undefined) { this.deps.logger.add('debug', `aaid: dropped malformed timeline item for ${ctx.sessionId}`); return 'continue' }
@@ -890,7 +890,7 @@ export class TurnDriver {
         // that chained turn runs invisibly without reaching DSH's chat flow.
         const nextTurnPending = event.nextTurnPending === true
         if (!nextTurnPending && this.sessions.get(ctx.sessionId) === ctx.local) this.driving.delete(ctx.sessionId)
-        ctx.latestUsage = usageOf(event.usage) ?? ctx.latestUsage
+        ctx.latestUsage = mergeUsage(ctx.latestUsage, event.usage)
         ctx.latestMetrics = event.metrics?.map(metric => ({ label: metric.label, value: metric.value, ...(metric.tone === undefined ? {} : { tone: metric.tone }) }))
         this.publishUsage(ctx)
         await this.publishUsageFromSnapshot(ctx)
@@ -1335,3 +1335,9 @@ function abortError(): DOMException { return new DOMException('The turn was abor
 function harnessError(message: string, code: string, cause?: unknown): HarnessError { return new HarnessError(message, code, cause instanceof Error ? { cause } : undefined) }
 /** One-line description of an unknown failure. */
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : String(error) }
+
+/** Terminal usage may supply just token totals, after a separate context-window update. */
+function mergeUsage(previous: PaseoUsage | undefined, value: unknown): PaseoUsage | undefined {
+  const update = usageOf(value)
+  return update ? { ...previous, ...update } : previous
+}

@@ -304,7 +304,7 @@ export interface EmbeddedPaseoEngine {
   /** Mid-chat provider handoff. */
   switchProvider(agentId: string, input: EmbeddedSwitchProviderInput): Promise<EmbeddedSwitchProviderResult>
   /** Import existing local provider sessions. */
-  recentProviderSessions(providerId?: string): Promise<readonly EmbeddedImportableSession[]>
+  recentProviderSessions(providerId?: string, cwd?: string): Promise<readonly EmbeddedImportableSession[]>
   importProviderSession(providerId: string, providerSessionId: string, cwd?: string): Promise<string | undefined>
   /** Persist an uploaded prompt attachment under `<dataDir>/uploads/`. */
   uploadFile(input: EmbeddedUploadFileInput): Promise<EmbeddedUploadedFile>
