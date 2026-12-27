@@ -85,12 +85,14 @@ export interface SlashTriggers {
 }
 
 type Contributions = ReadonlyMap<string, {
-    ui?: { kind?: string }
-    available?(session: SlashSession): boolean
-    label?(): string
-    description?(): string
-    icon?: unknown
+  ui?: { kind?: string }
+  available?(session: SlashSession): boolean
+  label?(): string
+  description?(): string
+  icon?: unknown
 }>
+
+/** DSH 0.3 keeps registrations under live, 0.4 exposes them on CommandUi. */
 export interface CommandUi {
   live?: { contributions?: Contributions }
   contributions?: Contributions
@@ -358,7 +360,7 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
     if (typeof originals.onPick === 'function') {
       const onPick: NonNullable<SlashSourceLike['onPick']> = (pick) => {
         if (!isAaidSession(pick?.session)) return originals.onPick!.call(source, pick)
-        if (pick.candidate && files.get(pick.candidate) === pick.session?.sessionId && pick.session) {
+        if (pick.session && pick.candidate && files.get(pick.candidate) === pick.session.sessionId) {
           return originals.onPick!.call(source, pick)
         }
         const name = typeof pick?.candidate?.name === 'string' ? normalizeCommandName(pick.candidate.name) : ''

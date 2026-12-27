@@ -1,5 +1,5 @@
 /**
- * Composer agent/model + thinking trigger (`conversation.input.right`).
+ * Composer agent/model + thinking trigger (`conversation.input.model`).
  *
  * One native 28px trigger names the bound agent (original brand mark,
  * ellipsised model, thinking caption, chevron). Its menu is a compact
@@ -30,7 +30,6 @@ import type { AaidCatalogView } from '../store/global.js'
 import type { AaidSessionStore } from '../store/session.js'
 import { AgentMark } from '../ui/agent-icon.js'
 import {
-  Input,
   IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   IconChevronLeftOutlineRegular,
@@ -142,12 +141,12 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   // not leave the menu floating over a disabled trigger. Starting also
   // removes the agent section, so a drilled-in agent section closes too.
   useEffect(() => {
-    if (ownerLocked || (view !== undefined && (view.bindingState === 'creating' || !!view.handoff || isTurnActive(view.turnState)))) {
+    if (locked) {
       setOpen(false)
       setResume(false)
       setSection('root')
     }
-  }, [ownerLocked, view])
+  }, [locked])
 
   useEffect(() => {
     if (started && section === 'agent') {
@@ -160,10 +159,14 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
     if (!open) setSection('root')
   }, [open])
 
-  /** Swap the panel to a section and land focus on its back row. */
+  const hasSearch = (target: MenuSection): boolean =>
+    target === 'agent' ? providers.length >= 6 : target === 'model' && (selectedProvider?.models.length ?? 0) >= 6
+
+  /** Let DSH focus searchable menus. Otherwise focus the back row. */
   const drillTo = (next: MenuSection): void => {
     setQuery('')
     setSection(next)
+    if (hasSearch(next)) return
     requestAnimationFrame(() => {
       document.querySelector<HTMLElement>('[data-aaid-menu-section] [data-aaid-menu-back] [role="menuitem"]')?.focus()
     })
@@ -305,18 +308,9 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   const match = (...fields: (string | undefined)[]): boolean =>
     fields.some(field => field?.toLowerCase().includes(query.trim().toLowerCase()))
   const models = (selectedProvider?.models ?? []).filter(model => match(model.name, model.id, model.description))
-  const search = (count: number): ReactNode => count < 6 ? null : (
-    <span className="aaid-picker-search" onKeyDown={event => {
-      if (!['ArrowDown', 'ArrowUp', 'Escape', 'Tab'].includes(event.key)) event.stopPropagation()
-    }}>
-      <Input type="search" aria-label={t('composer.search')} placeholder={t('composer.search')}
-        value={query} onChange={event => setQuery(event.target.value)} />
-    </span>
-  )
   const modelSection = (
     <>
       {backRow(t('composer.model'))}
-      {search(selectedProvider?.models.length ?? 0)}
       {models.length === 0 && (
         <MenuItemButton disabled onSelect={() => undefined}>
           <span className="aaid-menu-item-title">{t(query ? 'composer.noMatch' : 'composer.emptyModels')}</span>
@@ -385,7 +379,6 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   const agentSection = started ? null : (
     <>
       {backRow(t('composer.agentPick', { count: readyProviders.length }))}
-      {search(providers.length)}
       {orderedProviders.length === 0 && (
         <MenuItemButton disabled onSelect={() => undefined}>
           <span className="aaid-menu-item-title">{t(query ? 'composer.noMatch' : 'composer.hintUnavailable')}</span>
@@ -448,6 +441,10 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
         side="top"
         align="end"
         autoFocus
+        search={hasSearch(section) ? {
+          label: t('composer.search'), clearLabel: t('composer.clearSearch'),
+          value: query, onChange: setQuery, skipAutoFocusOnTouch: true,
+        } : undefined}
         open={open}
         onClose={() => { setOpen(false) }}
         anchor={(

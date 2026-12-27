@@ -115,6 +115,7 @@ jobs:
                       ],
                       defaultThinkingOptionId: 'medium',
                     },
+                    ...Array.from({ length: 5 }, (_, id) => ({ id: 'extra-' + id, label: 'Another model ' + id })),
                   ],
                 },
               },
@@ -222,6 +223,8 @@ jobs:
           if [ -f "$AAID_LOGS/dsh.pid" ]; then
             kill "$(cat "$AAID_LOGS/dsh.pid")" 2>/dev/null || true
           fi
+          # Mask ephemeral web login URLs in uploaded logs too.
+          sed -i -E 's/(token=)[A-Za-z0-9._~-]+/\1[redacted]/g' "$AAID_LOGS"/*.log
           echo "=== aaid-host.log (tail) ==="
           tail -200 "$AAID_LOG_FILE" 2>/dev/null || true
           echo "=== dsh.log (tail) ==="

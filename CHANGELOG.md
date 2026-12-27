@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0 — Resume external sessions and improve AAID controls
+
+- Add DSH Web compatibility coverage for 0.3.0-rc.4, 0.3.0-rc.5 and 0.4.0-rc.1. Keep the host file picker available in the isolated command menu across both registry layouts.
+- Resume an external agent session from the blank composer. Scope discovery to the DSH working directory, exclude linked sessions, and recheck ownership before committing. The internal `import.recent` request now requires `sessionId` and `providerId`.
+- Add native menu search, queued message previews and explicit interrupt confirmation. Reject steering when live capability checks fail.
+- Keep confirmed branch context across draft changes. Show pending handoffs after reload and allow cancellation before the next turn.
+- Merge partial usage frames and show input, cached input, output, remaining context and cost when available.
+- Extend ACP Echo browser coverage to open a native file chooser, resume a previous conversation, and check both conversations after restart.
+
 ## 0.11.0 — Reliability, isolation, and contract refactor (PR 01–18)
 
 Completes the 18-step reliability and native-alignment refactor defined in

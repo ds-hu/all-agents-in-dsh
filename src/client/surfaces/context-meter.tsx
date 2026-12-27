@@ -16,7 +16,7 @@
  * @module all-agents-in-dsh/client/surfaces/context-meter
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { AaidSessionStore } from '../store/session.js'
@@ -93,11 +93,11 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
   }, [available, open])
 
   const updatePosition = useCallback((): void => {
-    const el = triggerRef.current
+    const el = triggerRef.current ?? rootRef.current
     if (el !== null) setPanelStyle(placeAbove(el))
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     updatePosition()
     const onKey = (event: KeyboardEvent): void => {

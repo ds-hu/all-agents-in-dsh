@@ -15,8 +15,7 @@ Host 端在进程内直接内置 [Paseo](https://github.com/getpaseo/paseo) 的�
 
 1. **设置 → 插件 → All Agents in DSH**，把你要用的 Agent 打开。
 2. **新建会话 → 预设「AAID 模式」**。
-3. **先选 Agent，再选模型**——和 Paseo 里一样的两下点击。选择会被记住，一个会话
-   从开始到结束都用它挑的那个 Agent。
+3. **先选 Agent，再选模型**——和 Paseo 里一样的两下点击。也可以在模型菜单中选择同目录的已有 Agent 会话继续对话。
 
 然后打字就行。回复流式进入 DSH 的聊天，它的工具调用变成 DSH 的工具卡，它的计划变成
 原生待办清单，它的权限请求变成 DSH 自己的提问卡。外部 Agent 仍在它自己的工作区、用你原本
@@ -31,13 +30,13 @@ Host 端在进程内直接内置 [Paseo](https://github.com/getpaseo/paseo) 的�
 - 不额外推送系统提示词、人设或编排 Skill；
 - 不重写它的回合，不重放它已经做过的工具调用。
 
-外部 Agent 的行为和在 Paseo 里完全一致，变的只是你在哪里看它。
+Agent 能否列出历史、插话或回滚，取决于对应 CLI 和 Paseo 适配器。
 
 ## 需要什么
 
 | 组件 | 作用 |
 | --- | --- |
-| DSH `0.3.0-rc.4`（Web）/ Node `24.22.3+` | 提供原生聊天与预设 |
+| DSH `0.3.0-rc.4`, `0.3.0-rc.5`, `0.4.0-rc.1`（Web）/ Node `24.22.3+` | 提供原生聊天与预设 |
 | Paseo `0.22.3` Agent 核心 | 已内置打包进 `lib/paseo-engine.mjs` |
 | 你要用的那个 CLI（`codex`、`claude`…） | 照常安装、照常登录 |
 

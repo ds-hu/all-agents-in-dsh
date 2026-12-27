@@ -13,6 +13,7 @@ export const NS = 'aaid'
 
 /** Simplified Chinese dictionary, the key-set source of truth (`as const` keeps keys literal). */
 export const zh = {
+  'composer.clearSearch': '清空搜索',
   'composer.search': '搜索名称或 ID',
   'composer.noMatch': '没有匹配项',
   'resume.title': '继续 {agent} 的会话',
@@ -242,6 +243,7 @@ export type AaidKey = keyof typeof zh
 
 /** English dictionary, checked exhaustive against {@link zh} (missing/stray keys are compile errors). */
 export const en: Record<AaidKey, string> = {
+  'composer.clearSearch': 'Clear search',
   'composer.search': 'Search by name or ID',
   'composer.noMatch': 'No matches',
   'resume.title': 'Resume a {agent} session',

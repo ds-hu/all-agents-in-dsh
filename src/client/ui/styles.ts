@@ -628,7 +628,6 @@ export const AAID_CSS = `
   box-shadow: inset 0 1px 0 var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
 }
 
-.aaid-picker-search { display: grid; padding: 4px 8px; }
 .aaid-resume { display: grid; gap: 12px; min-width: 0; }
 .aaid-resume-list, .aaid-queue-full { max-height: 42dvh; overflow: auto; overflow-wrap: anywhere; }
 .aaid-queue-full { white-space: pre-wrap; }
