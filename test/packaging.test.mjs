@@ -55,8 +55,7 @@ test('the package is the unscoped name the user installs', () => {
   // deliberate act: it changes the acceptance document's title and the tag the
   // publish workflow expects, so the test names the line instead of allowing any.
   // A patch release stays on the line, which is why the patch is not pinned here.
-  // v0.11.0 completes the reliability & native-alignment refactor (PR 01–18).
-  assert.match(manifest.version, /^0\.11\./)
+  assert.match(manifest.version, /^0\.12\./)
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.private, undefined)
 })
@@ -201,7 +200,7 @@ test('the tarball globs cover every runtime artifact', async () => {
 test('the engine range admits the DSH release this plugin was built against', () => {
   const engines = manifest.engines ?? {}
   assert.match(engines.node ?? '', /\^24\.22\.3/)
-  assert.equal(engines.dsh, '^0.3.0-rc.4')
+  assert.equal(engines.dsh, '^0.3.0-rc.4 || ^0.4.0-rc.1')
 })
 
 test('Paseo is bundled at build time, not shipped as a heavy runtime dependency', () => {
