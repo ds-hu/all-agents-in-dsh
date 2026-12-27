@@ -527,48 +527,22 @@ async function main() {
       // Cold-restart regression check: reload the persisted tool-calling AAID session from disk.
       console.log('[e2e] reopen mode: opening historical AAID sessions after DSH restart')
       const rows = page.locator(P1.sessionRow)
-      await waitForCondition(async () => (await rows.count().catch(() => 0)) >= 1, 30_000, 'persisted session row after restart')
-      const rowCount = await rows.count()
-      let foundToolSession = false
-      for (let i = 0; i < rowCount; i += 1) {
-        const row = rows.nth(i)
-        const label = collapseText(await row.innerText({ timeout: 2_000 }).catch(() => ''))
-        await row.click()
-        await sleep(page, 1_500)
-        // Wait for either the chat flow or a load error to render for a non-blank session.
-        if (!/^(新会话|New session)$/i.test(label)) {
-          await waitForCondition(
-            async () => {
-              const flow = page.locator(P1.chatFlow).first()
-              const flowText = (await flow.count().catch(() => 0)) > 0
-                ? await flow.innerText({ timeout: 1_000 }).catch(() => '')
-                : ''
-              if (flowText.includes('resume-check') || flowText.includes('after-queue-check')) return true
-              const body = await page.locator('body').innerText({ timeout: 1_000 }).catch(() => '')
-              return /SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/.test(body)
-            },
-            30_000,
-            `reopened chat flow or error for session row ${i} (${label})`,
-          ).catch(() => undefined)
-        }
-        const bodyText = await page.locator('body').innerText({ timeout: 5_000 }).catch(() => '')
-        assert.ok(
-          !/SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/.test(bodyText),
-          `session row ${i} (${label}) failed cold load after restart: ${bodyText.slice(0, 600)}`,
-        )
-        const flow = page.locator(P1.chatFlow).first()
-        const flowText = (await flow.count().catch(() => 0)) > 0
-          ? await flow.innerText({ timeout: 2_000 }).catch(() => '')
-          : ''
-        if (flowText.includes('echo: echo shell todo usage unknown-tool') && flowText.includes('after-queue-check')) {
-          foundToolSession = true
-          await revealFinishedTurn(page)
-          await shot(page, args.out, '09-reopened-after-restart.png')
-          break
-        }
+      // DSH removes its transient blank row and reorders sessions after activation.
+      // Resolve each persisted row by title and verify its own transcript.
+      for (const [title, reply] of [
+        ['resume-check', 'resumed echo: resume-check'],
+        ['echo shell todo usage', 'echo: after-queue-check'],
+      ]) {
+        const row = rows.filter({ hasText: title }).first()
+        await row.waitFor({ state: 'visible', timeout: 30000 })
+        await row.click({ position: { x: 40, y: 15 } })
+        await waitForTextInFlow(page, reply, 30000)
+        assert.doesNotMatch(await page.locator('body').innerText(), /SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/)
       }
-      assert.equal(foundToolSession, true, `expected to reopen the persisted AAID tool session chat flow after DSH restart (checked ${rowCount} row(s))`)
-      report.scenarios.reopenAfterRestart = { ok: true, checkedRows: rowCount }
+      await waitForTextInFlow(page, 'echo: echo shell todo usage unknown-tool', 10000)
+      await revealFinishedTurn(page)
+      await shot(page, args.out, '09-reopened-after-restart.png')
+      report.scenarios.reopenAfterRestart = { ok: true, checkedRows: 2 }
       report.ok = true
       return
     }
@@ -629,6 +603,10 @@ async function main() {
     await shot(page, args.out, '02-streaming-tools-todo.png')
     await page.locator(P0.contextMeter).first().locator('button').click()
     await page.locator('[data-aaid-context-detail]').waitFor({ state: 'visible' })
+    await sleep(page, 350)
+    const detail = page.locator('[data-aaid-context-detail]')
+    const rect = await detail.boundingBox()
+    assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= page.viewportSize().height, JSON.stringify(rect))
     await shot(page, args.out, '02b-usage.png')
     await page.keyboard.press('Escape')
     report.scenarios.streamingToolsTodoUsage = true
