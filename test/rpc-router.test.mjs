@@ -776,3 +776,19 @@ test('PR 14: rewind enforces exact per-scope capabilities, blocks conflicts, pre
   assert.equal(freezeCur.recoveryStatus, 'persist-failed')
   assert.equal(freezeCur.lastRewind.status, 'persist-failed')
 })
+
+test('changing agent on a fork retains the confirmed history reference without copying prompt text', async () => {
+  const pendingForkContext = { sourceTurn: 2, sourceAgentId: 'p', confirmed: true, itemCount: 3 }
+  const { router, upserts } = hostWith(binding({ paseoAgentId: null, pendingForkContext, seedPrompt: 'legacy' }))
+  await router.applyDraftPicks('s', { providerId: 'claude', modelId: 'sonnet' })
+  assert.deepEqual(upserts[0][1].pendingForkContext, pendingForkContext)
+  assert.equal(upserts[0][1].seedPrompt, undefined)
+})
+
+test('stale cancellation never deletes a different pending switch', async () => {
+  const current = binding({ pendingSwitch: { providerId: 'claude' } })
+  const { router } = hostWith(current)
+  const reply = await router.dispatch({ action: 'session.switchProvider', sessionId: 's', providerId: 'cursor', cancel: true })
+  assert.equal(reply.code, 'CONFLICT')
+  assert.equal(current.pendingSwitch.providerId, 'claude')
+})

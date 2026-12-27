@@ -87,7 +87,6 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
   const [failure, setFailure] = useState<string | undefined>(undefined)
   const [modeOpen, setModeOpen] = useState(false)
   const [switchOpen, setSwitchOpen] = useState(false)
-  const [switchNotice, setSwitchNotice] = useState<string | undefined>(undefined)
   const [switchTarget, setSwitchTarget] = useState<AaidCatalogView['providers'][number] | undefined>(undefined)
   const [switchAcknowledged, setSwitchAcknowledged] = useState(false)
   const [openControlId, setOpenControlId] = useState<string | undefined>(undefined)
@@ -110,7 +109,7 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
   const currentMode: AaidModeView | undefined = modes.find((mode) => mode.id === currentModeId)
   const locked =
     view !== undefined &&
-    (view.bindingState === 'creating' || view.bindingState === 'detached' || isTurnActive(view.turnState))
+    (view.bindingState === 'creating' || view.bindingState === 'detached' || !!view.handoff || isTurnActive(view.turnState))
   const disabledAll = locked || busy || view === undefined
   // Modes apply to a running process only; pre-start the pick is a draft
   // pick, so the mode rows stay selectable there but label the limit.
@@ -124,7 +123,7 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
   useEffect(() => {
     if (
       view !== undefined &&
-      (view.bindingState === 'creating' || view.bindingState === 'detached' || isTurnActive(view.turnState))
+      (view.bindingState === 'creating' || view.bindingState === 'detached' || !!view.handoff || isTurnActive(view.turnState))
     ) {
       setModeOpen(false)
       setOpenControlId(undefined)
@@ -246,7 +245,6 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
                 key={candidate.id}
                 onSelect={() => {
                   setSwitchOpen(false)
-                  setSwitchNotice(undefined)
                   setSwitchAcknowledged(false)
                   setSwitchTarget(candidate)
                 }}
@@ -259,9 +257,6 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
             ))}
           </MenuGroup>
         </Menu>
-      )}
-      {switchNotice === undefined ? null : (
-        <span className="aaid-handoff-banner" data-aaid-handoff role="status">{switchNotice}</span>
       )}
       {switchTarget === undefined ? null : (
         <RiskConfirmation
@@ -282,8 +277,7 @@ export function ModeControls({ store, catalog, t }: ModeControlsProps): ReactNod
             setFailure(undefined)
             void store.switchProvider(target.id).then(
               (response) => {
-                if (response.ok) setSwitchNotice(t('composer.switchQueued', { provider: target.label }))
-                else setFailure(t('composer.switchFailed', { message: response.error ?? '' }))
+                if (!response.ok) setFailure(t('composer.switchFailed', { message: response.error ?? '' }))
               },
               (cause: unknown) => { setFailure(t('composer.switchFailed', { message: messageOf(cause) })) },
             ).finally(() => { setBusy(false) })

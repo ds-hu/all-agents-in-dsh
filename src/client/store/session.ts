@@ -426,11 +426,11 @@ export class AaidSessionStore {
    * Hand this Session to another provider. A started Session applies the
    * handoff with its next prompt; a blank one only records the pick.
    */
-  async switchProvider(providerId: string): Promise<AaidRpcResponseFor<'session.switchProvider'>> {
+  async switchProvider(providerId: string, cancel = false): Promise<AaidRpcResponseFor<'session.switchProvider'>> {
     const detached = this.detached('session.switchProvider')
     if (detached !== undefined) return detached
     const sessionId = this.requireSession('session.switchProvider')
-    const response = await this.rpc('session.switchProvider', { sessionId, providerId })
+    const response = await this.rpc('session.switchProvider', { sessionId, providerId, cancel })
     return this.reconcile(response)
   }
 

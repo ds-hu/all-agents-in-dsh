@@ -110,7 +110,7 @@ async function waitAppReady(page) {
 async function shot(page, outDir, name) {
   await mkdir(outDir, { recursive: true })
   const target = join(outDir, name)
-  await page.screenshot({ path: target, fullPage: false, timeout: 20_000 })
+  await page.screenshot({ path: target, animations: 'disabled', fullPage: false, timeout: 20_000 })
   console.log(`[e2e] saved screenshot: ${name}`)
 }
 
@@ -287,8 +287,11 @@ async function verifyImmediateThinkingAndPick(page, outDir) {
   assert.equal(await controls.getAttribute('data-aaid-model'), 'echo-fast', 'expected default model echo-fast before manual pick')
   assert.equal(await controls.getAttribute('data-aaid-thinking'), 'low', 'expected default thinking low before manual pick')
   await page.locator('[data-aaid-resume-open]').click()
-  await page.locator('[data-aaid-resume] [role=status]').waitFor({ state: 'visible', timeout: 10000 })
-  await page.locator('[data-aaid-resume]').getByRole('searchbox').fill('missing-session')
+  const resume = page.locator('[data-aaid-resume]')
+  await resume.locator('.aaid-resume-row').first().waitFor({ state: 'visible', timeout: 20000 })
+  assert.doesNotMatch(await resume.innerText(), /Other workspace/)
+  await resume.getByRole('searchbox').fill('earlier')
+  assert.equal(await resume.locator('.aaid-resume-row').count(), 1)
   await shot(page, outDir, '01a-resume.png')
   await page.keyboard.press('Escape')
   await page.locator('[data-aaid-resume]').waitFor({ state: 'hidden' })
@@ -540,7 +543,7 @@ async function main() {
               const flowText = (await flow.count().catch(() => 0)) > 0
                 ? await flow.innerText({ timeout: 1_000 }).catch(() => '')
                 : ''
-              if (flowText.includes('after-queue-check')) return true
+              if (flowText.includes('resume-check') || flowText.includes('after-queue-check')) return true
               const body = await page.locator('body').innerText({ timeout: 1_000 }).catch(() => '')
               return /SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/.test(body)
             },
@@ -714,9 +717,9 @@ async function main() {
     await plusBtn.waitFor({ state: 'visible', timeout: 10_000 })
     await plusBtn.click()
     await slashMenu.waitFor({ state: 'visible', timeout: 15_000 })
-    await slashMenu.locator('[data-source="command"]').first().waitFor({ state: 'visible', timeout: 10_000 })
+
     const plusRows = slashMenu.locator('[role="option"]')
-    await waitForCondition(async () => (await plusRows.count().catch(() => 0)) >= 3, 15_000, '3 command/skill rows from + button')
+    await waitForCondition(async () => (await plusRows.count().catch(() => 0)) >= 4, 15_000, 'file action and 3 command/skill rows from + button')
     const plusLabels = (await plusRows.allInnerTexts()).map((t) => collapseText(t)).filter(Boolean)
     const slashState = await page.locator('html').getAttribute('data-aaid-slash')
     assert.equal(slashState, 'active', 'expected data-aaid-slash="active"')
@@ -728,7 +731,11 @@ async function main() {
     }
     await shot(page, args.out, '08-plus-command-menu.png')
     assert.ok(plusLabels.some(label => /文件|file/i.test(label)), JSON.stringify(plusLabels))
-    await page.keyboard.press('Escape').catch(() => undefined)
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser', { timeout: 5000 }),
+      plusRows.filter({ hasText: /文件|file/i }).first().click(),
+    ])
+    await chooser.setFiles([])
     await sleep(page, 200)
 
     const cmdEditor = page.locator(P2.editor).first()
@@ -799,6 +806,16 @@ async function main() {
     assert.ok(overflow <= 2, `narrow 390x844 viewport overflowed horizontally by ${overflow}px`)
     await shot(page, args.out, '08-narrow-390x844.png')
     report.scenarios.narrowViewport = { ok: true, overflow }
+    await openComposerMenu(page)
+    await page.locator('[data-aaid-resume-open]').click()
+    await page.locator('.aaid-resume-row').filter({ hasText: 'Earlier conversation' }).click({ timeout: 20000 })
+    await shot(page, args.out, '08b-resume-narrow.png')
+    await page.getByRole('button', { name: /继续会话|Resume session/ }).last().click()
+    await page.locator('[data-aaid-resume]').waitFor({ state: 'hidden', timeout: 20000 })
+    await page.setViewportSize({ width: 1280, height: 850 })
+    await sendMessage(page, 'resume-check')
+    await waitForTextInFlow(page, 'resumed echo: resume-check', 30000)
+    report.scenarios.resume = true
 
     report.ok = true
   } catch (error) {

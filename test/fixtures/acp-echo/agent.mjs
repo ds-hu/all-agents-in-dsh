@@ -303,6 +303,7 @@ function handleInitialize(id, params) {
       // No session/load: this fixture cannot restore history, and claiming it
       // would make Paseo probe a code path we do not implement.
       loadSession: false,
+      ...(process.env.AAID_ECHO_HISTORY ? { sessionCapabilities: { list: {}, resume: {} } } : {}),
       // The attachment capability is declared because the fixture really does read
       // image/resource blocks out of `session/prompt` and report them. A client
       // that gates attachments on this flag must see `true` here to send any.
@@ -622,7 +623,7 @@ async function handlePrompt(id, params) {
       return
     }
   } else {
-    emitText(sessionId, `echo: ${clamp(text)}`)
+    emitText(sessionId, `${sessionId === "history-1" ? "resumed " : ""}echo: ${clamp(text)}`)
   }
   // Attachment evidence goes right after the echo, so one answer row shows both the
   // prompt the person typed and what the agent actually received.
@@ -698,6 +699,17 @@ function handle(message) {
   switch (method) {
     case METHODS.initialize:
       handleInitialize(id, params)
+      return
+    case 'session/list':
+      reply(id, { sessions: process.env.AAID_ECHO_HISTORY ? [
+        { sessionId: 'history-1', cwd: process.env.AAID_ECHO_HISTORY, title: 'Earlier conversation', updatedAt: '2026-12-10T12:00:00Z' },
+        { sessionId: 'history-2', cwd: process.env.AAID_ECHO_HISTORY + '/other', title: 'Other workspace', updatedAt: '2026-12-11T12:00:00Z' },
+      ] : [] })
+      return
+    case 'session/resume':
+      if (!process.env.AAID_ECHO_HISTORY || params?.sessionId !== 'history-1') return fail(id, -32602, 'Unknown session')
+      sessions.set('history-1', { cwd: params.cwd, canceled: false, mode: 'default' })
+      reply(id, {})
       return
     case METHODS.newSession:
       void handleNewSession(id, params)

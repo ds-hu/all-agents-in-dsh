@@ -84,14 +84,16 @@ export interface SlashTriggers {
   readonly live?: { readonly sources?: unknown } | undefined
 }
 
-export interface CommandUi {
-  live?: { contributions?: ReadonlyMap<string, {
+type Contributions = ReadonlyMap<string, {
     ui?: { kind?: string }
     available?(session: SlashSession): boolean
     label?(): string
     description?(): string
     icon?: unknown
-  }> }
+}>
+export interface CommandUi {
+  live?: { contributions?: Contributions }
+  contributions?: Contributions
   t?(key: string): string
 }
 
@@ -318,7 +320,7 @@ export function installSlashIsolation(options: SlashIsolationOptions): SlashIsol
       if (source.name !== 'command' || !originals.onPick || req?.signal?.aborted) return rows
       try {
         const ui = options.commandUi?.()
-        const file = ui?.live?.contributions?.get('file')
+        const file = (ui?.contributions ?? ui?.live?.contributions)?.get('file')
         if (file?.ui?.kind !== 'action' || !file.available?.(session)) return rows
         const label = file.label?.() ?? 'File'
         const query = req?.query?.trim().toLowerCase()

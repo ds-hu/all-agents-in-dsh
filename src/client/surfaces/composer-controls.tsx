@@ -135,14 +135,14 @@ export function ComposerControls({ store, catalog, locked: ownerLocked = false, 
   const locked =
     ownerLocked ||
     (view !== undefined &&
-      (view.bindingState === 'creating' || isTurnActive(view.turnState)))
+      (view.bindingState === 'creating' || !!view.handoff || isTurnActive(view.turnState)))
   const disabledAll = locked || busy || view === undefined
 
   // A lock that engages while the menu is open (turn starts elsewhere) must
   // not leave the menu floating over a disabled trigger. Starting also
   // removes the agent section, so a drilled-in agent section closes too.
   useEffect(() => {
-    if (ownerLocked || (view !== undefined && (view.bindingState === 'creating' || isTurnActive(view.turnState)))) {
+    if (ownerLocked || (view !== undefined && (view.bindingState === 'creating' || !!view.handoff || isTurnActive(view.turnState)))) {
       setOpen(false)
       setResume(false)
       setSection('root')

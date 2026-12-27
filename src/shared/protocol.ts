@@ -357,6 +357,8 @@ export interface AaidSessionView {
   readonly controls: readonly AaidControlView[]
   readonly thinkingOptions: readonly AaidThinkingOptionView[]
   readonly queue: readonly AaidQueueRowView[]
+  readonly handoff?: { readonly providerId: string; readonly modelId: string | null } | null
+  readonly forkFromTurn?: number | null
   readonly canSteer?: boolean
   readonly canImport?: boolean
   readonly queueHeld: boolean

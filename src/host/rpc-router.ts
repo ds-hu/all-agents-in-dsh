@@ -538,6 +538,10 @@ export class AaidRpcRouter {
     const initial = this.requireBinding(sessionId)
     if (request.cancel === true) {
       await this.withSessionLock(sessionId, async () => {
+        const latest = this.requireBinding(sessionId)
+        if (this.host.isDriving(sessionId) || latest.pendingSwitch?.providerId !== request.providerId) {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'handoff already started or changed')
+        }
         await this.host.bindings.patch(sessionId, { pendingSwitch: null })
       })
       this.host.onBindingChange(sessionId)
@@ -559,7 +563,7 @@ export class AaidRpcRouter {
     }
     if (this.host.isDriving(sessionId)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'finish or cancel the running turn before switching providers')
     if (isBound && typeof this.host.paseo.queue === 'function') {
-      const q = await this.host.paseo.queue(initial.paseoAgentId!).catch(() => ({ items: [], held: false }))
+      const q = await this.host.paseo.queue(initial.paseoAgentId!)
       if (q.items.length > 0) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'clear queued messages before switching providers')
     }
     const baseRevision = initial.revision ?? 0
@@ -912,6 +916,7 @@ export class AaidRpcRouter {
     // Never trust client-supplied `picks.cwd` or forbidden keys on the binding; clear provider options on provider change.
     const binding: PersistedSessionBinding = {
       hostId: existing?.hostId ?? DEFAULT_HOST_ID, paseoAgentId: null,
+      ...(existing?.pendingForkContext ? { pendingForkContext: existing.pendingForkContext } : {}),
       agentKind,
       modelId,
       modeId,

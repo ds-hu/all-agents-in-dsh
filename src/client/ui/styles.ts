@@ -970,7 +970,11 @@ html[data-aaid-session] [data-turn-tail] button[aria-label="Branch into a new co
 
 /* Inline handoff receipt: the provider switch takes effect with the next prompt. */
 .aaid-handoff-banner {
-  display: inline-flex;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   max-width: 100%;
   padding: 2px 8px;
@@ -978,9 +982,6 @@ html[data-aaid-session] [data-turn-tail] button[aria-label="Branch into a new co
   background: var(--dsw-alias-bg-layer-2, #eee);
   color: var(--dsw-alias-label-secondary, #555);
   font-size: var(--dsh-content-font-size-secondary, 12px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Inline banner above the composer (disconnected / rate-limited / switched). */
