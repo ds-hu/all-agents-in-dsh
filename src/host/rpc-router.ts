@@ -218,7 +218,7 @@ export class AaidRpcRouter {
           const behavior: 'steer' | 'interrupt' = request.behavior ?? 'steer'
           if (behavior === 'steer') {
             const snapshot = await this.host.paseo.agentControl?.(agentId).catch(() => undefined)
-            if (snapshot !== undefined && snapshot.capabilities.supportsActiveTurnSteering !== true) {
+            if (snapshot?.capabilities.supportsActiveTurnSteering !== true) {
               throw new AaidDispatchError(
                 AAID_ERROR_CODES.Conflict,
                 'provider does not support steering an active turn; keep the message queued or explicitly choose interrupt',
@@ -286,11 +286,14 @@ export class AaidRpcRouter {
           return { session: this.host.getSession(request.sessionId) ?? unboundSessionView(request.sessionId) }
         }
         case AAID_ACTIONS.ImportRecent: {
-          const entries = await this.host.paseo.recentProviderSessions(request.providerId)
-          const filterCwd = typeof request.cwd === 'string' && request.cwd.trim().length > 0 ? resolve(request.cwd) : undefined
-          const filtered = filterCwd === undefined
-            ? entries
-            : entries.filter((entry) => typeof entry.cwd === 'string' && entry.cwd.trim().length > 0 && resolve(entry.cwd) === filterCwd)
+          const binding = this.requireAaidSession(request.sessionId, { allowUnboundDraft: true })
+          const cwd = this.importWorkspace(request.sessionId, request.providerId, binding)
+          const entries = await this.host.paseo.recentProviderSessions(request.providerId, cwd)
+          const linked = new Set(Object.values(this.host.bindings.list())
+            .filter(row => row.paseoAgentId !== null && row.importedFrom?.providerId === request.providerId)
+            .map(row => row.importedFrom?.providerSessionId))
+          const filtered = entries.filter(entry => entry.providerId === request.providerId
+            && !linked.has(entry.providerSessionId) && entry.cwd?.trim() && resolve(entry.cwd) === cwd)
           const offset = clampInt(request.offset ?? 0, 0, Math.max(0, filtered.length))
           const limit = clampInt(request.limit ?? 20, 1, 100)
           const sessions = filtered.slice(offset, offset + limit).map((entry) => ({
@@ -337,6 +340,17 @@ export class AaidRpcRouter {
     return typeof raw === 'string' && raw.trim().length > 0 ? resolve(raw) : undefined
   }
 
+  private importWorkspace(sessionId: string, providerId: string, binding?: PersistedSessionBinding): string {
+    if (binding?.recoveryStatus === 'persist-failed' || binding?.paseoAgentId != null || binding?.pendingForkContext || binding?.pendingSwitch || this.host.isDriving(sessionId)) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'select an empty AAID session to continue a provider session')
+    }
+    const cwd = this.resolveAuthorizedCwd(sessionId)
+    if (!cwd || !this.host.paseoCatalog.snapshot().offeredKinds.includes(providerId)) {
+      throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, 'select a workspace and an available agent before continuing')
+    }
+    return cwd
+  }
+
   private async applyImport(
     request: Extract<AaidRpcRequest, { action: typeof AAID_ACTIONS.ImportApply }>,
   ): Promise<{ readonly session: AaidSessionView; readonly historyVisible?: boolean; readonly notice?: string }> {
@@ -350,17 +364,13 @@ export class AaidRpcRouter {
     try {
       return await this.withSessionLock(request.sessionId, async () => {
         const existing = this.requireAaidSession(request.sessionId, { allowUnboundDraft: true })
-        if (this.host.isDriving(request.sessionId)) {
-          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'cannot import into a session with an active turn')
-        }
-        if (existing?.paseoAgentId !== undefined && existing.paseoAgentId !== null) {
-          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'cannot import into a session that already has an external agent')
-        }
-        if (existing?.pendingSwitch !== null && existing?.pendingSwitch !== undefined) {
-          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'clear pending provider switch before importing')
-        }
-        if (existing?.recoveryStatus === 'persist-failed') {
-          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'binding persistence failed earlier; recover before importing')
+        const effectiveCwd = this.importWorkspace(request.sessionId, request.providerId, existing)
+        const checkTarget = (): void => {
+          const latest = this.requireAaidSession(request.sessionId, { allowUnboundDraft: true })
+          if (this.importWorkspace(request.sessionId, request.providerId, latest) !== effectiveCwd
+            || latest?.revision !== existing?.revision) {
+            throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'session changed while connecting')
+          }
         }
         const allBindings = typeof this.host.bindings.list === 'function' ? this.host.bindings.list() : {}
         for (const [otherId, binding] of Object.entries(allBindings)) {
@@ -371,21 +381,13 @@ export class AaidRpcRouter {
             throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `external session is already bound to session ${otherId}`)
           }
         }
-        const authorizedCwd = this.resolveAuthorizedCwd(request.sessionId)
-        let effectiveCwd = authorizedCwd
-        if (typeof this.host.paseo.recentProviderSessions === 'function') {
-          const candidates = await this.host.paseo.recentProviderSessions(request.providerId)
-          const match = candidates.find((entry) =>
-            entry.providerId === request.providerId && entry.providerSessionId === request.providerSessionId)
-          if (match === undefined) {
-            throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, `provider session ${request.providerId}:${request.providerSessionId} was not found`)
-          }
-          const candidateCwd = typeof match.cwd === 'string' && match.cwd.trim().length > 0 ? resolve(match.cwd) : undefined
-          if (authorizedCwd !== undefined && candidateCwd !== undefined && candidateCwd !== authorizedCwd) {
-            throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, 'provider session belongs to a different workspace directory')
-          }
-          if (effectiveCwd === undefined) effectiveCwd = candidateCwd
+        const candidates = await this.host.paseo.recentProviderSessions(request.providerId, effectiveCwd)
+        const match = candidates.find(entry => entry.providerId === request.providerId && entry.providerSessionId === request.providerSessionId)
+        if (!match) throw new AaidDispatchError(AAID_ERROR_CODES.BadRequest, 'provider session was not found')
+        if (!match.cwd?.trim() || resolve(match.cwd) !== effectiveCwd) {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Forbidden, 'provider session belongs to a different workspace directory')
         }
+        checkTarget()
         const agentId = await this.host.paseo.importProviderSession(request.providerId, request.providerSessionId, effectiveCwd)
         if (agentId === undefined) {
           throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, `provider ${request.providerId} did not return an imported agent`)
@@ -441,6 +443,7 @@ export class AaidRpcRouter {
           importedFrom: { providerId: request.providerId, providerSessionId: request.providerSessionId },
           updatedAt: Date.now(),
         }
+        checkTarget()
         await this.host.bindings.upsert(request.sessionId, candidate)
         committed = true
         this.host.onBindingChange(request.sessionId)
@@ -532,6 +535,10 @@ export class AaidRpcRouter {
     const initial = this.requireBinding(sessionId)
     if (request.cancel === true) {
       await this.withSessionLock(sessionId, async () => {
+        const latest = this.requireBinding(sessionId)
+        if (this.host.isDriving(sessionId) || latest.pendingSwitch?.providerId !== request.providerId) {
+          throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'handoff already started or changed')
+        }
         await this.host.bindings.patch(sessionId, { pendingSwitch: null })
       })
       this.host.onBindingChange(sessionId)
@@ -553,7 +560,7 @@ export class AaidRpcRouter {
     }
     if (this.host.isDriving(sessionId)) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'finish or cancel the running turn before switching providers')
     if (isBound && typeof this.host.paseo.queue === 'function') {
-      const q = await this.host.paseo.queue(initial.paseoAgentId!).catch(() => ({ items: [], held: false }))
+      const q = await this.host.paseo.queue(initial.paseoAgentId!)
       if (q.items.length > 0) throw new AaidDispatchError(AAID_ERROR_CODES.Conflict, 'clear queued messages before switching providers')
     }
     const baseRevision = initial.revision ?? 0
@@ -906,6 +913,7 @@ export class AaidRpcRouter {
     // Never trust client-supplied `picks.cwd` or forbidden keys on the binding; clear provider options on provider change.
     const binding: PersistedSessionBinding = {
       hostId: existing?.hostId ?? DEFAULT_HOST_ID, paseoAgentId: null,
+      ...(existing?.pendingForkContext ? { pendingForkContext: existing.pendingForkContext } : {}),
       agentKind,
       modelId,
       modeId,

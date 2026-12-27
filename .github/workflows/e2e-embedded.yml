@@ -17,12 +17,17 @@ concurrency:
 env:
   TZ: UTC
   LANG: C.UTF-8
-  AAID_DSH_VERSION: '0.3.0-rc.4'
   AAID_PNPM_VERSION: '11'
 
 jobs:
   e2e:
-    name: real DSH Web UI (embedded engine + ACP Echo)
+    name: DSH ${{ matrix.dsh }} (embedded engine + ACP Echo)
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ['0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-rc.1']
+    env:
+      AAID_DSH_VERSION: ${{ matrix.dsh }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -86,6 +91,7 @@ jobs:
                   label: 'ACP Echo',
                   command: [process.execPath, fixturePath],
                   env: {
+                    AAID_ECHO_HISTORY: process.env.AAID_WORKSPACE,
                     AAID_ECHO_SLOW_MS: '10000',
                     AAID_ECHO_TODO_HOLD_MS: '300',
                   },
@@ -109,6 +115,7 @@ jobs:
                       ],
                       defaultThinkingOptionId: 'medium',
                     },
+                    ...Array.from({ length: 5 }, (_, id) => ({ id: 'extra-' + id, label: 'Another model ' + id })),
                   ],
                 },
               },
@@ -216,6 +223,8 @@ jobs:
           if [ -f "$AAID_LOGS/dsh.pid" ]; then
             kill "$(cat "$AAID_LOGS/dsh.pid")" 2>/dev/null || true
           fi
+          # Mask ephemeral web login URLs in uploaded logs too.
+          sed -i -E 's/(token=)[A-Za-z0-9._~-]+/\1[redacted]/g' "$AAID_LOGS"/*.log
           echo "=== aaid-host.log (tail) ==="
           tail -200 "$AAID_LOG_FILE" 2>/dev/null || true
           echo "=== dsh.log (tail) ==="
@@ -225,7 +234,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-embedded-evidence
+          name: e2e-embedded-evidence-${{ matrix.dsh }}
           path: |
             ${{ env.AAID_SHOTS }}
             ${{ env.AAID_LOGS }}

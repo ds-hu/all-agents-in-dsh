@@ -89,3 +89,15 @@ test('PR 10: sessionViewOf distinguishes unset, explicit null, false, and empty 
   assert.equal(byId['falseOpt'], false)
   assert.equal(byId['emptyOpt'], '')
 })
+
+test('handoff and steering stay consistent between live binding frames and reload', async () => {
+  const { sessionPatchOf } = await import('../lib/host/host-views.js')
+  const provider = { kind: 'codex', capabilities: { supportsActiveTurnSteering: true }, models: [], controls: [] }
+  const current = binding({ pendingSwitch: { providerId: 'claude', modelId: 'sonnet' } })
+  const patch = sessionPatchOf(current, provider, true)
+  assert.equal(patch.canSteer, true)
+  assert.equal(patch.canSwitchProvider, true)
+  assert.deepEqual(patch.handoff, sessionViewOf('s', current, provider, true).handoff)
+  assert.equal(sessionPatchOf(binding(), provider, true).handoff, null)
+  assert.equal('turnState' in patch, false)
+})

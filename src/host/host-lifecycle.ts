@@ -198,7 +198,7 @@ export class HostLifecycle {
   onBindingChange(sessionId: string | null): void {
     if (sessionId === null) return
     const binding = this.deps.bindings.get(sessionId)
-    this.deps.stream.publishSessionPatch(sessionId, sessionPatchOf(binding, binding === undefined ? undefined : this.deps.paseoCatalog.agent(binding.agentKind)))
+    this.deps.stream.publishSessionPatch(sessionId, sessionPatchOf(binding, binding === undefined ? undefined : this.deps.paseoCatalog.agent(binding.agentKind), this.deps.settings.state.allowMidChatProviderSwitch))
   }
 
   private async publishQueueForAgent(agentId: string): Promise<void> {

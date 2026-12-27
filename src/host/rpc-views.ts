@@ -146,6 +146,12 @@ export function sessionViewOf(
     turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
     ...(binding.rewoundToTurn === null || binding.rewoundToTurn === undefined ? {} : { rewoundToTurn: binding.rewoundToTurn }),
     ...rewindFlagsOf(caps, binding.paseoAgentId !== null),
+    handoff: binding.pendingSwitch ? {
+      providerId: binding.pendingSwitch.providerId, modelId: binding.pendingSwitch.modelId ?? null,
+    } : null,
+    forkFromTurn: binding.pendingForkContext?.sourceTurn ?? null,
+    canSteer: caps?.supportsActiveTurnSteering === true,
+    canImport: binding.paseoAgentId === null && !binding.pendingForkContext && !binding.pendingSwitch,
     canSwitchProvider: allowMidChatProviderSwitch && binding.paseoAgentId !== null,
     ...(extras?.error === undefined ? {} : { error: extras.error }),
   }

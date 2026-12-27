@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "All Agents in DSH",
-    "description": "Chat with Codex, Claude Code, Antigravity, Cursor and other coding agents inside DSH's own Web UI. Drives external agents directly through a Paseo daemon inside an isolated AAID preset, rendering turns, reasoning, tool cards, plans, permission questions and subagents with DSH native UI components.",
+    "description": "Chat with Codex, Claude Code, Antigravity, Cursor and other coding agents inside DSH's own Web UI. Drives external agents directly through the embedded Paseo core inside an isolated AAID preset, rendering turns, reasoning, tool cards, plans, permission questions and subagents with DSH native UI components.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -19,8 +19,7 @@ equivalent for.
 
 1. **Settings → Plugins → All Agents in DSH** and turn on the agents you own.
 2. **New session → preset “AAID 模式”**.
-3. **Pick the agent, then the model** — the same two clicks as in Paseo. The
-   choice is remembered, and a Session keeps the agent it started with.
+3. **Pick the agent, then the model** — the same two clicks as in Paseo. You can also resume a provider session from this directory in the model menu.
 
 Then type. The reply streams into DSH's chat, its tool calls appear as DSH tool
 cards, its plan as DSH's native checklist, and its permission questions as DSH's own question
@@ -37,14 +36,13 @@ This release runs the **pure embedded Paseo Agent core in-process**, on purpose:
 - no extra system prompt, persona or orchestration skills pushed into it;
 - no rewriting of its turns, no replay of its tool calls.
 
-The external agent runs exactly as it would in Paseo. What changes is only where
-you look at it.
+History, steering and rewind support depend on the CLI and Paseo adapter.
 
 ## Requirements
 
 | Component | Why |
 | --- | --- |
-| DSH `0.3.0-rc.4` (Web) / Node `24.22.3+` | provides the native chat and preset |
+| DSH `0.3.0-rc.4`, `0.3.0-rc.5`, `0.4.0-rc.1` (Web) / Node `24.22.3+` | provides the native chat and preset |
 | Paseo `0.22.3` Agent core | bundled in-process inside `lib/paseo-engine.mjs` |
 | The vendor CLI you want (`codex`, `claude`, …) | installed and authenticated as usual |
 

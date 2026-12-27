@@ -37,7 +37,7 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 
 | Component | Version |
 | --- | --- |
-| DSH (the `web` app) | `0.3.0-rc.4` |
+| DSH (the `web` app) | `0.3.0-rc.4`, `0.3.0-rc.5`, `0.4.0-rc.1` |
 | Paseo Agent core | `0.22.3` (embedded into `lib/paseo-engine.mjs`; vendor CLIs installed and authenticated as usual) |
 | Node.js | `24.22.3+` |
 
@@ -71,6 +71,16 @@ Pick an external agent and a model right in the composer. Its turn streams into 
 1. Settings → confirm the embedded engine is ready and the agents you want are offered (see *Configuration*).
 2. New session → choose the preset **AAID 模式**.
 3. Pick the agent and model in the composer and send a prompt.
+
+## Resume a session or switch agents
+
+In an empty AAID session, select the working directory and agent. Open the model menu at the bottom right of the composer and choose **Resume a session** for that agent. Search loaded sessions by title or ID. AAID lists up to 100 entries per page from a scan of up to 500 recent sessions, subject to provider limits. It filters by directory and excludes sessions already linked in DSH. The agent keeps its previous context. DSH shows new messages from this point on.
+
+Enable mid-chat switching in settings to hand the next message to a different agent. Cancel a pending switch above the composer before sending. A new branch shows which turn its context comes from and keeps that context if you change models or agents before the first send.
+
+- Use **+ → File** for the DSH file picker. Agent and model menus offer native search when there are at least six entries.
+- Open a queued message to read it in full and confirm immediate interruption if needed. Agents with steering support also accept a direct mid-turn instruction.
+- Click the usage indicator below the composer to see reported input, cached input, output, cost and remaining context. Cached input is part of the input total.
 
 ## Build, test, and upgrade Paseo
 

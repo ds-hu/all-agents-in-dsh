@@ -16,7 +16,7 @@
  * @module all-agents-in-dsh/client/surfaces/context-meter
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { AaidSessionStore } from '../store/session.js'
@@ -56,10 +56,10 @@ function placeAbove(trigger: HTMLElement): CSSProperties {
   const vh = window.innerHeight
   const width = Math.min(PANEL_WIDTH, vw - 24)
   const left = Math.max(12, Math.min(rect.left, vw - width - 12))
-  if (rect.top >= 180) {
-    return { position: 'fixed', left, bottom: Math.max(12, vh - rect.top + 8), width, zIndex: 1100 }
+  if (rect.top >= vh - rect.bottom) {
+    return { position: 'fixed', left, maxHeight: Math.max(0, rect.top - 20), bottom: Math.max(12, vh - rect.top + 8), width, zIndex: 1100 }
   }
-  return { position: 'fixed', left, top: Math.min(rect.bottom + 8, vh - 48), width, zIndex: 1100 }
+  return { position: 'fixed', left, maxHeight: Math.max(0, vh - rect.bottom - 20), top: Math.min(rect.bottom + 8, vh - 48), width, zIndex: 1100 }
 }
 
 /**
@@ -75,7 +75,10 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
   const total = usage?.contextWindowMaxTokens
   const metrics = usage?.metrics ?? []
   const hasWindow = used !== undefined && total !== undefined && total > 0
-  const available = hasWindow || metrics.length > 0
+  const tokens = [
+    ['input', usage?.inputTokens], ['cached', usage?.cachedInputTokens], ['output', usage?.outputTokens],
+  ] as const
+  const available = hasWindow || metrics.length > 0 || usage?.totalCostUsd !== undefined || tokens.some(([, value]) => value !== undefined)
 
   const [open, setOpen] = useState(false)
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({ position: 'fixed', zIndex: 1100 })
@@ -90,11 +93,11 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
   }, [available, open])
 
   const updatePosition = useCallback((): void => {
-    const el = triggerRef.current
+    const el = triggerRef.current ?? rootRef.current
     if (el !== null) setPanelStyle(placeAbove(el))
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     updatePosition()
     const onKey = (event: KeyboardEvent): void => {
@@ -117,10 +120,26 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
   if (!available) return null
 
   const cost = usage?.totalCostUsd
+  const details = <>
+    {tokens.map(([key, count]) => count === undefined ? null : (
+      <div className="aaid-context-detail-row" key={key} data-aaid-tokens={key}>
+        <span>{t('context.' + key)}</span><span>{formatCount(count)}</span>
+      </div>
+    ))}
+    {cost !== undefined && <div className="aaid-context-detail-row">
+      <span>{t('context.cost')}</span><span>${cost.toFixed(4)}</span>
+    </div>}
+    {metrics.map((metric, index) => (
+      <div className="aaid-context-detail-row" key={index} data-aaid-metric>
+        <span>{metric.label}</span>
+        <span className="aaid-metric-value" data-aaid-metric-tone={metric.tone ?? 'default'}>{metric.value}</span>
+      </div>
+    ))}
+  </>
   if (!hasWindow) {
     const first = metrics[0]
-    const metricLabel = first === undefined ? t('context.metrics') : `${first.label}: ${first.value}`
-    const metricSummary = metrics.map(m => `${m.label}: ${m.value}`).join(' · ')
+    const metricLabel = first ? `${first.label}: ${first.value}` : t('context.usage')
+    const metricSummary = metrics.map(m => `${m.label}: ${m.value}`).join(' · ') || metricLabel
     return (
       <span ref={rootRef} className="aaid-context-meter aaid-context-metrics" data-aaid-context-meter data-aaid-metric-only>
         <Tooltip label={metricSummary} side="top" delayMs={200} disabled={open} portal>
@@ -137,22 +156,11 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
           </button>
         </Tooltip>
         {open && typeof document !== 'undefined' && createPortal(
-          <div ref={panelRef} className="aaid-context-panel" style={panelStyle} role="dialog" aria-label={t('context.metrics')} data-aaid-context-detail>
+          <div ref={panelRef} className="aaid-context-panel" style={panelStyle} role="dialog" aria-label={t('context.usage')} data-aaid-context-detail>
             <div className="aaid-context-detail-head">
-              <span>{t('context.metrics')}</span>
+              <span>{t('context.usage')}</span>
             </div>
-            {cost === undefined ? null : (
-              <div className="aaid-context-detail-row">
-                <span>{t('context.cost')}</span>
-                <span>${cost.toFixed(4)}</span>
-              </div>
-            )}
-            {metrics.map((metric, index) => (
-              <div className="aaid-context-detail-row" key={`${metric.label}-${String(index)}`} data-aaid-metric>
-                <span>{metric.label}</span>
-                <span className="aaid-metric-value" data-aaid-metric-tone={metric.tone ?? 'default'}>{metric.value}</span>
-              </div>
-            ))}
+            {details}
           </div>,
           document.body,
         )}
@@ -235,18 +243,10 @@ export function ContextMeter({ store, t }: ContextMeterProps): ReactNode {
             <span>{t('context.window')}</span>
             <span title={compactText}>{exactText}</span>
           </div>
-          {cost === undefined ? null : (
-            <div className="aaid-context-detail-row">
-              <span>{t('context.cost')}</span>
-              <span>${cost.toFixed(4)}</span>
-            </div>
-          )}
-          {metrics.map((metric, index) => (
-            <div className="aaid-context-detail-row" key={`${metric.label}-${String(index)}`} data-aaid-metric>
-              <span>{metric.label}</span>
-              <span className="aaid-metric-value" data-aaid-metric-tone={metric.tone ?? 'default'}>{metric.value}</span>
-            </div>
-          ))}
+          <div className="aaid-context-detail-row">
+            <span>{t('context.remaining')}</span><span>{formatCount(Math.max(0, total - used))}</span>
+          </div>
+          {details}
         </div>,
         document.body,
       )}

@@ -110,7 +110,7 @@ async function waitAppReady(page) {
 async function shot(page, outDir, name) {
   await mkdir(outDir, { recursive: true })
   const target = join(outDir, name)
-  await page.screenshot({ path: target, fullPage: false, timeout: 20_000 })
+  await page.screenshot({ path: target, animations: 'disabled', fullPage: false, timeout: 20_000 })
   console.log(`[e2e] saved screenshot: ${name}`)
 }
 
@@ -286,14 +286,24 @@ async function verifyImmediateThinkingAndPick(page, outDir) {
   await thinkingRow.first().waitFor({ state: 'visible', timeout: 10_000 })
   assert.equal(await controls.getAttribute('data-aaid-model'), 'echo-fast', 'expected default model echo-fast before manual pick')
   assert.equal(await controls.getAttribute('data-aaid-thinking'), 'low', 'expected default thinking low before manual pick')
-  await page.keyboard.press('Escape').catch(() => undefined)
-  await sleep(page, 200)
+  await page.locator('[data-aaid-resume-open]').click()
+  const resume = page.locator('[data-aaid-resume]')
+  await resume.locator('.aaid-resume-row').first().waitFor({ state: 'visible', timeout: 20000 })
+  assert.doesNotMatch(await resume.innerText(), /Other workspace/)
+  await resume.getByRole('searchbox').fill('earlier')
+  assert.equal(await resume.locator('.aaid-resume-row').count(), 1)
+  await shot(page, outDir, '01a-resume.png')
+  await page.keyboard.press('Escape')
+  await page.locator('[data-aaid-resume]').waitFor({ state: 'hidden' })
 
   // Pick non-default model echo-pro -> should switch thinking effort to echo-pro's default (medium).
   await openComposerMenu(page)
   const modelRow = page.locator(`${P2.menuSurface}:visible ${P0.menuValueRow}`).filter({ hasText: /模型|Model/ }).first()
   await modelRow.waitFor({ state: 'visible', timeout: 10_000 })
   await modelRow.click()
+  await page.locator('[data-menu-popup] input').fill('echo-pro', { timeout: 10000 })
+  assert.equal(await page.locator(P0.modelOption('echo-fast')).count(), 0)
+  await shot(page, outDir, '01c-model-search.png')
   const proOpt = page.locator(`${P0.modelOption('echo-pro')} button`).first()
   await proOpt.waitFor({ state: 'visible', timeout: 10_000 })
   await proOpt.click()
@@ -520,48 +530,22 @@ async function main() {
       // Cold-restart regression check: reload the persisted tool-calling AAID session from disk.
       console.log('[e2e] reopen mode: opening historical AAID sessions after DSH restart')
       const rows = page.locator(P1.sessionRow)
-      await waitForCondition(async () => (await rows.count().catch(() => 0)) >= 1, 30_000, 'persisted session row after restart')
-      const rowCount = await rows.count()
-      let foundToolSession = false
-      for (let i = 0; i < rowCount; i += 1) {
-        const row = rows.nth(i)
-        const label = collapseText(await row.innerText({ timeout: 2_000 }).catch(() => ''))
-        await row.click()
-        await sleep(page, 1_500)
-        // Wait for either the chat flow or a load error to render for a non-blank session.
-        if (!/^(新会话|New session)$/i.test(label)) {
-          await waitForCondition(
-            async () => {
-              const flow = page.locator(P1.chatFlow).first()
-              const flowText = (await flow.count().catch(() => 0)) > 0
-                ? await flow.innerText({ timeout: 1_000 }).catch(() => '')
-                : ''
-              if (flowText.includes('after-queue-check')) return true
-              const body = await page.locator('body').innerText({ timeout: 1_000 }).catch(() => '')
-              return /SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/.test(body)
-            },
-            30_000,
-            `reopened chat flow or error for session row ${i} (${label})`,
-          ).catch(() => undefined)
-        }
-        const bodyText = await page.locator('body').innerText({ timeout: 5_000 }).catch(() => '')
-        assert.ok(
-          !/SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/.test(bodyText),
-          `session row ${i} (${label}) failed cold load after restart: ${bodyText.slice(0, 600)}`,
-        )
-        const flow = page.locator(P1.chatFlow).first()
-        const flowText = (await flow.count().catch(() => 0)) > 0
-          ? await flow.innerText({ timeout: 2_000 }).catch(() => '')
-          : ''
-        if (flowText.includes('echo: echo shell todo usage unknown-tool') && flowText.includes('after-queue-check')) {
-          foundToolSession = true
-          await revealFinishedTurn(page)
-          await shot(page, args.out, '09-reopened-after-restart.png')
-          break
-        }
+      // DSH removes its transient blank row and reorders sessions after activation.
+      // Resolve each persisted row by title and verify its own transcript.
+      for (const [title, reply] of [
+        ['resume-check', 'resumed echo: resume-check'],
+        ['echo shell todo usage', 'echo: after-queue-check'],
+      ]) {
+        const row = rows.filter({ hasText: title }).first()
+        await row.waitFor({ state: 'visible', timeout: 30000 })
+        await row.click({ position: { x: 40, y: 15 } })
+        await waitForTextInFlow(page, reply, 30000)
+        assert.doesNotMatch(await page.locator('body').innerText(), /SessionFormatError|leaves unresolved tool call|stored log is corrupt|历史加载失败/)
       }
-      assert.equal(foundToolSession, true, `expected to reopen the persisted AAID tool session chat flow after DSH restart (checked ${rowCount} row(s))`)
-      report.scenarios.reopenAfterRestart = { ok: true, checkedRows: rowCount }
+      await waitForTextInFlow(page, 'echo: echo shell todo usage unknown-tool', 10000)
+      await revealFinishedTurn(page)
+      await shot(page, args.out, '09-reopened-after-restart.png')
+      report.scenarios.reopenAfterRestart = { ok: true, checkedRows: 2 }
       report.ok = true
       return
     }
@@ -620,6 +604,14 @@ async function main() {
     const meterVisible = await page.locator(P0.contextMeter).first().isVisible().catch(() => false)
     assert.ok(meterVisible, 'expected context meter')
     await shot(page, args.out, '02-streaming-tools-todo.png')
+    await page.locator(P0.contextMeter).first().locator('button').click()
+    await page.locator('[data-aaid-context-detail]').waitFor({ state: 'visible' })
+    await sleep(page, 350)
+    const detail = page.locator('[data-aaid-context-detail]')
+    const rect = await detail.boundingBox()
+    assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= page.viewportSize().height, JSON.stringify(rect))
+    await shot(page, args.out, '02b-usage.png')
+    await page.keyboard.press('Escape')
     report.scenarios.streamingToolsTodoUsage = true
 
     // Scenario 4: Permission allow & deny.
@@ -663,6 +655,9 @@ async function main() {
     await sleep(page, 800)
     const queueDockVisible = await page.locator(P0.queue).first().isVisible().catch(() => false)
     await shot(page, args.out, '04-queue-dock.png')
+    await page.locator('.aaid-queue-preview').first().click({ timeout: 2500 })
+    assert.match(await page.locator('[data-aaid-queue-full]').innerText(), /follow-up-queued/)
+    await page.keyboard.press('Escape')
     await waitTurnIdle(page, 45_000)
     await sleep(page, 1_500)
     const followUpDrainedInFlow = await waitForTextInFlow(page, 'echo: follow-up-queued', 15_000)
@@ -703,9 +698,9 @@ async function main() {
     await plusBtn.waitFor({ state: 'visible', timeout: 10_000 })
     await plusBtn.click()
     await slashMenu.waitFor({ state: 'visible', timeout: 15_000 })
-    await slashMenu.locator('[data-source="command"]').first().waitFor({ state: 'visible', timeout: 10_000 })
+
     const plusRows = slashMenu.locator('[role="option"]')
-    await waitForCondition(async () => (await plusRows.count().catch(() => 0)) >= 3, 15_000, '3 command/skill rows from + button')
+    await waitForCondition(async () => (await plusRows.count().catch(() => 0)) >= 4, 15_000, 'file action and 3 command/skill rows from + button')
     const plusLabels = (await plusRows.allInnerTexts()).map((t) => collapseText(t)).filter(Boolean)
     const slashState = await page.locator('html').getAttribute('data-aaid-slash')
     assert.equal(slashState, 'active', 'expected data-aaid-slash="active"')
@@ -716,7 +711,12 @@ async function main() {
       assert.ok(!plusLabels.some((label) => label.toLowerCase().includes(forbidden)), `native command "${forbidden}" leaked into AAID + menu: ${plusLabels.join(' | ')}`)
     }
     await shot(page, args.out, '08-plus-command-menu.png')
-    await page.keyboard.press('Escape').catch(() => undefined)
+    assert.ok(plusLabels.some(label => /文件|file/i.test(label)), JSON.stringify(plusLabels))
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser', { timeout: 5000 }),
+      plusRows.filter({ hasText: /文件|file/i }).first().click(),
+    ])
+    await chooser.setFiles([])
     await sleep(page, 200)
 
     const cmdEditor = page.locator(P2.editor).first()
@@ -787,6 +787,16 @@ async function main() {
     assert.ok(overflow <= 2, `narrow 390x844 viewport overflowed horizontally by ${overflow}px`)
     await shot(page, args.out, '08-narrow-390x844.png')
     report.scenarios.narrowViewport = { ok: true, overflow }
+    await openComposerMenu(page)
+    await page.locator('[data-aaid-resume-open]').click()
+    await page.locator('.aaid-resume-row').filter({ hasText: 'Earlier conversation' }).click({ timeout: 20000 })
+    await shot(page, args.out, '08b-resume-narrow.png')
+    await page.getByRole('button', { name: /继续会话|Resume session/ }).last().click()
+    await page.locator('[data-aaid-resume]').waitFor({ state: 'hidden', timeout: 20000 })
+    await page.setViewportSize({ width: 1280, height: 850 })
+    await sendMessage(page, 'resume-check')
+    await waitForTextInFlow(page, 'resumed echo: resume-check', 30000)
+    report.scenarios.resume = true
 
     report.ok = true
   } catch (error) {

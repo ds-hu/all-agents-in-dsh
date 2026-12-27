@@ -156,3 +156,22 @@ test('PR 11: late-registered / source is wrapped, original this is preserved, an
   assert.equal(late.candidates, lateOrig)
   void origFn
 })
+
+test('only the native file action opens the picker, even when a provider has /file', async () => {
+  const { command, triggers } = fakeTriggers()
+  const session = { sessionId: 's' }
+  const file = { ui: { kind: 'action' }, label: () => '文件', available: () => true }
+  const slash = installSlashIsolation({
+    triggers, isAaid: () => true,
+    commandUi: () => ({ live: { contributions: new Map([['file', file], ['goal', file]]) } }),
+    candidates: async () => [{ name: 'file' }],
+  })
+  slash.sync({ ...session, isAaid: true })
+  const rows = await command.candidates(session)
+  assert.equal(rows.length, 2)
+  assert.deepEqual(command.onPick({ session, candidate: rows[0] }), { text: '/native-cmd ' })
+  assert.deepEqual(command.onPick({ session, candidate: rows[1] }), { text: '/file ' })
+  file.available = () => false
+  assert.deepEqual(await command.candidates(session), [{ name: 'file' }])
+  slash.dispose()
+})

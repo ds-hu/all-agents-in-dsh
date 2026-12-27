@@ -144,6 +144,7 @@ function makeSession(id = 'sess-1') {
 async function runScriptedTurn(streamEvents, { abortAfter = undefined, closeAfter = undefined, failAfter = undefined, turn = 1 } = {}) {
   const session = makeSession()
   const frames = []
+  const usages = []
   const logs = []
   const binding = {
     paseoAgentId: 'agent-1',
@@ -210,6 +211,7 @@ async function runScriptedTurn(streamEvents, { abortAfter = undefined, closeAfte
   }
   const agent = { id: session.id, session }
   const driver = new TurnDriver({
+    onUsage: (_id, usage) => usages.push(usage),
     ctx,
     adapter,
     bindings,
@@ -233,7 +235,7 @@ async function runScriptedTurn(streamEvents, { abortAfter = undefined, closeAfte
     thrown = error
   }
   session.append('turn/end', { turn, reason: thrown === null ? { kind: 'completed' } : { kind: 'aborted', reason: { kind: 'legacy' } } })
-  return { session, frames, logs, thrown }
+  return { session, frames, logs, thrown, usages }
 }
 
 const shellCall = (callId, status, command = `echo ${callId}`, output = 'ok') => ({
@@ -1061,4 +1063,16 @@ test('PR 16: SubagentMirror isolates cross-parent same-id children, guards dupli
   assert.equal(dedupedBg[0].status, 'completed')
   assert.equal('wire' in dedupedBg[0], false)
   assert.equal('stopToken' in dedupedBg[0], false)
+})
+
+test('partial terminal token accounting preserves the context window and zero counts', async () => {
+  const { usages, thrown } = await runScriptedTurn([
+    { type: 'usage_updated', usage: { size: 4096, used: 145 } },
+    { type: 'timeline', item: { type: 'assistant_message', text: 'ok', messageId: 'm1' } },
+    { type: 'turn_completed', turnId: 't1', usage: { inputTokens: 120, cachedInputTokens: 0, outputTokens: 25 } },
+  ])
+  assert.equal(thrown, null)
+  assert.deepEqual(usages.at(-1), {
+    contextWindowMaxTokens: 4096, contextWindowUsedTokens: 145, inputTokens: 120, cachedInputTokens: 0, outputTokens: 25,
+  })
 })

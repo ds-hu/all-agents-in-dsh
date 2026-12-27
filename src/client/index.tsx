@@ -35,7 +35,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { stagedVerdictSource } from './gate.js'
 import { installSeatGate, type SeatSlots } from './isolation/model-seat.js'
-import { filterAndRankCommands, installSlashIsolation, type SlashCommandEntry, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
+import { filterAndRankCommands, installSlashIsolation, type CommandUi, type SlashCommandEntry, type SlashIsolation, type SlashTriggers } from './isolation/slash.js'
 import { isAaidPresetRow, type SessionsListLikeSnapshot } from './surfaces/panel-activities-logic.js'
 import { slotsOf, type SlotComponent, type SlotRegisterOptions } from './slots.js'
 import { AaidGlobalStore, type AaidCatalogView } from './store/global.js'
@@ -48,6 +48,7 @@ import { ModeControls } from './surfaces/mode-controls.js'
 import { QueueDock } from './surfaces/queue-dock.js'
 import { registerAaidPanelActivities } from './surfaces/panel-activities.js'
 import { SessionBadge } from './surfaces/session-badge.js'
+import { HandoffNotice } from './surfaces/handoff-notice.js'
 import { RewindNotice } from './surfaces/rewind-notice.js'
 import { AaidForkAction, AaidRewindAction, type UseChatLike } from './surfaces/turn-actions.js'
 import { findHostBranchButton } from './surfaces/turn-actions-logic.js'
@@ -192,7 +193,7 @@ export function apply(ctx: Context): void {
     if (sessionId === undefined) return null
     const store = hub.get(sessionId)
     const catalog: AaidCatalogView = snapshot.catalog ?? { providers: [] }
-    return <ComposerControls store={store} catalog={catalog} locked={locked} t={tOf(record)} />
+    return <ComposerControls key={sessionId} store={store} catalog={catalog} locked={locked} t={tOf(record)} />
   }
 
   const verdictOf = stagedVerdictSource(ctx)
@@ -288,6 +289,7 @@ export function apply(ctx: Context): void {
     const isolation = installSlashIsolation({
       triggers,
       isAaid: isAaidSession,
+      commandUi: () => scope.get('commandUi') as unknown as CommandUi | undefined,
       candidates: async (sessionId, req) => filterAndRankCommands(await loadAgentCommands(sessionId, req?.signal), req?.query ?? '', req?.position),
       logger: (line) => { ctx.logger?.warn?.(`all-agents-in-dsh: ${line}`) },
     })
@@ -406,6 +408,7 @@ export function apply(ctx: Context): void {
 
     registerSession('conversation.input.left', 'aaid-mode', ModeEntry as unknown as SlotComponent)
     registerSession('conversation.input.dock', 'aaid-rewind-notice', RewindNotice as unknown as SlotComponent, sessionInject, 10)
+    registerSession('conversation.input.dock', 'aaid-handoff', HandoffNotice as unknown as SlotComponent, sessionInject, 15)
     registerSession('conversation.input.dock', 'aaid-queue', QueueDock as unknown as SlotComponent, sessionInject, 20)
     registerSession('conversation.session.header.actions', 'aaid-badge', SessionBadge as unknown as SlotComponent)
     registerSession('conversation.composer.dock', 'aaid-meter', ContextMeter as unknown as SlotComponent, sessionInject, 10)

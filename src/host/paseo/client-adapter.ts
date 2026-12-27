@@ -420,10 +420,10 @@ export class PaseoClientAdapter {
   }
 
   /** Recent local provider sessions available for import. */
-  async recentProviderSessions(providerId?: string): Promise<readonly { providerId: string; providerLabel: string; providerSessionId: string; cwd: string; title?: string | null; firstPromptPreview?: string | null; lastPromptPreview?: string | null; lastActivityAt: string }[]> {
+  async recentProviderSessions(providerId?: string, cwd?: string): Promise<readonly { providerId: string; providerLabel: string; providerSessionId: string; cwd: string; title?: string | null; firstPromptPreview?: string | null; lastPromptPreview?: string | null; lastActivityAt: string }[]> {
     return this.run('recentProviderSessions', undefined, async () => {
       const engine = await this.enginePort.ensureReady()
-      return await engine.recentProviderSessions(providerId)
+      return await engine.recentProviderSessions(providerId, cwd)
     })
   }
 

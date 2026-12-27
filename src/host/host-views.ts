@@ -11,7 +11,7 @@ import type { DiagnosticLog } from './log.js'
 import type { PaseoCatalog, PaseoCatalogProviderView, PaseoCatalogSnapshot } from './paseo/catalog.js'
 import type { EmbeddedEngineStatus } from './paseo/embedded-engine.js'
 import type { DraftCommandTarget } from './rpc-reads.js'
-import { providerViewOf, rewindFlagsOf } from './rpc-views.js'
+import { providerViewOf, sessionViewOf } from './rpc-views.js'
 import type { PersistedSessionBinding } from './store/bindings.js'
 
 /** Resolve draft command lookup parameters for an unbound session. */
@@ -61,16 +61,24 @@ export function statusViewOf(log: DiagnosticLog, engine: EmbeddedEngineStatus, c
 }
 
 /** Incremental session patch after a binding commit (or removal). */
-export function sessionPatchOf(binding: PersistedSessionBinding | undefined, provider: PaseoCatalogProviderView | undefined): Partial<AaidSessionView> {
-  if (binding === undefined) return { bindingState: 'unbound', started: false, currentModel: '', thinkingOptions: [] }
-  const effectiveModel = resolveModelForProvider(provider, binding.modelId)
+export function sessionPatchOf(
+  binding: PersistedSessionBinding | undefined,
+  provider: PaseoCatalogProviderView | undefined,
+  allowSwitch: boolean,
+): Partial<AaidSessionView> {
+  if (!binding) return {
+    bindingState: 'unbound', started: false, currentModel: '', thinkingOptions: [],
+    controls: [], canSteer: false, canSwitchProvider: false, canImport: true, handoff: null, forkFromTurn: null,
+  }
+  // Reuse the same projection as session.get, but leave live slices and turn state alone.
+  const view = sessionViewOf('', binding, provider, allowSwitch)
   return {
-    bindingState: binding.paseoAgentId === null ? 'unbound' : 'bound', started: binding.paseoAgentId !== null, currentModel: binding.modelId ?? effectiveModel?.id ?? '',
-    currentModeId: binding.modeId, currentThinkingOptionId: binding.thinkingOptionId,
-    thinkingOptions: effectiveModel?.thinkingOptions ?? [],
-    ...(binding.paseoAgentId === null && binding.modelId === null ? {} : { binding: { providerId: binding.agentKind, modelId: binding.modelId ?? '', modeId: binding.modeId, thinkingOptionId: binding.thinkingOptionId, ...(binding.paseoAgentId === null ? {} : { paseoAgentId: binding.paseoAgentId }) } }),
-    turnBoundaries: binding.turnBoundaries.map((b) => ({ dshTurn: b.dshTurn, turnEndSeq: b.turnEndSeq })),
-    ...(binding.rewoundToTurn === null || binding.rewoundToTurn === undefined ? {} : { rewoundToTurn: binding.rewoundToTurn }),
-    ...rewindFlagsOf(provider?.capabilities, binding.paseoAgentId !== null),
+    bindingState: view.bindingState, binding: view.binding, started: view.started,
+    currentModel: view.currentModel, currentModeId: view.currentModeId, currentThinkingOptionId: view.currentThinkingOptionId,
+    thinkingOptions: view.thinkingOptions, controls: view.controls, turnBoundaries: view.turnBoundaries,
+    canRewind: view.canRewind, canFork: view.canFork, canSteer: view.canSteer,
+    canSwitchProvider: view.canSwitchProvider, canImport: view.canImport,
+    handoff: view.handoff, forkFromTurn: view.forkFromTurn,
+    ...(view.rewoundToTurn === undefined ? {} : { rewoundToTurn: view.rewoundToTurn }),
   }
 }

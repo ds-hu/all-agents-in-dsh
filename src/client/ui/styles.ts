@@ -628,7 +628,32 @@ export const AAID_CSS = `
   box-shadow: inset 0 1px 0 var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
 }
 
+.aaid-resume { display: grid; gap: 12px; min-width: 0; }
+.aaid-resume-list, .aaid-queue-full { max-height: 42dvh; overflow: auto; overflow-wrap: anywhere; }
+.aaid-queue-full { white-space: pre-wrap; }
+.aaid-resume-row {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  text-align: start;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md, 12px);
+  border: none;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.aaid-resume-row strong { font-weight: 500; }
+.aaid-resume-row:hover { background: var(--dsw-alias-bg-hover, rgba(128,128,128,.08)); }
+.aaid-resume-row[aria-pressed=true] { background: var(--dsw-alias-bg-selected, rgba(80,125,240,.14)); }
 .aaid-queue-preview {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -818,6 +843,7 @@ export const AAID_CSS = `
 .aaid-context-detail-percent { font-variant-numeric: tabular-nums; }
 
 .aaid-context-detail-row {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -943,7 +969,11 @@ html[data-aaid-session] [data-turn-tail] button[aria-label="Branch into a new co
 
 /* Inline handoff receipt: the provider switch takes effect with the next prompt. */
 .aaid-handoff-banner {
-  display: inline-flex;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   max-width: 100%;
   padding: 2px 8px;
@@ -951,9 +981,6 @@ html[data-aaid-session] [data-turn-tail] button[aria-label="Branch into a new co
   background: var(--dsw-alias-bg-layer-2, #eee);
   color: var(--dsw-alias-label-secondary, #555);
   font-size: var(--dsh-content-font-size-secondary, 12px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Inline banner above the composer (disconnected / rate-limited / switched). */

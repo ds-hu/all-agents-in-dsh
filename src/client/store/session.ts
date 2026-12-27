@@ -426,11 +426,11 @@ export class AaidSessionStore {
    * Hand this Session to another provider. A started Session applies the
    * handoff with its next prompt; a blank one only records the pick.
    */
-  async switchProvider(providerId: string): Promise<AaidRpcResponseFor<'session.switchProvider'>> {
+  async switchProvider(providerId: string, cancel = false): Promise<AaidRpcResponseFor<'session.switchProvider'>> {
     const detached = this.detached('session.switchProvider')
     if (detached !== undefined) return detached
     const sessionId = this.requireSession('session.switchProvider')
-    const response = await this.rpc('session.switchProvider', { sessionId, providerId })
+    const response = await this.rpc('session.switchProvider', { sessionId, providerId, cancel })
     return this.reconcile(response)
   }
 
@@ -633,6 +633,12 @@ export class AaidSessionStore {
     const response = await this.rpc('fork.context', { sessionId, turn })
     if (!response.ok) this.commit({ error: response.error })
     return response
+  }
+
+  async recentSessions(providerId: string, offset = 0): Promise<AaidRpcResponseFor<'import.recent'>> {
+    const detached = this.detached('import.recent')
+    if (detached !== undefined) return detached
+    return this.rpc('import.recent', { sessionId: this.requireSession('import.recent'), providerId, offset, limit: 100 })
   }
 
   /** Import a recent provider Session onto this Session; reply view reconciles. */
